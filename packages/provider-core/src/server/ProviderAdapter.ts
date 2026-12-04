@@ -771,7 +771,21 @@ export type ProviderAdapterV2SubagentOutcome = {
   readonly result: OrchestrationV2Subagent["result"];
 };
 
+export interface ProviderAdapterV2RealtimeVoiceCall {
+  readonly answer: string;
+  readonly awaitTerminal: Effect.Effect<"closed" | "error">;
+}
+
+export interface ProviderAdapterV2RealtimeVoice {
+  /** The operation scope owns teardown of the native connection. */
+  readonly start: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly offer: string;
+  }) => Effect.Effect<ProviderAdapterV2RealtimeVoiceCall, ProviderAdapterV2Error, Scope.Scope>;
+}
+
 export interface ProviderAdapterV2SessionRuntime {
+  readonly realtimeVoice?: ProviderAdapterV2RealtimeVoice;
   readonly instanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
   readonly providerSessionId: ProviderSessionId;

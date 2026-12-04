@@ -8,6 +8,7 @@ import {
 } from "../../provider/CodexThreadRevert.ts";
 import { historyResponseItems } from "@t3tools/provider-core/server/handoffBudget";
 import { makeProviderTextDeltaCoalescer } from "./ProviderTextDeltaCoalescer.ts";
+import * as CodexRealtimeVoice from "./CodexRealtimeVoice.ts";
 import { repeatsAttachmentPrompt } from "./promptSuggestion.ts";
 import {
   mcpToolPresentation,
@@ -2131,10 +2132,15 @@ export const layerAppServerClientFactory: Layer.Layer<
         yield* Effect.acquireRelease(Effect.sync(portDiscovery.trackAgent), (release) =>
           Effect.sync(release),
         );
-        const protocolLogger = makeCodexAppServerProtocolLogger({
-          nativeEventLogger,
-          providerSessionId: input.providerSessionId,
-        });
+        const voiceEnabled =
+          (yield* HostProcess.Environment)[CodexRealtimeVoice.ENABLE_CODEX_REALTIME_VOICE_ENV] ===
+          "1";
+        const protocolLogger = voiceEnabled
+          ? undefined
+          : makeCodexAppServerProtocolLogger({
+              nativeEventLogger,
+              providerSessionId: input.providerSessionId,
+            });
         const clientOptions: CodexClient.CodexAppServerClientOptions =
           protocolLogger === undefined
             ? {}
@@ -2288,6 +2294,31 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           settings: resolvedRuntime?.config ?? adapterOptions.settings,
           environment: resolvedRuntime?.environment ?? adapterOptions.environment,
         });
+        const voiceEnabled =
+          (yield* HostProcess.Environment)[CodexRealtimeVoice.ENABLE_CODEX_REALTIME_VOICE_ENV] ===
+          "1";
+        const voice = voiceEnabled ? yield* CodexRealtimeVoice.register(client) : undefined;
+        const logVoiceEvent = (threadId: string, method: string, itemType?: string) =>
+          voice?.isActive(threadId) === true
+            ? Effect.logInfo("codex.voice.handoff", { threadId, method, itemType })
+            : Effect.void;
+        if (voice !== undefined) {
+          yield* client.handleServerNotification("turn/started", ({ threadId }) =>
+            logVoiceEvent(threadId, "turn/started"),
+          );
+          yield* client.handleServerNotification("turn/completed", ({ threadId }) =>
+            logVoiceEvent(threadId, "turn/completed"),
+          );
+          yield* client.handleServerNotification("item/started", ({ threadId, item }) =>
+            logVoiceEvent(threadId, "item/started", item.type),
+          );
+          yield* client.handleServerNotification("item/completed", ({ threadId, item }) =>
+            logVoiceEvent(threadId, "item/completed", item.type),
+          );
+          yield* client.handleServerNotification("item/agentMessage/delta", ({ threadId }) =>
+            logVoiceEvent(threadId, "item/agentMessage/delta"),
+          );
+        }
         const codexZone = codexTimeZone(resolvedRuntime?.environment ?? adapterOptions.environment);
         const additionalContextByThread = yield* Ref.make(
           new Map<string, NonNullable<CodexTurnStartParams["additionalContext"]>>(),
@@ -6580,6 +6611,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         yield* client.handleServerRequest("item/commandExecution/requestApproval", (payload) =>
           Effect.gen(function* () {
+            yield* logVoiceEvent(payload.threadId, "item/commandExecution/requestApproval");
             const context = yield* awaitActiveTurn(payload.turnId);
             if (context === undefined) {
               return yield* toProtocolError(
@@ -6663,6 +6695,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         yield* client.handleServerRequest("item/fileChange/requestApproval", (payload) =>
           Effect.gen(function* () {
+            yield* logVoiceEvent(payload.threadId, "item/fileChange/requestApproval");
             const context = yield* awaitActiveTurn(payload.turnId);
             if (context === undefined) {
               return yield* toProtocolError(
@@ -6736,6 +6769,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         yield* client.handleServerRequest("item/permissions/requestApproval", (payload) =>
           Effect.gen(function* () {
+            yield* logVoiceEvent(payload.threadId, "item/permissions/requestApproval");
             const context = yield* awaitActiveTurn(payload.turnId);
             if (context === undefined) {
               return yield* toProtocolError(
@@ -7048,6 +7082,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         yield* client.handleServerRequest("item/tool/requestUserInput", (payload) =>
           Effect.gen(function* () {
+            yield* logVoiceEvent(payload.threadId, "item/tool/requestUserInput");
             const context = yield* awaitActiveTurn(payload.turnId);
             if (context === undefined) {
               return yield* toProtocolError(
@@ -8785,6 +8820,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             return withStartupPhase(session);
           },
           events: Stream.fromEffectRepeat(Queue.take(events)),
+          ...(voice === undefined
+            ? {}
+            : {
+                realtimeVoice: {
+                  start: Effect.fn("CodexAdapterV2.realtimeVoice.start")(function* (voiceInput) {
+                    const nativeThreadId = yield* getNativeThreadId(voiceInput.providerThread);
+                    yield* ensureInitialized.pipe(
+                      Effect.mapError(() => toProtocolError("Codex voice initialization failed.")),
+                    );
+                    return yield* voice.start(nativeThreadId, voiceInput.offer);
+                  }),
+                } satisfies ProviderAdapter.ProviderAdapterV2RealtimeVoice,
+              }),
           canReuseContextUsage: canReuseCodexContextUsage,
           normalizeThreadLoadModelSelection: normalizeCodexThreadLoadModelSelection,
           // Exec sessions, background terminals and subagents all live in the app-server process.

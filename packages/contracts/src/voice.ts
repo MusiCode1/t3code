@@ -1,0 +1,52 @@
+import * as Schema from "effect/Schema";
+import { ThreadId } from "./baseSchemas.ts";
+
+const SessionDescription = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(64_000));
+
+export const VoiceStartInput = Schema.Struct({
+  threadId: ThreadId,
+  offer: SessionDescription,
+});
+export const VoiceCallInput = Schema.Struct({
+  threadId: ThreadId,
+  callId: Schema.String.check(Schema.isUUID()),
+});
+export const VoiceStartResult = Schema.Struct({
+  callId: VoiceCallInput.fields.callId,
+  answer: SessionDescription,
+});
+export const VoiceCallEvent = Schema.Struct({
+  status: Schema.Literals(["started", "closed", "error"]),
+});
+export type VoiceCallInput = typeof VoiceCallInput.Type;
+export type VoiceStartInput = typeof VoiceStartInput.Type;
+export type VoiceStartResult = typeof VoiceStartResult.Type;
+export type VoiceCallEvent = typeof VoiceCallEvent.Type;
+
+export class VoiceOperationError extends Schema.TaggedError<VoiceOperationError>()(
+  "VoiceOperationError",
+  {
+    reason: Schema.Literals([
+      "unavailable",
+      "not-idle",
+      "not-loaded",
+      "already-started",
+      "signaling",
+    ]),
+  },
+) {
+  override get message(): string {
+    switch (this.reason) {
+      case "unavailable":
+        return "Voice is unavailable for this thread.";
+      case "not-idle":
+        return "Wait for the thread to become idle before starting voice.";
+      case "not-loaded":
+        return "Send a text message to load the Codex thread before starting voice.";
+      case "already-started":
+        return "A voice call is already open for this thread.";
+      case "signaling":
+        return "Codex could not establish the voice connection.";
+    }
+  }
+}

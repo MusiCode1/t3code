@@ -1,4 +1,11 @@
 import {
+  VoiceCallEvent,
+  VoiceCallInput,
+  VoiceOperationError,
+  VoiceStartInput,
+  VoiceStartResult,
+} from "./voice.ts";
+import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -637,6 +644,9 @@ export const WS_METHODS = {
   serverUpdateSettings: "server.updateSettings",
   serverDiscoverSourceControl: "server.discoverSourceControl",
   serverCheckSecretSource: "server.checkSecretSource",
+  voiceStart: "voice.start",
+  voiceStop: "voice.stop",
+  voiceSubscribe: "voice.subscribe",
   serverSearchAcpRegistry: "server.searchAcpRegistry",
   serverPrepareAcpRegistryAgent: "server.prepareAcpRegistryAgent",
   serverUninstallAcpRegistryManagedBinary: "server.uninstallAcpRegistryManagedBinary",
@@ -1141,6 +1151,27 @@ const WsServerCheckSecretSourceRpc = Rpc.make(WS_METHODS.serverCheckSecretSource
   payload: Schema.Struct({ source: SecretReference }),
   success: SecretSourceCheckResult,
   error: EnvironmentAuthorizationError,
+});
+
+const voiceError = Schema.Union([VoiceOperationError, EnvironmentAuthorizationError]);
+
+const WsVoiceStartRpc = Rpc.make(WS_METHODS.voiceStart, {
+  payload: VoiceStartInput,
+  success: VoiceStartResult,
+  error: voiceError,
+});
+
+const WsVoiceStopRpc = Rpc.make(WS_METHODS.voiceStop, {
+  payload: VoiceCallInput,
+  success: Schema.Void,
+  error: voiceError,
+});
+
+const WsVoiceSubscribeRpc = Rpc.make(WS_METHODS.voiceSubscribe, {
+  payload: VoiceCallInput,
+  success: VoiceCallEvent,
+  error: voiceError,
+  stream: true,
 });
 
 const WsServerSearchAcpRegistryRpc = Rpc.make(WS_METHODS.serverSearchAcpRegistry, {
@@ -2668,6 +2699,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksPairLinkRpc,
   WsServerDiscoverSourceControlRpc,
   WsServerCheckSecretSourceRpc,
+  WsVoiceStartRpc,
+  WsVoiceStopRpc,
+  WsVoiceSubscribeRpc,
   WsServerSearchAcpRegistryRpc,
   WsServerPrepareAcpRegistryAgentRpc,
   WsServerUninstallAcpRegistryManagedBinaryRpc,

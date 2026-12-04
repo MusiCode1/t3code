@@ -1,0 +1,241 @@
+import { useAtomValue } from "@effect/atom-react";
+import {
+  createEnvironmentRpcCommand,
+  createEnvironmentRpcSubscriptionAtomFamily,
+  runAtomCommand,
+} from "@t3tools/client-runtime/state/runtime";
+import { WS_METHODS, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
+import type { MediaStream, RTCPeerConnection } from "react-native-webrtc";
+import { connectionAtomRuntime } from "../../connection/runtime";
+import {
+  acquireAudioSession,
+  isAudioSessionOwner,
+  releaseAudioSession,
+} from "../../lib/audioSession";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { useEnvironmentQuery } from "../../state/query";
+import { useAtomCommand } from "../../state/use-atom-command";
+
+const startVoice = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "voice:start",
+  tag: WS_METHODS.voiceStart,
+});
+const stopVoice = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "voice:stop",
+  tag: WS_METHODS.voiceStop,
+});
+const voiceEvents = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
+  label: "voice:events",
+  tag: WS_METHODS.voiceSubscribe,
+  completeWhen: (event) => event.status !== "started",
+  idleTtlMs: 0,
+});
+
+type Phase =
+  | "idle"
+  | "microphone"
+  | "signaling"
+  | "connecting"
+  | "connected"
+  | "stopping"
+  | "error";
+type Failure = "microphone" | "signaling" | "connection" | "provider" | "not-idle" | "not-loaded";
+interface Call {
+  readonly controller: AbortController;
+  peer?: RTCPeerConnection;
+  microphone?: MediaStream;
+  audio?: ReturnType<typeof acquireAudioSession>;
+  callId?: string;
+  closed: boolean;
+}
+
+function waitForIceGathering(peer: RTCPeerConnection, signal: AbortSignal): Promise<void> {
+  if (peer.iceGatheringState === "complete") return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const clean = () => {
+      clearTimeout(timer);
+      peer.removeEventListener("icegatheringstatechange", change);
+      signal.removeEventListener("abort", abort);
+    };
+    const abort = () => {
+      clean();
+      reject(new Error("ICE gathering interrupted"));
+    };
+    const change = () => {
+      if (peer.iceGatheringState === "complete") {
+        clean();
+        resolve();
+      }
+    };
+    const timer = setTimeout(() => {
+      clean();
+      // The signaling exchange is non-trickle, so send all candidates gathered so far.
+      resolve();
+    }, 5_000);
+    peer.addEventListener("icegatheringstatechange", change);
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
+  });
+}
+
+export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: ThreadId) {
+  const canStart = useAtomValue(startVoice.permissionAtom(environmentId));
+  const options = { reportFailure: false, reportDefect: false };
+  const sendStart = useAtomCommand(startVoice, options);
+  const sendStop = useCallback(
+    (callId: string) =>
+      runAtomCommand(
+        appAtomRegistry,
+        stopVoice,
+        { environmentId, input: { threadId, callId } },
+        { reportFailure: false, reportDefect: false },
+      ),
+    [environmentId, threadId],
+  );
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [dataOpen, setDataOpen] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [callId, setCallId] = useState<string | null>(null);
+  const current = useRef<Call | null>(null);
+  const event = useEnvironmentQuery(
+    callId === null
+      ? null
+      : voiceEvents({
+          environmentId,
+          input: { threadId, callId },
+        }),
+  );
+
+  const closeLocal = useCallback((call: Call) => {
+    if (call.closed) return;
+    call.closed = true;
+    call.controller.abort();
+    call.peer?.close();
+    call.microphone?.getTracks().forEach((track) => track.stop());
+    if (call.audio) void releaseAudioSession(call.audio).catch(() => undefined);
+  }, []);
+
+  const stop = useCallback(
+    async (reason?: Failure) => {
+      const call = current.current;
+      if (call === null || call.closed) return;
+      setPhase("stopping");
+      setCallId(null);
+      setDataOpen(false);
+      closeLocal(call);
+      if (call.callId !== undefined) {
+        const stopped = await sendStop(call.callId);
+        if (stopped._tag === "Failure") reason ??= "provider";
+      }
+      if (current.current === call) {
+        current.current = null;
+        setFailure(reason ?? null);
+        setPhase(reason === undefined ? "idle" : "error");
+      }
+    },
+    [closeLocal, sendStop],
+  );
+
+  // The effect tears down native audio and a server call on backgrounding or unmount.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- responds to app lifecycle and releases native media
+  useEffect(() => {
+    const stopOnBackground = AppState.addEventListener("change", (state) => {
+      if (state === "background") void stop();
+    });
+    return () => {
+      stopOnBackground.remove();
+      const call = current.current;
+      current.current = null;
+      if (call === null || call.closed) return;
+      closeLocal(call);
+      if (call.callId !== undefined) {
+        void sendStop(call.callId);
+      }
+    };
+  }, [closeLocal, sendStop, stop]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- remote terminal event releases the native peer and audio
+  useEffect(() => {
+    if (event.data?.status === "closed") void stop();
+    if (event.data?.status === "error" || event.error !== null) void stop("provider");
+  }, [event.data, event.error, stop]);
+
+  const start = async () => {
+    if (!canStart || current.current !== null) return;
+    const call: Call = { controller: new AbortController(), closed: false };
+    current.current = call;
+    setPhase("microphone");
+    setFailure(null);
+    let failAt: Failure = "microphone";
+    try {
+      const webrtc = await import("react-native-webrtc");
+      if (call.closed) return;
+      call.audio = acquireAudioSession("recording", () => {
+        if (!call.closed) void stop();
+      });
+      if (!isAudioSessionOwner(call.audio)) {
+        await stop("microphone");
+        return;
+      }
+      const microphone = await webrtc.mediaDevices.getUserMedia({ audio: true, video: false });
+      if (call.closed) {
+        microphone.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      call.microphone = microphone;
+      failAt = "signaling";
+      setPhase("signaling");
+      const peer = new webrtc.RTCPeerConnection();
+      call.peer = peer;
+      for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
+      const events = peer.createDataChannel("oai-events");
+      events.addEventListener("open", () => {
+        if (!call.closed) setDataOpen(true);
+      });
+      events.addEventListener("close", () => {
+        if (!call.closed) setDataOpen(false);
+      });
+      peer.addEventListener("iceconnectionstatechange", () => {
+        if (call.closed) return;
+        const ice = peer.iceConnectionState;
+        if (ice === "connected" || ice === "completed") setPhase("connected");
+        else if (ice === "disconnected") setPhase("connecting");
+        else if (ice === "failed") void stop("connection");
+      });
+      await peer.setLocalDescription(await peer.createOffer({}));
+      await waitForIceGathering(peer, call.controller.signal);
+      const offer = peer.localDescription?.sdp;
+      if (call.closed) return;
+      if (!offer) throw new Error("Missing local SDP");
+      const result = await sendStart({ environmentId, input: { threadId, offer } });
+      if (result._tag === "Failure") {
+        if (call.closed) return;
+        const cause = result.cause.reasons.find((reason) => reason._tag === "Fail");
+        const error = cause?.error;
+        if (error?._tag === "VoiceOperationError") {
+          if (error.reason === "not-idle") failAt = "not-idle";
+          if (error.reason === "not-loaded") failAt = "not-loaded";
+        }
+        await stop(failAt);
+        return;
+      }
+      call.callId = result.value.callId;
+      if (call.closed) {
+        await sendStop(call.callId);
+        return;
+      }
+      setCallId(call.callId);
+      setPhase("connecting");
+      failAt = "connection";
+      await peer.setRemoteDescription(
+        new webrtc.RTCSessionDescription({ type: "answer", sdp: result.value.answer }),
+      );
+    } catch {
+      if (!call.closed) await stop(failAt);
+    }
+  };
+
+  return { canStart, phase, dataOpen, failure, start, stop };
+}

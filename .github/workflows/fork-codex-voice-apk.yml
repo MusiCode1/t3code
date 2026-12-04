@@ -1,0 +1,99 @@
+name: Build Codex Live experiment APKs
+
+on:
+  push:
+    branches: [live/codex-voice-poc]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codex-live-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Android ${{ matrix.abi }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        abi: [x86_64, arm64-v8a]
+    env:
+      APP_VARIANT: production
+      T3CODE_ANDROID_FORK_BUILD: "1"
+      T3CODE_ANDROID_VOICE_EXPERIMENT: "1"
+      T3CODE_ANDROID_VERSION_CODE: ${{ github.run_number }}
+      MOBILE_VERSION_POLICY: appVersion
+      EXPO_NO_DOTENV: "1"
+      EXPO_NO_TELEMETRY: "1"
+      CI: "1"
+      NODE_OPTIONS: --max-old-space-size=3072
+      ANDROID_ABI: ${{ matrix.abi }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: |
+            args:
+              - --filter=@t3tools/mobile...
+              - --filter=@t3tools/scripts...
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Generate the Android project
+        working-directory: apps/mobile
+        run: vp exec expo prebuild --clean --platform android --no-install
+
+      - name: Build APK with an embedded bundle
+        working-directory: apps/mobile/android
+        run: >-
+          ./gradlew :app:assembleRelease
+          -PreactNativeArchitectures="$ANDROID_ABI"
+          --no-daemon --max-workers=2
+          "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g"
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          output="voice-apk"
+          mkdir -p "$output"
+          apk="$output/T3-Code-RTL-Live-$ANDROID_ABI.apk"
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$apk"
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/voice-badging.txt"
+          grep "^package: name='com.ttv20.t3code.rtl.live'" "$RUNNER_TEMP/voice-badging.txt"
+          grep "^native-code: '$ANDROID_ABI'" "$RUNNER_TEMP/voice-badging.txt"
+          grep "uses-permission: name='android.permission.RECORD_AUDIO'" "$RUNNER_TEMP/voice-badging.txt"
+          if grep -Eq '^application-debuggable|android\.permission\.CAMERA' "$RUNNER_TEMP/voice-badging.txt"; then
+            exit 1
+          fi
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/voice-apk-files.txt"
+          grep -Fx 'assets/index.android.bundle' "$RUNNER_TEMP/voice-apk-files.txt"
+          cd "$output"
+          sha256sum ./*.apk > SHA256SUMS
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: codex-live-android-${{ matrix.abi }}
+          path: voice-apk/*
+          retention-days: 7
+          if-no-files-found: error

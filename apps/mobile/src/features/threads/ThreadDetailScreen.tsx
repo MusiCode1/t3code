@@ -1,3 +1,4 @@
+import { CodexRealtimeVoiceRow } from "./CodexRealtimeVoiceRow";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import { type LegendListRef } from "@legendapp/list/react-native";
@@ -1550,6 +1551,17 @@ function ThreadDetailBody(
   return (
     <View className="flex-1" onLayout={handleScreenLayout}>
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
+      {Platform.OS === "android" &&
+      showContent &&
+      !props.draftMode &&
+      props.serverConfig?.environment.capabilities.codexRealtimeVoice === true &&
+      providerSubagentProvider?.driver === "codex" &&
+      !isProviderSubagent ? (
+        <CodexRealtimeVoiceRow
+          environmentId={props.environmentId}
+          threadId={props.selectedThread.id}
+        />
+      ) : null}
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
       {props.draftMode ? (
         props.draftMode.content(

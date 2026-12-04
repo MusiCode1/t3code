@@ -12,6 +12,8 @@ process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
 const isAndroidForkBuild = repoEnv.T3CODE_ANDROID_FORK_BUILD === "1";
+const isAndroidVoiceExperiment =
+  isAndroidForkBuild && repoEnv.T3CODE_ANDROID_VOICE_EXPERIMENT === "1";
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
   process.env.MOBILE_VERSION_POLICY ??
@@ -241,10 +243,10 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 // Match iOS PostScript names on Android so RN and the native composer share fonts before runtime loading.
 
 const config: ExpoConfig = {
-  name: variant.appName,
+  name: isAndroidVoiceExperiment ? "T3 Code RTL Live" : variant.appName,
   slug: "t3-code",
   platforms: ["ios", "android"],
-  scheme: variant.scheme,
+  scheme: isAndroidVoiceExperiment ? "t3code-rtl-live" : variant.scheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.4.1",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
@@ -306,7 +308,11 @@ const config: ExpoConfig = {
   },
   android: {
     icon: variant.assets.appIcon,
-    package: isAndroidForkBuild ? "com.ttv20.t3code.rtl" : variant.androidPackage,
+    package: isAndroidVoiceExperiment
+      ? "com.ttv20.t3code.rtl.live"
+      : isAndroidForkBuild
+        ? "com.ttv20.t3code.rtl"
+        : variant.androidPackage,
     ...(isAndroidForkBuild
       ? { versionCode: Number(repoEnv.T3CODE_ANDROID_VERSION_CODE ?? "1") }
       : {}),
@@ -324,7 +330,11 @@ const config: ExpoConfig = {
     // JS back dispatch needs RN's Android 16 shim and withAndroidPredictiveBackCompat on Android 13-15.
     predictiveBackGestureEnabled: true,
     // expo-sensors declares this for its pedometer, which the app does not use.
-    blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
+    blockedPermissions: [
+      "android.permission.ACTIVITY_RECOGNITION",
+      ...(isAndroidVoiceExperiment ? ["android.permission.CAMERA"] : []),
+    ],
+    ...(isAndroidVoiceExperiment ? { permissions: ["android.permission.RECORD_AUDIO"] } : {}),
     intentFilters: [
       {
         action: "VIEW",
