@@ -340,7 +340,7 @@ const stagePlatformPackage = Effect.fn("stagePlatformPackage")(function* (input:
     ? {
         ...platformManifest,
         name: NPM_LAUNCHER_PACKAGE_NAME,
-        repository: { ...platformManifest.repository, url: "https://github.com/ttv20/t3code" },
+        repository: { ...platformManifest.repository, url: "https://github.com/MusiCode1/t3code" },
         bin: { t3: `./runtime/${executableName}` },
         files: ["runtime"],
       }
@@ -352,7 +352,7 @@ const stagePlatformPackage = Effect.fn("stagePlatformPackage")(function* (input:
   yield* fs.writeFileString(
     path.join(contentDir, "README.md"),
     input.standalone
-      ? `# Patched T3 Code (${input.key})\n\nSelf-contained server and web UI. Install this tarball with npm or Bun, then run \`t3\`.\n\nSource: https://github.com/ttv20/t3code\n`
+      ? `# Patched T3 Code (${input.key})\n\nSelf-contained server and web UI. Install this tarball with npm or Bun, then run \`t3\`.\n\nSource: https://github.com/MusiCode1/t3code\n`
       : npmPlatformPackageReadme(input.key),
   );
   // npm tarballs root everything under `package/`.

@@ -1,0 +1,90 @@
+name: Sync patched from ttv20
+
+# Merges ttv20/t3code patched into this fork's patched once a day, then starts the fork build.
+# A conflict or a rejected push opens an issue and leaves patched unchanged.
+# Pushing merges that change .github/workflows needs a token with the workflow scope in the
+# SYNC_TOKEN secret; GITHUB_TOKEN cannot update workflow files.
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+  issues: write
+
+concurrency:
+  group: fork-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository != 'ttv20/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: patched
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+
+      - id: merge
+        name: Merge ttv20 patched
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags https://github.com/ttv20/t3code.git patched
+          incoming=$(git rev-parse FETCH_HEAD)
+          echo "incoming=$incoming" >> "$GITHUB_OUTPUT"
+          if git merge-base --is-ancestor "$incoming" HEAD; then
+            echo "result=current" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git merge --no-edit -m "chore: merge ttv20 patched ($(git rev-parse --short "$incoming"))" "$incoming"; then
+            git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt"
+            git merge --abort
+            echo "result=conflict" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git push origin HEAD:patched; then
+            echo "result=push-failed" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "result=merged" >> "$GITHUB_OUTPUT"
+
+      - name: Start the fork build
+        if: steps.merge.outputs.result == 'merged'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A push made with GITHUB_TOKEN does not trigger other workflows.
+        run: gh workflow run fork-build.yml --ref patched --repo "$GITHUB_REPOSITORY"
+
+      - name: Report a failed sync
+        if: steps.merge.outputs.result == 'conflict' || steps.merge.outputs.result == 'push-failed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.merge.outputs.result }}
+          INCOMING: ${{ steps.merge.outputs.incoming }}
+        shell: bash
+        run: |
+          {
+            echo "The daily sync could not merge ttv20/t3code patched at \`$INCOMING\` ($RESULT)."
+            echo
+            if [ -s "$RUNNER_TEMP/conflicts.txt" ]; then
+              echo "Conflicting files:"
+              sed 's/^/- `/; s/$/`/' "$RUNNER_TEMP/conflicts.txt"
+            else
+              echo "The merge succeeded but the push was rejected. If the merge changes workflow files, add a SYNC_TOKEN secret with the workflow scope."
+            fi
+            echo
+            echo "Run: [${GITHUB_RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+          } > "$RUNNER_TEMP/issue.md"
+          cat "$RUNNER_TEMP/issue.md" >> "$GITHUB_STEP_SUMMARY"
+          # Forks start with issues disabled; the failed run still notifies the owner.
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Sync from ttv20 failed: $RESULT" --body-file "$RUNNER_TEMP/issue.md" \
+            || echo "::warning::Could not open an issue; see the run summary."
+          exit 1

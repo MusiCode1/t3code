@@ -32,7 +32,7 @@ describe("cliRelease", () => {
 
   it("resolves download URLs under the tagged release, honoring a mirror", () => {
     expect(cliReleaseDownloadBaseUrl("1.2.3")).toBe(
-      "https://github.com/ttv20/t3code/releases/download/v1.2.3",
+      "https://github.com/MusiCode1/t3code/releases/download/v1.2.3",
     );
     expect(cliReleaseDownloadBaseUrl("1.2.3", "https://mirror.example/t3/")).toBe(
       "https://mirror.example/t3/v1.2.3",
@@ -81,14 +81,14 @@ describe("cliRelease", () => {
 
   it("pages through the release index at the largest page GitHub allows", () => {
     expect(cliReleaseIndexPageUrl(1)).toBe(
-      "https://api.github.com/repos/ttv20/t3code/releases?per_page=100&page=1",
+      "https://api.github.com/repos/MusiCode1/t3code/releases?per_page=100&page=1",
     );
     expect(cliReleaseIndexPageUrl(3)).toContain("page=3");
   });
 
   it("looks up the exact version in the fork's release feed", () => {
     expect(cliReleaseTagUrl("1.2.3-nightly.20261014.12")).toBe(
-      "https://api.github.com/repos/ttv20/t3code/releases/tags/v1.2.3-nightly.20261014.12",
+      "https://api.github.com/repos/MusiCode1/t3code/releases/tags/v1.2.3-nightly.20261014.12",
     );
   });
 });

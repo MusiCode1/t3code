@@ -53,7 +53,7 @@ describe("forkReleasePublishedAtom", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const request = new Request(fetchMock.mock.calls[0]?.[0] ?? "", fetchMock.mock.calls[0]?.[1]);
       expect(request.url).toBe(
-        `https://api.github.com/repos/ttv20/t3code/releases/tags/v${version}`,
+        `https://api.github.com/repos/MusiCode1/t3code/releases/tags/v${version}`,
       );
       expect(request.headers.get("traceparent")).toBeNull();
       expect(request.headers.get("b3")).toBeNull();
@@ -69,7 +69,7 @@ describe("forkReleasePublishedAtom", () => {
       expect(yield* lookupForkTrackRelease("nightly")).toEqual({ version });
       const index = new Request(fetchMock.mock.calls[0]?.[0] ?? "", fetchMock.mock.calls[0]?.[1]);
       expect(index.url).toBe(
-        "https://api.github.com/repos/ttv20/t3code/releases?per_page=100&page=1",
+        "https://api.github.com/repos/MusiCode1/t3code/releases?per_page=100&page=1",
       );
       fetchMock.mockImplementation(async () => Response.json([]));
       expect(yield* lookupForkTrackRelease("latest")).toBeNull();

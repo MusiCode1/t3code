@@ -22,7 +22,7 @@ describe("environment release checks", () => {
       "0.0.46-nightly.20261008.11",
     );
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://api.github.com/repos/ttv20/t3code/releases?per_page=100&page=1",
+      "https://api.github.com/repos/MusiCode1/t3code/releases?per_page=100&page=1",
       { signal },
     );
   });
