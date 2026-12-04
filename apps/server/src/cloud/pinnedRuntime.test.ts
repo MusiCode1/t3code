@@ -621,7 +621,8 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
           authorization: request.headers.authorization,
         });
         if (
-          request.url === "https://api.github.com/repos/MusiCode1/t3code/releases?per_page=100&page=1"
+          request.url ===
+          "https://api.github.com/repos/MusiCode1/t3code/releases?per_page=100&page=1"
         ) {
           return Effect.succeed(
             HttpClientResponse.fromWeb(
