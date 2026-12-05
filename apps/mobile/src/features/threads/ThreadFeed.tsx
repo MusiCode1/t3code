@@ -139,6 +139,7 @@ import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { textDirection } from "@t3tools/shared/textDirection";
+import { startsWithRtlLetter } from "@t3tools/client-runtime/markdown-direction";
 import { useIsFocused } from "@react-navigation/native";
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType } from "../../native/native-layout-metrics";
@@ -2351,6 +2352,14 @@ function renderFeedEntry(
     if (message.voiceSource === "conversation") {
       // Same word-vote rule as the web composer, so a Hebrew line led by an English term stays RTL.
       const direction = textDirection(message.text);
+      // Android's Text resolves paragraph direction from the first strong letter; a leading
+      // mark makes it follow the vote, as markdownWithNativeDirections does for Markdown.
+      const directionMark =
+        direction && (direction === "rtl") !== startsWithRtlLetter(message.text)
+          ? direction === "rtl"
+            ? "\u200f"
+            : "\u200e"
+          : "";
       return (
         <View className={cn("mb-2 gap-1 px-2", isUser && "items-end")}>
           <Text className="text-start text-2xs font-t3-medium text-foreground-muted">
@@ -2360,7 +2369,7 @@ function renderFeedEntry(
             className="text-sm"
             style={direction ? { direction, writingDirection: direction } : undefined}
           >
-            {message.text}
+            {directionMark + message.text}
           </ContentText>
         </View>
       );
