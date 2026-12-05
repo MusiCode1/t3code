@@ -62,6 +62,8 @@ interface Call {
   captionSequence: number;
 }
 
+const loadWebRtc = () => import("react-native-webrtc");
+
 function waitForIceGathering(peer: RTCPeerConnection, signal: AbortSignal): Promise<void> {
   if (peer.iceGatheringState === "complete") return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -139,7 +141,7 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       closeLocal(call);
       if (call.callId !== undefined) {
         const stopped = await sendStop(call.callId);
-        if (stopped._tag === "Failure") reason ??= "provider";
+        if (stopped._tag === "Failure") reason = reason ?? "provider";
       }
       if (current.current === call) {
         current.current = null;
@@ -182,8 +184,8 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
     setPhase("microphone");
     setFailure(null);
     let failAt: Failure = "microphone";
-    try {
-      const webrtc = await import("react-native-webrtc");
+    const connect = async () => {
+      const webrtc = await loadWebRtc();
       if (call.closed) return;
       call.audio = acquireAudioSession("recording", () => {
         if (!call.closed) void stop();
@@ -222,7 +224,10 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       await waitForIceGathering(peer, call.controller.signal);
       const offer = peer.localDescription?.sdp;
       if (call.closed) return;
-      if (!offer) throw new Error("Missing local SDP");
+      if (!offer) {
+        await stop("signaling");
+        return;
+      }
       const result = await sendStart({ environmentId, input: { threadId, offer } });
       if (result._tag === "Failure") {
         if (call.closed) return;
@@ -243,9 +248,10 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       await peer.setRemoteDescription(
         new webrtc.RTCSessionDescription({ type: "answer", sdp: result.value.answer }),
       );
-    } catch {
+    };
+    await connect().catch(async () => {
       if (!call.closed) await stop(failAt);
-    }
+    });
   };
 
   const toggleMute = () => {
