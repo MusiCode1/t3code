@@ -336,6 +336,7 @@ interface TerminalSessionState {
   cols: number;
   rows: number;
   process: PtyAdapter.PtyProcess | null;
+  sandboxUnit?: string | undefined;
   shell: string | null;
   unsubscribeData: (() => void) | null;
   unsubscribeExit: (() => void) | null;
@@ -380,6 +381,7 @@ type DrainProcessEventAction =
   | {
       type: "exit";
       process: PtyAdapter.PtyProcess | null;
+      sandboxUnit: string | undefined;
       threadId: string;
       terminalId: string;
       sequence: number;
@@ -2878,6 +2880,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         }
 
         const process = session.process;
+        const sandboxUnit = session.sandboxUnit;
+        session.sandboxUnit = undefined;
         cleanupProcessHandles(session);
         session.process = null;
         releasePaste(process);
@@ -2900,6 +2904,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         return {
           type: "exit",
           process,
+          sandboxUnit,
           threadId: session.threadId,
           terminalId: session.terminalId,
           sequence: eventStamp.sequence,
@@ -2928,6 +2933,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       }
 
       yield* clearKillFiber(action.process);
+      if (action.sandboxUnit !== undefined) yield* agentScope.stop(action.sandboxUnit);
       yield* unregisterTerminal({
         threadId: action.threadId,
         terminalId: action.terminalId,
@@ -2948,11 +2954,13 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   const stopProcess = Effect.fn("terminal.stopProcess")(function* (session: TerminalSessionState) {
     const process = session.process;
     if (!process) return;
+    const sandboxUnit = session.sandboxUnit;
 
     const updatedAt = yield* nowIso;
     yield* modifyManagerState((state) => {
       cleanupProcessHandles(session);
       session.process = null;
+      session.sandboxUnit = undefined;
       releasePaste(process);
       session.pid = null;
       session.hasRunningSubprocess = false;
@@ -2972,6 +2980,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       terminalId: session.terminalId,
     });
     yield* startKillEscalation(process, session.threadId, session.terminalId);
+    if (sandboxUnit !== undefined) yield* agentScope.stop(sandboxUnit);
     yield* evictInactiveSessionsIfNeeded();
   });
 
@@ -2982,7 +2991,12 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     index = 0,
     lastError: PtyAdapter.PtySpawnError | Cause.TimeoutError | null = null,
   ): Effect.fn.Return<
-    { process: PtyAdapter.PtyProcess; shell: string; shellLabel: string },
+    {
+      process: PtyAdapter.PtyProcess;
+      shell: string;
+      shellLabel: string;
+      sandboxUnit?: string | undefined;
+    },
     PtyAdapter.PtySpawnError | Cause.TimeoutError
   > {
     const candidate = shellCandidates[index];
@@ -3045,6 +3059,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         command: lookup.success,
         args: candidate.args ?? [],
         name: "terminal",
+        terminalThreadId: session.threadId,
+        cwd: session.cwd,
         env: spawnEnv,
         survivesRestart: true,
       })
@@ -3066,6 +3082,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         process: attempt.success,
         shell: candidate.shell,
         shellLabel: formatShellCandidate(candidate),
+        sandboxUnit: agentScope.sandboxActive === true ? launch.unit : undefined,
       };
     }
 
@@ -3186,6 +3203,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             };
             yield* modifyManagerState((state) => {
               session.process = ptyProcess;
+              session.sandboxUnit = spawnResult.sandboxUnit;
               session.shell = spawnResult.shell;
               session.pid = processPid;
               session.status = "running";
