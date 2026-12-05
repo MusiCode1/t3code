@@ -3778,6 +3778,12 @@ const make = Effect.gen(function* () {
       } satisfies OrchestratorMcpThreadListResult;
     }),
     readThread: Effect.fn("OrchestratorMcpService.readThread")(function* (scope, input) {
+      if (scope.sandboxReadOnly === true && scope.thread?.threadId !== input.threadId) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "An OpenShell sandbox can only read its own thread.",
+        });
+      }
       const runLimit = input.runLimit ?? DEFAULT_THREAD_RUN_LIMIT;
       const { parent, target, shell, runCount } = yield* loadReadableThread(
         scope,
@@ -3800,7 +3806,11 @@ const make = Effect.gen(function* () {
         })
         .pipe(Effect.mapError(threadManagementFailure));
       const messageIdsByThread = new Map<ThreadId, Array<MessageId>>();
-      for (const row of timeline.items) {
+      const readableItems =
+        scope.sandboxReadOnly === true
+          ? timeline.items.filter((row) => row.sourceThreadId === input.threadId)
+          : timeline.items;
+      for (const row of readableItems) {
         if (row.item.type !== "user_message" && row.item.type !== "assistant_message") continue;
         const ids = messageIdsByThread.get(row.sourceThreadId) ?? [];
         ids.push(row.item.messageId);
@@ -3840,7 +3850,7 @@ const make = Effect.gen(function* () {
           earlierPosition: null,
           note: THREAD_READ_TRUNCATED_NOTE,
         },
-        timeline.items.map((row) => ({
+        readableItems.map((row) => ({
           row,
           maxChars,
           messagesByThreadId,
@@ -3848,7 +3858,7 @@ const make = Effect.gen(function* () {
         })),
         newestFirst,
       );
-      const page = timeline.items.slice(start, start + items.length);
+      const page = readableItems.slice(start, start + items.length);
       const returnedRunIds = new Set(
         page.filter((row) => row.sourceThreadId === target.thread.id).map((row) => row.item.runId),
       );
@@ -3903,9 +3913,17 @@ const make = Effect.gen(function* () {
         thread,
         recentRuns,
         items,
-        nextPosition: items.at(-1)?.position ?? null,
-        hasMore: timeline.hasMore || (!newestFirst && items.length < timeline.items.length),
-        earlierPosition: timeline.hasEarlier || start > 0 ? (items[0]?.position ?? null) : null,
+        nextPosition:
+          items.at(-1)?.position ??
+          (scope.sandboxReadOnly === true ? timeline.items.at(-1)?.position : undefined) ??
+          null,
+        hasMore: timeline.hasMore || (!newestFirst && items.length < readableItems.length),
+        earlierPosition:
+          timeline.hasEarlier || start > 0
+            ? (items[0]?.position ??
+              (scope.sandboxReadOnly === true ? timeline.items[0]?.position : undefined) ??
+              null)
+            : null,
         ...(items.some((item) => item.textTruncated) ? { note: THREAD_READ_TRUNCATED_NOTE } : {}),
       } satisfies OrchestratorMcpThreadReadResult;
     }),

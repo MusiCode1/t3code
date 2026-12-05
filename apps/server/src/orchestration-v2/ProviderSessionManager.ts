@@ -709,21 +709,26 @@ export const layerWithOptions = (
               threadId,
               Effect.gen(function* () {
                 // Live providers build MCP clients once; reuse credentials across workspace handoffs.
+                const sandboxReadOnly = agentScope.sandboxActive === true;
                 const {
                   browser: browserToolsAvailable,
                   device: deviceToolsAvailable,
                   tools,
-                } = yield* agentAccessSettings(threadId);
+                } = sandboxReadOnly
+                  ? { browser: false, device: false, tools: EMPTY_MCP_PROVIDER_SESSION_TOOLS }
+                  : yield* agentAccessSettings(threadId);
                 const capabilities = new Set<
                   import("../mcp/McpInvocationContext.ts").McpCapability
                 >(["orchestration", "worktree", "pull-requests", "issues"]);
                 if (browserToolsAvailable) capabilities.add("preview");
                 if (deviceToolsAvailable) capabilities.add("device");
-                const backgroundWait = yield* registry.get(providerInstanceId).pipe(
-                  Effect.flatMap((adapter) => adapter.getCapabilities()),
-                  Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
-                  Effect.option,
-                );
+                const backgroundWait = sandboxReadOnly
+                  ? Option.some(false)
+                  : yield* registry.get(providerInstanceId).pipe(
+                      Effect.flatMap((adapter) => adapter.getCapabilities()),
+                      Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
+                      Effect.option,
+                    );
                 if (Option.getOrElse(backgroundWait, () => false)) {
                   capabilities.add("background-wait");
                 }
@@ -750,6 +755,7 @@ export const layerWithOptions = (
                     resolved !== undefined &&
                     resolved.thread.threadId === threadId &&
                     resolved.thread.providerInstanceId === providerInstanceId &&
+                    (resolved.sandboxReadOnly === true) === sandboxReadOnly &&
                     resolved.capabilities.has("preview") === browserToolsAvailable &&
                     resolved.capabilities.has("device") === deviceToolsAvailable &&
                     // A failed capability read cannot tell that the live credential is wrong.
@@ -3483,6 +3489,21 @@ export const layerWithOptions = (
                 instanceId: input.modelSelection.instanceId,
                 expectedDriver: input.expectedDriver,
               };
+              if (agentScope.sandboxActive === true) {
+                const adapter = yield* lookupAdapter(target);
+                if (
+                  adapter.driver !== "claudeAgent" ||
+                  cwd === null ||
+                  (existing !== undefined && !existing.attachedThreadIds.has(input.threadId))
+                ) {
+                  return yield* new ProviderSessionOpenError({
+                    instanceId: target.instanceId,
+                    providerSessionId: target.providerSessionId,
+                    cause:
+                      "OpenShell requires a native Claude session and a workspace dedicated to this thread.",
+                  });
+                }
+              }
               if (existing !== undefined) {
                 yield* checkDriver(target, existing.runtime.driver);
                 const attached = existing.attachedThreadIds.has(input.threadId);
