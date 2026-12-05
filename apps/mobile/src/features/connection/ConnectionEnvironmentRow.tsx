@@ -19,6 +19,7 @@ import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
+import { useAccessReconnect } from "../../connection/useAccessReconnect";
 import { environmentPresentations } from "../../state/presentation";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
 import { serverEnvironment } from "../../state/server";
@@ -81,6 +82,10 @@ export function ConnectionEnvironmentRow(props: {
   const statusLabel = connectionStatusLabel(props.environment, m);
   const statusTraceId = enabled ? props.environment.connectionErrorTraceId : null;
   const hasConnectionFailure = enabled && props.environment.connectionError !== null;
+  const needsAccessReconnect = useAccessReconnect(
+    enabled && !props.environment.isRelayManaged ? props.environment.displayUrl : null,
+    hasConnectionFailure || props.environment.connectionState === "error",
+  );
   const freeze = enabled
     ? hostFreezeNotice(props.environment.environmentLabel, serverConfig?.lastEventLoopStall, m)
     : null;
@@ -210,6 +215,16 @@ export function ConnectionEnvironmentRow(props: {
           />
         </Pressable>
       </View>
+
+      {needsAccessReconnect ? (
+        <View className="items-start px-4 pb-3">
+          <Button
+            label={gt`Reconnect environment`}
+            tone="secondary"
+            onPress={() => props.onReconnect(props.environment.environmentId)}
+          />
+        </View>
+      ) : null}
 
       {/* Opens in place without a resize or fade: those animations held the details back for
           about half a second on slower Android phones. */}

@@ -40,7 +40,12 @@ export async function getAccessToken(url: string): Promise<string | null> {
     const token = await native.load(await storageKey(origin, native));
     if (!configured.has(origin)) {
       configured.set(origin, token);
-      native.setTransportToken(origin, token, token ? expiry(token) : 0);
+      const expiresAt = token ? expiry(token) : 0;
+      native.setTransportToken(origin, token, expiresAt);
+      if (token) {
+        // Stream WebViews also wait for an explicit cookie sync before their first socket.
+        await native.setWebViewCookie(origin, token, expiresAt).catch(() => undefined);
+      }
     }
   }
   const token = configured.get(origin);
@@ -58,6 +63,14 @@ export async function hasAccessSession(url: string): Promise<boolean> {
   if (!origin) return false;
   await getAccessToken(origin);
   return Boolean(configured.get(origin));
+}
+
+export async function accessSessionExpiry(url: string): Promise<number | null> {
+  const origin = native && secureOrigin(url);
+  if (!origin) return null;
+  await getAccessToken(origin);
+  const token = configured.get(origin);
+  return token ? expiry(token) : null;
 }
 
 export async function syncAccessCookie(url: string): Promise<void> {
