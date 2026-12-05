@@ -244,7 +244,8 @@ const make = Effect.gen(function* () {
                           modelSelection: thread.modelSelection,
                           session,
                           handoff,
-                          isCurrent: () => calls.get(threadId) === call && !call.closing,
+                          isCurrent: () =>
+                            calls.get(threadId) === call && !call.closing && handoff.isCurrent(),
                           matchesPolicy: (current) =>
                             current.runtimeMode === policy.runtimeMode &&
                             current.interactionMode === policy.interactionMode &&
@@ -253,7 +254,7 @@ const make = Effect.gen(function* () {
                             current.sandboxPolicy === undefined,
                         });
                         let adopted = yield* adopt;
-                        if (adopted === undefined && !call.closing) {
+                        if (adopted === undefined && !call.closing && handoff.isCurrent()) {
                           const { runs } = yield* projection.getThreadRecords(threadId, ["runs"], {
                             runStatuses: activeRunStatuses,
                           });

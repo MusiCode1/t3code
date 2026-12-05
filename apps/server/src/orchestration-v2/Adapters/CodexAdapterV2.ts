@@ -5619,6 +5619,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               nativeTurnId,
               deliver: handler(payload).pipe(Effect.ignore),
               ...(evidence === undefined ? {} : { evidence }),
+              ...(method === "turn/completed" ? { terminal: true } : {}),
             });
           });
 
@@ -6001,13 +6002,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const gated = yield* voiceTurns.begin({
                 nativeThreadId: payload.threadId,
                 nativeTurnId: payload.turn.id,
-                adopt: (item) =>
+                adopt: (item, isCurrent) =>
                   voiceInput
                     .adoptHandoff({
                       nativeTurnId: payload.turn.id,
                       nativeItemId: item.id,
                       text: item.text,
                       startedAt,
+                      isCurrent,
                       register: (turnInput) =>
                         registerRootTurn({
                           turnInput,

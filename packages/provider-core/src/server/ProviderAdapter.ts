@@ -783,6 +783,7 @@ export interface ProviderAdapterV2VoiceHandoff {
   readonly nativeItemId: string;
   readonly text: string;
   readonly startedAt: DateTime.Utc;
+  readonly isCurrent: () => boolean;
   readonly register: (
     input: ProviderAdapterV2TurnInput,
   ) => Effect.Effect<void, ProviderAdapterV2Error>;

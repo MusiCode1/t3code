@@ -89,3 +89,50 @@ it.effect("expires an unverified root and discards buffered notifications", () =
     yield* Deferred.await(rejected);
   }),
 );
+
+it.effect.each([false, true])(
+  "bounds a candidate buffer after evidence (committed=%s)",
+  (committed) =>
+    Effect.gen(function* () {
+      const gate = makeCodexVoiceTurnGate(yield* Effect.scope);
+      const entered = yield* Deferred.make<void>();
+      const registration = yield* Deferred.make<void>();
+      const terminal = yield* Deferred.make<void>();
+      const rejected = yield* Deferred.make<void>();
+      yield* gate.begin({
+        ...turn,
+        adopt: (_item, isCurrent) =>
+          Effect.gen(function* () {
+            expect(isCurrent()).toBe(true);
+            yield* Deferred.succeed(entered, undefined);
+            yield* Deferred.await(registration);
+            expect(isCurrent()).toBe(false);
+            return committed;
+          }),
+        reject: Deferred.succeed(rejected, undefined).pipe(Effect.asVoid),
+      });
+      yield* gate.route({
+        ...turn,
+        deliver: Effect.void,
+        evidence: { id: "input", text: "count files" },
+      });
+      yield* Deferred.await(entered);
+      yield* Effect.forEach(Array.from({ length: 256 }), () =>
+        gate.route({ ...turn, deliver: Effect.void }),
+      );
+      yield* gate.route({
+        ...turn,
+        terminal: true,
+        deliver: Deferred.succeed(terminal, undefined).pipe(Effect.asVoid),
+      });
+      yield* Deferred.succeed(registration, undefined);
+      if (committed) {
+        yield* Deferred.await(terminal);
+        expect(yield* Deferred.isDone(rejected)).toBe(false);
+      } else {
+        yield* TestClock.adjust("4 seconds");
+        yield* Deferred.await(rejected);
+        expect(yield* Deferred.isDone(terminal)).toBe(false);
+      }
+    }),
+);

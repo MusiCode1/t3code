@@ -13,6 +13,8 @@ interface Candidate {
   readonly evidence: Deferred.Deferred<VoiceHandoffItem | null>;
   readonly registered: Deferred.Deferred<boolean>;
   readonly textOwner: Deferred.Deferred<Effect.Effect<void>>;
+  overflowed: boolean;
+  terminal?: Effect.Effect<void>;
 }
 
 const maxPendingTurns = 32;
@@ -27,7 +29,7 @@ export function makeCodexVoiceTurnGate(scope: Scope.Scope) {
   const begin = Effect.fn("CodexVoiceTurnGate.begin")(function* (input: {
     readonly nativeThreadId: string;
     readonly nativeTurnId: string;
-    readonly adopt: (item: VoiceHandoffItem) => Effect.Effect<boolean>;
+    readonly adopt: (item: VoiceHandoffItem, isCurrent: () => boolean) => Effect.Effect<boolean>;
     readonly reject: Effect.Effect<void>;
   }) {
     if (turns.has(input.nativeTurnId)) return true;
@@ -38,8 +40,10 @@ export function makeCodexVoiceTurnGate(scope: Scope.Scope) {
       evidence: yield* Deferred.make<VoiceHandoffItem | null>(),
       registered: yield* Deferred.make<boolean>(),
       textOwner: yield* Deferred.make<Effect.Effect<void>>(),
+      overflowed: false,
     };
     turns.set(input.nativeTurnId, candidate);
+    const isCurrent = () => handoff(input.nativeTurnId) === candidate && !candidate.overflowed;
     yield* Effect.gen(function* () {
       const owner = yield* Effect.race(
         Deferred.await(candidate.evidence).pipe(
@@ -57,7 +61,7 @@ export function makeCodexVoiceTurnGate(scope: Scope.Scope) {
         yield* owner.register;
         adopted = true;
       } else if (owner?.item) {
-        adopted = yield* input.adopt(owner.item);
+        adopted = isCurrent() && (yield* input.adopt(owner.item, isCurrent));
         if (!adopted) {
           const text = yield* Deferred.await(candidate.textOwner).pipe(
             Effect.timeout(deadline),
@@ -77,11 +81,18 @@ export function makeCodexVoiceTurnGate(scope: Scope.Scope) {
       }
       while (true) {
         const queued = candidate.queued.shift();
-        if (queued === undefined) {
-          turns.delete(input.nativeTurnId);
-          return;
+        if (queued !== undefined) {
+          yield* queued;
+          continue;
         }
-        yield* queued;
+        if (candidate.terminal !== undefined) {
+          const terminal = candidate.terminal;
+          delete candidate.terminal;
+          yield* terminal;
+          continue;
+        }
+        turns.delete(input.nativeTurnId);
+        return;
       }
     }).pipe(
       Effect.ensuring(
@@ -117,12 +128,24 @@ export function makeCodexVoiceTurnGate(scope: Scope.Scope) {
       readonly nativeTurnId: string;
       readonly deliver: Effect.Effect<void>;
       readonly evidence?: VoiceHandoffItem | null;
+      readonly terminal?: true;
     }) =>
       Effect.suspend(() => {
         const candidate = handoff(input.nativeTurnId);
         if (candidate?.nativeThreadId !== input.nativeThreadId) return input.deliver;
-        if (candidate.queued.length >= maxPendingNotifications) {
-          return Deferred.succeed(candidate.evidence, null).pipe(Effect.asVoid);
+        if (candidate.overflowed || candidate.queued.length >= maxPendingNotifications) {
+          // A time-of-check race can leave an adopted run. Reserve its terminal notification.
+          if (input.terminal) candidate.terminal ??= input.deliver;
+          if (candidate.overflowed) return Effect.void;
+          candidate.overflowed = true;
+          return Deferred.succeed(candidate.evidence, null).pipe(
+            Effect.andThen(
+              Effect.logWarning("codex.voice.handoff-buffer-limit", {
+                nativeThreadId: input.nativeThreadId,
+                nativeTurnId: input.nativeTurnId,
+              }),
+            ),
+          );
         }
         candidate.queued.push(input.deliver);
         return input.evidence === undefined
