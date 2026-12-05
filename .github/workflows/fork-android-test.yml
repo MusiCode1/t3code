@@ -1,8 +1,6 @@
 name: Build signed Android test APK
 
 on:
-  push:
-    branches: [task/t3-access-mobile]
   workflow_dispatch:
     inputs:
       version:
@@ -22,8 +20,8 @@ jobs:
     uses: ./.github/workflows/fork-android.yml
     with:
       ref: ${{ github.sha }}
-      version: ${{ inputs.version || '2.4.1-access-test' }}
-      version_code: ${{ inputs.version_code || '1002' }}
+      version: ${{ inputs.version }}
+      version_code: ${{ inputs.version_code }}
       publish_release: false
     secrets:
       T3CODE_ANDROID_KEYSTORE_BASE64: ${{ secrets.T3CODE_ANDROID_KEYSTORE_BASE64 }}
