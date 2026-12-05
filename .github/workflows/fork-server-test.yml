@@ -1,0 +1,86 @@
+name: Build test server archive
+
+# Temporary: builds the Linux CLI archive of this branch as an Actions artifact
+# for a live server test. It never publishes a release.
+on:
+  push:
+    branches: [test/t3-access-server]
+
+permissions:
+  contents: read
+
+jobs:
+  build_linux_x64:
+    if: github.repository == 'MusiCode1/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      T3CODE_WEB_SOURCEMAP: "false"
+      T3CODE_TELEMETRY_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: true
+
+      - name: Run handoff tests
+        working-directory: apps/server
+        run: vp test run src/auth/http.test.ts
+
+      - id: release
+        name: Identify build
+        shell: bash
+        run: |
+          base=$(node -p "require('./apps/server/package.json').version")
+          version=$(node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.stdout.write(`${a}.${b}.${c+1}`)' "$base")
+          version="${version}-nightly.$(date -u +%Y%m%d).$((90000 + GITHUB_RUN_NUMBER))"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Stamp release version
+        run: node scripts/update-release-package-versions.ts "${{ steps.release.outputs.version }}"
+
+      - uses: ./.github/actions/setup-apt-mirrors
+
+      - name: Install desktop build libraries
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config patchelf
+
+      - name: Build web, server, and desktop bundle
+        run: vp run build:desktop
+
+      - name: Build resource monitor
+        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml
+
+      - name: Build CLI single-executable
+        run: node apps/server/scripts/cli.ts build-exe --verbose
+
+      - name: Build self-contained archive
+        shell: bash
+        run: |
+          resource_dir="$RUNNER_TEMP/cli-resource-monitor/linux-x64"
+          mkdir -p "$resource_dir"
+          cp native/resource-monitor/target/release/t3-resource-monitor "$resource_dir/t3-resource-monitor"
+          node scripts/build-cli-archive.ts \
+            --platform linux \
+            --arch x64 \
+            --version "${{ steps.release.outputs.version }}" \
+            --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor" \
+            --output-dir release-cli
+          cd release-cli
+          sha256sum t3-*.tar.gz > SHA256SUMS
+
+      - name: Smoke-test archive
+        run: node scripts/smoke-cli-archive.ts --archive release-cli/*.tar.gz --expect-version "${{ steps.release.outputs.version }}"
+
+      - name: Upload test archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: cli-linux-x64-test
+          path: |
+            release-cli/t3-*.tar.gz
+            release-cli/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 3
