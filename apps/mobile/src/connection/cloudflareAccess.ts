@@ -38,7 +38,10 @@ export async function getAccessToken(url: string): Promise<string | null> {
   if (!origin || !native) return null;
   if (!configured.has(origin)) {
     const token = await native.load(await storageKey(origin, native));
-    if (!configured.has(origin)) configured.set(origin, token);
+    if (!configured.has(origin)) {
+      configured.set(origin, token);
+      native.setTransportToken(origin, token, token ? expiry(token) : 0);
+    }
   }
   const token = configured.get(origin);
   return token && expiry(token) > Date.now() ? token : null;
@@ -61,7 +64,8 @@ export async function syncAccessCookie(url: string): Promise<void> {
   const origin = native && secureOrigin(url);
   if (!origin || !native) return;
   const token = await getAccessToken(origin);
-  if (configured.get(origin)) await native.setWebViewCookie(origin, token);
+  if (configured.get(origin))
+    await native.setWebViewCookie(origin, token, token ? expiry(token) : 0);
 }
 
 export async function accessFetch(
@@ -173,13 +177,15 @@ export async function signInWithAccess<A>(
       expiry(accessToken) <= Date.now()
     )
       throw new Error("Invalid Access credentials");
-    const previous = await getAccessToken(origin);
+    await getAccessToken(origin);
+    const previous = configured.get(origin) ?? null;
     const key = await storageKey(origin, native);
     await native.store(key, accessToken);
     configured.set(origin, accessToken);
     let committed = false;
     try {
-      await native.setWebViewCookie(origin, accessToken);
+      native.setTransportToken(origin, accessToken, expiry(accessToken));
+      await native.setWebViewCookie(origin, accessToken, expiry(accessToken));
       const paired = await pair(origin, pairingCredential);
       if (paired === null) return null;
       committed = true;
@@ -187,9 +193,10 @@ export async function signInWithAccess<A>(
     } finally {
       if (!committed) {
         configured.set(origin, previous);
+        native.setTransportToken(origin, previous, previous ? expiry(previous) : 0);
         if (previous) await native.store(key, previous);
         else await native.remove(key);
-        await native.setWebViewCookie(origin, previous);
+        await native.setWebViewCookie(origin, previous, previous ? expiry(previous) : 0);
       }
     }
   } finally {
@@ -203,5 +210,6 @@ export async function forgetAccessSession(url: string): Promise<void> {
   if (!origin || !native || !(await hasAccessSession(origin))) return;
   await native.remove(await storageKey(origin, native));
   configured.set(origin, null);
-  await native.setWebViewCookie(origin, null);
+  native.setTransportToken(origin, null, 0);
+  await native.setWebViewCookie(origin, null, 0);
 }

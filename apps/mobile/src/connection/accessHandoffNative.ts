@@ -2,7 +2,8 @@ export interface AccessHandoffNative {
   start(): { pub: string; state: string };
   cancel(): void;
   decrypt(state: string, payload: string): string;
-  setWebViewCookie(origin: string, token: string | null): Promise<void>;
+  setTransportToken(origin: string, token: string | null, expiresAt: number): void;
+  setWebViewCookie(origin: string, token: string | null, expiresAt: number): Promise<void>;
   sha256(value: string): Promise<string>;
   load(key: string): Promise<string | null>;
   store(key: string, value: string): Promise<void>;

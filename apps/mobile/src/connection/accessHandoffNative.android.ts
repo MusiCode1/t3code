@@ -6,14 +6,19 @@ import type { AccessHandoffNative } from "./accessHandoffNative.ts";
 
 const native =
   requireOptionalNativeModule<
-    Pick<AccessHandoffNative, "start" | "cancel" | "decrypt" | "setWebViewCookie">
+    Pick<
+      AccessHandoffNative,
+      "start" | "cancel" | "decrypt" | "setTransportToken" | "setWebViewCookie"
+    >
   >("T3AccessHandoff");
 
 export const accessHandoffNative: AccessHandoffNative | null = native && {
   start: () => native.start(),
   cancel: () => native.cancel(),
   decrypt: (state, payload) => native.decrypt(state, payload),
-  setWebViewCookie: (origin, token) => native.setWebViewCookie(origin, token),
+  setTransportToken: (origin, token, expiresAt) =>
+    native.setTransportToken(origin, token, expiresAt),
+  setWebViewCookie: (origin, token, expiresAt) => native.setWebViewCookie(origin, token, expiresAt),
   sha256: (value) => digestStringAsync(CryptoDigestAlgorithm.SHA256, value),
   load: SecureStore.getItemAsync,
   store: SecureStore.setItemAsync,

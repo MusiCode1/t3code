@@ -1,13 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Node implements the server side of the native ECDH protocol.
-import {
-  createCipheriv,
-  createHash,
-  createPublicKey,
-  diffieHellman,
-  generateKeyPairSync,
-  hkdfSync,
-  randomBytes,
-} from "node:crypto";
+import * as NodeCrypto from "node:crypto";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -34,7 +26,7 @@ export function parseHandoffKey(pub: string) {
   try {
     const der = Buffer.from(pub, "base64url");
     if (der.toString("base64url") !== pub) return undefined;
-    const key = createPublicKey({ key: der, format: "der", type: "spki" });
+    const key = NodeCrypto.createPublicKey({ key: der, format: "der", type: "spki" });
     if (key.asymmetricKeyType === "ec" && key.asymmetricKeyDetails?.namedCurve === "prime256v1") {
       return key;
     }
@@ -44,7 +36,11 @@ export function parseHandoffKey(pub: string) {
 }
 
 export function handoffCode(pub: string, state: string) {
-  return createHash("sha256").update(`${pub}.${state}`).digest("hex").slice(0, 6).toUpperCase();
+  return NodeCrypto.createHash("sha256")
+    .update(`${pub}.${state}`)
+    .digest("hex")
+    .slice(0, 6)
+    .toUpperCase();
 }
 
 export function encryptHandoff(
@@ -52,11 +48,15 @@ export function encryptHandoff(
   state: string,
   credentials: { pairingCredential: string; accessToken: string },
 ) {
-  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-  const sharedSecret = diffieHellman({ privateKey, publicKey: recipient });
-  const key = Buffer.from(hkdfSync("sha256", sharedSecret, state, "t3-access-handoff-v1", 32));
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const { privateKey, publicKey } = NodeCrypto.generateKeyPairSync("ec", {
+    namedCurve: "prime256v1",
+  });
+  const sharedSecret = NodeCrypto.diffieHellman({ privateKey, publicKey: recipient });
+  const key = Buffer.from(
+    NodeCrypto.hkdfSync("sha256", sharedSecret, state, "t3-access-handoff-v1", 32),
+  );
+  const iv = NodeCrypto.randomBytes(12);
+  const cipher = NodeCrypto.createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(Buffer.from(state));
   const ciphertext = Buffer.concat([
     cipher.update(JSON.stringify(credentials), "utf8"),
@@ -110,7 +110,7 @@ export const route = HttpRouter.use(
         if (!parseHandoffKey(pub) || !/^[\w-]{43}$/.test(state)) return failure(400);
         if (usedStates.has(state) || usedKeys.has(pub)) return failure(409);
         if (pending.size >= 1024) return failure(429);
-        const csrf = randomBytes(32).toString("base64url");
+        const csrf = NodeCrypto.randomBytes(32).toString("base64url");
         pending.set(csrf, { pub, state, email: identity.value.email, expires: now + ttl });
         return HttpServerResponse.text(
           `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>T3 Code sign-in</title><h1>T3 Code sign-in</h1><p>T3 Code requests access as ${escapeHtml(identity.value.email)}.</p><p>Approve only if this code matches the one shown in the app.</p><p><strong>${handoffCode(pub, state)}</strong></p><form method="post" action="${path}"><input type="hidden" name="csrf" value="${csrf}"><button name="decision" value="approve">Approve</button> <button name="decision" value="deny">Deny</button></form></html>`,

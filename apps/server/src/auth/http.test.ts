@@ -1,8 +1,8 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Tests decrypt the native ECDH protocol.
-import * as Crypto from "node:crypto";
+import * as NodeCrypto from "node:crypto";
 import * as CloudflareAccess from "./CloudflareAccess.ts";
 import * as Handoff from "./CloudflareAccessHandoff.ts";
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   AuthTokenExchangeGrantType,
@@ -64,11 +64,11 @@ const layerRoutes = HttpApiBuilder.layer(AuthTestApi).pipe(
   Layer.provide(layerConfig),
   Layer.provideMerge(
     HttpPlatform.layer.pipe(
-      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer)),
       Layer.provideMerge(Etag.layerWeak),
     ),
   ),
-  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  Layer.provide(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer)),
 );
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -175,7 +175,7 @@ it.effect("sets the selected browser session cookies through the HTTP route", ()
       ([environmentA, environmentB]) =>
         Effect.promise(() => Promise.all([environmentA.dispose(), environmentB.dispose()])),
     );
-  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))),
 );
 
 it.effect.each(["DPoP", "dpop"])("challenges a refused %s request with DPoP", (scheme) =>
@@ -208,7 +208,7 @@ it.effect.each(["DPoP", "dpop"])("challenges a refused %s request with DPoP", (s
         }),
       (environment) => Effect.promise(() => environment.dispose()),
     );
-  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))),
 );
 
 // The web handler runs on its own runtime, so proofs need wall-clock time.
@@ -268,10 +268,10 @@ it.live("checks token-endpoint DPoP proofs without writing replay state", () =>
         }),
       (environment) => Effect.promise(() => environment.dispose()),
     );
-  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))),
 );
 
-it.effect("requires approval and delivers a one-time credential only to the requesting key", () =>
+it.live("requires approval and delivers a one-time credential only to the requesting key", () =>
   Effect.gen(function* () {
     const random = yield* SecureRandom.SecureRandom;
     const unusedSecretStore = ServerSecretStore.ServerSecretStore.of({
@@ -284,15 +284,15 @@ it.effect("requires approval and delivers a one-time credential only to the requ
     const requestContext = Context.make(SecureRandom.SecureRandom, random).pipe(
       Context.add(ServerSecretStore.ServerSecretStore, unusedSecretStore),
     );
-    const keys = Crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const keys = NodeCrypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
     const pub = keys.publicKey.export({ format: "der", type: "spki" }).toString("base64url");
-    const state = Crypto.randomBytes(32).toString("base64url");
+    const state = NodeCrypto.randomBytes(32).toString("base64url");
     const origin = "https://t3.example.com";
     const path = "/api/auth/cloudflare-access/handoff";
     const issuer = "https://example.cloudflareaccess.com";
     const audience = "synthetic-access-audience";
-    const now = Math.floor(Date.now() / 1000);
-    const signingKey = Crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const now = Math.floor((yield* DateTime.now).epochMilliseconds / 1000);
+    const signingKey = NodeCrypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
     const unsigned = `${encode({ alg: "RS256", kid: "test-key" })}.${encode({
       iss: issuer,
@@ -302,7 +302,7 @@ it.effect("requires approval and delivers a one-time credential only to the requ
       iat: now,
       type: "app",
     })}`;
-    const assertion = `${unsigned}.${Crypto.sign("sha256", Buffer.from(unsigned), signingKey.privateKey).toString("base64url")}`;
+    const assertion = `${unsigned}.${NodeCrypto.sign("sha256", Buffer.from(unsigned), signingKey.privateKey).toString("base64url")}`;
     const accessHeaders = { [CloudflareAccess.CLOUDFLARE_ACCESS_ASSERTION_HEADER]: assertion };
     const certs = HttpClient.make((request) =>
       Effect.succeed(
@@ -326,14 +326,14 @@ it.effect("requires approval and delivers a one-time credential only to the requ
           }),
         ).pipe(
           Layer.provideMerge(
-            Layer.mergeAll(Layer.succeed(HttpClient.HttpClient, certs), NodeCrypto.layer),
+            Layer.mergeAll(Layer.succeed(HttpClient.HttpClient, certs), NodePlatformCrypto.layer),
           ),
         ),
       ),
       Layer.provide(layerEnvironmentAuth),
       Layer.provide(layerConfig),
       Layer.provide(NodeServices.layer),
-      Layer.provide(NodeCrypto.layer),
+      Layer.provide(NodePlatformCrypto.layer),
     );
     return yield* Effect.acquireUseRelease(
       Effect.sync(() =>
@@ -341,7 +341,10 @@ it.effect("requires approval and delivers a one-time credential only to the requ
       ),
       ({ handler }) =>
         Effect.promise(async () => {
-          const get = (query: Record<string, string>, headers: HeadersInit = accessHeaders) =>
+          const get = (
+            query: Record<string, string>,
+            headers: Record<string, string> = accessHeaders,
+          ) =>
             handler(
               new Request(`${origin}${path}?${new URLSearchParams(query)}`, { headers }),
               requestContext,
@@ -354,6 +357,7 @@ it.effect("requires approval and delivers a one-time credential only to the requ
                 headers: {
                   ...accessHeaders,
                   origin: from,
+                  host: "t3.example.com",
                   "content-type": "application/x-www-form-urlencoded",
                   "content-length": String(body.length),
                 },
@@ -384,17 +388,17 @@ it.effect("requires approval and delivers a one-time credential only to the requ
           expect(callback.searchParams.get("state")).toBe(state);
           const [sender, iv, data] = (callback.searchParams.get("payload") ?? "").split(".");
           if (!sender || !iv || !data) throw new Error("Incomplete payload");
-          const senderKey = Crypto.createPublicKey({
+          const senderKey = NodeCrypto.createPublicKey({
             key: Buffer.from(sender, "base64url"),
             format: "der",
             type: "spki",
           });
-          function decrypt(key: Crypto.KeyObject) {
-            const shared = Crypto.diffieHellman({ privateKey: key, publicKey: senderKey });
+          function decrypt(key: NodeCrypto.KeyObject) {
+            const shared = NodeCrypto.diffieHellman({ privateKey: key, publicKey: senderKey });
             const aesKey = Buffer.from(
-              Crypto.hkdfSync("sha256", shared, state, "t3-access-handoff-v1", 32),
+              NodeCrypto.hkdfSync("sha256", shared, state, "t3-access-handoff-v1", 32),
             );
-            const decipher = Crypto.createDecipheriv(
+            const decipher = NodeCrypto.createDecipheriv(
               "aes-256-gcm",
               aesKey,
               Buffer.from(iv!, "base64url"),
@@ -407,7 +411,7 @@ it.effect("requires approval and delivers a one-time credential only to the requ
             );
           }
           expect(() =>
-            decrypt(Crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey),
+            decrypt(NodeCrypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey),
           ).toThrow();
           const decoded = decrypt(keys.privateKey);
           expect(decoded.accessToken).toBe(assertion);
@@ -429,5 +433,5 @@ it.effect("requires approval and delivers a one-time credential only to the requ
         }),
       ({ dispose }) => Effect.promise(dispose),
     );
-  }).pipe(Effect.provide(NodeCrypto.layer)),
+  }).pipe(Effect.provide(NodePlatformCrypto.layer)),
 );
