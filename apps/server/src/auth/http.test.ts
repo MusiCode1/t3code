@@ -1,3 +1,7 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Tests decrypt the native ECDH protocol.
+import * as Crypto from "node:crypto";
+import * as CloudflareAccess from "./CloudflareAccess.ts";
+import * as Handoff from "./CloudflareAccessHandoff.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -19,6 +23,7 @@ import * as HttpPlatform from "effect/http/HttpPlatform";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpRouter from "effect/http/HttpRouter";
+import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -264,4 +269,165 @@ it.live("checks token-endpoint DPoP proofs without writing replay state", () =>
       (environment) => Effect.promise(() => environment.dispose()),
     );
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect("requires approval and delivers a one-time credential only to the requesting key", () =>
+  Effect.gen(function* () {
+    const random = yield* SecureRandom.SecureRandom;
+    const unusedSecretStore = ServerSecretStore.ServerSecretStore.of({
+      get: () => Effect.succeedNone,
+      set: () => Effect.void,
+      create: () => Effect.void,
+      getOrCreateRandom: () => Effect.die("Not used by these routes."),
+      remove: () => Effect.void,
+    });
+    const requestContext = Context.make(SecureRandom.SecureRandom, random).pipe(
+      Context.add(ServerSecretStore.ServerSecretStore, unusedSecretStore),
+    );
+    const keys = Crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const pub = keys.publicKey.export({ format: "der", type: "spki" }).toString("base64url");
+    const state = Crypto.randomBytes(32).toString("base64url");
+    const origin = "https://t3.example.com";
+    const path = "/api/auth/cloudflare-access/handoff";
+    const issuer = "https://example.cloudflareaccess.com";
+    const audience = "synthetic-access-audience";
+    const now = Math.floor(Date.now() / 1000);
+    const signingKey = Crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const unsigned = `${encode({ alg: "RS256", kid: "test-key" })}.${encode({
+      iss: issuer,
+      aud: [audience],
+      email: "owner@example.com",
+      exp: now + 300,
+      iat: now,
+      type: "app",
+    })}`;
+    const assertion = `${unsigned}.${Crypto.sign("sha256", Buffer.from(unsigned), signingKey.privateKey).toString("base64url")}`;
+    const accessHeaders = { [CloudflareAccess.CLOUDFLARE_ACCESS_ASSERTION_HEADER]: assertion };
+    const certs = HttpClient.make((request) =>
+      Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          Response.json({
+            keys: [
+              { ...signingKey.publicKey.export({ format: "jwk" }), alg: "RS256", kid: "test-key" },
+            ],
+          }),
+        ),
+      ),
+    );
+    const handoffRoutes = Handoff.route.pipe(
+      Layer.provide(
+        Layer.effect(
+          CloudflareAccess.CloudflareAccess,
+          CloudflareAccess.make({
+            teamDomain: "example.cloudflareaccess.com",
+            audiences: [audience],
+          }),
+        ).pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(Layer.succeed(HttpClient.HttpClient, certs), NodeCrypto.layer),
+          ),
+        ),
+      ),
+      Layer.provide(layerEnvironmentAuth),
+      Layer.provide(layerConfig),
+      Layer.provide(NodeServices.layer),
+      Layer.provide(NodeCrypto.layer),
+    );
+    return yield* Effect.acquireUseRelease(
+      Effect.sync(() =>
+        HttpRouter.toWebHandler(Layer.merge(layerRoutes, handoffRoutes), { disableLogger: true }),
+      ),
+      ({ handler }) =>
+        Effect.promise(async () => {
+          const get = (query: Record<string, string>, headers: HeadersInit = accessHeaders) =>
+            handler(
+              new Request(`${origin}${path}?${new URLSearchParams(query)}`, { headers }),
+              requestContext,
+            );
+          const post = (csrf: string, from = origin, decision = "approve") => {
+            const body = new URLSearchParams({ csrf, decision }).toString();
+            return handler(
+              new Request(`${origin}${path}`, {
+                method: "POST",
+                headers: {
+                  ...accessHeaders,
+                  origin: from,
+                  "content-type": "application/x-www-form-urlencoded",
+                  "content-length": String(body.length),
+                },
+                body,
+              }),
+              requestContext,
+            );
+          };
+          expect((await get({ pub, state }, {})).status).toBe(401);
+          expect((await get({ pub: "malformed", state })).status).toBe(400);
+          expect((await get({ pub })).status).toBe(400);
+          const page = await get({ pub, state });
+          expect(page.status).toBe(200);
+          expect(page.headers.get("location")).toBeNull();
+          const html = await page.text();
+          expect(html).toContain(Handoff.handoffCode(pub, state));
+          expect(html).not.toContain(assertion);
+          const csrf = /name="csrf" value="([^"]+)"/.exec(html)?.[1];
+          if (!csrf) throw new Error("Missing confirmation form token");
+          expect((await post("invalid")).status).toBe(403);
+          expect((await post(csrf, "https://other.example.com")).status).toBe(403);
+          const approved = await post(csrf);
+          expect(approved.status).toBe(303);
+          const location = approved.headers.get("location");
+          if (!location) throw new Error("Missing handoff callback");
+          expect(location).not.toContain(assertion);
+          const callback = new URL(location);
+          expect(callback.searchParams.get("state")).toBe(state);
+          const [sender, iv, data] = (callback.searchParams.get("payload") ?? "").split(".");
+          if (!sender || !iv || !data) throw new Error("Incomplete payload");
+          const senderKey = Crypto.createPublicKey({
+            key: Buffer.from(sender, "base64url"),
+            format: "der",
+            type: "spki",
+          });
+          function decrypt(key: Crypto.KeyObject) {
+            const shared = Crypto.diffieHellman({ privateKey: key, publicKey: senderKey });
+            const aesKey = Buffer.from(
+              Crypto.hkdfSync("sha256", shared, state, "t3-access-handoff-v1", 32),
+            );
+            const decipher = Crypto.createDecipheriv(
+              "aes-256-gcm",
+              aesKey,
+              Buffer.from(iv!, "base64url"),
+            );
+            const bytes = Buffer.from(data!, "base64url");
+            decipher.setAAD(Buffer.from(state));
+            decipher.setAuthTag(bytes.subarray(-16));
+            return JSON.parse(
+              Buffer.concat([decipher.update(bytes.subarray(0, -16)), decipher.final()]).toString(),
+            );
+          }
+          expect(() =>
+            decrypt(Crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey),
+          ).toThrow();
+          const decoded = decrypt(keys.privateKey);
+          expect(decoded.accessToken).toBe(assertion);
+          expect(typeof decoded.pairingCredential).toBe("string");
+          const bearerRequest = () =>
+            new Request(`${origin}/oauth/token`, {
+              method: "POST",
+              body: new URLSearchParams({
+                grant_type: AuthTokenExchangeGrantType,
+                subject_token_type: AuthEnvironmentBootstrapTokenType,
+                subject_token: decoded.pairingCredential,
+                requested_token_type: AuthAccessTokenType,
+              }),
+            });
+          expect((await handler(bearerRequest(), requestContext)).status).toBe(200);
+          expect((await handler(bearerRequest(), requestContext)).status).toBe(401);
+          expect((await post(csrf)).status).toBe(403);
+          expect((await get({ pub, state })).status).toBe(409);
+        }),
+      ({ dispose }) => Effect.promise(dispose),
+    );
+  }).pipe(Effect.provide(NodeCrypto.layer)),
 );

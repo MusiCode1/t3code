@@ -1,3 +1,10 @@
+import {
+  forgetAccessSession,
+  hasAccessSession,
+  probeAccess,
+  signInWithAccess,
+} from "../connection/cloudflareAccess";
+import { buildPairingUrl } from "../features/connection/pairing";
 import * as Dialog from "../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
@@ -168,7 +175,46 @@ export function useRemoteConnections() {
   const onConnectPress = (pairingUrl?: string, expectedEnvironmentId?: EnvironmentId) =>
     pairEnvironment(pairingUrl ?? connectionPairingUrl, expectedEnvironmentId);
 
-  const onReconnectEnvironment = useRetryEnvironment();
+  const retryEnvironment = useRetryEnvironment();
+  const onReconnectEnvironment = async (environmentId: EnvironmentId) => {
+    const saved = appAtomRegistry.get(savedConnectionsByIdAtom)[environmentId];
+    try {
+      if (
+        saved &&
+        (await hasAccessSession(saved.httpBaseUrl)) &&
+        (await probeAccess(saved.httpBaseUrl))
+      ) {
+        await signInWithAccess(
+          saved.httpBaseUrl,
+          (code) =>
+            new Promise<boolean>((resolve) => {
+              Dialog.alert(
+                m(msg("Sign in with Cloudflare Access")),
+                m(msg`Only approve the request if the browser shows this code: ${{ code }}`),
+                [
+                  { text: m(msg("Cancel")), style: "cancel", onPress: () => resolve(false) },
+                  { text: m(msg("Continue")), onPress: () => resolve(true) },
+                ],
+                { cancelable: false },
+              );
+            }),
+          async (origin, credential) => {
+            const result = await pairEnvironment(
+              buildPairingUrl(origin, credential),
+              environmentId,
+            );
+            if (!result.ok) throw new Error("Access pairing was refused");
+            return result;
+          },
+        );
+        return;
+      }
+    } catch {
+      Dialog.alert(m(msg("Could not sign in with Cloudflare Access.")));
+      return;
+    }
+    await retryEnvironment(environmentId);
+  };
   const onSetEnvironmentEnabled = (environmentId: EnvironmentId, enabled: boolean) =>
     controller.setEnvironmentEnabled(environmentId, enabled);
   const onUpdateEnvironment = (
@@ -187,7 +233,15 @@ export function useRemoteConnections() {
       text: m(msg("Remove")),
       style: "destructive",
       onPress: () => {
-        void controller.removeEnvironment(environmentId);
+        const saved = appAtomRegistry.get(savedConnectionsByIdAtom)[environmentId];
+        void controller
+          .removeEnvironment(environmentId)
+          .then(async () => {
+            if (saved && !saved.relayManaged) await forgetAccessSession(saved.httpBaseUrl);
+          })
+          .catch(() => {
+            Dialog.alert(m(msg("Could not remove the environment.")));
+          });
       },
     } as const;
     if (environment.isRelayManaged) {

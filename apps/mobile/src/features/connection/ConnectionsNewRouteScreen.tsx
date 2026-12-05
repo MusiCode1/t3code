@@ -1,6 +1,5 @@
-import { extractPairingUrlFromQrPayload } from "./pairing";
-import { buildPairingUrl } from "./pairing";
-import { parsePairingUrl } from "./pairing";
+import { probeAccess, signInWithAccess } from "../../connection/cloudflareAccess";
+import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { T, useGT } from "gt-react-native";
 import { ListRow } from "../../components/ui/ListRow";
@@ -18,7 +17,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { useState } from "react";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -91,6 +90,7 @@ function PairingForm({
   const [hostInput, setHostInput] = useState(linked?.host ?? initialPairing.host);
   const [codeInput, setCodeInput] = useState(initialPairing.code);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [accessCode, setAccessCode] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   // The user's own edit or submit dismisses the dev auto-connect report.
   const [ownAttempt, setOwnAttempt] = useState(false);
@@ -184,7 +184,41 @@ function PairingForm({
     setSubmitError(null);
     setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
-    const outcome = await onConnectPress(pairingUrl, routeFor);
+    const candidate = buildPairingUrl(hostInput, "access-probe");
+    let outcome: Awaited<ReturnType<typeof onConnectPress>> | null;
+    try {
+      if (Platform.OS === "android" && (await probeAccess(candidate))) {
+        outcome = await signInWithAccess(
+          candidate,
+          (code) => {
+            setAccessCode(code);
+            return new Promise<boolean>((resolve) => {
+              Dialog.alert(
+                gt`Sign in with Cloudflare Access`,
+                gt`Only approve the request if the browser shows this code: ${{ code }}`,
+                [
+                  { text: gt`Cancel`, style: "cancel", onPress: () => resolve(false) },
+                  { text: gt`Continue`, onPress: () => resolve(true) },
+                ],
+                { cancelable: false },
+              );
+            });
+          },
+          async (origin, credential) => {
+            const paired = await onConnectPress(buildPairingUrl(origin, credential), routeFor);
+            if (!paired.ok) throw new Error("Access pairing was refused");
+            return paired;
+          },
+        );
+        outcome ??= { ok: false, error: null };
+      } else {
+        outcome = await onConnectPress(pairingUrl, routeFor);
+      }
+    } catch {
+      outcome = { ok: false, error: gt`Could not sign in with Cloudflare Access.` };
+    } finally {
+      setAccessCode(null);
+    }
     setIsSubmitting(false);
     setSubmitError(outcome.error);
     void Haptics.notificationAsync(
@@ -273,6 +307,11 @@ function PairingForm({
                 }}
               />
             </View>
+            {accessCode ? (
+              <Text className="px-4 text-sm">
+                {gt`Cloudflare Access confirmation code: ${{ code: accessCode }}`}
+              </Text>
+            ) : null}
             <Text
               accessibilityLiveRegion="polite"
               className={cn(

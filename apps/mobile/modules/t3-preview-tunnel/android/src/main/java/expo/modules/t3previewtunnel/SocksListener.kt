@@ -1,5 +1,6 @@
 package expo.modules.t3previewtunnel
 
+import android.webkit.CookieManager
 import java.io.DataInputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -42,6 +43,7 @@ internal enum class TunnelFailure(val cause: String) {
 }
 
 private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
+private val accessClient = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
 // The webview names the host as typed, so IP literals can also arrive as domain names.
 private fun isLoopbackName(name: String): Boolean {
@@ -218,8 +220,13 @@ internal class SocksListener(private val requestAccess: () -> String?) {
         output.write(bytes)
       }.onFailure { webSocket.cancel() }
     }
-    val webSocket = client.newWebSocket(
-      Request.Builder().url(url).build(),
+    val request = Request.Builder().url(url)
+    val cookie = CookieManager.getInstance().getCookie(
+      url.replaceFirst(Regex("^wss:"), "https:"),
+    )?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("CF_Authorization=") }
+    if (cookie != null) request.header("Cookie", cookie)
+    val webSocket = (if (cookie == null) client else accessClient).newWebSocket(
+      request.build(),
       object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
           opened.complete(true)

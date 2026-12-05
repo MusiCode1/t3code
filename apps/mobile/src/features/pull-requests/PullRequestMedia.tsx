@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
 import { makePullRequestMediaKindAtom } from "@t3tools/client-runtime/pull-request-markdown";
-import { fetch } from "expo/fetch";
+import { accessFetch as fetch } from "../../connection/cloudflareAccess";
 import { useGT } from "gt-react-native";
 import { createContext, useContext, useState } from "react";
 import {

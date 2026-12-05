@@ -1,4 +1,4 @@
-import { fetch } from "expo/fetch";
+import { accessFetch as fetch } from "../../connection/cloudflareAccess";
 import { Progress } from "../../components/ui/Progress";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { LegendList } from "@legendapp/list/react-native";
