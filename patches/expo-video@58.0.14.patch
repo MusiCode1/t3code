@@ -91,3 +91,25 @@ index c53b0821c46601d52d52bab17e2b81d3a2bc22a9..2d5fbcbb2273a8bd5b3375e79a7963a7
    /**
     * Handler for an event emitted when the status of the player changes.
     */
+diff --git a/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt b/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
+--- a/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
++++ b/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
+@@ -17,7 +17,7 @@
+ import expo.modules.video.records.VideoSource
+ import expo.modules.video.managers.VideoManager
+ import okhttp3.Interceptor
+-import okhttp3.OkHttpClient
++import com.facebook.react.modules.network.OkHttpClientProvider
+ import okhttp3.Response
+ import okhttp3.ResponseBody.Companion.asResponseBody
+ import okio.ForwardingSource
+@@ -43,7 +43,8 @@
+   videoSource: VideoSource,
+   cacheStorageKey: String? = null
+ ): OkHttpDataSource.Factory {
+-  val clientBuilder = OkHttpClient.Builder()
++  // Use the app's origin-bound transport for protected media, keeping Media3 in charge of caching.
++  val clientBuilder = OkHttpClientProvider.createClient().newBuilder().cache(null)
+   if (videoSource.useCaching) {
+     clientBuilder.addNetworkInterceptor(buildCacheVariantRecorder(context, videoSource, cacheStorageKey))
+   }

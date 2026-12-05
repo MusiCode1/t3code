@@ -26,20 +26,19 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class T3AccessHandoffModule : Module() {
   private data class AccessToken(val value: String, val expiresAt: Double)
-  private val accessTokens = ConcurrentHashMap<String, AccessToken>()
   private var pending: Pair<String, KeyPair>? = null
 
   override fun definition() = ModuleDefinition {
     Name("T3AccessHandoff")
 
     OnCreate {
-      val context = appContext.reactContext?.applicationContext
+      val cache = appContext.reactContext?.applicationContext
+        ?.let { OkHttpClientProvider.createClientBuilder(it).build().cache }
       // Image loaders use their own OkHttp client. Decide at each hop using the original origin
       // and the request's actual destination, so a redirect cannot carry the Access credential.
       OkHttpClientProvider.setOkHttpClientFactory {
-        val client = context?.let { OkHttpClientProvider.createClientBuilder(it) }
-          ?: OkHttpClientProvider.createClientBuilder()
-        client.addNetworkInterceptor { chain ->
+        OkHttpClientProvider.createClientBuilder().cache(cache)
+          .addNetworkInterceptor { chain ->
             val request = chain.request()
             val originalOrigin = origin(chain.call().request().url)
             val token = accessTokens[originalOrigin]
@@ -133,6 +132,7 @@ class T3AccessHandoffModule : Module() {
   private fun decode(text: String): ByteArray = Base64.decode(text, base64Flags)
 
   private companion object {
+    val accessTokens = ConcurrentHashMap<String, AccessToken>()
     const val accessHeader = "cf-access-token"
     const val base64Flags = Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
   }
