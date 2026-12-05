@@ -34,6 +34,13 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=3072
       ANDROID_ABI: ${{ matrix.abi }}
     steps:
+      - name: Make room for Android release packaging
+        if: github.ref_name == 'live/codex-voice-stage3'
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          sudo -n rm -rf -- /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h "$GITHUB_WORKSPACE"
+
       - uses: actions/checkout@v6
         with:
           sparse-checkout: |
@@ -67,7 +74,12 @@ jobs:
           ./gradlew :app:assembleRelease
           -PreactNativeArchitectures="$ANDROID_ABI"
           --no-daemon --max-workers=2
+          --stacktrace
           "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g"
+
+      - name: Report Android build storage
+        if: always()
+        run: df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
 
       - name: Verify APK
         shell: bash
