@@ -176,45 +176,41 @@ export function useRemoteConnections() {
     pairEnvironment(pairingUrl ?? connectionPairingUrl, expectedEnvironmentId);
 
   const retryEnvironment = useRetryEnvironment();
-  const onReconnectEnvironment = async (environmentId: EnvironmentId) => {
+  const reconnectEnvironment = async (environmentId: EnvironmentId) => {
     const saved = appAtomRegistry.get(savedConnectionsByIdAtom)[environmentId];
-    try {
-      if (
-        saved &&
-        (await hasAccessSession(saved.httpBaseUrl)) &&
-        (await probeAccess(saved.httpBaseUrl))
-      ) {
-        await signInWithAccess(
-          saved.httpBaseUrl,
-          (code) =>
-            new Promise<boolean>((resolve) => {
-              Dialog.alert(
-                m(msg("Sign in with Cloudflare Access")),
-                m(msg`Only approve the request if the browser shows this code: ${{ code }}`),
-                [
-                  { text: m(msg("Cancel")), style: "cancel", onPress: () => resolve(false) },
-                  { text: m(msg("Continue")), onPress: () => resolve(true) },
-                ],
-                { cancelable: false },
-              );
-            }),
-          async (origin, credential) => {
-            const result = await pairEnvironment(
-              buildPairingUrl(origin, credential),
-              environmentId,
+    if (
+      saved &&
+      (await hasAccessSession(saved.httpBaseUrl)) &&
+      (await probeAccess(saved.httpBaseUrl))
+    ) {
+      await signInWithAccess(
+        saved.httpBaseUrl,
+        (code) =>
+          new Promise<boolean>((resolve) => {
+            Dialog.alert(
+              m(msg("Sign in with Cloudflare Access")),
+              m(msg`Only approve the request if the browser shows this code: ${{ code }}`),
+              [
+                { text: m(msg("Cancel")), style: "cancel", onPress: () => resolve(false) },
+                { text: m(msg("Continue")), onPress: () => resolve(true) },
+              ],
+              { cancelable: false },
             );
-            if (!result.ok) throw new Error("Access pairing was refused");
-            return result;
-          },
-        );
-        return;
-      }
-    } catch {
-      Dialog.alert(m(msg("Could not sign in with Cloudflare Access.")));
+          }),
+        async (origin, credential) => {
+          const result = await pairEnvironment(buildPairingUrl(origin, credential), environmentId);
+          if (!result.ok) throw new Error("Access pairing was refused");
+          return result;
+        },
+      );
       return;
     }
     await retryEnvironment(environmentId);
   };
+  const onReconnectEnvironment = (environmentId: EnvironmentId) =>
+    reconnectEnvironment(environmentId).catch(() => {
+      Dialog.alert(m(msg("Could not sign in with Cloudflare Access.")));
+    });
   const onSetEnvironmentEnabled = (environmentId: EnvironmentId, enabled: boolean) =>
     controller.setEnvironmentEnabled(environmentId, enabled);
   const onUpdateEnvironment = (

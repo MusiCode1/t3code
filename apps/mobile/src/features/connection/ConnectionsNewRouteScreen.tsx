@@ -185,10 +185,9 @@ function PairingForm({
     setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
     const candidate = buildPairingUrl(hostInput, "access-probe");
-    let outcome: Awaited<ReturnType<typeof onConnectPress>> | null;
-    try {
+    const connect = async () => {
       if (Platform.OS === "android" && (await probeAccess(candidate))) {
-        outcome = await signInWithAccess(
+        const approved = await signInWithAccess(
           candidate,
           (code) => {
             setAccessCode(code);
@@ -210,15 +209,15 @@ function PairingForm({
             return paired;
           },
         );
-        outcome ??= { ok: false, error: null };
-      } else {
-        outcome = await onConnectPress(pairingUrl, routeFor);
+        return approved ?? { ok: false, error: null };
       }
-    } catch {
-      outcome = { ok: false, error: gt`Could not sign in with Cloudflare Access.` };
-    } finally {
-      setAccessCode(null);
-    }
+      return onConnectPress(pairingUrl, routeFor);
+    };
+    const outcome = await connect().catch(() => ({
+      ok: false,
+      error: gt`Could not sign in with Cloudflare Access.`,
+    }));
+    setAccessCode(null);
     setIsSubmitting(false);
     setSubmitError(outcome.error);
     void Haptics.notificationAsync(

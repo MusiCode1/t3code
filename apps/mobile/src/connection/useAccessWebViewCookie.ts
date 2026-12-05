@@ -9,15 +9,14 @@ export function useAccessWebViewCookie(url: string | undefined, revision: number
   useEffect(() => {
     if (!url) return;
     let active = true;
-    void (async () => {
-      try {
-        const protectedEnvironment = await hasAccessSession(url);
+    void hasAccessSession(url)
+      .then(async (protectedEnvironment) => {
         if (protectedEnvironment) await syncAccessCookie(url);
         if (active) setResult({ url, revision, state: protectedEnvironment ? "access" : "direct" });
-      } catch {
+      })
+      .catch(() => {
         if (active) setResult({ url, revision, state: "failed" });
-      }
-    })();
+      });
     return () => {
       active = false;
     };
