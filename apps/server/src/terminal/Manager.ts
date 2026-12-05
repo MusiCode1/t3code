@@ -381,6 +381,7 @@ type DrainProcessEventAction =
   | {
       type: "exit";
       process: PtyAdapter.PtyProcess | null;
+      sandboxUnit: string | undefined;
       threadId: string;
       terminalId: string;
       sequence: number;

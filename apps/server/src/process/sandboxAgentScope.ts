@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 import { AgentScope, type AgentScopeShape } from "@t3tools/shared/AgentScope";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as ProcessRunner from "../processRunner.ts";
 import * as AgentScopeLive from "./agentScope.ts";
 import * as ProviderProcesses from "./providerProcesses.ts";
@@ -21,6 +22,11 @@ const forwardedEnvironment = [
 
 const sandboxUnit = /^openshell:(t3-[0-9a-f]{16}):([0-9a-f-]{36})$/;
 
+class OpenShellControlError extends Schema.TaggedError<OpenShellControlError>()(
+  "OpenShellControlError",
+  { message: Schema.String },
+) {}
+
 export function sandboxName(threadId: string): string {
   // OpenShell 0.1.9 accepts at most 19 characters, including the prefix.
   return "t3-" + NodeCrypto.createHash("sha256").update(threadId).digest("hex").slice(0, 16);
@@ -37,6 +43,9 @@ export const make = (
     box: string,
     launchId?: string,
   ) {
+    const failure = new OpenShellControlError({
+      message: `OpenShell could not ${operation} ${box}.`,
+    });
     const result = yield* runner
       .run({
         command: helper,
@@ -45,9 +54,8 @@ export const make = (
         maxOutputBytes: 16_384,
         outputMode: "truncate",
       })
-      .pipe(Effect.mapError(() => new Error(`OpenShell could not ${operation} ${box}.`)));
-    if (result.code !== 0)
-      return yield* Effect.fail(new Error(`OpenShell could not ${operation} ${box}.`));
+      .pipe(Effect.mapError(() => failure));
+    if (result.code !== 0) return yield* failure;
   });
 
   return {
