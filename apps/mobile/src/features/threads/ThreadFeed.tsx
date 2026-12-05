@@ -2349,12 +2349,19 @@ function renderFeedEntry(
     const { message } = entry;
     const isUser = message.role === "user";
     if (message.voiceSource === "conversation") {
+      // Same word-vote rule as the web composer, so a Hebrew line led by an English term stays RTL.
+      const direction = textDirection(message.text);
       return (
         <View className={cn("mb-2 gap-1 px-2", isUser && "items-end")}>
           <Text className="text-start text-2xs font-t3-medium text-foreground-muted">
             {isUser ? m(msg("You · Codex Live")) : m(msg("Codex Live"))}
           </Text>
-          <ContentText className="text-sm">{message.text}</ContentText>
+          <ContentText
+            className="text-sm"
+            style={direction ? { direction, writingDirection: direction } : undefined}
+          >
+            {message.text}
+          </ContentText>
         </View>
       );
     }
