@@ -13,16 +13,16 @@ on:
         required: true
         type: string
       tag:
-        required: true
+        required: false
         type: string
+      publish_release:
+        type: boolean
+        default: true
     secrets:
       T3CODE_ANDROID_KEYSTORE_BASE64:
         required: true
       T3CODE_ANDROID_KEYSTORE_PASSWORD:
         required: true
-
-permissions:
-  contents: write
 
 jobs:
   build:
@@ -66,6 +66,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           cache-read-only: false
+
+      - name: Validate Android test version
+        if: inputs.publish_release == false
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]; then
+            echo "Invalid Android release version." >&2
+            exit 1
+          fi
+          if [[ ! "$T3CODE_ANDROID_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]] ||
+             (( T3CODE_ANDROID_VERSION_CODE > 2100000000 )); then
+            echo "Invalid Android version code." >&2
+            exit 1
+          fi
 
       - name: Set Android release version
         shell: bash
@@ -119,6 +134,7 @@ jobs:
           if-no-files-found: error
 
       - name: Add Android APK to release
+        if: inputs.publish_release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$RELEASE_TAG" release-android/*.apk release-android/SHA256SUMS-android --clobber --repo "$GITHUB_REPOSITORY"
