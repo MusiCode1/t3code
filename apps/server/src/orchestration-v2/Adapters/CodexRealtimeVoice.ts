@@ -65,15 +65,15 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
     Effect.gen(function* () {
       if (item.type !== "transcriptSegment") return;
       const call = calls.get(threadId);
+      // Codex 0.167.0 sends every final utterance both as a segment here and as
+      // `transcript/done` below. Segments sometimes split one sentence in two, so only
+      // the ordered source is saved; this one is logged for measurement.
       yield* Effect.logInfo("codex.voice.transcript-final", {
         threadId,
         source: "segment",
         role: item.role,
         active: call?.input !== undefined,
       });
-      if (call?.input === undefined) return;
-      const id = `${item.realtimeSessionId.length}:${item.realtimeSessionId}${item.id}`;
-      yield* call.input.persistTranscript({ id, role: item.role, text: item.text });
     }),
   );
   yield* client.handleServerNotification(
