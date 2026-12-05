@@ -221,9 +221,12 @@ internal class SocksListener(private val requestAccess: () -> String?) {
       }.onFailure { webSocket.cancel() }
     }
     val request = Request.Builder().url(url)
-    val cookie = CookieManager.getInstance().getCookie(
-      url.replaceFirst(Regex("^wss:"), "https:"),
-    )?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("CF_Authorization=") }
+    val cookie = if (url.isHttps) {
+      CookieManager.getInstance().getCookie(url.toString())
+        ?.split(';')
+        ?.firstOrNull { it.trimStart().startsWith("CF_Authorization=") }
+        ?.trim()
+    } else null
     if (cookie != null) request.header("Cookie", cookie)
     val webSocket = (if (cookie == null) client else accessClient).newWebSocket(
       request.build(),
