@@ -15,7 +15,8 @@ const callback = "t3code://cloudflare-access/callback";
 const ttl = 5 * 60 * 1000;
 const headers = {
   "cache-control": "no-store",
-  "referrer-policy": "no-referrer",
+  // `no-referrer` makes browsers send `Origin: null` on the form POST, which the origin check rejects.
+  "referrer-policy": "same-origin",
   "content-security-policy":
     "default-src 'none'; form-action 'self' t3code:; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",

@@ -372,6 +372,7 @@ it.live("requires approval and delivers a one-time credential only to the reques
           const page = await get({ pub, state });
           expect(page.status).toBe(200);
           expect(page.headers.get("location")).toBeNull();
+          expect(page.headers.get("referrer-policy")).toBe("same-origin");
           const html = await page.text();
           expect(html).toContain(Handoff.handoffCode(pub, state));
           expect(html).not.toContain(assertion);
@@ -379,6 +380,7 @@ it.live("requires approval and delivers a one-time credential only to the reques
           if (!csrf) throw new Error("Missing confirmation form token");
           expect((await post("invalid")).status).toBe(403);
           expect((await post(csrf, "https://other.example.com")).status).toBe(403);
+          expect((await post(csrf, "null")).status).toBe(403);
           const approved = await post(csrf);
           expect(approved.status).toBe(303);
           const location = approved.headers.get("location");
