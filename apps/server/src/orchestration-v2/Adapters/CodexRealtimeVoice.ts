@@ -62,21 +62,34 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
   );
 
   yield* client.handleServerNotification("thread/realtime/item/completed", ({ threadId, item }) =>
-    Effect.suspend(() => {
+    Effect.gen(function* () {
+      if (item.type !== "transcriptSegment") return;
       const call = calls.get(threadId);
-      if (call?.input === undefined || item.type !== "transcriptSegment") return Effect.void;
+      yield* Effect.logInfo("codex.voice.transcript-final", {
+        threadId,
+        source: "segment",
+        role: item.role,
+        active: call?.input !== undefined,
+      });
+      if (call?.input === undefined) return;
       const id = `${item.realtimeSessionId.length}:${item.realtimeSessionId}${item.id}`;
-      return call.input.persistTranscript({ id, role: item.role, text: item.text });
+      yield* call.input.persistTranscript({ id, role: item.role, text: item.text });
     }),
   );
   yield* client.handleServerNotification(
     "thread/realtime/transcript/done",
     ({ threadId, role, text }) =>
-      Effect.suspend(() => {
+      Effect.gen(function* () {
+        if (role !== "user" && role !== "assistant") return;
         const call = calls.get(threadId);
-        if (call?.input === undefined || (role !== "user" && role !== "assistant"))
-          return Effect.void;
-        return call.input.persistTranscript({
+        yield* Effect.logInfo("codex.voice.transcript-final", {
+          threadId,
+          source: "ordered",
+          role,
+          active: call?.input !== undefined,
+        });
+        if (call?.input === undefined) return;
+        yield* call.input.persistTranscript({
           id: `ordered:${call.nextTranscriptSequence++}`,
           role,
           text,

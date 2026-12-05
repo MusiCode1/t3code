@@ -206,9 +206,15 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       call.peer = peer;
       for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
       const events = peer.createDataChannel("oai-events");
+      const observedShapes = new Set<string>();
+      const observeShape = (shape: string) => {
+        if (observedShapes.size >= 24 || observedShapes.has(shape)) return;
+        observedShapes.add(shape);
+        console.info("[t3-codex-live] event shape", shape);
+      };
       events.addEventListener("message", ({ data }) => {
         if (call.closed) return;
-        const caption = parseVoiceCaption(data);
+        const caption = parseVoiceCaption(data, observeShape);
         if (caption === undefined) return;
         const sequence = call.captionSequence++;
         setCaptions((previous) => updateVoiceCaptions(previous, caption, sequence));

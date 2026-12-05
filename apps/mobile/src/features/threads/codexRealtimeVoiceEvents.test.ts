@@ -5,6 +5,37 @@ import {
   type VoiceCaption,
 } from "./codexRealtimeVoiceEvents";
 
+it("reports only known event types and the shape of the frame", () => {
+  const shapes: string[] = [];
+  const observeShape = (shape: string) => shapes.push(shape);
+  parseVoiceCaption(
+    JSON.stringify({
+      type: "turn.done",
+      turn: { role: "assistant", id: "synthetic-id", transcript: "synthetic content" },
+    }),
+    observeShape,
+  );
+  parseVoiceCaption(JSON.stringify({ type: "unrecognized", delta: "payload" }), observeShape);
+  expect(shapes.map((shape) => JSON.parse(shape))).toEqual([
+    {
+      type: "turn.done",
+      role: "assistant",
+      itemText: false,
+      turnTranscript: true,
+      turnId: true,
+      delta: false,
+    },
+    {
+      type: "other",
+      role: "none",
+      itemText: false,
+      turnTranscript: false,
+      turnId: false,
+      delta: true,
+    },
+  ]);
+});
+
 it("assembles overlapping captions independently and replaces each partial with the final text", () => {
   let captions: ReadonlyArray<VoiceCaption> = [];
   const frames = [

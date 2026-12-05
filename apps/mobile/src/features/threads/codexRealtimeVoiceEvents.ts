@@ -14,6 +14,16 @@ interface CaptionEvent {
   readonly final: boolean;
 }
 
+const observedEventTypes = new Set([
+  "input_transcript.added",
+  "output_transcript.added",
+  "turn.created",
+  "turn.delta",
+  "turn.done",
+  "input_audio_buffer.speech_started",
+  "input_audio_buffer.speech_stopped",
+]);
+
 const maxTextLength = 8_000;
 const maxFrameLength = 64_000;
 const maxCaptions = 40;
@@ -24,7 +34,10 @@ function record(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-export function parseVoiceCaption(data: unknown): CaptionEvent | undefined {
+export function parseVoiceCaption(
+  data: unknown,
+  observeShape?: (shape: string) => void,
+): CaptionEvent | undefined {
   if (typeof data !== "string" || data.length > maxFrameLength) return;
   let event: Record<string, unknown> | undefined;
   try {
@@ -33,10 +46,28 @@ export function parseVoiceCaption(data: unknown): CaptionEvent | undefined {
     return;
   }
 
-  switch (event?.type) {
+  if (event === undefined) return;
+  const item = record(event.item);
+  const turn = record(event.turn);
+  if (observeShape !== undefined) {
+    const type =
+      typeof event.type === "string" && observedEventTypes.has(event.type) ? event.type : "other";
+    const role = turn?.role === "user" || turn?.role === "assistant" ? turn.role : "none";
+    observeShape(
+      JSON.stringify({
+        type,
+        role,
+        itemText: typeof item?.text === "string",
+        turnTranscript: typeof turn?.transcript === "string",
+        turnId: typeof turn?.id === "string",
+        delta: event.delta !== undefined,
+      }),
+    );
+  }
+
+  switch (event.type) {
     case "input_transcript.added":
     case "output_transcript.added": {
-      const item = record(event.item);
       if (typeof item?.text !== "string" || item.text.length === 0) return;
       return {
         role: event.type === "input_transcript.added" ? "user" : "assistant",
@@ -45,7 +76,6 @@ export function parseVoiceCaption(data: unknown): CaptionEvent | undefined {
       };
     }
     case "turn.done": {
-      const turn = record(event.turn);
       if (turn?.role !== "user" && turn?.role !== "assistant") return;
       if (typeof turn.transcript !== "string" || turn.transcript.trim().length === 0) return;
       return {

@@ -277,6 +277,13 @@ const make = Effect.gen(function* () {
                         }
                         if (adopted === undefined) return false;
                         yield* runExecution.startRootRun(adopted);
+                        yield* Effect.logInfo("voice.handoff.adopted", {
+                          threadId,
+                          callId: call.callId,
+                          runId: adopted.run.id,
+                          nativeTurnId: handoff.nativeTurnId,
+                          nativeItemId: handoff.nativeItemId,
+                        });
                         return true;
                       },
                       (effect) =>

@@ -18548,6 +18548,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             completedAt: handoff.startedAt,
             updatedAt: now,
             messageId,
+            voiceSource: "handoff",
             inputIntent: "turn_start",
             createdBy: "user",
             creationSource: "provider",
