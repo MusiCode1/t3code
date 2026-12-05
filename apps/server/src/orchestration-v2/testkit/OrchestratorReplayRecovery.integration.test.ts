@@ -2,6 +2,16 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Orchestrator from "../Orchestrator.ts";
+import * as RealtimeVoice from "../RealtimeVoice.ts";
+import * as ProviderSessionManager from "../ProviderSessionManager.ts";
+import * as TestClock from "effect/testing/TestClock";
+import { makeProviderReplayGate } from "@t3tools/provider-testing/replayGate";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -9,6 +19,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as CodexReplay from "effect-codex-app-server/replay";
 import {
+  CommandId,
   type OrchestrationV2ThreadProjection,
   ProviderDriverKind,
   type ThreadId,
@@ -272,6 +283,390 @@ const runCursorRecovery = Effect.fn("runCursorRecovery")(function* (input: {
 });
 
 describe("orchestrator replay recovery", () => {
+  it.effect.each([
+    { decision: "accept", stopWhileWaiting: false },
+    { decision: "decline", stopWhileWaiting: true },
+  ] as const)(
+    "projects an early native voice approval ($decision) and keeps the run through call shutdown",
+    ({ decision, stopWhileWaiting }) =>
+      Effect.gen(function* () {
+        const workspace = yield* checkpointWorkspace("codex-live-handoff");
+        const recorded = yield* readCodexTranscript(workspace);
+        const firstTerminal = recorded.entries.findIndex(
+          (entry) =>
+            entry.type === "emit_inbound" &&
+            typeof entry.frame === "object" &&
+            entry.frame !== null &&
+            Reflect.get(entry.frame, "method") === "turn/completed",
+        );
+        assert.isAtLeast(firstTerminal, 0);
+        const firstRun = recorded.entries.slice(0, firstTerminal + 1).map((entry) => {
+          if (entry.type !== "expect_outbound" || entry.label !== "turn/start") return entry;
+          const frame = entry.frame as { readonly params: Record<string, unknown> };
+          return {
+            ...entry,
+            frame: {
+              ...frame,
+              params: {
+                ...frame.params,
+                approvalPolicy: "untrusted",
+                sandboxPolicy: { type: "readOnly" },
+              },
+            },
+          };
+        });
+        const turnStart = firstRun.find(
+          (entry) => entry.type === "expect_outbound" && entry.label === "turn/start",
+        );
+        if (turnStart?.type !== "expect_outbound") throw new Error("Missing first text turn");
+        const nativeThread = (turnStart.frame as { readonly params: { readonly threadId: string } })
+          .params.threadId;
+        const expected = (id: number, method: string, params: object) =>
+          ({ type: "expect_outbound", frame: { id, method, params } }) as const;
+        const response = (id: number, result: object) =>
+          ({ type: "emit_inbound", frame: { id, result } }) as const;
+        const notification = (method: string, params: object) =>
+          ({
+            type: "emit_inbound",
+            frame: { method, params: { threadId: nativeThread, ...params } },
+          }) as const;
+        const time = 1790295636;
+        const turnId = "native-voice-turn";
+        const userItem = (id: string, text: string) => ({
+          type: "userMessage",
+          id,
+          clientId: null,
+          content: [
+            {
+              type: "text",
+              text: `<realtime_delegation>\n<input>${text}</input>\n<transcript_delta>private speech context</transcript_delta>\n</realtime_delegation>`,
+              text_elements: [],
+            },
+          ],
+        });
+        const first = userItem("native-voice-item-1", "Count the sample files");
+        const second = userItem("native-voice-item-2", "Include hidden files");
+        const answer = {
+          type: "agentMessage",
+          id: "native-voice-answer",
+          text: "Three files",
+          phase: "final_answer",
+          memoryCitation: null,
+          delivery: null,
+          questions: null,
+        };
+        const turn = {
+          id: turnId,
+          items: [],
+          itemsView: "notLoaded",
+          error: null,
+          startedAt: time,
+          completedAt: null,
+          durationMs: null,
+          status: "inProgress",
+        };
+        const command = {
+          type: "commandExecution",
+          id: "native-voice-command",
+          pluginId: null,
+          scriptPath: null,
+          command: "printf '3'",
+          cwd: workspace,
+          processId: null,
+          source: "agent",
+          status: "inProgress",
+          commandActions: [],
+          aggregatedOutput: null,
+          exitCode: null,
+          durationMs: null,
+        };
+        const started = (item: object, offset: number) =>
+          notification("item/started", { turnId, item, startedAtMs: time * 1000 + offset });
+        const completed = (item: object, offset: number) =>
+          notification("item/completed", { turnId, item, completedAtMs: time * 1000 + offset });
+        const nextNativeTurn = "native-voice-turn-2";
+        const nextTurn = { ...turn, id: nextNativeTurn, startedAt: time + 1 };
+        const nextItem = userItem("native-voice-item-3", "Count one more sample");
+        const followup = [
+          notification("turn/started", { turn: nextTurn }),
+          notification("item/started", {
+            turnId: nextNativeTurn,
+            item: nextItem,
+            startedAtMs: (time + 1) * 1000 + 1,
+          }),
+          notification("item/completed", {
+            turnId: nextNativeTurn,
+            item: nextItem,
+            completedAtMs: (time + 1) * 1000 + 2,
+          }),
+          notification("turn/completed", {
+            turn: { ...nextTurn, status: "completed", completedAt: time + 2, durationMs: 1000 },
+          }),
+        ];
+        const cold = stopWhileWaiting;
+        const policyRequestId = cold ? 4 : 7;
+        const startRequestId = policyRequestId + 1;
+        const stopRequestId = startRequestId + 1;
+        const resumeFrame = recorded.entries.find(
+          (entry) => entry.type === "expect_outbound" && entry.label === "thread/resume",
+        );
+        if (resumeFrame?.type !== "expect_outbound") throw new Error("Missing cold resume request");
+        const coldResume = [
+          ...firstRun.slice(0, 5),
+          expected(3, "thread/resume", {
+            ...(resumeFrame.frame as { readonly params: object }).params,
+            approvalPolicy: "untrusted",
+            approvalsReviewer: "user",
+            sandbox: "read-only",
+          }),
+          response(3, { thread: { id: nativeThread, updatedAt: time } }),
+        ];
+        const approvalRequestId = 100;
+        const stopFrames = [
+          expected(stopRequestId, "thread/realtime/stop", { threadId: nativeThread }),
+          notification("thread/realtime/closed", {}),
+          response(stopRequestId, {}),
+        ];
+        const approval = notification("item/commandExecution/requestApproval", {
+          turnId,
+          itemId: command.id,
+          startedAtMs: time * 1000 + 1,
+          command: command.command,
+          cwd: workspace,
+          reason: "Synthetic voice approval",
+          commandActions: [],
+          availableDecisions: ["accept", "decline"],
+        });
+        const transcript: CodexReplay.CodexAppServerReplayTranscript = {
+          ...recorded,
+          entries: [
+            ...firstRun,
+            ...(cold ? coldResume : []),
+            expected(policyRequestId, "thread/resume", {
+              threadId: nativeThread,
+              excludeTurns: true,
+            }),
+            response(policyRequestId, {
+              approvalPolicy: "untrusted",
+              approvalsReviewer: "user",
+              sandbox: { type: "readOnly" },
+            }),
+            expected(startRequestId, "thread/realtime/start", {
+              threadId: nativeThread,
+              transport: { type: "webrtc", sdp: "test-offer" },
+              outputModality: "audio",
+              version: "v3",
+            }),
+            response(startRequestId, {}),
+            notification("thread/realtime/sdp", { sdp: "test-answer" }),
+            notification("thread/realtime/transcript/done", {
+              role: "user",
+              text: "Count the sample files",
+            }),
+            { ...notification("turn/started", { turn }), label: "first-voice-turn" },
+            { ...approval, frame: { ...approval.frame, id: approvalRequestId } },
+            started(first, 1),
+            completed(first, 2),
+            started(command, 3),
+            ...(stopWhileWaiting ? stopFrames : []),
+            { type: "expect_outbound", frame: { id: approvalRequestId, result: { decision } } },
+            started(second, 4),
+            completed(second, 5),
+            completed(
+              {
+                ...command,
+                status: "completed",
+                exitCode: 0,
+                durationMs: 1,
+                aggregatedOutput: "3",
+              },
+              6,
+            ),
+            started({ ...answer, text: "" }, 7),
+            notification("item/agentMessage/delta", { turnId, itemId: answer.id, delta: "Three" }),
+            notification("item/agentMessage/delta", { turnId, itemId: answer.id, delta: " files" }),
+            completed(answer, 8),
+            notification("turn/completed", {
+              turn: {
+                ...turn,
+                items: [answer],
+                itemsView: "summary",
+                status: "completed",
+                completedAt: time + 1,
+                durationMs: 1000,
+              },
+            }),
+            ...(stopWhileWaiting ? [] : [...followup, ...stopFrames]),
+          ],
+        };
+        const materialized = yield* materializeFixtureInput({
+          scenario: "provider_thread_resume",
+          fixtureInput: {
+            steps: [{ type: "message", text: PROVIDER_THREAD_RESUME_FIRST_PROMPT }],
+            runtimeMode: "approval-required",
+          },
+          driver: ProviderDriverKind.make("codex"),
+          modelSelection: CODEX_MODEL_SELECTION,
+        });
+        const { phase1Commands, phase1Steps } = splitAfterFirstIdle(materialized);
+        const threadId = materialized.projectionThreadIds[0]!;
+        const gate = makeProviderReplayGate(["first-voice-turn"]);
+        yield* Effect.addFinalizer(() => Effect.sync(() => gate.releaseAll()));
+        const driver = yield* CodexReplay.makeReplayDriver(transcript, {
+          beforeEmitInbound: (entry) =>
+            Effect.promise((signal) => gate.beforeEmit(entry.label, signal)),
+        });
+        const scenario = {
+          name: "codex-live-handoff",
+          transcript,
+          commands: phase1Commands,
+          steps: phase1Steps,
+          projectionThreadIds: materialized.projectionThreadIds,
+          runtimePolicyOverride: { cwd: workspace },
+        };
+        const harness = {
+          ...CodexOrchestratorReplayHarness,
+          makeProviderAdapterRegistryLayer: () =>
+            CodexAdapterV2Testkit.layer({ transcript, driver }),
+        };
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const service = yield* RealtimeVoice.RealtimeVoice;
+          const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+          const firstProjection = yield* runOrchestratorV2Scenario(scenario);
+          const before = projectionFor(firstProjection, scenario.name);
+          const beforeVoice = yield* Ref.get(driver.state);
+          assert.isNull(beforeVoice.failure, beforeVoice.failure?.message);
+          assert.lengthOf(before.runs, 1);
+          assert.equal(before.runs[0]?.status, "completed");
+          const sessionId = before.providerThreads[0]?.providerSessionId;
+          if (sessionId == null) throw new Error("Missing text provider session");
+          if (cold) {
+            yield* sessions.release({ providerSessionId: sessionId, reason: "idle_timeout" });
+            assert.isFalse(yield* sessions.isLive(sessionId));
+          }
+          const terminal = yield* orchestrator.streamStoredEventsFrom({ threadId }).pipe(
+            Stream.filter(
+              ({ event }) =>
+                event.type === "run.updated" &&
+                event.payload.voiceCallId !== undefined &&
+                event.payload.status === "completed",
+            ),
+            Stream.take(stopWhileWaiting ? 1 : 2),
+            Stream.runCollect,
+            Effect.forkScoped,
+          );
+          const pending = yield* orchestrator.streamStoredEventsFrom({ threadId }).pipe(
+            Stream.map(({ event }) => event),
+            Stream.filter((event) => event.type === "runtime-request.updated"),
+            Stream.map((event) => event.payload),
+            Stream.filter((request) => request.status === "pending"),
+            Stream.runHead,
+            Effect.forkScoped,
+          );
+          const call = yield* service.start({ threadId, offer: "test-offer" });
+          assert.equal(call.answer, "test-answer");
+          assert.isTrue(yield* Effect.promise(() => gate.waitForReached("first-voice-turn")));
+          yield* TestClock.adjust("121 seconds");
+          assert.isTrue(yield* sessions.isLive(sessionId));
+          assert.isNull((yield* Ref.get(driver.state)).failure);
+          gate.release("first-voice-turn");
+          const pendingRequest = Option.getOrThrow(yield* Fiber.join(pending));
+          if (stopWhileWaiting) yield* service.stop({ threadId, callId: call.callId });
+          yield* orchestrator.dispatch({
+            type: "runtime-request.respond",
+            commandId: CommandId.make("command:voice-approval-reply"),
+            threadId,
+            requestId: pendingRequest.id,
+            decision,
+          });
+          const terminals = yield* Fiber.join(terminal);
+          assert.lengthOf(terminals, stopWhileWaiting ? 1 : 2);
+          if (!stopWhileWaiting) yield* service.stop({ threadId, callId: call.callId });
+          const projection = yield* orchestrator.getThreadProjection(threadId);
+          assert.lengthOf(projection.runs, stopWhileWaiting ? 2 : 3);
+          if (!stopWhileWaiting) {
+            const followupRun = projection.runs[2]!;
+            assert.equal(followupRun.status, "completed");
+            assert.equal(followupRun.voiceCallId, call.callId);
+            assert.lengthOf(
+              projection.attempts.filter((attempt) => attempt.runId === followupRun.id),
+              1,
+            );
+            assert.deepEqual(
+              projection.messages
+                .filter((message) => message.runId === followupRun.id)
+                .map((message) => message.text),
+              ["Count one more sample"],
+            );
+          }
+          const adopted = projection.runs[1]!;
+          assert.equal(adopted.status, "completed");
+          assert.equal(adopted.voiceCallId, call.callId);
+          assert.isNull(adopted.checkpointId);
+          assert.lengthOf(
+            projection.attempts.filter((attempt) => attempt.runId === adopted.id),
+            1,
+          );
+          assert.deepEqual(
+            projection.messages
+              .filter((message) => message.runId === adopted.id && message.role === "user")
+              .map((message) => message.text),
+            ["Count the sample files", "Include hidden files"],
+          );
+          assert.deepEqual(
+            projection.messages
+              .filter((message) => message.runId === adopted.id && message.role === "assistant")
+              .map((message) => message.text),
+            ["Three files"],
+          );
+          assert.lengthOf(
+            projection.messages.filter((message) => message.voiceSource === "conversation"),
+            1,
+          );
+          const transcriptItems = projection.turnItems.filter(
+            (item) => item.type === "user_message" && item.voiceSource === "conversation",
+          );
+          assert.deepEqual(
+            transcriptItems.map((item) => ({
+              runId: item.runId,
+              ordinal: item.ordinal,
+            })),
+            [
+              {
+                runId: null,
+                ordinal: 1 + Math.max(...before.turnItems.map((item) => item.ordinal)),
+              },
+            ],
+            "The speech item follows the first text turn",
+          );
+          assert.isTrue(
+            projection.turnItems.some(
+              (item) =>
+                item.runId === adopted.id &&
+                item.type === "command_execution" &&
+                item.status === "completed",
+            ),
+          );
+          assert.deepEqual(yield* Ref.get(driver.state), {
+            cursor: transcript.entries.length,
+            failure: null,
+          });
+        }).pipe(
+          Effect.provide(layerProviderReplay(scenario, harness)),
+          Effect.provideService(HostProcess.Environment, {
+            ...process.env,
+            T3CODE_EXPERIMENTAL_CODEX_VOICE: "1",
+          }),
+        );
+      }).pipe(
+        provideDeterministicTestRuntime,
+        Effect.provide(
+          Layer.merge(IdAllocator.layer, Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+  );
+
   it.effect(
     "resumes a provider-native Codex thread after recreating the orchestrator runtime",
     () =>

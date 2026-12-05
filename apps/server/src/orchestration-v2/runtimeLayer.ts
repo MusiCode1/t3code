@@ -441,7 +441,17 @@ export const layer = Layer.mergeAll(
 
 export const layerProduction = Layer.mergeAll(
   RealtimeVoice.layer.pipe(
-    Layer.provide(Layer.merge(ProjectionStore.layer, layerProviderSessionManagerProvided)),
+    Layer.provide(
+      Layer.mergeAll(
+        ProjectionStore.layer,
+        layerProviderSessionManagerProvided,
+        layerOrchestratorProvided,
+        layerRunExecutionServiceProvided,
+        layerRuntimePolicyProvided,
+        layerEventSink,
+        IdAllocator.layer,
+      ),
+    ),
   ),
   WorktreeBranchSync.layer.pipe(
     Layer.provide(Layer.merge(layerThreadManagementProvided, ProjectionStore.layer)),

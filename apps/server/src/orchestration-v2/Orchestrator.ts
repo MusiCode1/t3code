@@ -33,7 +33,7 @@ import {
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
   MessageId,
-  type NodeId,
+  NodeId,
   type ModelSelection,
   OrchestrationV2Command,
   type OrchestrationV2InternalCommand,
@@ -79,6 +79,7 @@ import {
   type ProviderSessionId,
   type ProviderThreadId,
   type ProviderDriverKind,
+  RunAttemptId,
   RunId,
   RUN_STOPPED_BY_USER_REASON,
   RuntimeMode,
@@ -183,6 +184,7 @@ import { withCommandMetrics } from "../observability/Metrics.ts";
 import type { OrchestrationEffectRequestV2, PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+import type { RunExecutionServiceV2StartRootRunInput } from "./RunExecutionService.ts";
 import {
   DispatchModeLimit,
   exceededDispatchModeLimit,
@@ -437,7 +439,21 @@ export interface OrchestratorV2DispatchResult {
   readonly replayed?: true;
 }
 
+interface VoiceHandoffAdoption {
+  readonly threadId: ThreadId;
+  readonly callId: string;
+  readonly providerThread: OrchestrationV2ProviderThread;
+  readonly modelSelection: ModelSelection;
+  readonly session: ProviderAdapter.ProviderAdapterV2SessionRuntime;
+  readonly handoff: ProviderAdapter.ProviderAdapterV2VoiceHandoff;
+  readonly isCurrent: () => boolean;
+  readonly matchesPolicy: (policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy) => boolean;
+}
+
 export interface OrchestratorV2Shape {
+  readonly adoptVoiceHandoff: (
+    input: VoiceHandoffAdoption,
+  ) => Effect.Effect<RunExecutionServiceV2StartRootRunInput | undefined, OrchestratorDispatchError>;
   readonly resumeQueuedRuns: Effect.Effect<number, OrchestratorV2Error>;
   readonly recoverDelegatedTasks: Effect.Effect<void>;
   readonly recoverDelegatedTask: (
@@ -18352,7 +18368,262 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const shellProjectionError = (cause: unknown) =>
     new OrchestratorProjectionError({ threadId: ThreadId.make("thread:shell"), cause });
 
+  const adoptVoiceHandoff = Effect.fn("OrchestratorV2.adoptVoiceHandoff")(function* (
+    input: VoiceHandoffAdoption,
+  ) {
+    const { threadId, callId, handoff, providerThread: expected, session } = input;
+    const nativeThread = expected.nativeThreadRef?.nativeId;
+    if (nativeThread == null || !input.isCurrent()) return;
+    const identity = [session.instanceId, nativeThread, handoff.nativeTurnId]
+      .map((part) => `${part.length}:${part}`)
+      .join("");
+    const commandId = CommandId.make(`command:voice-handoff:${identity}`);
+    const commandType = "voice.handoff.adopt";
+    return yield* threadDispatch
+      .withLock(
+        threadId,
+        Effect.gen(function* () {
+          const { thread, runs, providerThreads, providerTurns } =
+            yield* projectionStore.getThreadRecords(
+              threadId,
+              ["runs", "providerThreads", "providerTurns"],
+              {
+                runStatuses: ["preparing", "starting", "running", "waiting"],
+                includeLatestRun: true,
+                providerTurnThreadIds: [expected.id],
+              },
+            );
+          const providerThread = providerThreads.find((provider) => provider.id === expected.id);
+          if (
+            thread.archivedAt !== null ||
+            thread.deletedAt !== null ||
+            thread.activeProviderThreadId !== expected.id ||
+            !modelSelectionsEqual(thread.modelSelection, input.modelSelection) ||
+            providerThread?.providerSessionId !== session.providerSessionId ||
+            providerThread.nativeThreadRef?.nativeId !== nativeThread ||
+            providerThread.status !== "idle" ||
+            runs.some(
+              (run) =>
+                run.status === "preparing" ||
+                run.status === "starting" ||
+                run.status === "running" ||
+                run.status === "waiting",
+            ) ||
+            providerTurns.some((turn) => turn.nativeTurnRef?.nativeId === handoff.nativeTurnId)
+          )
+            return;
+
+          const policy = yield* runtimePolicy.resolve({
+            thread,
+            modelSelection: thread.modelSelection,
+          });
+          if (!input.matchesPolicy(policy) || !input.isCurrent()) return;
+          const runId = RunId.make(`run:voice:${identity}`);
+          const attemptId = RunAttemptId.make(`attempt:voice:${identity}`);
+          const rootNodeId = NodeId.make(`node:voice:${identity}`);
+          const messageId = idAllocator.derive.messageFromProviderItem({
+            driver: providerThread.driver,
+            nativeItemId: handoff.nativeItemId,
+          });
+          const providerTurnId = idAllocator.derive.providerTurn({
+            driver: providerThread.driver,
+            nativeTurnId: handoff.nativeTurnId,
+          });
+          const providerTurnOrdinal =
+            providerTurns.reduce((max, turn) => Math.max(max, turn.ordinal), 0) + 1;
+          const now = yield* DateTime.now;
+          const checkpointScope = yield* checkpointService.prepareRootRunScope({
+            threadId,
+            runId,
+            rootNodeId,
+            providerThreadId: providerThread.id,
+            cwd: policy.cwd ?? session.providerSession.cwd ?? process.cwd(),
+            createdAt: now,
+          });
+          const ordinal = nextRunOrdinal({ runs });
+          const run: OrchestrationV2Run = {
+            id: runId,
+            threadId,
+            ordinal,
+            providerInstanceId: session.instanceId,
+            modelSelection: thread.modelSelection,
+            providerThreadId: providerThread.id,
+            userMessageId: messageId,
+            rootNodeId,
+            activeAttemptId: attemptId,
+            status: "running",
+            requestedAt: handoff.startedAt,
+            startedAt: handoff.startedAt,
+            completedAt: null,
+            checkpointId: null,
+            contextHandoffId: null,
+            voiceCallId: callId,
+          };
+          const attempt: OrchestrationV2RunAttempt = {
+            id: attemptId,
+            runId,
+            attemptOrdinal: 1,
+            rootNodeId,
+            providerInstanceId: session.instanceId,
+            providerThreadId: providerThread.id,
+            providerTurnId,
+            nativeThreadId: nativeThread,
+            startedModes: {
+              runtimeMode: policy.runtimeMode,
+              interactionMode: policy.interactionMode,
+            },
+            reason: "initial",
+            status: "running",
+            startedAt: handoff.startedAt,
+            completedAt: null,
+          };
+          const rootNode: OrchestrationV2ExecutionNode = {
+            id: rootNodeId,
+            threadId,
+            runId,
+            parentNodeId: null,
+            rootNodeId,
+            kind: "root_turn",
+            status: "running",
+            countsForRun: true,
+            providerThreadId: providerThread.id,
+            providerTurnId,
+            nativeItemRef: null,
+            runtimeRequestId: null,
+            checkpointScopeId: checkpointScope.id,
+            startedAt: handoff.startedAt,
+            completedAt: null,
+          };
+          const providerTurn: OrchestrationV2ProviderTurn = {
+            id: providerTurnId,
+            providerThreadId: providerThread.id,
+            nodeId: rootNodeId,
+            runAttemptId: attemptId,
+            nativeTurnRef: {
+              driver: providerThread.driver,
+              nativeId: handoff.nativeTurnId,
+              strength: "strong",
+            },
+            ordinal: providerTurnOrdinal,
+            status: "running",
+            startedAt: handoff.startedAt,
+            completedAt: null,
+          };
+          const message: OrchestrationV2ConversationMessage = {
+            id: messageId,
+            threadId,
+            runId,
+            nodeId: rootNodeId,
+            voiceSource: "handoff",
+            createdBy: "user",
+            creationSource: "provider",
+            role: "user",
+            text: handoff.text,
+            attachments: [],
+            streaming: false,
+            createdAt: handoff.startedAt,
+            updatedAt: now,
+          };
+          const turnItem: OrchestrationV2TurnItem = {
+            type: "user_message",
+            id: idAllocator.derive.turnItemFromProviderItem({
+              driver: providerThread.driver,
+              nativeItemId: handoff.nativeItemId,
+            }),
+            threadId,
+            runId,
+            nodeId: rootNodeId,
+            providerThreadId: providerThread.id,
+            providerTurnId,
+            nativeItemRef: {
+              driver: providerThread.driver,
+              nativeId: handoff.nativeItemId,
+              strength: "strong",
+            },
+            parentItemId: null,
+            ordinal: providerTurnOrdinal * 100,
+            status: "completed",
+            title: null,
+            startedAt: handoff.startedAt,
+            completedAt: handoff.startedAt,
+            updatedAt: now,
+            messageId,
+            inputIntent: "turn_start",
+            createdBy: "user",
+            creationSource: "provider",
+            text: handoff.text,
+            attachments: [],
+          };
+          const activeProviderThread = {
+            ...providerThread,
+            firstRunOrdinal: providerThread.firstRunOrdinal ?? ordinal,
+            lastRunOrdinal: ordinal,
+            status: "active",
+            updatedAt: now,
+          } as const;
+          const events = yield* Effect.forEach(
+            [
+              { type: "run.created", payload: run },
+              { type: "run-attempt.created", payload: attempt },
+              { type: "node.updated", payload: rootNode },
+              { type: "provider-thread.updated", payload: activeProviderThread },
+              { type: "provider-turn.updated", payload: providerTurn },
+              { type: "checkpoint-scope.created", payload: checkpointScope },
+              { type: "message.updated", payload: message },
+              { type: "turn-item.updated", payload: turnItem },
+            ] as const,
+            (event) =>
+              idAllocator.allocate.event({ threadId, commandId }).pipe(
+                Effect.map((id): OrchestrationV2DomainEvent => ({
+                  id,
+                  threadId,
+                  runId,
+                  nodeId: rootNodeId,
+                  driver: providerThread.driver,
+                  providerInstanceId: session.instanceId,
+                  occurredAt: now,
+                  ...event,
+                })),
+              ),
+          );
+          if (!input.isCurrent()) return;
+          const commit = yield* eventSink.commitCommand({
+            commandId,
+            commandType,
+            threadId,
+            acceptedAt: now,
+            events,
+            effects: [],
+          });
+          if (!commit.committed) return;
+          return {
+            commandId,
+            appThread: thread,
+            providerSessionId: session.providerSessionId,
+            session,
+            run,
+            rootNode,
+            checkpointScope,
+            providerThread: activeProviderThread,
+            attempt,
+            attemptId,
+            providerTurnOrdinal,
+            adoptTurn: handoff.register,
+            message: { ...message, messageId },
+            modelSelection: thread.modelSelection,
+            runtimePolicy: policy,
+          } satisfies RunExecutionServiceV2StartRootRunInput;
+        }),
+      )
+      .pipe(
+        Effect.mapError(
+          (cause) => new OrchestratorDispatchError({ commandId, commandType, cause }),
+        ),
+      );
+  });
+
   return OrchestratorV2.of({
+    adoptVoiceHandoff,
     resumeQueuedRuns,
     recoverDelegatedTasks,
     recoverDelegatedTask,

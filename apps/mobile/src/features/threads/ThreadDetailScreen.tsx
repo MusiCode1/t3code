@@ -1,4 +1,4 @@
-import { CodexRealtimeVoiceRow } from "./CodexRealtimeVoiceRow";
+import { CodexRealtimeVoicePane } from "./CodexRealtimeVoicePane";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import { type LegendListRef } from "@legendapp/list/react-native";
@@ -1557,9 +1557,11 @@ function ThreadDetailBody(
       props.serverConfig?.environment.capabilities.codexRealtimeVoice === true &&
       providerSubagentProvider?.driver === "codex" &&
       !isProviderSubagent ? (
-        <CodexRealtimeVoiceRow
+        <CodexRealtimeVoicePane
+          key={selectedThreadKey}
           environmentId={props.environmentId}
           threadId={props.selectedThread.id}
+          approvalPending={Boolean(props.activePendingApproval || props.activePendingUserInput)}
         />
       ) : null}
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}

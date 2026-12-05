@@ -1,3 +1,4 @@
+import { ContentText } from "../../components/ui/AppText";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
 import { waitForThreadShell } from "./threadForkNavigation";
@@ -2347,6 +2348,16 @@ function renderFeedEntry(
   if (entry.type === "message") {
     const { message } = entry;
     const isUser = message.role === "user";
+    if (message.voiceSource === "conversation") {
+      return (
+        <View className={cn("mb-2 gap-1 px-2", isUser && "items-end")}>
+          <Text className="text-start text-2xs font-t3-medium text-foreground-muted">
+            {isUser ? m(msg("You · Codex Live")) : m(msg("Codex Live"))}
+          </Text>
+          <ContentText className="text-sm">{message.text}</ContentText>
+        </View>
+      );
+    }
     const presentation = resolveUserMessagePresentation(message);
     const renderedText = presentation.text;
     const styles = isUser ? markdownStyles.user : markdownStyles.assistant;
@@ -2492,6 +2503,11 @@ function renderFeedEntry(
           ) : null}
           {presentation.guestName !== undefined ? (
             <GuestMessageName name={presentation.guestName} />
+          ) : null}
+          {message.voiceSource === "handoff" ? (
+            <Text className="mb-1 pe-1 font-t3-medium text-2xs text-foreground-muted">
+              {m(msg("Voice request"))}
+            </Text>
           ) : null}
           {mediaAttachments.length + pendingMedia.length > 0 ? (
             <View

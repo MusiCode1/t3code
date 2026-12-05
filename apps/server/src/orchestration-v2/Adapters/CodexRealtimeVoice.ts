@@ -11,6 +11,8 @@ interface PendingCall {
   readonly answer: Deferred.Deferred<string>;
   readonly terminal: Deferred.Deferred<"closed" | "error">;
   readonly closed: Deferred.Deferred<void>;
+  readonly input?: Parameters<ProviderAdapter.ProviderAdapterV2RealtimeVoice["start"]>[0];
+  nextTranscriptSequence: number;
 }
 
 const protocolError = (detail: string) =>
@@ -59,6 +61,29 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
     finish(threadId, "closed"),
   );
 
+  yield* client.handleServerNotification("thread/realtime/item/completed", ({ threadId, item }) =>
+    Effect.suspend(() => {
+      const call = calls.get(threadId);
+      if (call?.input === undefined || item.type !== "transcriptSegment") return Effect.void;
+      const id = `${item.realtimeSessionId.length}:${item.realtimeSessionId}${item.id}`;
+      return call.input.persistTranscript({ id, role: item.role, text: item.text });
+    }),
+  );
+  yield* client.handleServerNotification(
+    "thread/realtime/transcript/done",
+    ({ threadId, role, text }) =>
+      Effect.suspend(() => {
+        const call = calls.get(threadId);
+        if (call?.input === undefined || (role !== "user" && role !== "assistant"))
+          return Effect.void;
+        return call.input.persistTranscript({
+          id: `ordered:${call.nextTranscriptSequence++}`,
+          role,
+          text,
+        });
+      }),
+  );
+
   const stop = Effect.fn("CodexRealtimeVoice.stop")(function* (
     threadId: string,
     call: PendingCall,
@@ -80,6 +105,7 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
   const start = Effect.fn("CodexRealtimeVoice.start")(function* (
     threadId: string,
     offer: string,
+    input?: Parameters<ProviderAdapter.ProviderAdapterV2RealtimeVoice["start"]>[0],
   ): Effect.fn.Return<
     ProviderAdapter.ProviderAdapterV2RealtimeVoiceCall,
     ProviderAdapter.ProviderAdapterV2Error,
@@ -89,6 +115,8 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
       answer: yield* Deferred.make<string>(),
       terminal: yield* Deferred.make<"closed" | "error">(),
       closed: yield* Deferred.make<void>(),
+      ...(input === undefined ? {} : { input }),
+      nextTranscriptSequence: 0,
     };
     yield* Effect.acquireRelease(
       Effect.suspend(() => {
@@ -128,5 +156,16 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
     return { answer, awaitTerminal: termination };
   });
 
-  return { start, isActive: (threadId: string) => calls.has(threadId) };
+  return {
+    start,
+    isActive: (threadId: string) => calls.has(threadId),
+    inputFor: (threadId: string) => calls.get(threadId)?.input,
+    closeForPolicyChange: (threadId: string) =>
+      Effect.suspend(() => {
+        const call = calls.get(threadId);
+        return call === undefined
+          ? Effect.succeed(true)
+          : stop(threadId, call).pipe(Effect.andThen(Deferred.isDone(call.closed)));
+      }),
+  };
 });

@@ -4,7 +4,12 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
   runAtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
-import { WS_METHODS, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import {
+  WS_METHODS,
+  type EnvironmentId,
+  type ThreadId,
+  type VoiceOperationError,
+} from "@t3tools/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { MediaStream, RTCPeerConnection } from "react-native-webrtc";
@@ -17,6 +22,11 @@ import {
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
+import {
+  parseVoiceCaption,
+  updateVoiceCaptions,
+  type VoiceCaption,
+} from "./codexRealtimeVoiceEvents";
 
 const startVoice = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "voice:start",
@@ -41,7 +51,7 @@ type Phase =
   | "connected"
   | "stopping"
   | "error";
-type Failure = "microphone" | "signaling" | "connection" | "provider" | "not-idle" | "not-loaded";
+type Failure = VoiceOperationError["reason"] | "microphone" | "connection" | "provider";
 interface Call {
   readonly controller: AbortController;
   peer?: RTCPeerConnection;
@@ -49,6 +59,7 @@ interface Call {
   audio?: ReturnType<typeof acquireAudioSession>;
   callId?: string;
   closed: boolean;
+  captionSequence: number;
 }
 
 function waitForIceGathering(peer: RTCPeerConnection, signal: AbortSignal): Promise<void> {
@@ -95,7 +106,8 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
     [environmentId, threadId],
   );
   const [phase, setPhase] = useState<Phase>("idle");
-  const [dataOpen, setDataOpen] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [captions, setCaptions] = useState<ReadonlyArray<VoiceCaption>>([]);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [callId, setCallId] = useState<string | null>(null);
   const current = useRef<Call | null>(null);
@@ -123,7 +135,7 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       if (call === null || call.closed) return;
       setPhase("stopping");
       setCallId(null);
-      setDataOpen(false);
+      setMuted(false);
       closeLocal(call);
       if (call.callId !== undefined) {
         const stopped = await sendStop(call.callId);
@@ -164,8 +176,9 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
 
   const start = async () => {
     if (!canStart || current.current !== null) return;
-    const call: Call = { controller: new AbortController(), closed: false };
+    const call: Call = { controller: new AbortController(), closed: false, captionSequence: 0 };
     current.current = call;
+    setCaptions([]);
     setPhase("microphone");
     setFailure(null);
     let failAt: Failure = "microphone";
@@ -191,11 +204,12 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       call.peer = peer;
       for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
       const events = peer.createDataChannel("oai-events");
-      events.addEventListener("open", () => {
-        if (!call.closed) setDataOpen(true);
-      });
-      events.addEventListener("close", () => {
-        if (!call.closed) setDataOpen(false);
+      events.addEventListener("message", ({ data }) => {
+        if (call.closed) return;
+        const caption = parseVoiceCaption(data);
+        if (caption === undefined) return;
+        const sequence = call.captionSequence++;
+        setCaptions((previous) => updateVoiceCaptions(previous, caption, sequence));
       });
       peer.addEventListener("iceconnectionstatechange", () => {
         if (call.closed) return;
@@ -214,10 +228,7 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
         if (call.closed) return;
         const cause = result.cause.reasons.find((reason) => reason._tag === "Fail");
         const error = cause?.error;
-        if (error?._tag === "VoiceOperationError") {
-          if (error.reason === "not-idle") failAt = "not-idle";
-          if (error.reason === "not-loaded") failAt = "not-loaded";
-        }
+        if (error?._tag === "VoiceOperationError") failAt = error.reason;
         await stop(failAt);
         return;
       }
@@ -237,5 +248,14 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
     }
   };
 
-  return { canStart, phase, dataOpen, failure, start, stop };
+  const toggleMute = () => {
+    const call = current.current;
+    if (call?.closed !== false || call.microphone === undefined) return;
+    const tracks = call.microphone.getAudioTracks();
+    const nextMuted = tracks.some((track) => track.enabled);
+    for (const track of tracks) track.enabled = !nextMuted;
+    setMuted(nextMuted);
+  };
+
+  return { canStart, phase, failure, muted, captions, start, stop, toggleMute };
 }

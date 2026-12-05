@@ -32,6 +32,7 @@ export class VoiceOperationError extends Schema.TaggedError<VoiceOperationError>
       "not-loaded",
       "already-started",
       "signaling",
+      "runtime-policy",
     ]),
   },
 ) {
@@ -42,9 +43,11 @@ export class VoiceOperationError extends Schema.TaggedError<VoiceOperationError>
       case "not-idle":
         return "Wait for the thread to become idle before starting voice.";
       case "not-loaded":
-        return "Send a text message to load the Codex thread before starting voice.";
+        return "Codex could not load this thread for voice.";
       case "already-started":
         return "A voice call is already open for this thread.";
+      case "runtime-policy":
+        return "The selected thread mode cannot be enforced for Codex voice.";
       case "signaling":
         return "Codex could not establish the voice connection.";
     }

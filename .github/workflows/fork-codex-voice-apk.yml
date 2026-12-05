@@ -2,7 +2,7 @@ name: Build Codex Live experiment APKs
 
 on:
   push:
-    branches: [live/codex-voice-poc]
+    branches: [live/codex-voice-poc, live/codex-voice-stage3]
   workflow_dispatch:
 
 permissions:

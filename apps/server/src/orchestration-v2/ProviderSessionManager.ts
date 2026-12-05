@@ -3712,7 +3712,50 @@ export const layerWithOptions = (
                 releaseBusyKey(providerSessionId, providerThread.id, turnKey, runtime).pipe(
                   Effect.ignore,
                 ),
-            ).pipe(Effect.map(({ voice }) => voice));
+            ).pipe(
+              Effect.map(({ voice, runtime }): ProviderAdapter.ProviderAdapterV2RealtimeVoice => ({
+                start: (voiceInput) =>
+                  voice.start({
+                    ...voiceInput,
+                    adoptHandoff: (handoff) =>
+                      voiceInput.adoptHandoff({
+                        ...handoff,
+                        register: (turnInput) => {
+                          const busy = busyTurnKey(providerThread.id, turnInput.runOrdinal);
+                          return Effect.acquireUseRelease(
+                            markBusy(providerSessionId, busy, runtime).pipe(
+                              Effect.flatMap((marked) =>
+                                marked
+                                  ? Effect.void
+                                  : Effect.fail("The voice runtime is no longer available."),
+                              ),
+                              Effect.mapError(
+                                (cause) =>
+                                  new ProviderAdapter.ProviderAdapterTurnStartError({
+                                    driver: runtime.driver,
+                                    threadId,
+                                    providerThreadId: providerThread.id,
+                                    runId: turnInput.runId,
+                                    cause,
+                                  }),
+                              ),
+                            ),
+                            () => handoff.register(turnInput),
+                            (_, exit) =>
+                              Exit.isFailure(exit)
+                                ? releaseBusyKey(
+                                    providerSessionId,
+                                    providerThread.id,
+                                    busy,
+                                    runtime,
+                                  ).pipe(Effect.ignore)
+                                : Effect.void,
+                          );
+                        },
+                      }),
+                  }),
+              })),
+            );
           },
         ),
         isLive: (providerSessionId) =>

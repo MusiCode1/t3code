@@ -1,5 +1,14 @@
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import {
+  CommandId,
+  MessageId,
+  ProviderDriverKind,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2TurnItem,
+  type ProviderSessionId,
   type ThreadId,
   type VoiceCallEvent,
   type VoiceCallInput,
@@ -17,13 +26,18 @@ import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { ENABLE_CODEX_REALTIME_VOICE_ENV } from "./Adapters/CodexRealtimeVoice.ts";
+import * as EventSink from "./EventSink.ts";
+import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as RuntimePolicy from "./RuntimePolicy.ts";
+import * as RunExecutionService from "./RunExecutionService.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 
 interface LiveCall {
   readonly callId: string;
   readonly scope: Scope.Closeable;
   readonly terminal: Deferred.Deferred<"closed" | "error">;
+  closing: boolean;
 }
 
 export class RealtimeVoice extends Context.Service<
@@ -52,6 +66,11 @@ const activeRunStatuses = ["preparing", "starting", "running", "waiting"] as con
 const make = Effect.gen(function* () {
   const projection = yield* ProjectionStore.ProjectionStoreV2;
   const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+  const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
+  const policies = yield* RuntimePolicy.RuntimePolicyV2;
+  const eventSink = yield* EventSink.EventSinkV2;
+  const ids = yield* IdAllocator.IdAllocatorV2;
   const enabled = (yield* HostProcess.Environment)[ENABLE_CODEX_REALTIME_VOICE_ENV] === "1";
   const layerScope = yield* Effect.scope;
   const locks = yield* KeyedLock.make<ThreadId>();
@@ -63,6 +82,7 @@ const make = Effect.gen(function* () {
     status: "closed" | "error",
   ) {
     if (calls.get(threadId) !== call) return;
+    call.closing = true;
     yield* Scope.close(call.scope, Exit.void);
     calls.delete(threadId);
     yield* Deferred.succeed(call.terminal, status);
@@ -71,62 +91,335 @@ const make = Effect.gen(function* () {
 
   const start = Effect.fn("RealtimeVoice.start")(
     function* ({ threadId, offer }: VoiceStartInput) {
-      if (!enabled) return yield* new VoiceOperationError({ reason: "unavailable" });
-      if (calls.has(threadId)) return yield* new VoiceOperationError({ reason: "already-started" });
-      const { thread, providerThreads, runs } = yield* projection
-        .getThreadRecords(threadId, ["providerThreads", "runs"], { runStatuses: activeRunStatuses })
-        .pipe(Effect.mapError(() => new VoiceOperationError({ reason: "unavailable" })));
-      if (thread.archivedAt !== null || thread.deletedAt !== null) {
-        return yield* new VoiceOperationError({ reason: "unavailable" });
-      }
-      const providerThread = providerThreads.find(
-        (provider) => provider.id === thread.activeProviderThreadId,
-      );
-      if (providerThread?.driver !== "codex") {
-        return yield* new VoiceOperationError({ reason: "unavailable" });
-      }
-      if (runs.length > 0 || providerThread.status === "active") {
-        return yield* new VoiceOperationError({ reason: "not-idle" });
-      }
-      if (
-        providerThread.status !== "idle" ||
-        providerThread.providerSessionId === null ||
-        providerThread.nativeThreadRef === null
-      ) {
-        return yield* new VoiceOperationError({ reason: "not-loaded" });
-      }
-      const providerSessionId = providerThread.providerSessionId;
+      let phase = "selection";
+      let providerSessionId: ProviderSessionId | undefined;
+      let callId: string | undefined;
+      const attempt = Effect.gen(function* () {
+        if (!enabled) return yield* new VoiceOperationError({ reason: "unavailable" });
+        if (calls.has(threadId))
+          return yield* new VoiceOperationError({ reason: "already-started" });
+        const { thread, providerThreads, providerSessions, runs } = yield* projection
+          .getThreadRecords(threadId, ["providerThreads", "providerSessions", "runs"], {
+            runStatuses: activeRunStatuses,
+          })
+          .pipe(Effect.mapError(() => new VoiceOperationError({ reason: "unavailable" })));
+        if (thread.archivedAt !== null || thread.deletedAt !== null) {
+          return yield* new VoiceOperationError({ reason: "unavailable" });
+        }
+        const providerThread = providerThreads.find(
+          (provider) => provider.id === thread.activeProviderThreadId,
+        );
+        if (
+          providerThread?.driver !== "codex" ||
+          providerThread.providerInstanceId !== thread.modelSelection.instanceId
+        ) {
+          return yield* new VoiceOperationError({ reason: "unavailable" });
+        }
+        if (runs.length > 0 || providerThread.status === "active") {
+          return yield* new VoiceOperationError({ reason: "not-idle" });
+        }
+        if (
+          providerThread.nativeThreadRef?.nativeId == null ||
+          providerThread.ownerNodeId !== null
+        ) {
+          return yield* new VoiceOperationError({ reason: "not-loaded" });
+        }
 
-      return yield* Effect.uninterruptibleMask((restore) =>
-        Effect.gen(function* () {
-          const scope = yield* Scope.fork(layerScope);
-          const terminal = yield* Deferred.make<"closed" | "error">();
-          const call = { callId: yield* randomUuidV4, scope, terminal };
-          const started = yield* restore(
-            Effect.gen(function* () {
-              const voice = yield* sessions.reserveVoiceThread({
+        phase = "policy";
+        const policy = yield* policies
+          .resolve({ thread, modelSelection: thread.modelSelection })
+          .pipe(Effect.mapError(() => new VoiceOperationError({ reason: "runtime-policy" })));
+        if (
+          policy.runtimeMode !== "approval-required" ||
+          policy.interactionMode !== "default" ||
+          policy.approvalPolicy !== undefined ||
+          policy.sandboxPolicy !== undefined
+        ) {
+          return yield* new VoiceOperationError({ reason: "runtime-policy" });
+        }
+
+        phase = "load";
+        const sessionId =
+          providerThread.providerSessionId ??
+          ids.derive.providerSession({ providerInstanceId: thread.modelSelection.instanceId });
+        providerSessionId = sessionId;
+        const priorSession = providerSessions.find((session) => session.id === sessionId);
+        const loadError = () => new VoiceOperationError({ reason: "not-loaded" });
+        const existing = yield* sessions.get(sessionId).pipe(Effect.mapError(loadError));
+        const session = Option.isSome(existing)
+          ? existing.value
+          : yield* sessions
+              .open({
                 threadId,
-                providerThread,
-                providerSessionId,
-              });
-              return yield* voice
-                .start({ providerThread, offer })
-                .pipe(Effect.mapError(() => new VoiceOperationError({ reason: "signaling" })));
-            }).pipe(Effect.provideService(Scope.Scope, scope)),
-          ).pipe(
-            Effect.onExit((exit) =>
-              Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void,
-            ),
-          );
-          calls.set(threadId, call);
-          yield* started.awaitTerminal.pipe(
-            Effect.flatMap((status) => locks.withLock(threadId, finish(threadId, call, status))),
-            Effect.interruptible,
-            Effect.forkIn(layerScope),
-          );
-          yield* Effect.logInfo("voice.call", { threadId, callId: call.callId, status: "started" });
-          return { callId: call.callId, answer: started.answer };
-        }),
+                providerSessionId: sessionId,
+                modelSelection: thread.modelSelection,
+                expectedDriver: ProviderDriverKind.make("codex"),
+                runtimePolicy: policy,
+                ...(priorSession === undefined ? {} : { resumeFromSession: priorSession }),
+                initialNativeThreadId: providerThread.nativeThreadRef.nativeId,
+              })
+              .pipe(Effect.mapError(loadError));
+        const loaded = yield* session
+          .resumeThread({
+            providerThread: { ...providerThread, providerSessionId: sessionId },
+            threadId,
+            modelSelection: thread.modelSelection,
+            runtimePolicy: policy,
+            prepareRealtimeVoice: true,
+          })
+          .pipe(Effect.mapError(loadError));
+        if (loaded.status !== "idle") return yield* new VoiceOperationError({ reason: "not-idle" });
+
+        phase = "reservation";
+        const selected = yield* projection
+          .getThreadRecords(threadId, ["runs"], {
+            runStatuses: activeRunStatuses,
+          })
+          .pipe(Effect.mapError(loadError));
+        if (
+          selected.runs.length > 0 ||
+          selected.thread.activeProviderThreadId !== providerThread.id ||
+          selected.thread.archivedAt !== null ||
+          selected.thread.deletedAt !== null
+        )
+          return yield* new VoiceOperationError({ reason: "not-idle" });
+
+        return yield* Effect.uninterruptibleMask((restore) =>
+          Effect.gen(function* () {
+            const scope = yield* Scope.fork(layerScope);
+            const terminal = yield* Deferred.make<"closed" | "error">();
+            const call: LiveCall = { callId: yield* randomUuidV4, scope, terminal, closing: false };
+            callId = call.callId;
+            calls.set(threadId, call);
+            const started = yield* restore(
+              Effect.gen(function* () {
+                const voice = yield* sessions.reserveVoiceThread({
+                  threadId,
+                  providerThread: loaded,
+                  providerSessionId: sessionId,
+                });
+                if (
+                  providerThread.providerSessionId !== loaded.providerSessionId ||
+                  providerThread.status !== loaded.status
+                ) {
+                  yield* eventSink
+                    .writeIfProviderThreadUnchanged({
+                      expected: providerThread,
+                      events: [
+                        {
+                          id: yield* ids.allocate
+                            .event({ threadId })
+                            .pipe(Effect.mapError(loadError)),
+                          type: "provider-thread.updated",
+                          threadId,
+                          driver: loaded.driver,
+                          providerInstanceId: session.instanceId,
+                          occurredAt: yield* DateTime.now,
+                          payload: loaded,
+                        },
+                      ],
+                    })
+                    .pipe(
+                      Effect.mapError(loadError),
+                      Effect.flatMap(({ committed }) =>
+                        committed
+                          ? Effect.void
+                          : Effect.fail(new VoiceOperationError({ reason: "not-idle" })),
+                      ),
+                    );
+                }
+                phase = "signaling";
+                return yield* voice
+                  .start({
+                    callId: call.callId,
+                    providerThread: loaded,
+                    runtimePolicy: policy,
+                    offer,
+                    adoptHandoff: Effect.fn("RealtimeVoice.adoptHandoff")(
+                      function* (handoff) {
+                        const adopt = orchestrator.adoptVoiceHandoff({
+                          threadId,
+                          callId: call.callId,
+                          providerThread: loaded,
+                          modelSelection: thread.modelSelection,
+                          session,
+                          handoff,
+                          isCurrent: () => calls.get(threadId) === call && !call.closing,
+                          matchesPolicy: (current) =>
+                            current.runtimeMode === policy.runtimeMode &&
+                            current.interactionMode === policy.interactionMode &&
+                            current.cwd === policy.cwd &&
+                            current.approvalPolicy === undefined &&
+                            current.sandboxPolicy === undefined,
+                        });
+                        let adopted = yield* adopt;
+                        if (adopted === undefined && !call.closing) {
+                          const { runs } = yield* projection.getThreadRecords(threadId, ["runs"], {
+                            runStatuses: activeRunStatuses,
+                          });
+                          const previous = runs.find((run) => run.voiceCallId === call.callId);
+                          if (previous !== undefined) {
+                            yield* orchestrator.streamStoredEventsFrom({ threadId }).pipe(
+                              Stream.filter(
+                                ({ event }) =>
+                                  event.type === "run.updated" &&
+                                  event.payload.id === previous.id &&
+                                  (event.payload.status === "completed" ||
+                                    event.payload.status === "interrupted" ||
+                                    event.payload.status === "failed" ||
+                                    event.payload.status === "cancelled"),
+                              ),
+                              Stream.runHead,
+                              Effect.timeoutOption("3 seconds"),
+                            );
+                            adopted = yield* adopt;
+                          }
+                        }
+                        if (adopted === undefined) return false;
+                        yield* runExecution.startRootRun(adopted);
+                        return true;
+                      },
+                      (effect) =>
+                        effect.pipe(
+                          Effect.catch(() =>
+                            Effect.logWarning("voice.handoff.failed", {
+                              threadId,
+                              callId: call.callId,
+                            }).pipe(Effect.as(false)),
+                          ),
+                        ),
+                    ),
+                    persistTranscript: Effect.fn("RealtimeVoice.persistTranscript")(
+                      function* (segment) {
+                        if (calls.get(threadId) !== call) return;
+                        const text = segment.text.trim().slice(0, 8_000);
+                        if (text.length === 0) return;
+                        const key = `${call.callId}:${segment.id}`;
+                        const commandId = CommandId.make(`command:voice-transcript:${key}`);
+                        const now = yield* DateTime.now;
+                        const payload: OrchestrationV2ConversationMessage = {
+                          id: MessageId.make(`message:voice:${key}`),
+                          threadId,
+                          runId: null,
+                          nodeId: null,
+                          voiceSource: "conversation",
+                          createdBy: segment.role === "user" ? "user" : "agent",
+                          creationSource: "provider",
+                          role: segment.role,
+                          text,
+                          streaming: false,
+                          attachments: [],
+                          createdAt: now,
+                          updatedAt: now,
+                        };
+                        const turnItem = {
+                          id: ids.derive.userTurnItem({ messageId: payload.id }),
+                          messageId: payload.id,
+                          voiceSource: "conversation",
+                          threadId,
+                          runId: null,
+                          nodeId: null,
+                          providerThreadId: null,
+                          providerTurnId: null,
+                          nativeItemRef: null,
+                          parentItemId: null,
+                          ordinal: 0,
+                          status: "completed",
+                          title: null,
+                          startedAt: now,
+                          completedAt: now,
+                          updatedAt: now,
+                          text,
+                          attachments: [],
+                          ...(segment.role === "user"
+                            ? {
+                                type: "user_message" as const,
+                                createdBy: "user" as const,
+                                creationSource: "provider" as const,
+                                inputIntent: "turn_start" as const,
+                              }
+                            : { type: "assistant_message" as const, streaming: false }),
+                        } satisfies OrchestrationV2TurnItem;
+                        yield* eventSink.commitCommand({
+                          commandId,
+                          commandType: "voice.transcript",
+                          threadId,
+                          acceptedAt: now,
+                          events: [
+                            {
+                              id: yield* ids.allocate.event({ threadId, commandId }),
+                              type: "message.updated",
+                              threadId,
+                              providerInstanceId: session.instanceId,
+                              occurredAt: now,
+                              payload,
+                            },
+                            {
+                              id: yield* ids.allocate.event({ threadId, commandId }),
+                              type: "turn-item.updated",
+                              threadId,
+                              providerInstanceId: session.instanceId,
+                              occurredAt: now,
+                              payload: turnItem,
+                            },
+                          ],
+                          effects: [],
+                        });
+                      },
+                      (effect) =>
+                        effect.pipe(
+                          Effect.catch(() =>
+                            Effect.logWarning("voice.transcript.failed", {
+                              threadId,
+                              callId: call.callId,
+                            }),
+                          ),
+                        ),
+                    ),
+                  })
+                  .pipe(
+                    Effect.mapError((error) =>
+                      error._tag === "VoiceOperationError"
+                        ? error
+                        : new VoiceOperationError({ reason: "signaling" }),
+                    ),
+                  );
+              }).pipe(Effect.provideService(Scope.Scope, scope)),
+            ).pipe(
+              Effect.onExit((exit) =>
+                Exit.isFailure(exit)
+                  ? Effect.gen(function* () {
+                      call.closing = true;
+                      yield* Scope.close(scope, exit);
+                      calls.delete(threadId);
+                    })
+                  : Effect.void,
+              ),
+            );
+            yield* started.awaitTerminal.pipe(
+              Effect.flatMap((status) => locks.withLock(threadId, finish(threadId, call, status))),
+              Effect.interruptible,
+              Effect.forkIn(layerScope),
+            );
+            yield* Effect.logInfo("voice.call", {
+              threadId,
+              callId: call.callId,
+              status: "started",
+            });
+            return { callId: call.callId, answer: started.answer };
+          }),
+        );
+      });
+      return yield* attempt.pipe(
+        Effect.tapError(({ reason }) =>
+          Effect.logWarning("voice.start.failed", {
+            threadId,
+            providerSessionId,
+            callId,
+            phase,
+            reason,
+          }),
+        ),
       );
     },
     (effect, { threadId }) => locks.withLock(threadId, effect),

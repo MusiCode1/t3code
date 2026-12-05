@@ -1,0 +1,133 @@
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import type * as Scope from "effect/Scope";
+
+interface VoiceHandoffItem {
+  readonly id: string;
+  readonly text: string;
+}
+
+interface Candidate {
+  readonly nativeThreadId: string;
+  readonly queued: Array<Effect.Effect<void>>;
+  readonly evidence: Deferred.Deferred<VoiceHandoffItem | null>;
+  readonly registered: Deferred.Deferred<boolean>;
+  readonly textOwner: Deferred.Deferred<Effect.Effect<void>>;
+}
+
+const maxPendingTurns = 32;
+const maxPendingNotifications = 256;
+const deadline = "4 seconds";
+
+export function makeCodexVoiceTurnGate(scope: Scope.Scope) {
+  const turns = new Map<string, Candidate>();
+
+  const handoff = (nativeTurnId: string) => turns.get(nativeTurnId);
+
+  const begin = Effect.fn("CodexVoiceTurnGate.begin")(function* (input: {
+    readonly nativeThreadId: string;
+    readonly nativeTurnId: string;
+    readonly adopt: (item: VoiceHandoffItem) => Effect.Effect<boolean>;
+    readonly reject: Effect.Effect<void>;
+  }) {
+    if (turns.has(input.nativeTurnId)) return true;
+    if (turns.size >= maxPendingTurns) return false;
+    const candidate: Candidate = {
+      nativeThreadId: input.nativeThreadId,
+      queued: [],
+      evidence: yield* Deferred.make<VoiceHandoffItem | null>(),
+      registered: yield* Deferred.make<boolean>(),
+      textOwner: yield* Deferred.make<Effect.Effect<void>>(),
+    };
+    turns.set(input.nativeTurnId, candidate);
+    yield* Effect.gen(function* () {
+      const owner = yield* Effect.race(
+        Deferred.await(candidate.evidence).pipe(
+          Effect.map((item) => ({ kind: "voice", item }) as const),
+        ),
+        Deferred.await(candidate.textOwner).pipe(
+          Effect.map((register) => ({ kind: "text", register }) as const),
+        ),
+      ).pipe(
+        Effect.timeout(deadline),
+        Effect.orElseSucceed(() => null),
+      );
+      let adopted = false;
+      if (owner?.kind === "text") {
+        yield* owner.register;
+        adopted = true;
+      } else if (owner?.item) {
+        adopted = yield* input.adopt(owner.item);
+        if (!adopted) {
+          const text = yield* Deferred.await(candidate.textOwner).pipe(
+            Effect.timeout(deadline),
+            Effect.orElseSucceed(() => null),
+          );
+          if (text !== null) {
+            yield* text;
+            adopted = true;
+          }
+        }
+      }
+      yield* Deferred.succeed(candidate.registered, adopted);
+      if (!adopted) {
+        turns.delete(input.nativeTurnId);
+        yield* input.reject;
+        return;
+      }
+      while (true) {
+        const queued = candidate.queued.shift();
+        if (queued === undefined) {
+          turns.delete(input.nativeTurnId);
+          return;
+        }
+        yield* queued;
+      }
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => turns.delete(input.nativeTurnId)).pipe(
+          Effect.andThen(Deferred.succeed(candidate.registered, false)),
+        ),
+      ),
+      Effect.forkIn(scope, { startImmediately: true }),
+    );
+    return true;
+  });
+
+  return {
+    begin,
+    claimText: (nativeTurnId: string, register: Effect.Effect<void>) =>
+      Effect.suspend(() => {
+        const candidate = handoff(nativeTurnId);
+        return candidate === undefined
+          ? Effect.succeed(false)
+          : Deferred.succeed(candidate.textOwner, register).pipe(
+              Effect.andThen(Deferred.await(candidate.registered)),
+            );
+      }),
+    awaitRegistration: (nativeTurnId: string) =>
+      Effect.suspend(() => {
+        const candidate = handoff(nativeTurnId);
+        return candidate === undefined
+          ? Effect.void
+          : Deferred.await(candidate.registered).pipe(Effect.timeout(deadline), Effect.ignore);
+      }),
+    route: (input: {
+      readonly nativeThreadId: string;
+      readonly nativeTurnId: string;
+      readonly deliver: Effect.Effect<void>;
+      readonly evidence?: VoiceHandoffItem | null;
+    }) =>
+      Effect.suspend(() => {
+        const candidate = handoff(input.nativeTurnId);
+        if (candidate?.nativeThreadId !== input.nativeThreadId) return input.deliver;
+        if (candidate.queued.length >= maxPendingNotifications) {
+          return Deferred.succeed(candidate.evidence, null).pipe(Effect.asVoid);
+        }
+        candidate.queued.push(input.deliver);
+        return input.evidence === undefined
+          ? Effect.void
+          : Deferred.succeed(candidate.evidence, input.evidence).pipe(Effect.asVoid);
+      }),
+  };
+}
