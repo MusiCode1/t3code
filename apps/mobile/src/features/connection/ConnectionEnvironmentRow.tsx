@@ -19,6 +19,7 @@ import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
+import { preparedGatewayUrl } from "../../connection/gateway/environment";
 import { useAccessReconnect } from "../../connection/useAccessReconnect";
 import { environmentPresentations } from "../../state/presentation";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
@@ -85,13 +86,12 @@ export function ConnectionEnvironmentRow(props: {
   const hasConnectionFailure = enabled && props.environment.connectionError !== null;
   const connectedUrl = useAtomValue(
     environmentSession.preparedConnectionValueAtom(props.environment.environmentId),
-    (prepared) =>
-      prepared._tag === "Some" && prepared.value.target._tag === "BearerConnectionTarget"
-        ? prepared.value.httpBaseUrl
-        : null,
+    preparedGatewayUrl,
   );
   const gateway = useAccessReconnect(
-    !props.environment.isRelayManaged ? (connectedUrl ?? props.environment.displayUrl) : null,
+    presentation?.entry ?? null,
+    props.environment.connectionState === "connected",
+    connectedUrl,
     enabled && (hasConnectionFailure || props.environment.connectionState === "error"),
   );
   const needsAccessReconnect = enabled && gateway?.required === true;
@@ -154,7 +154,7 @@ export function ConnectionEnvironmentRow(props: {
               {props.environment.environmentLabel}
             </Text>
           </View>
-          {!props.environment.isRelayManaged && displayUrl.trim() ? (
+          {(gateway !== null || !props.environment.isRelayManaged) && displayUrl.trim() ? (
             <Text className="text-xs text-foreground-muted" numberOfLines={1}>
               {displayUrl}
             </Text>
