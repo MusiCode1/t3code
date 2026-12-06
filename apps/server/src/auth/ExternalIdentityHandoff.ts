@@ -23,7 +23,7 @@ const headers = {
   "x-content-type-options": "nosniff",
 };
 
-export function parseHandoffKey(pub: string) {
+function parseHandoffKey(pub: string) {
   if (!/^[\w-]{122}$/.test(pub)) return undefined;
   try {
     const der = Buffer.from(pub, "base64url");
@@ -45,7 +45,7 @@ export function handoffCode(pub: string, state: string) {
     .toUpperCase();
 }
 
-export function encryptHandoff(
+function encryptHandoff(
   recipient: NonNullable<ReturnType<typeof parseHandoffKey>>,
   state: string,
   credentials: { pairingCredential: string; accessToken: string },
