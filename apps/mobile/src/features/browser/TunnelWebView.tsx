@@ -1,4 +1,4 @@
-import { syncAccessCookie } from "../../connection/cloudflareAccess";
+import { gatewayAuth } from "../../connection/gateway/registry";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { requireNativeModule, requireNativeView } from "expo";
 import { useRef, type Ref } from "react";
@@ -109,7 +109,7 @@ export function TunnelWebView({
         onAccessRequest={({ nativeEvent }) => {
           void readPreviewTunnelUrl(environmentId)
             .then(async (tunnelUrl) => {
-              if (tunnelUrl) await syncAccessCookie(tunnelUrl);
+              if (tunnelUrl) await gatewayAuth.cookies(tunnelUrl);
               onAccess?.(tunnelUrl !== null);
               PreviewTunnel.resolveAccess(nativeEvent.requestId, tunnelUrl);
             })

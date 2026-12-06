@@ -1,4 +1,5 @@
-import { accessFetch, getAccessToken } from "../connection/cloudflareAccess";
+import { gatewayFetch } from "../connection/gateway/fetch";
+import { gatewayAuth } from "../connection/gateway/registry";
 import type { ChatFileAttachment } from "@t3tools/contracts";
 import type { Directory, File as ExpoFile } from "expo-file-system";
 import type { SharingOptions } from "expo-sharing";
@@ -171,12 +172,12 @@ export function nativeViewerErrorMessage(cause: unknown): string {
 }
 
 async function downloadFile(url: string, file: ExpoFile, signal: AbortSignal) {
-  if (!(await getAccessToken(url))) {
+  if (Object.keys(await gatewayAuth.loadHeaders(url)).length === 0) {
     const { File } = await import("expo-file-system");
     await File.downloadFileAsync(url, file, { signal });
     return;
   }
-  const response = await accessFetch(url, { signal });
+  const response = await gatewayFetch(url, { signal });
   if (!response.ok || response.body === null) {
     throw new Error(m(msg("The file could not be downloaded.")));
   }

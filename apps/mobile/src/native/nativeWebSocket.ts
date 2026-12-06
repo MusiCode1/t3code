@@ -1,6 +1,6 @@
 import * as Socket from "effect/socket/Socket";
 import * as Layer from "effect/Layer";
-import { cachedAccessHeaders } from "../connection/cloudflareAccess";
+import { gatewayAuth } from "../connection/gateway/registry";
 
 type AndroidWebSocket = new (
   url: string,
@@ -11,9 +11,9 @@ type AndroidWebSocket = new (
 export const layer = Layer.succeed(Socket.WebSocketConstructor, (url, options) => {
   const Constructor = WebSocket as AndroidWebSocket;
   if (typeof options === "string" || Array.isArray(options)) {
-    return new Constructor(url, options, { headers: cachedAccessHeaders(url) });
+    return new Constructor(url, options, { headers: gatewayAuth.headers(url) });
   }
   return new Constructor(url, options?.protocols, {
-    headers: { ...options?.headers, ...cachedAccessHeaders(url) },
+    headers: { ...options?.headers, ...gatewayAuth.headers(url) },
   });
 });

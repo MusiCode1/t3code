@@ -1,4 +1,5 @@
-import { probeAccess, signInWithAccess } from "../../connection/cloudflareAccess";
+import { gatewayAuth } from "../../connection/gateway/registry";
+import type { GatewayAuth } from "../../connection/gateway/GatewayAuth";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { T, useGT } from "gt-react-native";
@@ -32,7 +33,7 @@ import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
-import { leaveSettingsPage } from "../settings/settings-navigation";
+import { leaveSettingsPage, openSettings } from "../settings/settings-navigation";
 import { CloudEnvironmentRows } from "./CloudEnvironmentRows";
 import {
   autoConnectReport,
@@ -90,7 +91,7 @@ function PairingForm({
   const [hostInput, setHostInput] = useState(linked?.host ?? initialPairing.host);
   const [codeInput, setCodeInput] = useState(initialPairing.code);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [accessCode, setAccessCode] = useState<string | null>(null);
+  const [accessCode, setAccessCode] = useState<{ gateway: GatewayAuth; code: string } | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   // The user's own edit or submit dismisses the dev auto-connect report.
   const [ownAttempt, setOwnAttempt] = useState(false);
@@ -185,37 +186,38 @@ function PairingForm({
     setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
     const candidate = buildPairingUrl(hostInput, "access-probe");
+    let gateway: GatewayAuth | null = null;
     const connect = async () => {
-      if (Platform.OS === "android" && (await probeAccess(candidate))) {
-        const approved = await signInWithAccess(
-          candidate,
-          (code) => {
-            setAccessCode(code);
-            return new Promise<boolean>((resolve) => {
-              Dialog.alert(
-                gt`Sign in with Cloudflare Access`,
-                gt`Only approve the request if the browser shows this code: ${{ code }}`,
-                [
-                  { text: gt`Cancel`, style: "cancel", onPress: () => resolve(false) },
-                  { text: gt`Continue`, onPress: () => resolve(true) },
-                ],
-                { cancelable: false },
-              );
-            });
-          },
-          async (origin, credential) => {
-            const paired = await onConnectPress(buildPairingUrl(origin, credential), routeFor);
-            if (!paired.ok) throw new Error("Access pairing was refused");
-            return paired;
-          },
-        );
-        return approved ?? { ok: false, error: null };
-      }
-      return onConnectPress(pairingUrl, routeFor);
+      gateway = Platform.OS === "android" ? await gatewayAuth.probe(candidate) : null;
+      if (!gateway) return onConnectPress(pairingUrl, routeFor);
+      const provider = gateway;
+      const approved = await provider.signIn(
+        candidate,
+        (code) => {
+          setAccessCode({ gateway: provider, code });
+          return new Promise<boolean>((resolve) => {
+            Dialog.alert(
+              m(provider.messages.title),
+              gt`Only approve the request if the browser shows this code: ${{ code }}`,
+              [
+                { text: gt`Cancel`, style: "cancel", onPress: () => resolve(false) },
+                { text: gt`Continue`, onPress: () => resolve(true) },
+              ],
+              { cancelable: false },
+            );
+          });
+        },
+        async (origin, credential) => {
+          const paired = await onConnectPress(buildPairingUrl(origin, credential), routeFor);
+          if (!paired.ok) throw new Error("Gateway pairing was refused");
+          return paired;
+        },
+      );
+      return approved ?? { ok: false, error: null };
     };
     const outcome = await connect().catch(() => ({
       ok: false,
-      error: gt`Could not sign in with Cloudflare Access.`,
+      error: gateway ? m(gateway.messages.error) : gt`Failed to pair with the environment.`,
     }));
     setAccessCode(null);
     setIsSubmitting(false);
@@ -226,8 +228,9 @@ function PairingForm({
         : Haptics.NotificationFeedbackType.Error,
     );
     if (outcome.ok) {
-      // Replacing with Home would nest it inside any sheet below; return to the opener.
-      if (!navigation.canGoBack()) {
+      if (gateway && !routeFor) {
+        openSettings(navigation, "SettingsEnvironments");
+      } else if (!navigation.canGoBack()) {
         navigation.dispatch(StackActions.replace("Home"));
       } else {
         // Added from the Settings list, the new environment shows on Environments.
@@ -308,7 +311,7 @@ function PairingForm({
             </View>
             {accessCode ? (
               <Text className="px-4 text-sm">
-                {gt`Cloudflare Access confirmation code: ${{ code: accessCode }}`}
+                {m(accessCode.gateway.messages.code(accessCode.code))}
               </Text>
             ) : null}
             <Text

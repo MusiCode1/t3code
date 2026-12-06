@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { hasAccessSession, syncAccessCookie } from "./cloudflareAccess";
+import { gatewayAuth } from "./gateway/registry";
 
 type CookieState = "pending" | "direct" | "access" | "failed";
 
@@ -9,9 +9,9 @@ export function useAccessWebViewCookie(url: string | undefined, revision: number
   useEffect(() => {
     if (!url) return;
     let active = true;
-    void hasAccessSession(url)
-      .then(async (protectedEnvironment) => {
-        if (protectedEnvironment) await syncAccessCookie(url);
+    void gatewayAuth
+      .cookies(url)
+      .then((protectedEnvironment) => {
         if (active) setResult({ url, revision, state: protectedEnvironment ? "access" : "direct" });
       })
       .catch(() => {

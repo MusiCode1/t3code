@@ -23,6 +23,7 @@ import { useAccessReconnect } from "../../connection/useAccessReconnect";
 import { environmentPresentations } from "../../state/presentation";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
 import { serverEnvironment } from "../../state/server";
+import { environmentSession } from "../../state/session";
 import { ConnectionDiagnosisDetails, useConnectionDiagnosis } from "./ConnectionDiagnosisDetails";
 import { ConnectionFormField } from "./ConnectionFormField";
 import { ConnectionStatusDot } from "./ConnectionStatusDot";
@@ -82,10 +83,19 @@ export function ConnectionEnvironmentRow(props: {
   const statusLabel = connectionStatusLabel(props.environment, m);
   const statusTraceId = enabled ? props.environment.connectionErrorTraceId : null;
   const hasConnectionFailure = enabled && props.environment.connectionError !== null;
-  const needsAccessReconnect = useAccessReconnect(
-    enabled && !props.environment.isRelayManaged ? props.environment.displayUrl : null,
-    hasConnectionFailure || props.environment.connectionState === "error",
+  const connectedUrl = useAtomValue(
+    environmentSession.preparedConnectionValueAtom(props.environment.environmentId),
+    (prepared) =>
+      prepared._tag === "Some" && prepared.value.target._tag === "BearerConnectionTarget"
+        ? prepared.value.httpBaseUrl
+        : null,
   );
+  const gateway = useAccessReconnect(
+    !props.environment.isRelayManaged ? (connectedUrl ?? props.environment.displayUrl) : null,
+    enabled && (hasConnectionFailure || props.environment.connectionState === "error"),
+  );
+  const needsAccessReconnect = enabled && gateway?.required === true;
+  const displayUrl = gateway?.url ?? props.environment.displayUrl;
   const freeze = enabled
     ? hostFreezeNotice(props.environment.environmentLabel, serverConfig?.lastEventLoopStall, m)
     : null;
@@ -144,9 +154,9 @@ export function ConnectionEnvironmentRow(props: {
               {props.environment.environmentLabel}
             </Text>
           </View>
-          {!props.environment.isRelayManaged && props.environment.displayUrl.trim() ? (
+          {!props.environment.isRelayManaged && displayUrl.trim() ? (
             <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-              {props.environment.displayUrl}
+              {displayUrl}
             </Text>
           ) : null}
           {diagnosis ? (

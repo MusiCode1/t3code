@@ -3,14 +3,15 @@ import * as NodeCrypto from "node:crypto";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { requestUrl } from "../requestUrl.ts";
-import * as CloudflareAccess from "./CloudflareAccess.ts";
+import { id as cloudflareAccessId } from "./CloudflareAccess.ts";
+import * as ExternalIdentity from "./ExternalIdentity.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 
-const path = "/api/auth/cloudflare-access/handoff";
+const path = "/api/auth/external/handoff";
+const legacyPath = "/api/auth/cloudflare-access/handoff";
 const callback = "t3code://cloudflare-access/callback";
 const ttl = 5 * 60 * 1000;
 const headers = {
@@ -77,22 +78,36 @@ const failure = (status: number) => HttpServerResponse.empty({ status, headers }
 
 export const route = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
-    const access = yield* CloudflareAccess.CloudflareAccess;
+    const providers = (yield* ExternalIdentity.ExternalIdentity).filter(
+      (provider) => provider.handoffToken,
+    );
+    const legacyProviders = providers.filter((provider) => provider.id === cloudflareAccessId);
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
     const pending = new Map<
       string,
-      { pub: string; state: string; email: string; expires: number }
+      {
+        pub: string;
+        state: string;
+        providerId: string;
+        subject: string;
+        email: string;
+        expires: number;
+      }
     >();
     const usedStates = new Map<string, number>();
     const usedKeys = new Map<string, number>();
 
-    const handler = Effect.gen(function* () {
-      if (!access.enabled) return failure(404);
+    const handler = Effect.fn("ExternalIdentityHandoff.handle")(function* (
+      formPath: string,
+      candidates: ReadonlyArray<ExternalIdentity.Provider>,
+    ) {
+      if (candidates.length === 0) return failure(404);
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const identity = yield* access.verifyRequest(request);
-      const accessToken =
-        request.headers[CloudflareAccess.CLOUDFLARE_ACCESS_ASSERTION_HEADER]?.trim();
-      if (Option.isNone(identity) || !accessToken) return failure(401);
+      const match = yield* ExternalIdentity.verifyRequest(candidates, request);
+      if (Option.isNone(match)) return failure(401);
+      const { provider, identity } = match.value;
+      const accessToken = provider.handoffToken?.(request);
+      if (!accessToken) return failure(401);
       const url = Option.getOrUndefined(requestUrl(request));
       if (!url) return failure(400);
       const now = yield* Clock.currentTimeMillis;
@@ -112,9 +127,16 @@ export const route = HttpRouter.use(
         if (usedStates.has(state) || usedKeys.has(pub)) return failure(409);
         if (pending.size >= 1024) return failure(429);
         const csrf = NodeCrypto.randomBytes(32).toString("base64url");
-        pending.set(csrf, { pub, state, email: identity.value.email, expires: now + ttl });
+        pending.set(csrf, {
+          pub,
+          state,
+          providerId: provider.id,
+          subject: identity.subject,
+          email: identity.email,
+          expires: now + ttl,
+        });
         return HttpServerResponse.text(
-          `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>T3 Code sign-in</title><h1>T3 Code sign-in</h1><p>T3 Code requests access as ${escapeHtml(identity.value.email)}.</p><p>Approve only if this code matches the one shown in the app.</p><p><strong>${handoffCode(pub, state)}</strong></p><form method="post" action="${path}"><input type="hidden" name="csrf" value="${csrf}"><button name="decision" value="approve">Approve</button> <button name="decision" value="deny">Deny</button></form></html>`,
+          `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>T3 Code sign-in</title><h1>T3 Code sign-in</h1><p>T3 Code requests access as <!--email_off-->${escapeHtml(identity.email)}<!--/email_off-->.</p><p>Approve only if this code matches the one shown in the app.</p><p><strong>${handoffCode(pub, state)}</strong></p><form method="post" action="${formPath}"><input type="hidden" name="csrf" value="${csrf}"><button name="decision" value="approve">Approve</button> <button name="decision" value="deny">Deny</button></form></html>`,
           { headers, contentType: "text/html; charset=utf-8" },
         );
       }
@@ -131,7 +153,13 @@ export const route = HttpRouter.use(
       const csrf = form.get("csrf") ?? "";
       const entry = pending.get(csrf);
       const approvedAt = yield* Clock.currentTimeMillis;
-      if (!entry || entry.expires <= approvedAt || entry.email !== identity.value.email) {
+      if (
+        !entry ||
+        entry.expires <= approvedAt ||
+        entry.providerId !== provider.id ||
+        entry.subject !== identity.subject ||
+        entry.email !== identity.email
+      ) {
         return failure(403);
       }
       pending.delete(csrf);
@@ -149,8 +177,8 @@ export const route = HttpRouter.use(
       const pairing = yield* auth
         .createPairingLink({
           ttl: Duration.minutes(1),
-          label: `${entry.email} (Cloudflare Access, mobile)`,
-          subject: "cloudflare-access",
+          label: `${entry.email} (${provider.label}, mobile)`,
+          subject: provider.id,
         })
         .pipe(Effect.option);
       if (Option.isNone(pairing)) return failure(500);
@@ -163,15 +191,22 @@ export const route = HttpRouter.use(
         catch: () => undefined,
       }).pipe(Effect.option);
       if (Option.isNone(payload)) return failure(500);
-      yield* Effect.logInfo("Approved Cloudflare Access mobile handoff", { email: entry.email });
+      yield* Effect.logInfo("Approved external identity mobile handoff", {
+        provider: provider.id,
+        email: entry.email,
+      });
       return HttpServerResponse.redirect(
         `${callback}?${new URLSearchParams({ payload: payload.value, state: entry.state })}`,
         { status: 303, headers },
       );
     });
-    yield* router.add("GET", path, handler);
-    yield* router.add("POST", path, handler);
+    for (const [formPath, candidates] of [
+      [path, providers],
+      [legacyPath, legacyProviders],
+    ] as const) {
+      const handle = handler(formPath, candidates);
+      yield* router.add("GET", formPath, handle);
+      yield* router.add("POST", formPath, handle);
+    }
   }),
 );
-
-export const routeLayer = route.pipe(Layer.provide(CloudflareAccess.layer));

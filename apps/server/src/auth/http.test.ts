@@ -1,7 +1,8 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Tests decrypt the native ECDH protocol.
 import * as NodeCrypto from "node:crypto";
 import * as CloudflareAccess from "./CloudflareAccess.ts";
-import * as Handoff from "./CloudflareAccessHandoff.ts";
+import * as ExternalIdentity from "./ExternalIdentity.ts";
+import * as Handoff from "./ExternalIdentityHandoff.ts";
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -16,6 +17,7 @@ import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Etag from "effect/http/Etag";
@@ -57,19 +59,26 @@ const layerEnvironmentAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(ServerEnvironment.layerIdentity),
   Layer.provide(layerConfig),
 );
-const layerRoutes = HttpApiBuilder.layer(AuthTestApi).pipe(
-  Layer.provide(AuthHttp.layer),
-  Layer.provide(AuthHttp.layerAuthenticatedAuth),
-  Layer.provideMerge(layerEnvironmentAuth),
-  Layer.provide(layerConfig),
-  Layer.provideMerge(
-    HttpPlatform.layer.pipe(
-      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer)),
-      Layer.provideMerge(Etag.layerWeak),
+const makeAuthRoutes = (providers: ReadonlyArray<ExternalIdentity.Provider>) =>
+  HttpApiBuilder.layer(AuthTestApi).pipe(
+    Layer.provide(
+      AuthHttp.layer.pipe(
+        Layer.provide(Layer.succeed(ExternalIdentity.ExternalIdentity, providers)),
+      ),
     ),
-  ),
-  Layer.provide(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer)),
-);
+    Layer.provide(AuthHttp.layerAuthenticatedAuth),
+    Layer.provideMerge(layerEnvironmentAuth),
+    Layer.provide(layerConfig),
+    Layer.provideMerge(
+      HttpPlatform.layer.pipe(
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer)),
+        Layer.provideMerge(Etag.layerWeak),
+      ),
+    ),
+    Layer.provide(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer)),
+  );
+
+const layerRoutes = makeAuthRoutes([]);
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const postJson = (path: string, body: unknown, headers?: Readonly<Record<string, string>>) =>
@@ -78,6 +87,54 @@ const postJson = (path: string, body: unknown, headers?: Readonly<Record<string,
     headers: { "content-type": "application/json", ...headers },
     body: encodeJson(body),
   });
+
+it.effect("opens a browser session with the first provider that verifies the request", () =>
+  Effect.gen(function* () {
+    const random = yield* SecureRandom.SecureRandom;
+    const unusedSecretStore = ServerSecretStore.ServerSecretStore.of({
+      get: () => Effect.succeedNone,
+      set: () => Effect.void,
+      create: () => Effect.void,
+      getOrCreateRandom: () => Effect.die("Not used by these routes."),
+      remove: () => Effect.void,
+    });
+    const requestContext = Context.make(SecureRandom.SecureRandom, random).pipe(
+      Context.add(ServerSecretStore.ServerSecretStore, unusedSecretStore),
+    );
+    const provider: ExternalIdentity.Provider = {
+      id: "test-gateway",
+      label: "Test Gateway",
+      verifyRequest: () =>
+        Effect.succeed(Option.some({ subject: "owner", email: "owner@example.com" })),
+    };
+    const decline = { ...provider, id: "declines", verifyRequest: () => Effect.succeedNone };
+    return yield* Effect.acquireUseRelease(
+      Effect.sync(
+        () =>
+          [
+            HttpRouter.toWebHandler(layerRoutes, { disableLogger: true }),
+            HttpRouter.toWebHandler(makeAuthRoutes([decline, provider]), { disableLogger: true }),
+          ] as const,
+      ),
+      ([withoutProvider, withProvider]) =>
+        Effect.promise(async () => {
+          const sessionRequest = () => new Request("https://t3.example.com/api/auth/session");
+          const anonymous = await withoutProvider.handler(sessionRequest(), requestContext);
+          expect(await anonymous.json()).toMatchObject({ authenticated: false });
+          expect(anonymous.headers.getSetCookie()).toEqual([]);
+          const accepted = await withProvider.handler(sessionRequest(), requestContext);
+          expect(await accepted.json()).toMatchObject({
+            authenticated: true,
+            sessionMethod: "browser-session-cookie",
+          });
+          expect(accepted.headers.getSetCookie()).toContainEqual(
+            expect.stringMatching(/^t3_session_[^=]+=.+HttpOnly/i),
+          );
+        }),
+      (handlers) => Effect.promise(() => Promise.all(handlers.map(({ dispose }) => dispose()))),
+    );
+  }).pipe(Effect.provide(NodePlatformCrypto.layer)),
+);
 
 it.effect("sets the selected browser session cookies through the HTTP route", () =>
   Effect.gen(function* () {
@@ -288,7 +345,8 @@ it.live("requires approval and delivers a one-time credential only to the reques
     const pub = keys.publicKey.export({ format: "der", type: "spki" }).toString("base64url");
     const state = NodeCrypto.randomBytes(32).toString("base64url");
     const origin = "https://t3.example.com";
-    const path = "/api/auth/cloudflare-access/handoff";
+    const path = "/api/auth/external/handoff";
+    const alias = "/api/auth/cloudflare-access/handoff";
     const issuer = "https://example.cloudflareaccess.com";
     const audience = "synthetic-access-audience";
     const now = Math.floor((yield* DateTime.now).epochMilliseconds / 1000);
@@ -318,13 +376,12 @@ it.live("requires approval and delivers a one-time credential only to the reques
     );
     const handoffRoutes = Handoff.route.pipe(
       Layer.provide(
-        Layer.effect(
-          CloudflareAccess.CloudflareAccess,
+        ExternalIdentity.layer([
           CloudflareAccess.make({
             teamDomain: "example.cloudflareaccess.com",
             audiences: [audience],
-          }),
-        ).pipe(
+          }).pipe(Effect.map(Option.some)),
+        ]).pipe(
           Layer.provideMerge(
             Layer.mergeAll(Layer.succeed(HttpClient.HttpClient, certs), NodePlatformCrypto.layer),
           ),
@@ -344,15 +401,16 @@ it.live("requires approval and delivers a one-time credential only to the reques
           const get = (
             query: Record<string, string>,
             headers: Record<string, string> = accessHeaders,
+            endpoint = path,
           ) =>
             handler(
-              new Request(`${origin}${path}?${new URLSearchParams(query)}`, { headers }),
+              new Request(`${origin}${endpoint}?${new URLSearchParams(query)}`, { headers }),
               requestContext,
             );
-          const post = (csrf: string, from = origin, decision = "approve") => {
+          const post = (csrf: string, from = origin, decision = "approve", endpoint = path) => {
             const body = new URLSearchParams({ csrf, decision }).toString();
             return handler(
-              new Request(`${origin}${path}`, {
+              new Request(`${origin}${endpoint}`, {
                 method: "POST",
                 headers: {
                   ...accessHeaders,
@@ -375,6 +433,15 @@ it.live("requires approval and delivers a one-time credential only to the reques
           expect(page.headers.get("referrer-policy")).toBe("same-origin");
           const html = await page.text();
           expect(html).toContain(Handoff.handoffCode(pub, state));
+          expect(html).toContain("<!--email_off-->owner@example.com<!--/email_off-->");
+          expect(html).toContain(`action="${path}"`);
+          const legacyPage = await get({ pub, state }, accessHeaders, alias);
+          expect(legacyPage.status).toBe(200);
+          const legacyHtml = await legacyPage.text();
+          expect(legacyHtml).toContain(`action="${alias}"`);
+          const legacyCsrf = /name="csrf" value="([^"]+)"/.exec(legacyHtml)?.[1];
+          if (!legacyCsrf) throw new Error("Missing legacy confirmation form token");
+          expect((await post(legacyCsrf, origin, "deny", alias)).status).toBe(200);
           expect(html).not.toContain(assertion);
           const csrf = /name="csrf" value="([^"]+)"/.exec(html)?.[1];
           if (!csrf) throw new Error("Missing confirmation form token");
@@ -432,6 +499,7 @@ it.live("requires approval and delivers a one-time credential only to the reques
           expect((await handler(bearerRequest(), requestContext)).status).toBe(401);
           expect((await post(csrf)).status).toBe(403);
           expect((await get({ pub, state })).status).toBe(409);
+          expect((await get({ pub, state }, accessHeaders, alias)).status).toBe(409);
         }),
       ({ dispose }) => Effect.promise(dispose),
     );

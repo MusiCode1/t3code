@@ -5,18 +5,18 @@
  */
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
-import * as Context from "effect/Context";
 import * as Signature from "effect/crypto/Signature";
 import * as Effect from "effect/Effect";
 import * as JoseError from "effect/jose/JoseError";
 import * as Jwks from "effect/jose/Jwks";
 import * as Jwt from "effect/jose/Jwt";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpServerRequest } from "effect/http";
+import { HttpClient, type HttpServerRequest } from "effect/http";
+import type { Provider, VerifiedIdentity } from "./ExternalIdentity.ts";
 
 export const CLOUDFLARE_ACCESS_ASSERTION_HEADER = "cf-access-jwt-assertion";
+export const id = "cloudflare-access";
 const CLOUDFLARE_ACCESS_TEAM_DOMAIN_ENV = "T3CODE_CLOUDFLARE_ACCESS_TEAM_DOMAIN";
 const CLOUDFLARE_ACCESS_AUDIENCE_ENV = "T3CODE_CLOUDFLARE_ACCESS_AUD";
 
@@ -29,21 +29,6 @@ export interface CloudflareAccessSettings {
   /** Audience tags of the Access applications in front of this server. */
   readonly audiences: ReadonlyArray<string>;
 }
-
-export interface CloudflareAccessIdentity {
-  readonly email: string;
-}
-
-export class CloudflareAccess extends Context.Service<
-  CloudflareAccess,
-  {
-    readonly enabled: boolean;
-    /** The allowed identity a request's Access assertion proves, or none. Never fails. */
-    readonly verifyRequest: (
-      request: HttpServerRequest.HttpServerRequest,
-    ) => Effect.Effect<Option.Option<CloudflareAccessIdentity>>;
-  }
->()("t3/auth/CloudflareAccess") {}
 
 const listSetting = (value: string): ReadonlyArray<string> =>
   value
@@ -81,18 +66,12 @@ const AccessClaims = Schema.Struct({
 });
 const decodeKeySet = Schema.decodeUnknownEffect(Jwks.KeySet);
 
-const verifyNothing = Effect.fn("CloudflareAccess.verifyNothing")(function* (
-  _request: HttpServerRequest.HttpServerRequest,
-) {
-  return yield* Effect.succeedNone;
-});
+const handoffToken = (request: HttpServerRequest.HttpServerRequest) =>
+  request.headers[CLOUDFLARE_ACCESS_ASSERTION_HEADER]?.trim() || undefined;
 
 export const make = Effect.fn("CloudflareAccess.make")(function* (
-  settings: CloudflareAccessSettings | undefined,
+  settings: CloudflareAccessSettings,
 ) {
-  if (settings === undefined) {
-    return CloudflareAccess.of({ enabled: false, verifyRequest: verifyNothing });
-  }
   const http = yield* HttpClient.HttpClient;
   const signature = yield* Signature.Signature;
   const issuer = `https://${settings.teamDomain}`;
@@ -142,19 +121,19 @@ export const make = Effect.fn("CloudflareAccess.make")(function* (
   });
 
   const verifyRequest = (request: HttpServerRequest.HttpServerRequest) => {
-    const token = request.headers[CLOUDFLARE_ACCESS_ASSERTION_HEADER]?.trim();
-    if (token === undefined || token.length === 0) return Effect.succeedNone;
+    const token = handoffToken(request);
+    if (token === undefined) return Effect.succeedNone;
     return verifyToken(token).pipe(
       Effect.map((verified) => {
         // Service tokens carry no email, so they never open a browser session.
         const email = verified.claims.email?.trim().toLowerCase();
         return email === undefined || email.length === 0
-          ? Option.none<CloudflareAccessIdentity>()
-          : Option.some({ email });
+          ? Option.none<VerifiedIdentity>()
+          : Option.some({ email, subject: verified.registeredClaims.sub || email });
       }),
-      Effect.catchCause((cause) =>
-        Effect.logWarning("Rejected a Cloudflare Access assertion", cause).pipe(
-          Effect.as(Option.none<CloudflareAccessIdentity>()),
+      Effect.catchCause(() =>
+        Effect.logWarning("Rejected a Cloudflare Access assertion").pipe(
+          Effect.as(Option.none<VerifiedIdentity>()),
         ),
       ),
     );
@@ -164,25 +143,23 @@ export const make = Effect.fn("CloudflareAccess.make")(function* (
     teamDomain: settings.teamDomain,
     audiences: settings.audiences.length,
   });
-  return CloudflareAccess.of({ enabled: true, verifyRequest });
+  return { id, label: "Cloudflare Access", verifyRequest, handoffToken } satisfies Provider;
 });
 
 const readSetting = (name: string) =>
   Config.String(name).pipe(Config.option, Config.map(Option.getOrUndefined));
 
-export const layer = Layer.effect(
-  CloudflareAccess,
-  Effect.gen(function* () {
-    const raw = {
-      teamDomain: yield* readSetting(CLOUDFLARE_ACCESS_TEAM_DOMAIN_ENV),
-      audiences: yield* readSetting(CLOUDFLARE_ACCESS_AUDIENCE_ENV),
-    };
-    const settings = parseCloudflareAccessSettings(raw);
-    if (settings === undefined && Object.values(raw).some((value) => value !== undefined)) {
-      yield* Effect.logWarning(
-        `Cloudflare Access sign-in stays off: set both ${CLOUDFLARE_ACCESS_TEAM_DOMAIN_ENV} and ${CLOUDFLARE_ACCESS_AUDIENCE_ENV}.`,
-      );
-    }
-    return yield* make(settings);
-  }),
-);
+export const fromConfig = Effect.gen(function* () {
+  const raw = {
+    teamDomain: yield* readSetting(CLOUDFLARE_ACCESS_TEAM_DOMAIN_ENV),
+    audiences: yield* readSetting(CLOUDFLARE_ACCESS_AUDIENCE_ENV),
+  };
+  const settings = parseCloudflareAccessSettings(raw);
+  if (settings !== undefined) return Option.some(yield* make(settings));
+  if (Object.values(raw).some((value) => value !== undefined)) {
+    yield* Effect.logWarning(
+      `Cloudflare Access sign-in stays off: set both ${CLOUDFLARE_ACCESS_TEAM_DOMAIN_ENV} and ${CLOUDFLARE_ACCESS_AUDIENCE_ENV}.`,
+    );
+  }
+  return Option.none();
+});

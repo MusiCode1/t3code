@@ -1,9 +1,4 @@
-import {
-  forgetAccessSession,
-  hasAccessSession,
-  probeAccess,
-  signInWithAccess,
-} from "../connection/cloudflareAccess";
+import { gatewayAuth } from "../connection/gateway/registry";
 import { buildPairingUrl } from "../features/connection/pairing";
 import * as Dialog from "../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -178,17 +173,20 @@ export function useRemoteConnections() {
   const retryEnvironment = useRetryEnvironment();
   const reconnectEnvironment = async (environmentId: EnvironmentId) => {
     const saved = appAtomRegistry.get(savedConnectionsByIdAtom)[environmentId];
-    if (
-      saved &&
-      (await hasAccessSession(saved.httpBaseUrl)) &&
-      (await probeAccess(saved.httpBaseUrl))
-    ) {
-      await signInWithAccess(
-        saved.httpBaseUrl,
+    const url = saved && !saved.relayManaged ? saved.httpBaseUrl : null;
+    const session = url ? await gatewayAuth.session(url) : null;
+    const provider = url && session ? await gatewayAuth.probe(url) : null;
+    if (!url || !provider) {
+      await retryEnvironment(environmentId);
+      return;
+    }
+    await provider
+      .signIn(
+        url,
         (code) =>
           new Promise<boolean>((resolve) => {
             Dialog.alert(
-              m(msg("Sign in with Cloudflare Access")),
+              m(provider.messages.title),
               m(msg`Only approve the request if the browser shows this code: ${{ code }}`),
               [
                 { text: m(msg("Cancel")), style: "cancel", onPress: () => resolve(false) },
@@ -199,17 +197,15 @@ export function useRemoteConnections() {
           }),
         async (origin, credential) => {
           const result = await pairEnvironment(buildPairingUrl(origin, credential), environmentId);
-          if (!result.ok) throw new Error("Access pairing was refused");
+          if (!result.ok) throw new Error("Gateway pairing was refused");
           return result;
         },
-      );
-      return;
-    }
-    await retryEnvironment(environmentId);
+      )
+      .catch(() => Dialog.alert(m(provider.messages.error)));
   };
   const onReconnectEnvironment = (environmentId: EnvironmentId) =>
     reconnectEnvironment(environmentId).catch(() => {
-      Dialog.alert(m(msg("Could not sign in with Cloudflare Access.")));
+      Dialog.alert(m(msg("Failed to pair with the environment.")));
     });
   const onSetEnvironmentEnabled = (environmentId: EnvironmentId, enabled: boolean) =>
     controller.setEnvironmentEnabled(environmentId, enabled);
@@ -233,7 +229,7 @@ export function useRemoteConnections() {
         void controller
           .removeEnvironment(environmentId)
           .then(async () => {
-            if (saved && !saved.relayManaged) await forgetAccessSession(saved.httpBaseUrl);
+            if (saved && !saved.relayManaged) await gatewayAuth.forget(saved.httpBaseUrl);
           })
           .catch(() => {
             Dialog.alert(m(msg("Could not remove the environment.")));
