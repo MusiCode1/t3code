@@ -10,12 +10,11 @@ const { Children, harness } = vi.hoisted(() => ({
     pendingConnectionError: null as string | null,
     connectPress: vi.fn(),
     probe: vi.fn(),
-    platform: { OS: "ios" },
   },
 }));
 
 vi.mock("react-native", () => ({
-  Platform: harness.platform,
+  Platform: { OS: "ios" },
   View: Children,
   Pressable: Children,
   Linking: { openSettings: vi.fn() },
@@ -178,7 +177,6 @@ it("splits a pasted pairing link and preserves the code during address edits", (
 it("pairs at the public gateway origin and opens the environments list after the callback", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal("__DEV__", false);
-  harness.platform.OS = "android";
   harness.connectPress.mockResolvedValue({ ok: true, error: null });
   const signIn = vi.fn(async (_url, _approveCode, pair) =>
     pair("https://gateway.example.test", "fixture"),
@@ -206,7 +204,6 @@ it("pairs at the public gateway origin and opens the environments list after the
     expect(openSettings).toHaveBeenCalledWith(expect.anything(), "SettingsEnvironments");
   } finally {
     act(() => root.unmount());
-    harness.platform.OS = "ios";
     harness.probe.mockReset();
     harness.connectPress.mockReset();
   }

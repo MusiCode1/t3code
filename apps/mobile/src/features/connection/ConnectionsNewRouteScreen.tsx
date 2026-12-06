@@ -18,7 +18,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { useState } from "react";
-import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -188,7 +188,7 @@ function PairingForm({
     const candidate = buildPairingUrl(hostInput, "access-probe");
     let gateway: GatewayAuth | null = null;
     const connect = async () => {
-      gateway = Platform.OS === "android" ? await gatewayAuth.probe(candidate) : null;
+      gateway = await gatewayAuth.probe(candidate);
       if (!gateway) return onConnectPress(pairingUrl, routeFor);
       const provider = gateway;
       const approved = await provider.signIn(
