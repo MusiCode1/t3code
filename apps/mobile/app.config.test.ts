@@ -42,6 +42,7 @@ it.each([
   );
   expect(config.android?.intentFilters?.[0]?.data).toEqual([
     { scheme: "https", host, pathPrefix: "/threads/" },
+    { scheme: "https", host, path: "/pair" },
   ]);
   expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
 });
