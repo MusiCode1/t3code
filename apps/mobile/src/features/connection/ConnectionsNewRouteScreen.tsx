@@ -188,7 +188,9 @@ function PairingForm({
     const candidate = buildPairingUrl(hostInput, "access-probe");
     let gateway: GatewayAuth | null = null;
     const connect = async () => {
-      gateway = await gatewayAuth.probe(candidate);
+      // A live grant passes the gateway, so the probe sees a plain server that wants a pairing code.
+      const saved = codeInput.trim() ? null : await gatewayAuth.session(candidate);
+      gateway = saved?.gateway ?? (await gatewayAuth.probe(candidate));
       if (!gateway) return onConnectPress(pairingUrl, routeFor);
       const provider = gateway;
       const approved = await provider.signIn(
