@@ -5837,6 +5837,7 @@
   "5190febb53736f24": "Could not open the share sheet. Try again.",
   "b90994319a7ac242": "No app on this device can show this format. Save or share it to open it elsewhere.",
   "cca98c0d56cffc58": "The file could not be opened. Check the connection and try again.",
+  "a3f89e44c33fe927": "The file could not be downloaded.",
   "4d258e6c91caf3af": "Could not download the attachment. Check the connection and try again.",
   "9767cd85f2cdc1fd": "Could not prepare the attachment for sharing.",
   "58bba35acd5e6ed1": ["Unsupported image type for '", ["name"], "'."],
@@ -6388,9 +6389,12 @@
     "."
   ],
   "25ea9413fd563724": "Failed to pair with the environment.",
-  "795f6b613f378165": "Remove",
-  "c90db88f9421b5ae": ["Open ", ["account"]],
+  "7b6ed956a7230923": ["Only approve the request if the browser shows this code: ", ["code"]],
   "744985ab3a0d1e4e": "Cancel",
+  "3cdc82d6554f7846": "Continue",
+  "795f6b613f378165": "Remove",
+  "d33437d7ae113cdc": "Could not remove the environment.",
+  "c90db88f9421b5ae": ["Open ", ["account"]],
   "819a868b666b7c22": "Remove from this device?",
   "76f6f402837b10f8": ["Forget ", ["name"], " and its cached threads on this device."],
   "27e712cc626ee211": [
@@ -6609,6 +6613,9 @@
   "a1a79b14515e8dba": "Could not load this video. Check the connection and try again.",
   "df9802dc2391f80d": "Could not open video",
   "1f38fd1449f594cc": "This video couldn't be loaded or played. Check the connection, or touch and hold the video to save or share the original.",
+  "b0b35f07ba755472": "Sign in with Cloudflare Access",
+  "82f1a53e1d119fb8": ["Cloudflare Access confirmation code: ", ["code"]],
+  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
   "25d449961765212f": "Failed to read notification permissions.",
   "e2609c7786505d7f": "Failed to request notification permissions.",
   "6a23e2b2e563f467": "Agent alerts",
@@ -6710,6 +6717,7 @@
   "a0ba2f1b544a4004": "Browser page input",
   "ada53532986920ee": "The page has not shown yet. Try again in a moment.",
   "2b90e6673f2ebded": "Picture in picture is unavailable.",
+  "79be67c8885af022": "Reconnect",
   "297002eb1e342a9e": "Browser viewer stopped unexpectedly.",
   "43411429dcf45859": "Take control",
   "c6e1fb334b55c06c": "The page asks for files.",
@@ -6724,7 +6732,6 @@
   "59cdc22ed3bd6bde": "Accept",
   "7ecf17b186073619": "Take control to respond.",
   "3e4009e52983e6cb": ["Copy ", ["command"]],
-  "79be67c8885af022": "Reconnect",
   "9d90749256c2e447": ["Open browser, ", ["title"]],
   "701803815df46b6e": "Opens the browser tab full screen",
   "bdfd50409fc94532": "Close floating preview",
@@ -6879,13 +6886,19 @@
   "561f8e3097bf9636": ["Collapse details for ", ["environment"]],
   "e3bd74271920fc48": ["Expand details for ", ["environment"]],
   "4d740e0fd35a516f": ["Retrying · attempt ", ["attempt"]],
+  "e5d7d7bfda837f88": "Reconnect environment",
   "67e439ff3d0be9b6": ["Managed by ", ["product"], ". Tunnel details update automatically."],
   "4511b9ef8154582f": "Label",
   "85ef3a0deeaf2ece": "My MacBook",
   "ab72d114d0d156a9": "Save",
-  "e5d7d7bfda837f88": "Reconnect environment",
   "c799e4f42463451c": "Remove environment",
   "9eb2dbf6073def42": "Save",
+  "5cfe84c84ebab779": ["Connect to ", ["environment"]],
+  "151bdbc3fd1566aa": "Add environment",
+  "2ae245c26ae30af3": "Change connection method",
+  "52e33943213027a8": ["Sign in to ", ["product"]],
+  "215302adde97fdc9": "Reach your machines from anywhere, no network setup.",
+  "161c9a0c830b1a7d": "Pairing code or QR code",
   "2b9745f9017f252d": "Long press to copy the trace ID",
   "ce40c21be0818962": "Copies the trace ID",
   "c084c4ddc415080e": ["Copy trace ID ", ["traceId"]],
@@ -6894,8 +6907,6 @@
   "82d9625338708d43": "Open Settings",
   "01b45ad6a6f25940": "Invalid QR code",
   "67fd501fd7aa6a46": "Scanned QR code was not recognized.",
-  "5cfe84c84ebab779": ["Connect to ", ["environment"]],
-  "151bdbc3fd1566aa": "Add environment",
   "9f6b439458af058c": "Connecting",
   "85a52700c61c0ced": "Address",
   "0c883e0c85fa0dc2": "Code",
@@ -6906,13 +6917,11 @@
     ", in its Settings → Sharing & access or with `t3 auth pairing create`, and enter it here."
   ],
   "db241d2806290873": "For machines on your local network or tailnet. The machine keeps its own provider credentials.",
+  "754f2c96bfa68893": "This address requires gateway sign-in.",
   "7faad0b047fe4aa9": "Scan QR code",
   "fe7ed9a799b19956": ["Scan the code from ", ["command"], " or desktop Connections settings"],
-  "52e33943213027a8": ["Sign in to ", ["product"]],
-  "215302adde97fdc9": "Reach your machines from anywhere, no network setup.",
   "b39cfcc77695cca9": "Or enter it",
   "5aecefdf7630f733": "Tap to scan",
-  "230a7de3117292db": "Or use the managed relay",
   "5883004554464d02": "Close environments",
   "8d43a9845a4ebde2": ["Waiting for ", ["environment"], " to approve this device"],
   "710b4429b8e77959": "You are offline",
@@ -6932,6 +6941,7 @@
   "b93991e0f6be998a": ["The app will keep retrying automatically. ", ["error"]],
   "54dc64ded641cab5": "Use compatible versions of the app and server to connect.",
   "231ebd12f91c2ba1": "Retry now",
+  "e952f3ff86c458b9": "Enter a valid HTTPS address to sign in through the gateway.",
   "83a931e05f64c696": ["Link several machines to ", ["environment"], "…"],
   "613383a88d730855": "Link several environments",
   "9a39c49efb0558f8": [
@@ -7647,7 +7657,6 @@
   "ea32f6cc2405afb2": "Browse a folder on disk",
   "5082405bb2a3d920": "This connection cannot add projects.",
   "98c8a37e64c214c8": "This connection cannot clone projects.",
-  "3cdc82d6554f7846": "Continue",
   "6ed794c5b109c48f": "Lookup repository",
   "48340d313b1ee61e": "Browse folders",
   "302a342c960809a4": "This connection cannot browse host folders.",
@@ -12656,21 +12665,5 @@
   "729aee320c60dae6": "Hide all",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
-  "a3f89e44c33fe927": "The file could not be downloaded.",
-  "b0b35f07ba755472": "Sign in with Cloudflare Access",
-  "7b6ed956a7230923": [
-    "Only approve the request if the browser shows this code: ",
-    [
-      "code"
-    ]
-  ],
-  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
-  "d33437d7ae113cdc": "Could not remove the environment.",
-  "82f1a53e1d119fb8": [
-    "Cloudflare Access confirmation code: ",
-    [
-      "code"
-    ]
-  ]
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
 }

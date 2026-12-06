@@ -5831,6 +5831,7 @@
   "5190febb53736f24": "برگه اشتراک‌گذاری باز نشد. دوباره امتحان کنید.",
   "b90994319a7ac242": "هیچ برنامه ای در این دستگاه نمی تواند این قالب را نشان دهد. آن را ذخیره یا به اشتراک بگذارید تا در جای دیگری باز شود.",
   "cca98c0d56cffc58": "فایل باز نشد. اتصال را بررسی کنید و دوباره امتحان کنید.",
+  "a3f89e44c33fe927": "The file could not be downloaded.",
   "4d258e6c91caf3af": "نمی‌توان پیوست را دانلود کرد. اتصال را بررسی کنید و دوباره امتحان کنید.",
   "9767cd85f2cdc1fd": "نمی‌توان پیوست را برای اشتراک‌گذاری آماده کرد.",
   "58bba35acd5e6ed1": ["Unsupported image type for '", ["name"], "'."],
@@ -6382,9 +6383,12 @@
     "."
   ],
   "25ea9413fd563724": "جفت شدن با محیط انجام نشد.",
-  "795f6b613f378165": "حذف",
-  "c90db88f9421b5ae": [["account"], " را باز کنید"],
+  "7b6ed956a7230923": ["Only approve the request if the browser shows this code: ", ["code"]],
   "744985ab3a0d1e4e": "لغو",
+  "3cdc82d6554f7846": "ادامه دهید",
+  "795f6b613f378165": "حذف",
+  "d33437d7ae113cdc": "Could not remove the environment.",
+  "c90db88f9421b5ae": [["account"], " را باز کنید"],
   "819a868b666b7c22": "از این دستگاه حذف شود؟",
   "76f6f402837b10f8": ["Forget ", ["name"], " and its cached threads on this device."],
   "27e712cc626ee211": [
@@ -6603,6 +6607,9 @@
   "a1a79b14515e8dba": "این ویدیو بارگیری نشد. اتصال را بررسی کنید و دوباره امتحان کنید.",
   "df9802dc2391f80d": "ویدیو باز نشد",
   "1f38fd1449f594cc": "این ویدیو بارگیری یا پخش نشد. اتصال را بررسی کنید یا برای ذخیره یا اشتراک‌گذاری ویدیوی اصلی، ویدیو را لمس کنید و نگه دارید.",
+  "b0b35f07ba755472": "Sign in with Cloudflare Access",
+  "82f1a53e1d119fb8": ["Cloudflare Access confirmation code: ", ["code"]],
+  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
   "25d449961765212f": "در خواندن مجوزهای اعلان ناموفق بود.",
   "e2609c7786505d7f": "درخواست مجوزهای اعلان ناموفق بود.",
   "6a23e2b2e563f467": "هشدارهای عامل",
@@ -6704,6 +6711,7 @@
   "a0ba2f1b544a4004": "ورودی صفحه مرورگر",
   "ada53532986920ee": "صفحه هنوز نشان داده نشده است. یک لحظه دیگر دوباره امتحان کنید.",
   "2b90e6673f2ebded": "تصویر در تصویر در دسترس نیست.",
+  "79be67c8885af022": "دوباره وصل شوید",
   "297002eb1e342a9e": "Browser viewer stopped unexpectedly.",
   "43411429dcf45859": "کنترل را در دست بگیرید",
   "c6e1fb334b55c06c": "The page asks for files.",
@@ -6718,7 +6726,6 @@
   "59cdc22ed3bd6bde": "قبول کنید",
   "7ecf17b186073619": "کنترل را برای پاسخ دادن به دست بگیرید.",
   "3e4009e52983e6cb": [["command"], " را کپی کنید"],
-  "79be67c8885af022": "دوباره وصل شوید",
   "9d90749256c2e447": ["مرورگر را باز کنید، ", ["title"]],
   "701803815df46b6e": "مرورگر tab را تمام صفحه باز می کند",
   "bdfd50409fc94532": "بستن پیش نمایش شناور",
@@ -6873,13 +6880,19 @@
   "561f8e3097bf9636": ["Collapse details for ", ["environment"]],
   "e3bd74271920fc48": ["Expand details for ", ["environment"]],
   "4d740e0fd35a516f": ["Retrying · attempt ", ["attempt"]],
+  "e5d7d7bfda837f88": "اتصال مجدد محیط",
   "67e439ff3d0be9b6": ["Managed by ", ["product"], ". Tunnel details update automatically."],
   "4511b9ef8154582f": "برچسب",
   "85ef3a0deeaf2ece": "مک بوک من",
   "ab72d114d0d156a9": "ذخیره",
-  "e5d7d7bfda837f88": "اتصال مجدد محیط",
   "c799e4f42463451c": "حذف محیط",
   "9eb2dbf6073def42": "ذخیره",
+  "5cfe84c84ebab779": ["Connect to ", ["environment"]],
+  "151bdbc3fd1566aa": "افزودن محیط",
+  "2ae245c26ae30af3": "Change connection method",
+  "52e33943213027a8": ["Sign in to ", ["product"]],
+  "215302adde97fdc9": "از هر کجا به دستگاه های خود دسترسی داشته باشید، بدون راه اندازی شبکه.",
+  "161c9a0c830b1a7d": "Pairing code or QR code",
   "2b9745f9017f252d": "برای کپی کردن شناسه ردیابی، فشار طولانی دهید",
   "ce40c21be0818962": "شناسه ردیابی را کپی می کند",
   "c084c4ddc415080e": ["شناسه ردیابی ", ["traceId"], " را کپی کنید"],
@@ -6888,8 +6901,6 @@
   "82d9625338708d43": "تنظیمات را باز کنید",
   "01b45ad6a6f25940": "کد QR نامعتبر است",
   "67fd501fd7aa6a46": "کد QR اسکن شده شناسایی نشد.",
-  "5cfe84c84ebab779": ["Connect to ", ["environment"]],
-  "151bdbc3fd1566aa": "افزودن محیط",
   "9f6b439458af058c": "اتصال",
   "85a52700c61c0ced": "آدرس",
   "0c883e0c85fa0dc2": "کد",
@@ -6900,13 +6911,11 @@
     ", in its Settings → Sharing & access or with `t3 auth pairing create`, and enter it here."
   ],
   "db241d2806290873": "برای ماشین های موجود در شبکه محلی یا tailnet شما. دستگاه اعتبار ارائه دهنده خود را حفظ می کند.",
+  "754f2c96bfa68893": "This address requires gateway sign-in.",
   "7faad0b047fe4aa9": "کد QR را اسکن کنید",
   "fe7ed9a799b19956": ["Scan the code from ", ["command"], " or desktop Connections settings"],
-  "52e33943213027a8": ["Sign in to ", ["product"]],
-  "215302adde97fdc9": "از هر کجا به دستگاه های خود دسترسی داشته باشید، بدون راه اندازی شبکه.",
   "b39cfcc77695cca9": "یا enter آن",
   "5aecefdf7630f733": "برای اسکن ضربه بزنید",
-  "230a7de3117292db": "یا از رله مدیریت شده استفاده کنید",
   "5883004554464d02": "Close environments",
   "8d43a9845a4ebde2": ["Waiting for ", ["environment"], " to approve this device"],
   "710b4429b8e77959": "شما آفلاین هستید",
@@ -6926,6 +6935,7 @@
   "b93991e0f6be998a": ["برنامه به طور خودکار به تلاش مجدد ادامه می دهد. ", ["error"]],
   "54dc64ded641cab5": "از نسخه های سازگار برنامه و سرور برای اتصال استفاده کنید.",
   "231ebd12f91c2ba1": "اکنون دوباره امتحان کنید",
+  "e952f3ff86c458b9": "Enter a valid HTTPS address to sign in through the gateway.",
   "83a931e05f64c696": ["Link several machines to ", ["environment"], "…"],
   "613383a88d730855": "Link several environments",
   "9a39c49efb0558f8": [
@@ -7641,7 +7651,6 @@
   "ea32f6cc2405afb2": "یک پوشه روی دیسک را مرور کنید",
   "5082405bb2a3d920": "این اتصال نمی تواند پروژه ها را اضافه کند.",
   "98c8a37e64c214c8": "این اتصال نمی تواند پروژه ها را شبیه سازی کند.",
-  "3cdc82d6554f7846": "ادامه دهید",
   "6ed794c5b109c48f": "مخزن جستجوی",
   "48340d313b1ee61e": "پوشه ها را مرور کنید",
   "302a342c960809a4": "این اتصال نمی تواند پوشه های میزبان را مرور کند.",
@@ -12656,21 +12665,5 @@
   "729aee320c60dae6": "Hide all",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
-  "a3f89e44c33fe927": "The file could not be downloaded.",
-  "b0b35f07ba755472": "Sign in with Cloudflare Access",
-  "7b6ed956a7230923": [
-    "Only approve the request if the browser shows this code: ",
-    [
-      "code"
-    ]
-  ],
-  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
-  "d33437d7ae113cdc": "Could not remove the environment.",
-  "82f1a53e1d119fb8": [
-    "Cloudflare Access confirmation code: ",
-    [
-      "code"
-    ]
-  ]
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
 }

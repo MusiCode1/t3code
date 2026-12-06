@@ -25,6 +25,8 @@ vi.mock("./gateway/registry", async (importOriginal) => {
     gatewayAuth: createGatewayRegistry(
       [
         {
+          id: "test-gateway",
+          isAvailable: () => true,
           supports: () => true,
           detect: () => false,
           signIn: fixture.signIn,

@@ -53,6 +53,7 @@ export function createGatewayRegistry(
   }
 
   return {
+    available: () => gateways.filter((gateway) => gateway.isAvailable()),
     session,
     probe,
     headers,

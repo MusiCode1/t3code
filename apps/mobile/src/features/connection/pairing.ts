@@ -1,3 +1,4 @@
+import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { readHostedPairingRequest } from "@t3tools/shared/remote";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react-native";
@@ -73,6 +74,19 @@ export function parsePairingUrl(url: string): { host: string; code: string } {
   } catch {
     return { host: trimmed, code: "" };
   }
+}
+
+/** App-relative path after navigation removes the registered scheme or hosted origin. */
+export function resolvePairingLinkPath(path: string): string {
+  if (!/^\/?pair\/?(?:[?#]|$)/.test(path)) return path;
+  const link = new URL(path, DEFAULT_HOSTED_APP_URL);
+  const hosted = readHostedPairingRequest(link);
+  const pairingUrl =
+    link.searchParams.get(MOBILE_PAIRING_URL_PARAM)?.trim() ||
+    (hosted ? buildPairingUrl(hosted.host, hosted.token) : "");
+  const params = new URLSearchParams({ mode: "pairing" });
+  if (pairingUrl) params.set(MOBILE_PAIRING_URL_PARAM, pairingUrl);
+  return `connections/new?${params}`;
 }
 
 export function extractPairingUrlFromQrPayload(payload: string): string {

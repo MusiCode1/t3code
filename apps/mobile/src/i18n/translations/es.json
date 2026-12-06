@@ -5953,6 +5953,7 @@
   "5190febb53736f24": "No se pudo abrir la hoja para compartir. Inténtalo de nuevo.",
   "b90994319a7ac242": "Ninguna app de este dispositivo puede mostrar este formato. Guárdalo o compártelo para abrirlo en otro sitio.",
   "cca98c0d56cffc58": "No se pudo abrir el archivo. Revisa la conexión e inténtalo de nuevo.",
+  "a3f89e44c33fe927": "The file could not be downloaded.",
   "4d258e6c91caf3af": "No se pudo descargar el adjunto. Revisa la conexión e inténtalo de nuevo.",
   "9767cd85f2cdc1fd": "No se pudo preparar el adjunto para compartirlo.",
   "58bba35acd5e6ed1": ["Tipo de imagen no compatible para '", ["name"], "'."],
@@ -6514,9 +6515,12 @@
     "."
   ],
   "25ea9413fd563724": "No se pudo emparejar con el entorno.",
-  "795f6b613f378165": "Quitar",
-  "c90db88f9421b5ae": ["Abrir ", ["account"]],
+  "7b6ed956a7230923": ["Only approve the request if the browser shows this code: ", ["code"]],
   "744985ab3a0d1e4e": "Cancelar",
+  "3cdc82d6554f7846": "Continuar",
+  "795f6b613f378165": "Quitar",
+  "d33437d7ae113cdc": "Could not remove the environment.",
+  "c90db88f9421b5ae": ["Abrir ", ["account"]],
   "819a868b666b7c22": "¿Quitar de este dispositivo?",
   "76f6f402837b10f8": ["Olvida ", ["name"], " y sus hilos en caché en este dispositivo."],
   "27e712cc626ee211": [
@@ -6741,6 +6745,9 @@
   "a1a79b14515e8dba": "No se pudo cargar este vídeo. Revisa la conexión e inténtalo de nuevo.",
   "df9802dc2391f80d": "No se pudo abrir el vídeo",
   "1f38fd1449f594cc": "No se pudo cargar ni reproducir este vídeo. Revisa la conexión o mantén pulsado el vídeo para guardar o compartir el original.",
+  "b0b35f07ba755472": "Sign in with Cloudflare Access",
+  "82f1a53e1d119fb8": ["Cloudflare Access confirmation code: ", ["code"]],
+  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
   "25d449961765212f": "No se pudieron leer los permisos de notificaciones.",
   "e2609c7786505d7f": "No se pudieron solicitar los permisos de notificaciones.",
   "6a23e2b2e563f467": "Alertas de agentes",
@@ -6842,6 +6849,7 @@
   "a0ba2f1b544a4004": "Entrada de la página del navegador",
   "ada53532986920ee": "La página aún no se ha mostrado. Vuelve a intentarlo en un momento.",
   "2b90e6673f2ebded": "Imagen en imagen no está disponible.",
+  "79be67c8885af022": "Volver a conectar",
   "297002eb1e342a9e": "El visor del navegador se detuvo inesperadamente.",
   "43411429dcf45859": "Tomar el control",
   "c6e1fb334b55c06c": "La página pide archivos.",
@@ -6856,7 +6864,6 @@
   "59cdc22ed3bd6bde": "Aceptar",
   "7ecf17b186073619": "Toma el control para responder.",
   "3e4009e52983e6cb": ["Copiar ", ["command"]],
-  "79be67c8885af022": "Volver a conectar",
   "9d90749256c2e447": ["Abrir navegador, ", ["title"]],
   "701803815df46b6e": "Abre la pestaña del navegador a pantalla completa",
   "bdfd50409fc94532": "Cerrar la vista previa flotante",
@@ -7023,6 +7030,7 @@
   "561f8e3097bf9636": ["Contraer los detalles de ", ["environment"]],
   "e3bd74271920fc48": ["Expandir los detalles de ", ["environment"]],
   "4d740e0fd35a516f": ["Reintentando · intento ", ["attempt"]],
+  "e5d7d7bfda837f88": "Reconectar entorno",
   "67e439ff3d0be9b6": [
     "Gestionado por ",
     ["product"],
@@ -7031,9 +7039,14 @@
   "4511b9ef8154582f": "Etiqueta",
   "85ef3a0deeaf2ece": "Mi MacBook",
   "ab72d114d0d156a9": "Guardar",
-  "e5d7d7bfda837f88": "Reconectar entorno",
   "c799e4f42463451c": "Quitar entorno",
   "9eb2dbf6073def42": "Guardar",
+  "5cfe84c84ebab779": ["Conectar con ", ["environment"]],
+  "151bdbc3fd1566aa": "Añadir entorno",
+  "2ae245c26ae30af3": "Change connection method",
+  "52e33943213027a8": ["Iniciar sesión en ", ["product"]],
+  "215302adde97fdc9": "Accede a tus máquinas desde cualquier lugar, sin configurar la red.",
+  "161c9a0c830b1a7d": "Pairing code or QR code",
   "2b9745f9017f252d": "Mantén pulsado para copiar el ID de traza",
   "ce40c21be0818962": "Copia el ID de traza",
   "c084c4ddc415080e": ["Copiar ID de traza ", ["traceId"]],
@@ -7042,8 +7055,6 @@
   "82d9625338708d43": "Abrir Ajustes",
   "01b45ad6a6f25940": "Código QR no válido",
   "67fd501fd7aa6a46": "No se reconoció el código QR escaneado.",
-  "5cfe84c84ebab779": ["Conectar con ", ["environment"]],
-  "151bdbc3fd1566aa": "Añadir entorno",
   "9f6b439458af058c": "Conectando",
   "85a52700c61c0ced": "Dirección",
   "0c883e0c85fa0dc2": "Código",
@@ -7054,17 +7065,15 @@
     ", en sus Ajustes → Compartir y acceso o con `t3 auth pairing create`, e introdúcelo aquí."
   ],
   "db241d2806290873": "Para máquinas de tu red local o tailnet. La máquina conserva sus propias credenciales de proveedores.",
+  "754f2c96bfa68893": "This address requires gateway sign-in.",
   "7faad0b047fe4aa9": "Escanear código QR",
   "fe7ed9a799b19956": [
     "Escanea el código de ",
     ["command"],
     " o de los ajustes de Conexiones del escritorio"
   ],
-  "52e33943213027a8": ["Iniciar sesión en ", ["product"]],
-  "215302adde97fdc9": "Accede a tus máquinas desde cualquier lugar, sin configurar la red.",
   "b39cfcc77695cca9": "O introdúcelo",
   "5aecefdf7630f733": "Toca para escanear",
-  "230a7de3117292db": "O usa el relay gestionado",
   "5883004554464d02": "Cerrar entornos",
   "8d43a9845a4ebde2": ["Esperando a que ", ["environment"], " apruebe este dispositivo"],
   "710b4429b8e77959": "Estás sin conexión",
@@ -7084,6 +7093,7 @@
   "b93991e0f6be998a": ["La app seguirá reintentándolo automáticamente. ", ["error"]],
   "54dc64ded641cab5": "Usa versiones compatibles de la app y el servidor para conectarte.",
   "231ebd12f91c2ba1": "Reintentar ahora",
+  "e952f3ff86c458b9": "Enter a valid HTTPS address to sign in through the gateway.",
   "83a931e05f64c696": ["Vincular varias máquinas a ", ["environment"], "…"],
   "613383a88d730855": "Vincular varios entornos",
   "9a39c49efb0558f8": [
@@ -7801,7 +7811,6 @@
   "ea32f6cc2405afb2": "Explorar una carpeta del disco",
   "5082405bb2a3d920": "Esta conexión no puede añadir proyectos.",
   "98c8a37e64c214c8": "Esta conexión no puede clonar proyectos.",
-  "3cdc82d6554f7846": "Continuar",
   "6ed794c5b109c48f": "Buscar repositorio",
   "48340d313b1ee61e": "Explorar carpetas",
   "302a342c960809a4": "Esta conexión no puede explorar las carpetas del host.",
@@ -12864,21 +12873,5 @@
   "729aee320c60dae6": "Ocultar todo",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
-  "a3f89e44c33fe927": "The file could not be downloaded.",
-  "b0b35f07ba755472": "Sign in with Cloudflare Access",
-  "7b6ed956a7230923": [
-    "Only approve the request if the browser shows this code: ",
-    [
-      "code"
-    ]
-  ],
-  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
-  "d33437d7ae113cdc": "Could not remove the environment.",
-  "82f1a53e1d119fb8": [
-    "Cloudflare Access confirmation code: ",
-    [
-      "code"
-    ]
-  ]
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
 }

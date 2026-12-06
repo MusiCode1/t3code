@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import type { EnvironmentId } from "@t3tools/contracts";
+import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 const { Children, harness } = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => <>{children}</>,
@@ -11,6 +12,8 @@ const { Children, harness } = vi.hoisted(() => ({
     connectPress: vi.fn(),
     probe: vi.fn(),
     session: vi.fn(),
+    available: vi.fn(),
+    cloudConfigured: false,
   },
 }));
 
@@ -45,10 +48,25 @@ vi.mock("expo-haptics", () => ({
   notificationAsync: vi.fn(async () => {}),
   NotificationFeedbackType: { Success: "success", Error: "error" },
 }));
-vi.mock("../../components/ui/ListRow", () => ({ ListRow: () => null }));
+vi.mock("../../components/ui/ListRow", () => ({
+  ListRow: ({
+    label,
+    description,
+    onPress,
+  }: {
+    readonly label: string;
+    readonly description?: string;
+    readonly onPress: () => void;
+  }) => (
+    <button onClick={onPress}>
+      {label}
+      {description}
+    </button>
+  ),
+}));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("../../connection/gateway/registry", () => ({
-  gatewayAuth: { probe: harness.probe, session: harness.session },
+  gatewayAuth: { available: harness.available, probe: harness.probe, session: harness.session },
 }));
 vi.mock("../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: Children }));
 vi.mock("../../components/ui/AppText", () => ({
@@ -80,11 +98,19 @@ vi.mock("../settings/components/SettingsScreen", () => ({
     actions,
     children,
   }: {
-    readonly actions: ReadonlyArray<{ readonly onPress: () => void }>;
+    readonly actions?: ReadonlyArray<{
+      readonly accessibilityLabel: string;
+      readonly disabled: boolean;
+      readonly onPress: () => void;
+    }>;
     readonly children: ReactNode;
   }) => (
     <>
-      <button onClick={actions[0]?.onPress}>Add environment</button>
+      {actions?.map((action) => (
+        <button key={action.accessibilityLabel} disabled={action.disabled} onClick={action.onPress}>
+          {action.accessibilityLabel}
+        </button>
+      ))}
       {children}
     </>
   ),
@@ -96,7 +122,7 @@ vi.mock("../settings/settings-navigation", () => ({
 vi.mock("../layout/workspace/workspace-selection-store", () => ({
   workspaceHasColumns: () => false,
 }));
-vi.mock("../cloud/publicConfig", () => ({ hasCloudPublicConfig: () => false }));
+vi.mock("../cloud/publicConfig", () => ({ hasCloudPublicConfig: () => harness.cloudConfigured }));
 vi.mock("./CloudEnvironmentRows", () => ({ CloudEnvironmentRows: () => null }));
 vi.mock("./environmentSections", () => ({
   splitEnvironmentSections: () => ({ connectedCloudEnvironments: [] }),
@@ -124,134 +150,201 @@ vi.mock("../../state/use-remote-environment-registry", () => ({
 import { openSettings } from "../settings/settings-navigation";
 import { ConnectionsNewRouteScreen } from "./ConnectionsNewRouteScreen";
 
-it("does not show another feature's error as a pairing failure", () => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.stubGlobal("__DEV__", false);
-  harness.pendingConnectionError = "Could not send the message.";
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  act(() => root.render(<ConnectionsNewRouteScreen route={{ params: undefined }} />));
+const gatewayTitle = "Sign in with Cloudflare Access";
+const signIn = vi.fn(
+  async (
+    _url: string,
+    _approveCode: unknown,
+    pair: (origin: string, credential: string) => Promise<unknown>,
+  ) => pair("https://gateway.example.test", "fixture"),
+);
+const gateway = {
+  id: "fixture",
+  supports: () => true,
+  signIn,
+  messages: {
+    title: gatewayTitle,
+    code: () => "Confirmation code",
+    error: "Could not sign in.",
+  },
+};
 
+let container: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("__DEV__", false);
+  harness.pendingConnectionError = null;
+  harness.cloudConfigured = false;
+  harness.available.mockReset().mockReturnValue([]);
+  harness.probe.mockReset().mockResolvedValue(null);
+  harness.session.mockReset();
+  harness.connectPress.mockReset().mockResolvedValue({ ok: true, error: null });
+  signIn.mockClear();
+  vi.mocked(openSettings).mockClear();
+  container = document.createElement("div");
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
+});
+
+function render(params?: ComponentProps<typeof ConnectionsNewRouteScreen>["route"]["params"]) {
+  act(() => root.render(<ConnectionsNewRouteScreen route={{ params }} />));
+}
+function button(label: string) {
+  const match = [...container.querySelectorAll("button")].find((item) =>
+    item.textContent?.startsWith(label),
+  );
+  expect(match).toBeDefined();
+  return match!;
+}
+function field(label: string) {
+  return container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+}
+function enter(label: string, value: string) {
+  const input = field(label)!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+async function press(label: string) {
+  await act(async () => button(label).click());
+}
+
+it("does not show another feature's error as a pairing failure", () => {
+  harness.pendingConnectionError = "Could not send the message.";
+  render();
   expect(container.textContent).not.toContain("Could not send the message.");
   expect(container.textContent).toContain("For machines on your local network or tailnet.");
-
-  act(() => root.unmount());
-  // Leaving the form must not wipe an error that belongs to another screen.
   expect(harness.pendingConnectionError).toBe("Could not send the message.");
 });
 
+it("opens the code form directly when no provider is supported", () => {
+  render();
+  expect(field("Code")).not.toBeNull();
+  expect(container.textContent).not.toContain(gatewayTitle);
+  expect(container.textContent).not.toContain("Pairing code or QR code");
+});
+
 it("splits a pasted pairing link and preserves the code during address edits", () => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.stubGlobal("__DEV__", false);
-  harness.pendingConnectionError = null;
-  const container = document.createElement("div");
-  const root = createRoot(container);
+  render();
+  enter("Address", "  http://127.0.0.1:3773/pair#token=test-pairing-code\n");
+  expect(field("Address")?.value).toBe("http://127.0.0.1:3773");
+  expect(field("Code")?.value).toBe("test-pairing-code");
 
-  try {
-    act(() => root.render(<ConnectionsNewRouteScreen route={{ params: undefined }} />));
-    const address = container.querySelector<HTMLInputElement>('input[aria-label="Address"]')!;
-    const code = container.querySelector<HTMLInputElement>('input[aria-label="Code"]')!;
-    const enter = (input: HTMLInputElement, value: string) => {
-      act(() => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
-          input,
-          value,
-        );
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-    };
-
-    enter(code, "manual-code");
-    enter(address, "  http://100.82.53.91:3773/pair#token=test-pairing-code\n");
-    expect(address.value).toBe("http://100.82.53.91:3773");
-    expect(code.value).toBe("test-pairing-code");
-
-    enter(code, "replacement-code");
-    for (const value of ["", "100.82.53.92:3773", "http://100.82.53.92:3773/"]) {
-      enter(address, value);
-      expect(address.value).toBe(value);
-      expect(code.value).toBe("replacement-code");
-    }
-  } finally {
-    act(() => root.unmount());
+  enter("Code", "replacement-code");
+  for (const value of ["", "127.0.0.1:3774", "http://127.0.0.1:3774/"]) {
+    enter("Address", value);
+    expect(field("Address")?.value).toBe(value);
+    expect(field("Code")?.value).toBe("replacement-code");
   }
 });
 
-it("pairs at the public gateway origin and opens the environments list after the callback", async () => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.stubGlobal("__DEV__", false);
-  harness.connectPress.mockResolvedValue({ ok: true, error: null });
-  const signIn = vi.fn(async (_url, _approveCode, pair) =>
-    pair("https://gateway.example.test", "fixture"),
-  );
-  harness.probe.mockResolvedValue({ signIn });
-  const container = document.createElement("div");
-  const root = createRoot(container);
+it.each([Number.MAX_SAFE_INTEGER, 0])(
+  "always signs in through the selected gateway when a grant is stored with expiry %s",
+  async (expiresAt) => {
+    harness.available.mockReturnValue([gateway]);
+    harness.session.mockResolvedValue({ gateway, expiresAt });
+    render();
+    expect(field("Address")).toBeNull();
 
-  try {
-    act(() => root.render(<ConnectionsNewRouteScreen route={{ params: undefined }} />));
-    const address = container.querySelector<HTMLInputElement>('input[aria-label="Address"]')!;
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
-        address,
-        "gateway.example.test",
-      );
-      address.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => container.querySelector("button")!.click());
+    await press(gatewayTitle);
+    expect(field("Code")).toBeNull();
+    enter("Address", "gateway.example.test");
+    await press(gatewayTitle);
     expect(signIn).toHaveBeenCalledOnce();
+    expect(signIn).toHaveBeenCalledWith(
+      "https://gateway.example.test",
+      expect.any(Function),
+      expect.any(Function),
+    );
+    expect(harness.probe).not.toHaveBeenCalled();
+    expect(harness.session).not.toHaveBeenCalled();
     expect(harness.connectPress).toHaveBeenCalledWith(
       "https://gateway.example.test/#token=fixture",
       undefined,
     );
     expect(openSettings).toHaveBeenCalledWith(expect.anything(), "SettingsEnvironments");
-  } finally {
-    act(() => root.unmount());
-    harness.probe.mockReset();
-    harness.connectPress.mockReset();
-  }
+  },
+);
+
+it("gives a clear error for HTTP in the gateway form", async () => {
+  harness.available.mockReturnValue([gateway]);
+  render();
+  await press(gatewayTitle);
+  enter("Address", "http://gateway.example.test");
+  await press(gatewayTitle);
+  expect(container.textContent).toContain("Enter a valid HTTPS address");
+  expect(signIn).not.toHaveBeenCalled();
 });
 
-it("signs in through a saved gateway grant only when the pairing code is empty", async () => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.stubGlobal("__DEV__", false);
-  harness.connectPress.mockResolvedValue({ ok: true, error: null });
-  const signIn = vi.fn(async (_url, _approveCode, pair) =>
-    pair("https://gateway.example.test", "fixture"),
+it("offers the detected gateway without opening a browser and preserves the route and address", async () => {
+  harness.available.mockReturnValue([gateway]);
+  harness.probe.mockResolvedValue(gateway);
+  const routeFor = "fixture-environment" as EnvironmentId;
+  render({ routeFor });
+  await press("Pairing code or QR code");
+  enter("Address", "gateway.example.test");
+  expect(button("Add environment").disabled).toBe(true);
+  await press("Add environment");
+  expect(harness.probe).not.toHaveBeenCalled();
+
+  enter("Code", "manual-code");
+  await press("Add environment");
+  expect(harness.probe).toHaveBeenCalledWith("https://gateway.example.test/#token=manual-code");
+  expect(container.textContent).toContain("This address requires gateway sign-in.");
+  expect(signIn).not.toHaveBeenCalled();
+  expect(harness.connectPress).not.toHaveBeenCalled();
+
+  await press(gatewayTitle);
+  expect(field("Address")?.value).toBe("gateway.example.test");
+  expect(signIn).not.toHaveBeenCalled();
+  await press(gatewayTitle);
+  expect(harness.connectPress).toHaveBeenCalledWith(
+    "https://gateway.example.test/#token=fixture",
+    routeFor,
   );
+});
+
+it("passes a pairing code through the normal pairing flow when the gateway accepts a stored grant", async () => {
+  harness.available.mockReturnValue([gateway]);
+  harness.session.mockResolvedValue({ gateway, expiresAt: Number.MAX_SAFE_INTEGER });
+  // An authenticated probe sees the pairing server rather than a gateway challenge.
   harness.probe.mockResolvedValue(null);
-  harness.session.mockResolvedValue({ gateway: { signIn }, expiresAt: Number.MAX_SAFE_INTEGER });
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  const enter = (label: string, value: string) => {
-    const input = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  };
+  render();
+  await press("Pairing code or QR code");
+  enter("Address", "https://gateway.example.test");
+  enter("Code", "manual-code");
+  await press("Add environment");
+  expect(signIn).not.toHaveBeenCalled();
+  expect(harness.connectPress).toHaveBeenCalledWith(
+    "https://gateway.example.test/#token=manual-code",
+    undefined,
+  );
+});
 
-  try {
-    act(() => root.render(<ConnectionsNewRouteScreen route={{ params: undefined }} />));
-    enter("Address", "https://gateway.example.test");
-    await act(async () => container.querySelector("button")!.click());
-    expect(signIn).toHaveBeenCalledOnce();
-    expect(harness.connectPress).toHaveBeenLastCalledWith(
-      "https://gateway.example.test/#token=fixture",
-      undefined,
-    );
+it("opens a pairing link directly in the code form and keeps production prefill gated", () => {
+  harness.available.mockReturnValue([gateway]);
+  render({ pairingUrl: "https://remote.example.test/#token=fixture" });
+  expect(field("Code")?.value).toBe("");
+  expect(container.textContent).not.toContain(gatewayTitle);
 
-    enter("Code", "manual-code");
-    await act(async () => container.querySelector("button")!.click());
-    expect(signIn).toHaveBeenCalledOnce();
-    expect(harness.connectPress).toHaveBeenLastCalledWith(
-      "https://gateway.example.test/#token=manual-code",
-      undefined,
-    );
-  } finally {
-    act(() => root.unmount());
-    harness.probe.mockReset();
-    harness.session.mockReset();
-    harness.connectPress.mockReset();
-  }
+  vi.stubGlobal("__DEV__", true);
+  render({ pairingUrl: "https://remote.example.test/#token=fixture-2" });
+  expect(field("Address")?.value).toBe("https://remote.example.test");
+  expect(field("Code")?.value).toBe("fixture-2");
+});
+
+it("offers T3 Connect when the public cloud configuration is available", async () => {
+  harness.cloudConfigured = true;
+  render();
+  expect(field("Code")).toBeNull();
+  await press("T3 Connect");
+  expect(container.textContent).toContain("Sign in to T3 Connect");
+  expect(field("Code")).toBeNull();
 });

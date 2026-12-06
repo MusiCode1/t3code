@@ -5980,6 +5980,7 @@
   "5190febb53736f24": "Impossible d’ouvrir la feuille de partage. Réessayez.",
   "b90994319a7ac242": "Aucune app de cet appareil ne peut afficher ce format. Enregistrez-le ou partagez-le pour l’ouvrir ailleurs.",
   "cca98c0d56cffc58": "Le fichier n’a pas pu être ouvert. Vérifiez la connexion et réessayez.",
+  "a3f89e44c33fe927": "The file could not be downloaded.",
   "4d258e6c91caf3af": "Impossible de télécharger la pièce jointe. Vérifiez la connexion et réessayez.",
   "9767cd85f2cdc1fd": "Impossible de préparer la pièce jointe pour le partage.",
   "58bba35acd5e6ed1": ["Type d’image non pris en charge pour « ", ["name"], " »."],
@@ -6549,9 +6550,12 @@
     "."
   ],
   "25ea9413fd563724": "Échec de l’appairage avec l’environnement.",
-  "795f6b613f378165": "Supprimer",
-  "c90db88f9421b5ae": ["Ouvrir ", ["account"]],
+  "7b6ed956a7230923": ["Only approve the request if the browser shows this code: ", ["code"]],
   "744985ab3a0d1e4e": "Annuler",
+  "3cdc82d6554f7846": "Continuer",
+  "795f6b613f378165": "Supprimer",
+  "d33437d7ae113cdc": "Could not remove the environment.",
+  "c90db88f9421b5ae": ["Ouvrir ", ["account"]],
   "819a868b666b7c22": "Retirer de cet appareil ?",
   "76f6f402837b10f8": ["Oublier ", ["name"], " et ses fils en cache sur cet appareil."],
   "27e712cc626ee211": [
@@ -6774,6 +6778,9 @@
   "a1a79b14515e8dba": "Impossible de charger cette vidéo. Vérifiez la connexion et réessayez.",
   "df9802dc2391f80d": "Impossible d’ouvrir la vidéo",
   "1f38fd1449f594cc": "Cette vidéo n’a pas pu être chargée ou lue. Vérifiez la connexion, ou appuyez longuement sur la vidéo pour enregistrer ou partager l’original.",
+  "b0b35f07ba755472": "Sign in with Cloudflare Access",
+  "82f1a53e1d119fb8": ["Cloudflare Access confirmation code: ", ["code"]],
+  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
   "25d449961765212f": "Impossible de lire les autorisations de notification.",
   "e2609c7786505d7f": "Impossible de demander les autorisations de notification.",
   "6a23e2b2e563f467": "Alertes des agents",
@@ -6878,6 +6885,7 @@
   "a0ba2f1b544a4004": "Saisie de la page du navigateur",
   "ada53532986920ee": "La page ne s’est pas encore affichée. Réessayez dans un instant.",
   "2b90e6673f2ebded": "Le mode image dans l’image n’est pas disponible.",
+  "79be67c8885af022": "Se reconnecter",
   "297002eb1e342a9e": "La visionneuse du navigateur s’est arrêtée de façon inattendue.",
   "43411429dcf45859": "Prendre le contrôle",
   "c6e1fb334b55c06c": "La page demande des fichiers.",
@@ -6892,7 +6900,6 @@
   "59cdc22ed3bd6bde": "Accepter",
   "7ecf17b186073619": "Prenez le contrôle pour répondre.",
   "3e4009e52983e6cb": ["Copier ", ["command"]],
-  "79be67c8885af022": "Se reconnecter",
   "9d90749256c2e447": ["Ouvrir le navigateur, ", ["title"]],
   "701803815df46b6e": "Ouvre l’onglet du navigateur en plein écran",
   "bdfd50409fc94532": "Fermer l’aperçu flottant",
@@ -7065,6 +7072,7 @@
   "561f8e3097bf9636": ["Réduire les détails de ", ["environment"]],
   "e3bd74271920fc48": ["Développer les détails de ", ["environment"]],
   "4d740e0fd35a516f": ["Nouvelle tentative · essai ", ["attempt"]],
+  "e5d7d7bfda837f88": "Reconnecter l’environnement",
   "67e439ff3d0be9b6": [
     "Géré par ",
     ["product"],
@@ -7073,9 +7081,14 @@
   "4511b9ef8154582f": "Libellé",
   "85ef3a0deeaf2ece": "Mon MacBook",
   "ab72d114d0d156a9": "Enregistrer",
-  "e5d7d7bfda837f88": "Reconnecter l’environnement",
   "c799e4f42463451c": "Supprimer l’environnement",
   "9eb2dbf6073def42": "Enregistrer",
+  "5cfe84c84ebab779": ["Se connecter à ", ["environment"]],
+  "151bdbc3fd1566aa": "Ajouter un environnement",
+  "2ae245c26ae30af3": "Change connection method",
+  "52e33943213027a8": ["Se connecter à ", ["product"]],
+  "215302adde97fdc9": "Accédez à vos machines de partout, sans configuration réseau.",
+  "161c9a0c830b1a7d": "Pairing code or QR code",
   "2b9745f9017f252d": "Appuyez longuement pour copier l’ID de trace",
   "ce40c21be0818962": "Copie l’ID de trace",
   "c084c4ddc415080e": ["Copier l’ID de trace ", ["traceId"]],
@@ -7084,8 +7097,6 @@
   "82d9625338708d43": "Ouvrir les Réglages",
   "01b45ad6a6f25940": "Code QR non valide",
   "67fd501fd7aa6a46": "Le code QR scanné n’a pas été reconnu.",
-  "5cfe84c84ebab779": ["Se connecter à ", ["environment"]],
-  "151bdbc3fd1566aa": "Ajouter un environnement",
   "9f6b439458af058c": "Connexion",
   "85a52700c61c0ced": "Adresse",
   "0c883e0c85fa0dc2": "Code",
@@ -7096,17 +7107,15 @@
     ", dans ses Paramètres → Partage et accès ou avec `t3 auth pairing create`, puis saisissez-le ici."
   ],
   "db241d2806290873": "Pour les machines de votre réseau local ou de votre tailnet. La machine garde ses propres identifiants de fournisseur.",
+  "754f2c96bfa68893": "This address requires gateway sign-in.",
   "7faad0b047fe4aa9": "Scanner un code QR",
   "fe7ed9a799b19956": [
     "Scannez le code de ",
     ["command"],
     " ou des paramètres Connexions du bureau"
   ],
-  "52e33943213027a8": ["Se connecter à ", ["product"]],
-  "215302adde97fdc9": "Accédez à vos machines de partout, sans configuration réseau.",
   "b39cfcc77695cca9": "Ou saisissez-le",
   "5aecefdf7630f733": "Touchez pour scanner",
-  "230a7de3117292db": "Ou utilisez le relais géré",
   "5883004554464d02": "Fermer les environnements",
   "8d43a9845a4ebde2": ["En attente de l’approbation de cet appareil par ", ["environment"]],
   "710b4429b8e77959": "Vous êtes hors ligne",
@@ -7126,6 +7135,7 @@
   "b93991e0f6be998a": ["L’app continue de réessayer automatiquement. ", ["error"]],
   "54dc64ded641cab5": "Utilisez des versions compatibles de l’app et du serveur pour vous connecter.",
   "231ebd12f91c2ba1": "Réessayer maintenant",
+  "e952f3ff86c458b9": "Enter a valid HTTPS address to sign in through the gateway.",
   "83a931e05f64c696": ["Associer plusieurs machines à ", ["environment"], "…"],
   "613383a88d730855": "Associer plusieurs environnements",
   "9a39c49efb0558f8": [
@@ -7842,7 +7852,6 @@
   "ea32f6cc2405afb2": "Parcourir un dossier sur le disque",
   "5082405bb2a3d920": "Cette connexion ne peut pas ajouter de projets.",
   "98c8a37e64c214c8": "Cette connexion ne peut pas cloner de projets.",
-  "3cdc82d6554f7846": "Continuer",
   "6ed794c5b109c48f": "Rechercher le dépôt",
   "48340d313b1ee61e": "Parcourir les dossiers",
   "302a342c960809a4": "Cette connexion ne peut pas parcourir les dossiers de l’hôte.",
@@ -12909,21 +12918,5 @@
   "729aee320c60dae6": "Tout masquer",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "a3f89e44c33fe927": "The file could not be downloaded.",
-  "b0b35f07ba755472": "Sign in with Cloudflare Access",
-  "7b6ed956a7230923": [
-    "Only approve the request if the browser shows this code: ",
-    [
-      "code"
-    ]
-  ],
-  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
-  "d33437d7ae113cdc": "Could not remove the environment.",
-  "82f1a53e1d119fb8": [
-    "Cloudflare Access confirmation code: ",
-    [
-      "code"
-    ]
-  ]
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
 }

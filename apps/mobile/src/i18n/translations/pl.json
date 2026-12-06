@@ -6595,6 +6595,7 @@
   "5190febb53736f24": "Nie udało się otworzyć arkusza udostępniania. Spróbuj ponownie.",
   "b90994319a7ac242": "Żadna aplikacja na tym urządzeniu nie potrafi wyświetlić tego formatu. Zapisz go lub udostępnij, aby otworzyć go gdzie indziej.",
   "cca98c0d56cffc58": "Nie udało się otworzyć pliku. Sprawdź połączenie i spróbuj ponownie.",
+  "a3f89e44c33fe927": "The file could not be downloaded.",
   "4d258e6c91caf3af": "Nie udało się pobrać załącznika. Sprawdź połączenie i spróbuj ponownie.",
   "9767cd85f2cdc1fd": "Nie udało się przygotować załącznika do udostępnienia.",
   "58bba35acd5e6ed1": ["Nieobsługiwany typ obrazu dla '", ["name"], "'."],
@@ -7340,9 +7341,12 @@
     "."
   ],
   "25ea9413fd563724": "Nie udało się sparować ze środowiskiem.",
-  "795f6b613f378165": "Usuń",
-  "c90db88f9421b5ae": ["Otwórz ", ["account"]],
+  "7b6ed956a7230923": ["Only approve the request if the browser shows this code: ", ["code"]],
   "744985ab3a0d1e4e": "Anuluj",
+  "3cdc82d6554f7846": "Kontynuuj",
+  "795f6b613f378165": "Usuń",
+  "d33437d7ae113cdc": "Could not remove the environment.",
+  "c90db88f9421b5ae": ["Otwórz ", ["account"]],
   "819a868b666b7c22": "Usunąć z tego urządzenia?",
   "76f6f402837b10f8": [
     "Zapomnij ",
@@ -7597,6 +7601,9 @@
   "a1a79b14515e8dba": "Nie udało się wczytać tego wideo. Sprawdź połączenie i spróbuj ponownie.",
   "df9802dc2391f80d": "Nie udało się otworzyć wideo",
   "1f38fd1449f594cc": "Nie udało się wczytać lub odtworzyć tego wideo. Sprawdź połączenie albo dotknij i przytrzymaj wideo, aby zapisać lub udostępnić oryginał.",
+  "b0b35f07ba755472": "Sign in with Cloudflare Access",
+  "82f1a53e1d119fb8": ["Cloudflare Access confirmation code: ", ["code"]],
+  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
   "25d449961765212f": "Nie udało się odczytać uprawnień do powiadomień.",
   "e2609c7786505d7f": "Nie udało się poprosić o uprawnienia do powiadomień.",
   "6a23e2b2e563f467": "Alerty agentów",
@@ -7698,6 +7705,7 @@
   "a0ba2f1b544a4004": "Dane wejściowe strony przeglądarki",
   "ada53532986920ee": "Strona jeszcze się nie pokazała. Spróbuj ponownie za chwilę.",
   "2b90e6673f2ebded": "Obraz w obrazie jest niedostępny.",
+  "79be67c8885af022": "Połącz ponownie",
   "297002eb1e342a9e": "Przeglądarka podglądu zatrzymała się nieoczekiwanie.",
   "43411429dcf45859": "Przejmij sterowanie",
   "c6e1fb334b55c06c": "Strona prosi o pliki.",
@@ -7712,7 +7720,6 @@
   "59cdc22ed3bd6bde": "Zaakceptuj",
   "7ecf17b186073619": "Przejmij sterowanie, aby odpowiedzieć.",
   "3e4009e52983e6cb": ["Skopiuj ", ["command"]],
-  "79be67c8885af022": "Połącz ponownie",
   "9d90749256c2e447": ["Otwórz przeglądarkę, ", ["title"]],
   "701803815df46b6e": "Otwiera kartę przeglądarki na pełnym ekranie",
   "bdfd50409fc94532": "Zamknij pływający podgląd",
@@ -7875,6 +7882,7 @@
   "561f8e3097bf9636": ["Zwiń szczegóły ", ["environment"]],
   "e3bd74271920fc48": ["Rozwiń szczegóły ", ["environment"]],
   "4d740e0fd35a516f": ["Ponawianie · próba ", ["attempt"]],
+  "e5d7d7bfda837f88": "Połącz środowisko ponownie",
   "67e439ff3d0be9b6": [
     "Zarządzane przez ",
     ["product"],
@@ -7883,9 +7891,14 @@
   "4511b9ef8154582f": "Etykieta",
   "85ef3a0deeaf2ece": "Mój MacBook",
   "ab72d114d0d156a9": "Zapisz",
-  "e5d7d7bfda837f88": "Połącz środowisko ponownie",
   "c799e4f42463451c": "Usuń środowisko",
   "9eb2dbf6073def42": "Zapisz",
+  "5cfe84c84ebab779": ["Połącz z ", ["environment"]],
+  "151bdbc3fd1566aa": "Dodaj środowisko",
+  "2ae245c26ae30af3": "Change connection method",
+  "52e33943213027a8": ["Zaloguj się do ", ["product"]],
+  "215302adde97fdc9": "Docieraj do swoich maszyn z dowolnego miejsca, bez konfiguracji sieci.",
+  "161c9a0c830b1a7d": "Pairing code or QR code",
   "2b9745f9017f252d": "Przytrzymaj długo, aby skopiować identyfikator trace'a",
   "ce40c21be0818962": "Kopiuje identyfikator trace'a",
   "c084c4ddc415080e": ["Skopiuj identyfikator trace'a ", ["traceId"]],
@@ -7894,8 +7907,6 @@
   "82d9625338708d43": "Otwórz Ustawienia",
   "01b45ad6a6f25940": "Nieprawidłowy kod QR",
   "67fd501fd7aa6a46": "Zeskanowany kod QR nie został rozpoznany.",
-  "5cfe84c84ebab779": ["Połącz z ", ["environment"]],
-  "151bdbc3fd1566aa": "Dodaj środowisko",
   "9f6b439458af058c": "Łączenie",
   "85a52700c61c0ced": "Adres",
   "0c883e0c85fa0dc2": "Kod",
@@ -7906,13 +7917,11 @@
     ", w jego Ustawieniach → Udostępnianie i dostęp albo poleceniem `t3 auth pairing create`, i wpisz go tutaj."
   ],
   "db241d2806290873": "Dla maszyn w Twojej sieci lokalnej lub tailnecie. Maszyna zachowuje własne dane uwierzytelniające dostawcy.",
+  "754f2c96bfa68893": "This address requires gateway sign-in.",
   "7faad0b047fe4aa9": "Zeskanuj kod QR",
   "fe7ed9a799b19956": ["Zeskanuj kod z ", ["command"], " lub z ustawień Połączeń na komputerze"],
-  "52e33943213027a8": ["Zaloguj się do ", ["product"]],
-  "215302adde97fdc9": "Docieraj do swoich maszyn z dowolnego miejsca, bez konfiguracji sieci.",
   "b39cfcc77695cca9": "Albo wpisz go",
   "5aecefdf7630f733": "Dotknij, aby zeskanować",
-  "230a7de3117292db": "Albo skorzystaj z zarządzanego Relay",
   "5883004554464d02": "Zamknij środowiska",
   "8d43a9845a4ebde2": ["Czekanie, aż ", ["environment"], " zatwierdzi to urządzenie"],
   "710b4429b8e77959": "Jesteś offline",
@@ -7932,6 +7941,7 @@
   "b93991e0f6be998a": ["Aplikacja będzie automatycznie ponawiać próby. ", ["error"]],
   "54dc64ded641cab5": "Użyj zgodnych wersji aplikacji i serwera, aby się połączyć.",
   "231ebd12f91c2ba1": "Ponów teraz",
+  "e952f3ff86c458b9": "Enter a valid HTTPS address to sign in through the gateway.",
   "83a931e05f64c696": ["Połącz kilka maszyn z ", ["environment"], "…"],
   "613383a88d730855": "Połącz kilka środowisk",
   "9a39c49efb0558f8": [
@@ -8710,7 +8720,6 @@
   "ea32f6cc2405afb2": "Przeglądaj folder na dysku",
   "5082405bb2a3d920": "To połączenie nie może dodawać projektów.",
   "98c8a37e64c214c8": "To połączenie nie może klonować projektów.",
-  "3cdc82d6554f7846": "Kontynuuj",
   "6ed794c5b109c48f": "Wyszukaj repozytorium",
   "48340d313b1ee61e": "Przeglądaj foldery",
   "302a342c960809a4": "To połączenie nie może przeglądać folderów hosta.",
@@ -13900,21 +13909,5 @@
   "729aee320c60dae6": "Ukryj wszystko",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
-  "a3f89e44c33fe927": "The file could not be downloaded.",
-  "b0b35f07ba755472": "Sign in with Cloudflare Access",
-  "7b6ed956a7230923": [
-    "Only approve the request if the browser shows this code: ",
-    [
-      "code"
-    ]
-  ],
-  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
-  "d33437d7ae113cdc": "Could not remove the environment.",
-  "82f1a53e1d119fb8": [
-    "Cloudflare Access confirmation code: ",
-    [
-      "code"
-    ]
-  ]
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
 }

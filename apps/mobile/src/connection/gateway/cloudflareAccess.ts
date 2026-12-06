@@ -190,6 +190,8 @@ async function forgetAccessSession(url: string): Promise<void> {
 }
 
 export const cloudflareAccess = {
+  id: "cloudflare-access",
+  isAvailable: () => native !== null,
   supports: (url) => native !== null && secureOrigin(url) !== null,
   detect: isAccessResponse,
   signIn: signInWithAccess,

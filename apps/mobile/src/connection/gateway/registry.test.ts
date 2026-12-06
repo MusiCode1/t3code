@@ -9,6 +9,8 @@ const otherUrl = "https://direct.example.test";
 
 function provider(expiry: number | null): GatewayAuth {
   return {
+    id: "test-gateway",
+    isAvailable: () => true,
     supports: () => true,
     detect: (response) => response.headers.has("x-test-gateway"),
     expiry: async (url) => (url.startsWith(baseUrl) ? expiry : null),
@@ -38,6 +40,23 @@ describe("gateway registry", () => {
     expect(fetch).toHaveBeenCalledWith(
       `${baseUrl}/.well-known/t3/environment`,
       expect.objectContaining({ redirect: "manual" }),
+    );
+  });
+
+  it("lists only adapters supported on the device", () => {
+    const unavailable = { ...provider(null), isAvailable: () => false };
+    const available = provider(null);
+    const registry = createGatewayRegistry([unavailable, available]);
+    expect(registry.available()).toEqual([available]);
+  });
+
+  it("probes a gateway with its active grant so the code flow can reach the server", async () => {
+    const fetch = vi.fn(async () => new Response(null));
+    const registry = createGatewayRegistry([provider(now + 60_000)], fetch);
+    expect(await registry.probe(baseUrl)).toBeNull();
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/.well-known/t3/environment`,
+      expect.objectContaining({ headers: { "x-test-gateway": "fixture" } }),
     );
   });
 

@@ -5910,6 +5910,7 @@
   "5190febb53736f24": "Kunde inte öppna delningsbladet. Försök igen.",
   "b90994319a7ac242": "Ingen app på den här enheten kan visa formatet. Spara eller dela det för att öppna det någon annanstans.",
   "cca98c0d56cffc58": "Filen kunde inte öppnas. Kontrollera anslutningen och försök igen.",
+  "a3f89e44c33fe927": "The file could not be downloaded.",
   "4d258e6c91caf3af": "Kunde inte ladda ned bilagan. Kontrollera anslutningen och försök igen.",
   "9767cd85f2cdc1fd": "Kunde inte förbereda bilagan för delning.",
   "58bba35acd5e6ed1": ["Bildtypen för ”", ["name"], "” stöds inte."],
@@ -6471,9 +6472,12 @@
     " för att avregistrera den där."
   ],
   "25ea9413fd563724": "Kunde inte parkoppla med miljön.",
-  "795f6b613f378165": "Ta bort",
-  "c90db88f9421b5ae": ["Öppna ", ["account"]],
+  "7b6ed956a7230923": ["Only approve the request if the browser shows this code: ", ["code"]],
   "744985ab3a0d1e4e": "Avbryt",
+  "3cdc82d6554f7846": "Fortsätt",
+  "795f6b613f378165": "Ta bort",
+  "d33437d7ae113cdc": "Could not remove the environment.",
+  "c90db88f9421b5ae": ["Öppna ", ["account"]],
   "819a868b666b7c22": "Ta bort från den här enheten?",
   "76f6f402837b10f8": ["Glöm ", ["name"], " och dess cachade trådar på den här enheten."],
   "27e712cc626ee211": [
@@ -6692,6 +6696,9 @@
   "a1a79b14515e8dba": "Kunde inte läsa in videon. Kontrollera anslutningen och försök igen.",
   "df9802dc2391f80d": "Kunde inte öppna videon",
   "1f38fd1449f594cc": "Videon kunde inte läsas in eller spelas upp. Kontrollera anslutningen, eller tryck och håll på videon för att spara eller dela originalet.",
+  "b0b35f07ba755472": "Sign in with Cloudflare Access",
+  "82f1a53e1d119fb8": ["Cloudflare Access confirmation code: ", ["code"]],
+  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
   "25d449961765212f": "Kunde inte läsa aviseringsbehörigheter.",
   "e2609c7786505d7f": "Kunde inte begära aviseringsbehörigheter.",
   "6a23e2b2e563f467": "Agentaviseringar",
@@ -6796,6 +6803,7 @@
   "a0ba2f1b544a4004": "Indata till webbläsarsidan",
   "ada53532986920ee": "Sidan har inte visats än. Försök igen om en stund.",
   "2b90e6673f2ebded": "Bild-i-bild är inte tillgängligt.",
+  "79be67c8885af022": "Återanslut",
   "297002eb1e342a9e": "Webbläsarvisaren stoppades oväntat.",
   "43411429dcf45859": "Ta kontrollen",
   "c6e1fb334b55c06c": "Sidan ber om filer.",
@@ -6810,7 +6818,6 @@
   "59cdc22ed3bd6bde": "Godkänn",
   "7ecf17b186073619": "Ta kontrollen för att svara.",
   "3e4009e52983e6cb": ["Kopiera ", ["command"]],
-  "79be67c8885af022": "Återanslut",
   "9d90749256c2e447": ["Öppna webbläsaren, ", ["title"]],
   "701803815df46b6e": "Öppnar webbläsarfliken i helskärm",
   "bdfd50409fc94532": "Stäng svävande förhandsvisning",
@@ -6970,13 +6977,19 @@
   "561f8e3097bf9636": ["Fäll ihop detaljer för ", ["environment"]],
   "e3bd74271920fc48": ["Fäll ut detaljer för ", ["environment"]],
   "4d740e0fd35a516f": ["Försöker igen · försök ", ["attempt"]],
+  "e5d7d7bfda837f88": "Återanslut miljön",
   "67e439ff3d0be9b6": ["Hanteras av ", ["product"], ". Tunneldetaljer uppdateras automatiskt."],
   "4511b9ef8154582f": "Etikett",
   "85ef3a0deeaf2ece": "Min MacBook",
   "ab72d114d0d156a9": "Spara",
-  "e5d7d7bfda837f88": "Återanslut miljön",
   "c799e4f42463451c": "Ta bort miljön",
   "9eb2dbf6073def42": "Spara",
+  "5cfe84c84ebab779": ["Anslut till ", ["environment"]],
+  "151bdbc3fd1566aa": "Lägg till miljö",
+  "2ae245c26ae30af3": "Change connection method",
+  "52e33943213027a8": ["Logga in på ", ["product"]],
+  "215302adde97fdc9": "Nå dina datorer var som helst, utan nätverkskonfiguration.",
+  "161c9a0c830b1a7d": "Pairing code or QR code",
   "2b9745f9017f252d": "Tryck länge för att kopiera spårnings-id:t",
   "ce40c21be0818962": "Kopierar spårnings-id:t",
   "c084c4ddc415080e": ["Kopiera spårnings-id ", ["traceId"]],
@@ -6985,8 +6998,6 @@
   "82d9625338708d43": "Öppna Inställningar",
   "01b45ad6a6f25940": "Ogiltig QR-kod",
   "67fd501fd7aa6a46": "Den skannade QR-koden kändes inte igen.",
-  "5cfe84c84ebab779": ["Anslut till ", ["environment"]],
-  "151bdbc3fd1566aa": "Lägg till miljö",
   "9f6b439458af058c": "Ansluter",
   "85a52700c61c0ced": "Adress",
   "0c883e0c85fa0dc2": "Kod",
@@ -6997,17 +7008,15 @@
     ", i dess Inställningar → Delning och åtkomst eller med `t3 auth pairing create`, och ange den här."
   ],
   "db241d2806290873": "För datorer i ditt lokala nätverk eller tailnet. Datorn behåller sina egna leverantörsuppgifter.",
+  "754f2c96bfa68893": "This address requires gateway sign-in.",
   "7faad0b047fe4aa9": "Skanna QR-kod",
   "fe7ed9a799b19956": [
     "Skanna koden från ",
     ["command"],
     " eller inställningen Anslutningar på skrivbordet"
   ],
-  "52e33943213027a8": ["Logga in på ", ["product"]],
-  "215302adde97fdc9": "Nå dina datorer var som helst, utan nätverkskonfiguration.",
   "b39cfcc77695cca9": "Eller ange den",
   "5aecefdf7630f733": "Tryck för att skanna",
-  "230a7de3117292db": "Eller använd det hanterade reläet",
   "5883004554464d02": "Stäng miljöer",
   "8d43a9845a4ebde2": ["Väntar på att ", ["environment"], " godkänner den här enheten"],
   "710b4429b8e77959": "Du är offline",
@@ -7027,6 +7036,7 @@
   "b93991e0f6be998a": ["Appen fortsätter att försöka automatiskt. ", ["error"]],
   "54dc64ded641cab5": "Använd kompatibla versioner av appen och servern för att ansluta.",
   "231ebd12f91c2ba1": "Försök igen nu",
+  "e952f3ff86c458b9": "Enter a valid HTTPS address to sign in through the gateway.",
   "83a931e05f64c696": ["Länka flera datorer till ", ["environment"], "…"],
   "613383a88d730855": "Länka flera miljöer",
   "9a39c49efb0558f8": [
@@ -7739,7 +7749,6 @@
   "ea32f6cc2405afb2": "Bläddra till en mapp på disken",
   "5082405bb2a3d920": "Den här anslutningen kan inte lägga till projekt.",
   "98c8a37e64c214c8": "Den här anslutningen kan inte klona projekt.",
-  "3cdc82d6554f7846": "Fortsätt",
   "6ed794c5b109c48f": "Slå upp repo",
   "48340d313b1ee61e": "Bläddra bland mappar",
   "302a342c960809a4": "Den här anslutningen kan inte bläddra i värdens mappar.",
@@ -12729,21 +12738,5 @@
   "729aee320c60dae6": "Dölj alla",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "a3f89e44c33fe927": "The file could not be downloaded.",
-  "b0b35f07ba755472": "Sign in with Cloudflare Access",
-  "7b6ed956a7230923": [
-    "Only approve the request if the browser shows this code: ",
-    [
-      "code"
-    ]
-  ],
-  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
-  "d33437d7ae113cdc": "Could not remove the environment.",
-  "82f1a53e1d119fb8": [
-    "Cloudflare Access confirmation code: ",
-    [
-      "code"
-    ]
-  ]
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
 }

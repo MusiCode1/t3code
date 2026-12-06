@@ -3,6 +3,8 @@ import type { Msg } from "gt-react-native";
 export type GatewayResponse = Pick<Response, "headers" | "status" | "url">;
 
 export interface GatewayAuth {
+  readonly id: string;
+  readonly isAvailable: () => boolean;
   readonly supports: (url: string) => boolean;
   readonly detect: (response: GatewayResponse) => boolean;
   readonly signIn: <A>(

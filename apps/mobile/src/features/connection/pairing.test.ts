@@ -1,7 +1,12 @@
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
+import {
+  buildPairingUrl,
+  extractPairingUrlFromQrPayload,
+  parsePairingUrl,
+  resolvePairingLinkPath,
+} from "./pairing";
 
 describe("buildPairingUrl", () => {
   it("uses HTTP for a schemeless IP address", () => {
@@ -57,5 +62,23 @@ describe("parsePairingUrl", () => {
       host: "https://desktop.tailnet.ts.net",
       code: "pairing-token",
     });
+  });
+});
+
+describe("resolvePairingLinkPath", () => {
+  it.each([
+    "pair?pairingUrl=https%3A%2F%2Fbackend.example.test%2F%23token%3Dfixture",
+    "/pair?host=https%3A%2F%2Fbackend.example.test%2F#token=fixture",
+  ])("opens the pairing form for %s", (path) => {
+    const target = new URL(resolvePairingLinkPath(path), "https://app.t3.codes");
+    expect(target.pathname).toBe("/connections/new");
+    expect(target.searchParams.get("mode")).toBe("pairing");
+    expect(target.searchParams.get("pairingUrl")).toBe(
+      "https://backend.example.test/#token=fixture",
+    );
+  });
+
+  it("leaves other routes alone", () => {
+    expect(resolvePairingLinkPath("/settings?next=pair")).toBe("/settings?next=pair");
   });
 });
