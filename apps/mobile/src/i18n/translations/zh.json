@@ -11768,5 +11768,21 @@
   "729aee320c60dae6": "全部隐藏",
   "85e05be6a9ae3c23": "专注模式",
   "9ef3a733ac26bb62": "聊天中的工具调用",
-  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。"
+  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。",
+  "a3f89e44c33fe927": "The file could not be downloaded.",
+  "b0b35f07ba755472": "Sign in with Cloudflare Access",
+  "7b6ed956a7230923": [
+    "Only approve the request if the browser shows this code: ",
+    [
+      "code"
+    ]
+  ],
+  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
+  "d33437d7ae113cdc": "Could not remove the environment.",
+  "82f1a53e1d119fb8": [
+    "Cloudflare Access confirmation code: ",
+    [
+      "code"
+    ]
+  ]
 }

@@ -1,4 +1,4 @@
-import { fetch } from "expo/fetch";
+import { gatewayFetch as fetch } from "../../connection/gateway/fetch";
 import { Progress } from "../../components/ui/Progress";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { LegendList } from "@legendapp/list/react-native";

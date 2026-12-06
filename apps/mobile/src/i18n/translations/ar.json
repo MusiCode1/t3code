@@ -12634,5 +12634,21 @@
   "729aee320c60dae6": "Hide all",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "a3f89e44c33fe927": "The file could not be downloaded.",
+  "b0b35f07ba755472": "Sign in with Cloudflare Access",
+  "7b6ed956a7230923": [
+    "Only approve the request if the browser shows this code: ",
+    [
+      "code"
+    ]
+  ],
+  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
+  "d33437d7ae113cdc": "Could not remove the environment.",
+  "82f1a53e1d119fb8": [
+    "Cloudflare Access confirmation code: ",
+    [
+      "code"
+    ]
+  ]
 }

@@ -1,0 +1,26 @@
+import { useEffect, useState } from "react";
+import { gatewayAuth } from "./gateway/registry";
+
+type CookieState = "pending" | "direct" | "access" | "failed";
+
+export function useAccessWebViewCookie(url: string | undefined, revision: number): CookieState {
+  const [result, setResult] = useState<{ url: string; revision: number; state: CookieState }>();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- initializes the native cookie jar before the stream WebView mounts.
+  useEffect(() => {
+    if (!url) return;
+    let active = true;
+    void gatewayAuth
+      .cookies(url)
+      .then((protectedEnvironment) => {
+        if (active) setResult({ url, revision, state: protectedEnvironment ? "access" : "direct" });
+      })
+      .catch(() => {
+        if (active) setResult({ url, revision, state: "failed" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [url, revision]);
+  if (!url) return "direct";
+  return result?.url === url && result.revision === revision ? result.state : "pending";
+}

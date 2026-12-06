@@ -9,6 +9,7 @@ const { Children, harness } = vi.hoisted(() => ({
     // The app-wide error slot other features (composer sends, branch refreshes) write to.
     pendingConnectionError: null as string | null,
     connectPress: vi.fn(),
+    probe: vi.fn(),
   },
 }));
 
@@ -45,6 +46,7 @@ vi.mock("expo-haptics", () => ({
 }));
 vi.mock("../../components/ui/ListRow", () => ({ ListRow: () => null }));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
+vi.mock("../../connection/gateway/registry", () => ({ gatewayAuth: { probe: harness.probe } }));
 vi.mock("../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: Children }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
@@ -70,7 +72,20 @@ vi.mock("../../lib/useUniwindTheme", () => ({ useUniwindTheme: () => ({}) }));
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({ themeAppearance: "dark" }),
 }));
-vi.mock("../settings/components/SettingsScreen", () => ({ SettingsScreen: Children }));
+vi.mock("../settings/components/SettingsScreen", () => ({
+  SettingsScreen: ({
+    actions,
+    children,
+  }: {
+    readonly actions: ReadonlyArray<{ readonly onPress: () => void }>;
+    readonly children: ReactNode;
+  }) => (
+    <>
+      <button onClick={actions[0]?.onPress}>Add environment</button>
+      {children}
+    </>
+  ),
+}));
 vi.mock("../settings/settings-navigation", () => ({
   leaveSettingsPage: vi.fn(),
   openSettings: vi.fn(),
@@ -103,6 +118,7 @@ vi.mock("../../state/use-remote-environment-registry", () => ({
   }),
 }));
 
+import { openSettings } from "../settings/settings-navigation";
 import { ConnectionsNewRouteScreen } from "./ConnectionsNewRouteScreen";
 
 it("does not show another feature's error as a pairing failure", () => {
@@ -155,5 +171,40 @@ it("splits a pasted pairing link and preserves the code during address edits", (
     }
   } finally {
     act(() => root.unmount());
+  }
+});
+
+it("pairs at the public gateway origin and opens the environments list after the callback", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("__DEV__", false);
+  harness.connectPress.mockResolvedValue({ ok: true, error: null });
+  const signIn = vi.fn(async (_url, _approveCode, pair) =>
+    pair("https://gateway.example.test", "fixture"),
+  );
+  harness.probe.mockResolvedValue({ signIn });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  try {
+    act(() => root.render(<ConnectionsNewRouteScreen route={{ params: undefined }} />));
+    const address = container.querySelector<HTMLInputElement>('input[aria-label="Address"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        address,
+        "gateway.example.test",
+      );
+      address.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => container.querySelector("button")!.click());
+    expect(signIn).toHaveBeenCalledOnce();
+    expect(harness.connectPress).toHaveBeenCalledWith(
+      "https://gateway.example.test/#token=fixture",
+      undefined,
+    );
+    expect(openSettings).toHaveBeenCalledWith(expect.anything(), "SettingsEnvironments");
+  } finally {
+    act(() => root.unmount());
+    harness.probe.mockReset();
+    harness.connectPress.mockReset();
   }
 });

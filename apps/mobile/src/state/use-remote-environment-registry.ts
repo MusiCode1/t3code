@@ -1,3 +1,5 @@
+import { gatewayAuth } from "../connection/gateway/registry";
+import { buildPairingUrl } from "../features/connection/pairing";
 import * as Dialog from "../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
@@ -168,7 +170,43 @@ export function useRemoteConnections() {
   const onConnectPress = (pairingUrl?: string, expectedEnvironmentId?: EnvironmentId) =>
     pairEnvironment(pairingUrl ?? connectionPairingUrl, expectedEnvironmentId);
 
-  const onReconnectEnvironment = useRetryEnvironment();
+  const retryEnvironment = useRetryEnvironment();
+  const reconnectEnvironment = async (environmentId: EnvironmentId) => {
+    const saved = appAtomRegistry.get(savedConnectionsByIdAtom)[environmentId];
+    const url = saved && !saved.relayManaged ? saved.httpBaseUrl : null;
+    const session = url ? await gatewayAuth.session(url) : null;
+    const provider = url && session ? await gatewayAuth.probe(url) : null;
+    if (!url || !provider) {
+      await retryEnvironment(environmentId);
+      return;
+    }
+    await provider
+      .signIn(
+        url,
+        (code) =>
+          new Promise<boolean>((resolve) => {
+            Dialog.alert(
+              m(provider.messages.title),
+              m(msg`Only approve the request if the browser shows this code: ${{ code }}`),
+              [
+                { text: m(msg("Cancel")), style: "cancel", onPress: () => resolve(false) },
+                { text: m(msg("Continue")), onPress: () => resolve(true) },
+              ],
+              { cancelable: false },
+            );
+          }),
+        async (origin, credential) => {
+          const result = await pairEnvironment(buildPairingUrl(origin, credential), environmentId);
+          if (!result.ok) throw new Error("Gateway pairing was refused");
+          return result;
+        },
+      )
+      .catch(() => Dialog.alert(m(provider.messages.error)));
+  };
+  const onReconnectEnvironment = (environmentId: EnvironmentId) =>
+    reconnectEnvironment(environmentId).catch(() => {
+      Dialog.alert(m(msg("Failed to pair with the environment.")));
+    });
   const onSetEnvironmentEnabled = (environmentId: EnvironmentId, enabled: boolean) =>
     controller.setEnvironmentEnabled(environmentId, enabled);
   const onUpdateEnvironment = (
@@ -187,7 +225,15 @@ export function useRemoteConnections() {
       text: m(msg("Remove")),
       style: "destructive",
       onPress: () => {
-        void controller.removeEnvironment(environmentId);
+        const saved = appAtomRegistry.get(savedConnectionsByIdAtom)[environmentId];
+        void controller
+          .removeEnvironment(environmentId)
+          .then(async () => {
+            if (saved && !saved.relayManaged) await gatewayAuth.forget(saved.httpBaseUrl);
+          })
+          .catch(() => {
+            Dialog.alert(m(msg("Could not remove the environment.")));
+          });
       },
     } as const;
     if (environment.isRelayManaged) {

@@ -12729,5 +12729,21 @@
   "729aee320c60dae6": "Dölj alla",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "a3f89e44c33fe927": "The file could not be downloaded.",
+  "b0b35f07ba755472": "Sign in with Cloudflare Access",
+  "7b6ed956a7230923": [
+    "Only approve the request if the browser shows this code: ",
+    [
+      "code"
+    ]
+  ],
+  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
+  "d33437d7ae113cdc": "Could not remove the environment.",
+  "82f1a53e1d119fb8": [
+    "Cloudflare Access confirmation code: ",
+    [
+      "code"
+    ]
+  ]
 }
