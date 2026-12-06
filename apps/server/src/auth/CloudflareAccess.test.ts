@@ -134,8 +134,7 @@ describe("CloudflareAccess", () => {
 
   it.effect("does not register a provider without settings", () =>
     fromConfig.pipe(
-      Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
-      Effect.provide(services),
+      Effect.provide(Layer.merge(services, ConfigProvider.layer(ConfigProvider.fromUnknown({})))),
       Effect.tap((provider) => Effect.sync(() => assert.isTrue(Option.isNone(provider)))),
     ),
   );
