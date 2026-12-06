@@ -17,7 +17,6 @@ import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Etag from "effect/http/Etag";
@@ -104,8 +103,7 @@ it.effect("opens a browser session with the first provider that verifies the req
     const provider: ExternalIdentity.Provider = {
       id: "test-gateway",
       label: "Test Gateway",
-      verifyRequest: () =>
-        Effect.succeed(Option.some({ subject: "owner", email: "owner@example.com" })),
+      verifyRequest: () => Effect.succeedSome({ subject: "owner", email: "owner@example.com" }),
     };
     const decline = { ...provider, id: "declines", verifyRequest: () => Effect.succeedNone };
     return yield* Effect.acquireUseRelease(
@@ -380,7 +378,7 @@ it.live("requires approval and delivers a one-time credential only to the reques
           CloudflareAccess.make({
             teamDomain: "example.cloudflareaccess.com",
             audiences: [audience],
-          }).pipe(Effect.map(Option.some)),
+          }).pipe(Effect.asSome),
         ]).pipe(
           Layer.provideMerge(
             Layer.mergeAll(Layer.succeed(HttpClient.HttpClient, certs), NodePlatformCrypto.layer),

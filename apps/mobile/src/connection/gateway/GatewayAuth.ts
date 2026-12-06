@@ -16,9 +16,9 @@ export interface GatewayAuth {
   readonly forget: (url: string) => Promise<void>;
   readonly isCallback: (url: string) => boolean;
   readonly messages: {
-    readonly title: Msg;
-    readonly code: (code: string) => Msg;
-    readonly error: Msg;
+    readonly title: Msg | string;
+    readonly code: (code: string) => Msg | string;
+    readonly error: Msg | string;
   };
 }
 
