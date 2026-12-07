@@ -1,3 +1,4 @@
+import { ContentText } from "../../components/ui/AppText";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
 import { waitForThreadShell } from "./threadForkNavigation";
@@ -139,6 +140,7 @@ import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { textDirection } from "@t3tools/shared/textDirection";
+import { startsWithRtlLetter } from "@t3tools/client-runtime/markdown-direction";
 import { useIsFocused } from "@react-navigation/native";
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType } from "../../native/native-layout-metrics";
@@ -2358,6 +2360,31 @@ function renderFeedEntry(
   if (entry.type === "message") {
     const { message } = entry;
     const isUser = message.role === "user";
+    if (message.voiceSource === "conversation") {
+      // Same word-vote rule as the web composer, so a Hebrew line led by an English term stays RTL.
+      const direction = textDirection(message.text);
+      // Android's Text resolves paragraph direction from the first strong letter; a leading
+      // mark makes it follow the vote, as markdownWithNativeDirections does for Markdown.
+      const directionMark =
+        direction && (direction === "rtl") !== startsWithRtlLetter(message.text)
+          ? direction === "rtl"
+            ? "\u200f"
+            : "\u200e"
+          : "";
+      return (
+        <View className={cn("mb-2 gap-1 px-2", isUser && "items-end")}>
+          <Text className="text-start text-2xs font-t3-medium text-foreground-muted">
+            {isUser ? m(msg("You · Codex Live")) : m(msg("Codex Live"))}
+          </Text>
+          <ContentText
+            className="text-sm"
+            style={direction ? { direction, writingDirection: direction } : undefined}
+          >
+            {directionMark + message.text}
+          </ContentText>
+        </View>
+      );
+    }
     const presentation = resolveUserMessagePresentation(message);
     const renderedText = presentation.text;
     const styles = isUser ? markdownStyles.user : markdownStyles.assistant;
@@ -2503,6 +2530,11 @@ function renderFeedEntry(
           ) : null}
           {presentation.guestName !== undefined ? (
             <GuestMessageName name={presentation.guestName} />
+          ) : null}
+          {message.voiceSource === "handoff" ? (
+            <Text className="mb-1 pe-1 font-t3-medium text-2xs text-foreground-muted">
+              {m(msg("Voice request"))}
+            </Text>
           ) : null}
           {mediaAttachments.length + pendingMedia.length > 0 ? (
             <View

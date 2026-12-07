@@ -36,9 +36,11 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
+  type VoiceOperationError,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
+import type * as DateTime from "effect/DateTime";
 import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
@@ -779,7 +781,55 @@ export type ProviderAdapterV2SubagentOutcome = {
   readonly result: OrchestrationV2Subagent["result"];
 };
 
+export interface ProviderAdapterV2RealtimeVoiceCall {
+  readonly answer: string;
+  readonly awaitTerminal: Effect.Effect<"closed" | "error">;
+}
+
+export interface ProviderAdapterV2VoiceHandoff {
+  readonly nativeTurnId: string;
+  readonly nativeItemId: string;
+  readonly text: string;
+  readonly startedAt: DateTime.Utc;
+  readonly isCurrent: () => boolean;
+  readonly register: (
+    input: ProviderAdapterV2TurnInput,
+  ) => Effect.Effect<void, ProviderAdapterV2Error>;
+}
+
+export interface VoiceTranscriptIdentity {
+  readonly messageId: MessageId;
+  readonly turnItemId: TurnItemId;
+}
+
+export interface ProviderAdapterV2RealtimeVoice {
+  /** The operation scope owns teardown of the native connection. */
+  readonly start: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly offer: string;
+    readonly language?: string;
+    readonly callId: string;
+    readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
+    readonly reconcileUserTranscript?: <A, E, R>(
+      text: string,
+      write: (existing: VoiceTranscriptIdentity | undefined) => Effect.Effect<A, E, R>,
+      written: (result: A) => boolean,
+    ) => Effect.Effect<A, E, R>;
+    readonly adoptHandoff: (handoff: ProviderAdapterV2VoiceHandoff) => Effect.Effect<boolean>;
+    readonly persistTranscript: (segment: {
+      readonly id: string;
+      readonly role: "user" | "assistant";
+      readonly text: string;
+    }) => Effect.Effect<void>;
+  }) => Effect.Effect<
+    ProviderAdapterV2RealtimeVoiceCall,
+    ProviderAdapterV2Error | VoiceOperationError,
+    Scope.Scope
+  >;
+}
+
 export interface ProviderAdapterV2SessionRuntime {
+  readonly realtimeVoice?: ProviderAdapterV2RealtimeVoice;
   readonly instanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
   readonly providerSessionId: ProviderSessionId;
@@ -824,6 +874,7 @@ export interface ProviderAdapterV2SessionRuntime {
     readonly threadId?: ThreadId;
     readonly modelSelection?: ModelSelection;
     readonly runtimePolicy?: ProviderAdapterV2RuntimePolicy;
+    readonly prepareRealtimeVoice?: true;
     /** The native session is the only copy of the thread's imported history: fail when it is gone. */
     readonly importedNativeSession?: boolean;
   }) => Effect.Effect<OrchestrationV2ProviderThread, ProviderAdapterV2Error>;
@@ -916,6 +967,7 @@ export class ProviderAdapterV2 extends Context.Service<
      * skips its own check, which only knows the version from the last status probe.
      */
     readonly checksVersionAtHandshake?: boolean;
+    readonly supportsRealtimeVoice?: boolean;
     /**
      * Completes once the provider instance behind this adapter is torn down (settings change,
      * disable, removal). Sessions it opened are dead from then on and must not be reused.

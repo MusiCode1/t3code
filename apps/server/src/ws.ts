@@ -1,3 +1,4 @@
+import * as RealtimeVoice from "./orchestration-v2/RealtimeVoice.ts";
 import {
   AgentToolsListError,
   GitCommandError,
@@ -1620,6 +1621,10 @@ export const layerWsRpc = (
       const deviceHostContext =
         yield* Effect.context<Effect.Services<ReturnType<typeof remoteSshDeviceHosts>>>();
       const orchestrationEngine = yield* Orchestrator.OrchestratorV2;
+      const voice = Option.getOrElse(
+        yield* Effect.serviceOption(RealtimeVoice.RealtimeVoice),
+        () => RealtimeVoice.unavailable,
+      );
       const random = yield* SecureRandom.SecureRandom;
       // RPC client ids are only unique within one socket; terminals share viewers across sockets.
       const terminalViewerPrefix = yield* random.uuidV4();
@@ -3087,6 +3092,9 @@ export const layerWsRpc = (
           }),
         [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
         [WS_METHODS.serverCheckSecretSource]: (input) => secretCheck.check(input.source),
+        [WS_METHODS.voiceStart]: voice.start,
+        [WS_METHODS.voiceStop]: voice.stop,
+        [WS_METHODS.voiceSubscribe]: voice.subscribe,
         [WS_METHODS.serverGetTraceDiagnostics]: (_input) =>
           TraceDiagnostics.readTraceDiagnostics({
             traceFilePath: config.serverTracePath,

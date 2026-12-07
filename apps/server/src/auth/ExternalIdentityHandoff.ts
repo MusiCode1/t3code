@@ -12,7 +12,7 @@ import type { HttpServerRequest } from "effect/http";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as ExternalIdentity from "./ExternalIdentity.ts";
 
-export class HandoffRejected extends Schema.TaggedError<HandoffRejected>()("HandoffRejected", {
+class HandoffRejected extends Schema.TaggedError<HandoffRejected>()("HandoffRejected", {
   reason: Schema.Literals([
     "disabled",
     "unauthenticated",
@@ -23,7 +23,7 @@ export class HandoffRejected extends Schema.TaggedError<HandoffRejected>()("Hand
   ]),
 }) {}
 
-export class HandoffDeliveryFailed extends Schema.TaggedError<HandoffDeliveryFailed>()(
+class HandoffDeliveryFailed extends Schema.TaggedError<HandoffDeliveryFailed>()(
   "HandoffDeliveryFailed",
   { step: Schema.Literals(["pair", "encrypt"]), cause: Schema.Defect() },
 ) {}

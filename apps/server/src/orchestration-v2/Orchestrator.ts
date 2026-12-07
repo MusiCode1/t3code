@@ -1,3 +1,5 @@
+import * as VoiceHandoffAdoption from "./VoiceHandoffAdoption.ts";
+import { nextRunOrdinal } from "./runOrdinal.ts";
 import type {
   OrchestrationV2ThreadLinkMetadata,
   GuestShareId,
@@ -33,7 +35,7 @@ import {
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
   MessageId,
-  type NodeId,
+  NodeId,
   type ModelSelection,
   OrchestrationV2Command,
   type OrchestrationV2InternalCommand,
@@ -79,6 +81,7 @@ import {
   type ProviderSessionId,
   type ProviderThreadId,
   type ProviderDriverKind,
+  RunAttemptId,
   RunId,
   RUN_STOPPED_BY_USER_REASON,
   RuntimeMode,
@@ -185,6 +188,7 @@ import { withCommandMetrics } from "../observability/Metrics.ts";
 import type { OrchestrationEffectRequestV2, PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+import type { RunExecutionServiceV2StartRootRunInput } from "./RunExecutionService.ts";
 import {
   DispatchModeLimit,
   exceededDispatchModeLimit,
@@ -447,6 +451,9 @@ export interface OrchestratorV2DispatchResult {
 }
 
 export interface OrchestratorV2Shape {
+  readonly adoptVoiceHandoff: (
+    input: VoiceHandoffAdoption.Input,
+  ) => Effect.Effect<RunExecutionServiceV2StartRootRunInput | undefined, OrchestratorDispatchError>;
   readonly resumeQueuedRuns: Effect.Effect<number, OrchestratorV2Error>;
   readonly recoverDelegatedTasks: Effect.Effect<void>;
   readonly recoverDelegatedTask: (
@@ -625,11 +632,6 @@ export interface OrchestratorV2Shape {
 export class OrchestratorV2 extends Context.Service<OrchestratorV2, OrchestratorV2Shape>()(
   "t3/orchestration-v2/Orchestrator/OrchestratorV2",
 ) {}
-
-/** Run ordinals can skip values: a queued run moves past newer runs when it starts. */
-function nextRunOrdinal(projection: Pick<OrchestrationV2ThreadProjection, "runs">): number {
-  return projection.runs.reduce((max, run) => Math.max(max, run.ordinal), 0) + 1;
-}
 
 /**
  * Stamp at wake start; queued prompts lack start times and delegated results jump the queue.
@@ -18632,7 +18634,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const shellProjectionError = (cause: unknown) =>
     new OrchestratorProjectionError({ threadId: ThreadId.make("thread:shell"), cause });
 
+  const adoptVoiceHandoff = yield* VoiceHandoffAdoption.make;
+
   return OrchestratorV2.of({
+    adoptVoiceHandoff: Effect.fn("OrchestratorV2.adoptVoiceHandoff")(
+      adoptVoiceHandoff,
+      Effect.mapError(({ commandId, cause }) =>
+        new OrchestratorDispatchError({ commandId, commandType: "voice.handoff.adopt", cause }),
+      ),
+    ),
     resumeQueuedRuns,
     recoverDelegatedTasks,
     recoverDelegatedTask,

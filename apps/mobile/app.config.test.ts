@@ -6,7 +6,11 @@ import assetLinks from "../web/public/.well-known/assetlinks.json";
 
 // Keep config parsing independent of local env files and build credentials.
 vi.mock("../../scripts/lib/public-config.ts", () => ({
-  loadRepoEnv: () => ({ APP_VARIANT: process.env.APP_VARIANT }),
+  loadRepoEnv: () => ({
+    APP_VARIANT: process.env.APP_VARIANT,
+    T3CODE_ANDROID_FORK_BUILD: process.env.T3CODE_ANDROID_FORK_BUILD,
+    T3CODE_ANDROID_VERSION_CODE: process.env.T3CODE_ANDROID_VERSION_CODE,
+  }),
 }));
 
 afterEach(() => {
@@ -43,4 +47,17 @@ it.each([
     { scheme: "https", host, path: "/pair" },
   ]);
   expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
+});
+
+
+it("preserves the signed fork package, pairing scheme and microphone permission", async () => {
+  vi.stubEnv("T3CODE_ANDROID_FORK_BUILD", "1");
+  vi.stubEnv("T3CODE_ANDROID_VERSION_CODE", "1006");
+  const config = await loadConfig("production");
+  expect(config.scheme).toBe("t3code");
+  expect(config.android?.package).toBe("com.ttv20.t3code.rtl");
+  expect(config.android?.versionCode).toBe(1006);
+  expect(config.android?.permissions).toContain("android.permission.RECORD_AUDIO");
+  expect(config.android?.blockedPermissions).not.toContain("android.permission.CAMERA");
+  expect(config.android?.blockedPermissions).not.toContain("android.permission.RECORD_AUDIO");
 });
