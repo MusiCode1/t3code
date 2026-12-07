@@ -1,3 +1,4 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { historyResponseItems } from "@t3tools/provider-core/server/handoffBudget";
 import {
   makeProviderTextDeltaCoalescer,
@@ -4239,87 +4240,92 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     ),
   );
 
-  it.effect("compacts Codex with the native RPC and completes the compaction turn", () =>
-    Effect.gen(function* () {
-      const nativeThreadId = "compact-thread";
-      const nativeTurnId = "compact-turn";
-      const item = { type: "contextCompaction", id: "compact-item" };
-      const transcript = makeCodexReplayTranscript({
-        scenario: "native-compaction",
-        entries: [
-          ...codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "unused" }).slice(0, 5),
-          {
-            type: "expect_outbound",
-            label: "compact",
-            frame: {
-              id: 3,
-              method: "thread/compact/start",
-              params: { threadId: nativeThreadId },
-            },
-          },
-          { type: "emit_inbound", label: "compact", frame: { id: 3, result: {} } },
-          {
-            type: "emit_inbound",
-            label: "start",
-            frame: {
-              method: "turn/started",
-              params: {
-                threadId: nativeThreadId,
-                turn: makeCodexReplayTurn({ id: nativeTurnId, status: "inProgress" }),
+  it.effect.each([false, true])(
+    "compacts Codex with the native RPC and completes the compaction turn (Live=%s)",
+    (live) =>
+      Effect.gen(function* () {
+        const nativeThreadId = "compact-thread";
+        const nativeTurnId = "compact-turn";
+        const item = { type: "contextCompaction", id: "compact-item" };
+        const transcript = makeCodexReplayTranscript({
+          scenario: "native-compaction",
+          entries: [
+            ...codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "unused" }).slice(0, 5),
+            {
+              type: "expect_outbound",
+              label: "compact",
+              frame: {
+                id: 3,
+                method: "thread/compact/start",
+                params: { threadId: nativeThreadId },
               },
             },
-          },
-          ...(["item/started", "item/completed"] as const).map((method) => ({
-            type: "emit_inbound" as const,
-            label: method,
-            frame: { method, params: { threadId: nativeThreadId, turnId: nativeTurnId, item } },
-          })),
-          {
-            type: "emit_inbound",
-            label: "complete",
-            frame: {
-              method: "turn/completed",
-              params: {
-                threadId: nativeThreadId,
-                turn: makeCodexReplayTurn({ id: nativeTurnId, status: "completed" }),
+            { type: "emit_inbound", label: "compact", frame: { id: 3, result: {} } },
+            {
+              type: "emit_inbound",
+              label: "start",
+              frame: {
+                method: "turn/started",
+                params: {
+                  threadId: nativeThreadId,
+                  turn: makeCodexReplayTurn({ id: nativeTurnId, status: "inProgress" }),
+                },
               },
             },
-          },
-        ],
-      });
-      const harness = yield* makeCodexReplayHarness(transcript);
-      assert.isDefined(harness.runtime.compactThread);
-      yield* harness.runtime.compactThread!(
-        makeCodexTestTurnInput({
-          threadId: harness.threadId,
-          providerThread: harness.providerThread,
-          now: yield* DateTime.now,
-          attemptId: RunAttemptId.make("compact-attempt"),
-          text: "/compact",
+            ...(["item/started", "item/completed"] as const).map((method) => ({
+              type: "emit_inbound" as const,
+              label: method,
+              frame: { method, params: { threadId: nativeThreadId, turnId: nativeTurnId, item } },
+            })),
+            {
+              type: "emit_inbound",
+              label: "complete",
+              frame: {
+                method: "turn/completed",
+                params: {
+                  threadId: nativeThreadId,
+                  turn: makeCodexReplayTurn({ id: nativeTurnId, status: "completed" }),
+                },
+              },
+            },
+          ],
+        });
+        const harness = yield* makeCodexReplayHarness(transcript);
+        assert.isDefined(harness.runtime.compactThread);
+        yield* harness.runtime.compactThread!(
+          makeCodexTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("compact-attempt"),
+            text: "/compact",
+          }),
+        );
+        yield* harness.firstTerminal;
+        const items = harness.events.flatMap((event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "compaction"
+            ? [event.turnItem]
+            : [],
+        );
+        assert.deepEqual(
+          items.map((entry) => entry.status),
+          ["running", "completed"],
+        );
+        assert.equal(items[0]?.id, items[1]?.id);
+        assert.equal(harness.terminalEvents()[0]?.status, "completed");
+      }).pipe(
+        Effect.provideService(HostProcess.Environment, {
+          T3CODE_EXPERIMENTAL_CODEX_VOICE: live ? "1" : "0",
         }),
-      );
-      yield* harness.firstTerminal;
-      const items = harness.events.flatMap((event) =>
-        event.type === "turn_item.updated" && event.turnItem.type === "compaction"
-          ? [event.turnItem]
-          : [],
-      );
-      assert.deepEqual(
-        items.map((entry) => entry.status),
-        ["running", "completed"],
-      );
-      assert.equal(items[0]?.id, items[1]?.id);
-      assert.equal(harness.terminalEvents()[0]?.status, "completed");
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          IdAllocator.layer,
-          McpProviderSessions.layer,
-          NodeServices.layer,
-          NodeCrypto.layer,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
         ),
       ),
-    ),
   );
 
   it.effect.each([
@@ -4497,6 +4503,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     { hook: "wrong-turn", status: "interrupted", expected: false },
     { hook: "wrong-thread", status: "interrupted", expected: false },
     { hook: "unscoped", status: "interrupted", expected: false },
+    { hook: "thread-scoped", status: "interrupted", expected: false },
     { hook: "stopped", status: "completed", expected: true },
     { hook: "stopped", status: "failed", expected: false },
   ] as const)(
@@ -4512,13 +4519,18 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             method: "hook/completed",
             params: {
               threadId: hook === "wrong-thread" ? "other-thread" : nativeThreadId,
-              turnId: hook === "unscoped" ? null : hook === "wrong-turn" ? "other-turn" : turnId,
+              ...(hook === "thread-scoped"
+                ? {}
+                : {
+                    turnId:
+                      hook === "unscoped" ? null : hook === "wrong-turn" ? "other-turn" : turnId,
+                  }),
               run: {
                 id: "checkpoint-hook",
                 eventName: "preCompact",
                 source: "project",
                 sourcePath: "/workspace/.codex/hooks.json",
-                scope: "turn",
+                scope: hook === "thread-scoped" ? "thread" : "turn",
                 executionMode: "sync",
                 handlerType: "command",
                 displayOrder: 1,
@@ -4592,6 +4604,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           ],
         );
       }).pipe(
+        Effect.provideService(HostProcess.Environment, { T3CODE_EXPERIMENTAL_CODEX_VOICE: "1" }),
         Effect.scoped,
         Effect.provide(
           Layer.mergeAll(

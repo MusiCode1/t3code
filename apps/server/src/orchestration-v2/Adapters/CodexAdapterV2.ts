@@ -5627,7 +5627,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             .pipe(Effect.andThen(awaitActiveTurn(nativeTurnId)));
         type TurnNotification = {
           readonly threadId: string;
-        } & ({ readonly turnId: string } | { readonly turn: { readonly id: string } });
+          readonly turnId?: string | null;
+          readonly turn?: { readonly id: string };
+        };
 
         const handleTurnNotification = <M extends CodexRpc.ServerNotificationMethod>(
           method: M,
@@ -5638,8 +5640,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           client.handleServerNotification(method, (payload) => {
             if (voice === undefined) return handler(payload);
             const notification = payload as TurnNotification;
-            const nativeTurnId =
-              "turnId" in notification ? notification.turnId : notification.turn.id;
+            const nativeTurnId = notification.turnId ?? notification.turn?.id;
+            if (nativeTurnId === undefined) return handler(payload);
             let evidence: { readonly id: string; readonly text: string } | null | undefined;
             if (method === "item/started" || method === "item/completed") {
               const { item } = payload as CodexRpc.ServerNotificationParamsByMethod[
