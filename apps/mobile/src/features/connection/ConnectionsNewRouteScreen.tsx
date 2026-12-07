@@ -187,7 +187,7 @@ function PairingForm({
     clearError();
     setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
-    try {
+    const connect = async () => {
       const gateway = await gatewayAuth.probe(pairingUrl);
       if (!mountedRef.current) return;
       if (gateway) {
@@ -204,11 +204,14 @@ function PairingForm({
           : Haptics.NotificationFeedbackType.Error,
       );
       if (result.ok) onSuccess();
-    } catch {
-      if (mountedRef.current) setSubmitError(gt`Failed to pair with the environment.`);
-    } finally {
-      if (mountedRef.current) setIsSubmitting(false);
-    }
+    };
+    await connect()
+      .catch(() => {
+        if (mountedRef.current) setSubmitError(gt`Failed to pair with the environment.`);
+      })
+      .finally(() => {
+        if (mountedRef.current) setIsSubmitting(false);
+      });
   };
 
   return (
