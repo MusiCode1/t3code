@@ -503,7 +503,7 @@ describe("orchestrator replay recovery", () => {
             {
               ...notification("thread/realtime/transcript/done", {
                 role: "user",
-                text: "Count the sample files",
+                text: "Count the sample files.",
               }),
               label: "first-voice-turn",
             },
