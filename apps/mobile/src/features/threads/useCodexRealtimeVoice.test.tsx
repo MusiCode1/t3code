@@ -7,6 +7,8 @@ import { useCodexRealtimeVoice } from "./useCodexRealtimeVoice";
 const native = vi.hoisted(() => ({
   getUserMedia: vi.fn(),
   createOffer: vi.fn(),
+  startRpc: vi.fn(),
+  stopRpc: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
@@ -22,7 +24,10 @@ vi.mock("react-native-webrtc", () => ({
     }
     addEventListener() {}
     createOffer = native.createOffer;
-    async setLocalDescription() {}
+    localDescription: { sdp: string } | undefined;
+    async setLocalDescription(offer: { sdp: string }) {
+      this.localDescription = offer;
+    }
     close() {}
   },
 }));
@@ -30,6 +35,7 @@ vi.mock("@effect/atom-react", () => ({ useAtomValue: () => true }));
 vi.mock("@t3tools/client-runtime/state/runtime", () => ({
   createEnvironmentRpcCommand: () => ({ permissionAtom: () => null }),
   createEnvironmentRpcSubscriptionAtomFamily: () => () => null,
+  runAtomCommand: native.stopRpc,
 }));
 vi.mock("../../connection/runtime", () => ({ connectionAtomRuntime: null }));
 vi.mock("../../lib/audioSession", () => ({
@@ -40,7 +46,7 @@ vi.mock("../../lib/audioSession", () => ({
 vi.mock("../../lib/uuid", () => ({ uuidv4: () => "call-id" }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: null }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null, error: null }) }));
-vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
+vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => native.startRpc }));
 
 function mountVoice() {
   const root = createRoot(document.createElement("div"));
@@ -113,3 +119,36 @@ it.each(["pending permission", "attached to the peer"])(
     expect(release).toHaveBeenCalledOnce();
   },
 );
+
+it("stops by the original call ID while the start reply is still missing", async () => {
+  const startRequested = Promise.withResolvers<void>();
+  const release = vi.fn();
+  native.getUserMedia.mockResolvedValue({ release, getAudioTracks: () => [] });
+  native.createOffer.mockResolvedValue({ sdp: "test-offer" });
+  native.startRpc.mockImplementation((_request: unknown, { signal }: { signal: AbortSignal }) => {
+    startRequested.resolve();
+    return new Promise((resolve) =>
+      signal.addEventListener("abort", () => resolve({ _tag: "Failure" }), { once: true }),
+    );
+  });
+  native.stopRpc.mockResolvedValue({ _tag: "Success" });
+
+  const client = mountVoice();
+  try {
+    await client.mount();
+    let started: Promise<void>;
+    await act(async () => {
+      started = client.voice.start();
+      await startRequested.promise;
+    });
+    await act(async () => {
+      await client.voice.stop();
+      await started!;
+    });
+    expect(native.startRpc.mock.lastCall?.[0].input.callId).toBe("call-id");
+    expect(native.stopRpc.mock.lastCall?.[2].input.callId).toBe("call-id");
+    expect(release).toHaveBeenCalledOnce();
+  } finally {
+    await client.unmount();
+  }
+});

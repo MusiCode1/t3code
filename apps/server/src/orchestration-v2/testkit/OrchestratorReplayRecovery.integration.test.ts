@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
@@ -574,15 +575,37 @@ describe("orchestrator replay recovery", () => {
             Stream.runHead,
             Effect.forkScoped,
           );
-          const call = yield* service.start({ threadId, offer: "test-offer", language: "es" });
+          const voiceInput = {
+            threadId,
+            callId: "c69d7353-a934-4214-94ae-0a0a88f1efe4",
+            offer: "test-offer",
+            language: "es",
+          };
+          const cancelled = { ...voiceInput, callId: "81c2f3df-a14e-4ab1-b940-d4eee073ce20" };
+          yield* service.stop(cancelled);
+          assert.equal((yield* service.start(cancelled).pipe(Effect.flip)).reason, "signaling");
+          const call = yield* service.start(voiceInput);
+          assert.equal(call.callId, voiceInput.callId);
           assert.equal(call.answer, "test-answer");
+          assert.deepEqual(yield* service.start(voiceInput), call);
+          const subscribed = yield* Deferred.make<void>();
+          const subscription = yield* service.subscribe(voiceInput).pipe(
+            Stream.runForEach((event) =>
+              event.status === "started" ? Deferred.succeed(subscribed, undefined) : Effect.void,
+            ),
+            Effect.forkScoped,
+          );
+          yield* Deferred.await(subscribed);
           assert.isTrue(yield* Effect.promise(() => gate.waitForReached("first-voice-turn")));
           yield* TestClock.adjust("121 seconds");
           assert.isTrue(yield* sessions.isLive(sessionId));
           assert.isNull((yield* Ref.get(driver.state)).failure);
           gate.release("first-voice-turn");
           const pendingRequest = Option.getOrThrow(yield* Fiber.join(pending));
-          if (stopWhileWaiting) yield* service.stop({ threadId, callId: call.callId });
+          if (stopWhileWaiting) {
+            yield* service.stop(voiceInput);
+            yield* service.stop(voiceInput);
+          }
           yield* orchestrator.dispatch({
             type: "runtime-request.respond",
             commandId: CommandId.make("command:voice-approval-reply"),
@@ -592,7 +615,13 @@ describe("orchestrator replay recovery", () => {
           });
           const terminals = yield* Fiber.join(terminal);
           assert.lengthOf(terminals, stopWhileWaiting ? 1 : 2);
-          if (!stopWhileWaiting) yield* service.stop({ threadId, callId: call.callId });
+          if (!stopWhileWaiting) {
+            yield* Fiber.interrupt(subscription);
+            yield* TestClock.adjust("45 seconds");
+            assert.deepEqual(yield* Stream.runHead(service.subscribe(voiceInput)), Option.some({
+              status: "closed",
+            }));
+          }
           const projection = yield* orchestrator.getThreadProjection(threadId);
           assert.lengthOf(projection.runs, stopWhileWaiting ? 2 : 3);
           if (!stopWhileWaiting) {

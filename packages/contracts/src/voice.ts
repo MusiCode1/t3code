@@ -3,8 +3,12 @@ import { ThreadId } from "./baseSchemas.ts";
 
 const SessionDescription = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(64_000));
 
-export const VoiceStartInput = Schema.Struct({
+export const VoiceCallInput = Schema.Struct({
   threadId: ThreadId,
+  callId: Schema.String.check(Schema.isUUID()),
+});
+export const VoiceStartInput = Schema.Struct({
+  ...VoiceCallInput.fields,
   offer: SessionDescription,
   language: Schema.optionalKey(
     Schema.String.check(
@@ -12,10 +16,6 @@ export const VoiceStartInput = Schema.Struct({
       Schema.isPattern(/^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i),
     ),
   ),
-});
-export const VoiceCallInput = Schema.Struct({
-  threadId: ThreadId,
-  callId: Schema.String.check(Schema.isUUID()),
 });
 export const VoiceStartResult = Schema.Struct({
   callId: VoiceCallInput.fields.callId,
