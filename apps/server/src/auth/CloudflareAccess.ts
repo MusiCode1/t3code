@@ -17,6 +17,10 @@ import type { Provider, VerifiedIdentity } from "./ExternalIdentity.ts";
 
 export const CLOUDFLARE_ACCESS_ASSERTION_HEADER = "cf-access-jwt-assertion";
 export const id = "cloudflare-access";
+export const legacyHandoff = {
+  path: "/api/auth/cloudflare-access/handoff",
+  providerId: id,
+} as const;
 const CLOUDFLARE_ACCESS_TEAM_DOMAIN_ENV = "T3CODE_CLOUDFLARE_ACCESS_TEAM_DOMAIN";
 const CLOUDFLARE_ACCESS_AUDIENCE_ENV = "T3CODE_CLOUDFLARE_ACCESS_AUD";
 

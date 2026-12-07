@@ -14,6 +14,15 @@ const { Children, harness } = vi.hoisted(() => ({
     session: vi.fn(),
     available: vi.fn(),
     cloudConfigured: false,
+    isFocused: true,
+    navigation: {
+      canGoBack: () => true,
+      goBack: vi.fn(),
+      dispatch: vi.fn(),
+      isFocused: () => harness.isFocused,
+    },
+    leaveSettingsPage: vi.fn(),
+    haptics: vi.fn(async () => {}),
   },
 }));
 
@@ -34,8 +43,8 @@ vi.mock("react-native-svg", () => ({
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock("@react-navigation/native", () => ({
   StackActions: { replace: vi.fn() },
-  useIsFocused: () => true,
-  useNavigation: () => ({ canGoBack: () => true, goBack: vi.fn(), dispatch: vi.fn() }),
+  useIsFocused: () => harness.isFocused,
+  useNavigation: () => harness.navigation,
   useRoute: () => ({ name: "ConnectionsNew" }),
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => null }));
@@ -45,7 +54,7 @@ vi.mock("expo-camera", () => ({
   useCameraPermissions: () => [null, vi.fn()],
 }));
 vi.mock("expo-haptics", () => ({
-  notificationAsync: vi.fn(async () => {}),
+  notificationAsync: harness.haptics,
   NotificationFeedbackType: { Success: "success", Error: "error" },
 }));
 vi.mock("../../components/ui/ListRow", () => ({
@@ -65,7 +74,7 @@ vi.mock("../../components/ui/ListRow", () => ({
   ),
 }));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
-vi.mock("../../connection/gateway/registry", () => ({
+vi.mock("../../lib/gateway", () => ({
   gatewayAuth: { available: harness.available, probe: harness.probe, session: harness.session },
 }));
 vi.mock("../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: Children }));
@@ -116,7 +125,7 @@ vi.mock("../settings/components/SettingsScreen", () => ({
   ),
 }));
 vi.mock("../settings/settings-navigation", () => ({
-  leaveSettingsPage: vi.fn(),
+  leaveSettingsPage: harness.leaveSettingsPage,
   openSettings: vi.fn(),
 }));
 vi.mock("../layout/workspace/workspace-selection-store", () => ({

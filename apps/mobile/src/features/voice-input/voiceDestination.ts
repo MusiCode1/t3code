@@ -26,7 +26,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Atom, AsyncResult, AtomRegistry } from "effect/reactivity";
 import { requireOptionalNativeModule } from "expo";
-import { gatewayFetch as expoFetch } from "../../connection/gateway/fetch";
+import { gatewayFetch as expoFetch } from "../../lib/gateway";
 
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentPresentations } from "../../state/presentation";

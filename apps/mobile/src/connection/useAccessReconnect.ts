@@ -1,7 +1,7 @@
 import type { ConnectionCatalogEntry } from "@t3tools/client-runtime/connection";
 import { useEffect, useState } from "react";
 import { findEnvironmentGateway } from "./gateway/environment";
-import { gatewayAuth } from "./gateway/registry";
+import { gatewayAuth } from "../lib/gateway";
 
 export function useAccessReconnect(
   entry: ConnectionCatalogEntry | null,

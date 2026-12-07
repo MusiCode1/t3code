@@ -1,5 +1,5 @@
 import type { NavigationState, PartialState } from "@react-navigation/native";
-import { gatewayAuth } from "../connection/gateway/registry";
+import { gatewayAuth } from "./gateway";
 
 /**
  * The Expo dev client launches the app via

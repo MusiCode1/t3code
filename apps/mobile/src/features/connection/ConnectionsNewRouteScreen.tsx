@@ -1,11 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useIsFocused, type StaticScreenProps } from "@react-navigation/native";
+import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { T, useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
@@ -17,7 +17,7 @@ import { FrostedCutout } from "../../components/ui/FrostedCutout";
 import { ListRow } from "../../components/ui/ListRow";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import type { GatewayAuth } from "../../connection/gateway/GatewayAuth";
-import { gatewayAuth } from "../../connection/gateway/registry";
+import { gatewayAuth } from "../../lib/gateway";
 import { cn } from "../../lib/cn";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
@@ -95,6 +95,15 @@ function PairingForm({
   const pairingConnectionError = submitError ?? autoConnect.error;
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const screenFocused = useIsFocused();
+  const navigation = useNavigation();
+  const mountedRef = useRef(true);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records unmount so a pairing that settles after this form is gone does not update or navigate
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [scannerLocked, setScannerLocked] = useState(false);
   // A good scan parks the camera so it can't re-read the code over later edits.
   const [scanComplete, setScanComplete] = useState(false);
@@ -178,25 +187,28 @@ function PairingForm({
     clearError();
     setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
-    const connect = async () => {
+    try {
       const gateway = await gatewayAuth.probe(pairingUrl);
+      if (!mountedRef.current) return;
       if (gateway) {
         setSuggestedGateway(gateway);
         return;
       }
       const result = await onConnectPress(pairingUrl, routeFor);
+      if (!mountedRef.current) return;
       setSubmitError(result.error);
+      if (!navigation.isFocused()) return;
       void Haptics.notificationAsync(
         result.ok
           ? Haptics.NotificationFeedbackType.Success
           : Haptics.NotificationFeedbackType.Error,
       );
       if (result.ok) onSuccess();
-    };
-    await connect().catch(() => {
-      setSubmitError(gt`Failed to pair with the environment.`);
-    });
-    setIsSubmitting(false);
+    } catch {
+      if (mountedRef.current) setSubmitError(gt`Failed to pair with the environment.`);
+    } finally {
+      if (mountedRef.current) setIsSubmitting(false);
+    }
   };
 
   return (

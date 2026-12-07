@@ -1,11 +1,9 @@
 import { msg } from "gt-react-native";
-import { accessHandoffNative as native, type AccessHandoffNative } from "../accessHandoffNative";
+import type { AccessHandoffNative } from "../accessHandoffNative";
 import { secureOrigin, type GatewayAuth, type GatewayResponse } from "./GatewayAuth";
 
 const callback = "t3code://cloudflare-access/callback";
 const tokenHeader = "cf-access-token";
-const configured = new Map<string, string | null>();
-let browserOpen = false;
 
 function expiry(token: string): number {
   try {
@@ -20,55 +18,6 @@ function expiry(token: string): number {
 
 async function storageKey(origin: string, platform: AccessHandoffNative) {
   return `access.${await platform.sha256(origin)}`;
-}
-
-async function getAccessToken(url: string): Promise<string | null> {
-  const origin = native && secureOrigin(url);
-  if (!origin || !native) return null;
-  if (!configured.has(origin)) {
-    const token = await native.load(await storageKey(origin, native));
-    if (!configured.has(origin)) {
-      configured.set(origin, token);
-      const expiresAt = token ? expiry(token) : 0;
-      native.setTransportToken(origin, token, expiresAt);
-      if (token) {
-        // Stream WebViews also wait for an explicit cookie sync before their first socket.
-        await native.setWebViewCookie(origin, token, expiresAt).catch(() => undefined);
-      }
-    }
-  }
-  const token = configured.get(origin);
-  return token && expiry(token) > Date.now() ? token : null;
-}
-
-function cachedAccessHeaders(url: string): Record<string, string> {
-  const origin = secureOrigin(url);
-  const token = origin && configured.get(origin);
-  return token && expiry(token) > Date.now() ? { [tokenHeader]: token } : {};
-}
-
-async function hasAccessSession(url: string): Promise<boolean> {
-  const origin = native && secureOrigin(url);
-  if (!origin) return false;
-  await getAccessToken(origin);
-  return Boolean(configured.get(origin));
-}
-
-async function accessSessionExpiry(url: string): Promise<number | null> {
-  const origin = native && secureOrigin(url);
-  if (!origin) return null;
-  await getAccessToken(origin);
-  const token = configured.get(origin);
-  return token ? expiry(token) : null;
-}
-
-async function syncAccessCookie(url: string): Promise<boolean> {
-  const origin = native && secureOrigin(url);
-  if (!origin || !native) return false;
-  const token = await getAccessToken(origin);
-  if (!configured.get(origin)) return false;
-  await native.setWebViewCookie(origin, token, token ? expiry(token) : 0);
-  return true;
 }
 
 export function isAccessResponse(response: GatewayResponse): boolean {
@@ -126,83 +75,140 @@ export function callbackPayload(url: string, state: string): string | null {
     : null;
 }
 
-async function signInWithAccess<A>(
-  url: string,
-  approveCode: (code: string) => Promise<boolean>,
-  pair: (origin: string, credential: string) => Promise<A | null>,
-): Promise<A | null> {
-  const origin = secureOrigin(url);
-  if (!native || !origin || browserOpen) return null;
-  browserOpen = true;
-  try {
-    const { pub, state } = native.start();
-    const code = (await native.sha256(`${pub}.${state}`)).slice(0, 6).toUpperCase();
-    if (!(await approveCode(code))) return null;
-    const endpoint = `${origin}/api/auth/external/handoff?${new URLSearchParams({ pub, state })}`;
-    const result = await native.openBrowser(endpoint, callback);
-    if (!result) return null;
-    const payload = callbackPayload(result, state);
-    if (!payload) throw new Error("Invalid Access callback");
-    const { pairingCredential, accessToken } = JSON.parse(native.decrypt(state, payload));
-    if (
-      typeof pairingCredential !== "string" ||
-      !pairingCredential ||
-      typeof accessToken !== "string" ||
-      !/^[\w.-]+$/.test(accessToken) ||
-      expiry(accessToken) <= Date.now()
-    )
-      throw new Error("Invalid Access credentials");
-    await getAccessToken(origin);
-    const previous = configured.get(origin) ?? null;
-    const key = await storageKey(origin, native);
-    await native.store(key, accessToken);
-    configured.set(origin, accessToken);
-    let committed = false;
-    try {
-      native.setTransportToken(origin, accessToken, expiry(accessToken));
-      await native.setWebViewCookie(origin, accessToken, expiry(accessToken));
-      const paired = await pair(origin, pairingCredential);
-      if (paired === null) return null;
-      committed = true;
-      return paired;
-    } finally {
-      if (!committed) {
-        configured.set(origin, previous);
-        native.setTransportToken(origin, previous, previous ? expiry(previous) : 0);
-        if (previous) await native.store(key, previous);
-        else await native.remove(key);
-        await native.setWebViewCookie(origin, previous, previous ? expiry(previous) : 0);
+export function createCloudflareAccess(native: AccessHandoffNative | null): GatewayAuth {
+  const configured = new Map<string, string | null>();
+  let browserOpen = false;
+
+  async function getAccessToken(url: string): Promise<string | null> {
+    const origin = native && secureOrigin(url);
+    if (!origin || !native) return null;
+    if (!configured.has(origin)) {
+      const token = await native.load(await storageKey(origin, native));
+      if (!configured.has(origin)) {
+        configured.set(origin, token);
+        const expiresAt = token ? expiry(token) : 0;
+        native.setTransportToken(origin, token, expiresAt);
+        if (token) {
+          // Stream WebViews also wait for an explicit cookie sync before their first socket.
+          await native.setWebViewCookie(origin, token, expiresAt).catch(() => undefined);
+        }
       }
     }
-  } finally {
-    native.cancel();
-    browserOpen = false;
+    const token = configured.get(origin);
+    return token && expiry(token) > Date.now() ? token : null;
   }
-}
 
-async function forgetAccessSession(url: string): Promise<void> {
-  const origin = native && secureOrigin(url);
-  if (!origin || !native || !(await hasAccessSession(origin))) return;
-  await native.remove(await storageKey(origin, native));
-  configured.set(origin, null);
-  native.setTransportToken(origin, null, 0);
-  await native.setWebViewCookie(origin, null, 0);
-}
+  function cachedAccessHeaders(url: string): Record<string, string> {
+    const origin = secureOrigin(url);
+    const token = origin && configured.get(origin);
+    return token && expiry(token) > Date.now() ? { [tokenHeader]: token } : {};
+  }
 
-export const cloudflareAccess = {
-  id: "cloudflare-access",
-  isAvailable: () => native !== null,
-  supports: (url) => native !== null && secureOrigin(url) !== null,
-  detect: isAccessResponse,
-  signIn: signInWithAccess,
-  headers: cachedAccessHeaders,
-  cookies: syncAccessCookie,
-  expiry: accessSessionExpiry,
-  forget: forgetAccessSession,
-  isCallback,
-  messages: {
-    title: msg("Sign in with Cloudflare Access"),
-    code: (code) => msg`Cloudflare Access confirmation code: ${{ code }}`,
-    error: msg("Could not sign in with Cloudflare Access."),
-  },
-} satisfies GatewayAuth;
+  async function hasAccessSession(url: string): Promise<boolean> {
+    const origin = native && secureOrigin(url);
+    if (!origin) return false;
+    await getAccessToken(origin);
+    return Boolean(configured.get(origin));
+  }
+
+  async function accessSessionExpiry(url: string): Promise<number | null> {
+    const origin = native && secureOrigin(url);
+    if (!origin) return null;
+    await getAccessToken(origin);
+    const token = configured.get(origin);
+    return token ? expiry(token) : null;
+  }
+
+  async function syncAccessCookie(url: string): Promise<boolean> {
+    const origin = native && secureOrigin(url);
+    if (!origin || !native) return false;
+    const token = await getAccessToken(origin);
+    if (!configured.get(origin)) return false;
+    await native.setWebViewCookie(origin, token, token ? expiry(token) : 0);
+    return true;
+  }
+
+  async function signInWithAccess<A>(
+    url: string,
+    approveCode: (code: string) => Promise<boolean>,
+    pair: (origin: string, credential: string) => Promise<A | null>,
+  ): Promise<A | null> {
+    const origin = secureOrigin(url);
+    if (!native || !origin || browserOpen) return null;
+    browserOpen = true;
+    try {
+      const { pub, state } = native.start();
+      const code = (await native.sha256(`${pub}.${state}`)).slice(0, 6).toUpperCase();
+      if (!(await approveCode(code))) return null;
+      const endpoint = `${origin}/api/auth/external/handoff?${new URLSearchParams({ pub, state })}`;
+      const result = await native.openBrowser(endpoint, callback);
+      if (!result) return null;
+      const payload = callbackPayload(result, state);
+      if (!payload) throw new Error("Invalid Access callback");
+      const { pairingCredential, accessToken } = JSON.parse(native.decrypt(state, payload));
+      if (
+        typeof pairingCredential !== "string" ||
+        !pairingCredential ||
+        typeof accessToken !== "string" ||
+        !/^[\w.-]+$/.test(accessToken) ||
+        expiry(accessToken) <= Date.now()
+      )
+        throw new Error("Invalid Access credentials");
+      await getAccessToken(origin);
+      const previous = configured.get(origin) ?? null;
+      const key = await storageKey(origin, native);
+      await native.store(key, accessToken);
+      configured.set(origin, accessToken);
+      let committed = false;
+      try {
+        native.setTransportToken(origin, accessToken, expiry(accessToken));
+        await native.setWebViewCookie(origin, accessToken, expiry(accessToken));
+        const paired = await pair(origin, pairingCredential);
+        if (paired === null) return null;
+        committed = true;
+        return paired;
+      } finally {
+        if (!committed) {
+          configured.set(origin, previous);
+          native.setTransportToken(origin, previous, previous ? expiry(previous) : 0);
+          if (previous) await native.store(key, previous);
+          else await native.remove(key);
+          await native.setWebViewCookie(origin, previous, previous ? expiry(previous) : 0);
+        }
+      }
+    } finally {
+      try {
+        native.cancel();
+      } finally {
+        browserOpen = false;
+      }
+    }
+  }
+
+  async function forgetAccessSession(url: string): Promise<void> {
+    const origin = native && secureOrigin(url);
+    if (!origin || !native || !(await hasAccessSession(origin))) return;
+    await native.remove(await storageKey(origin, native));
+    configured.set(origin, null);
+    native.setTransportToken(origin, null, 0);
+    await native.setWebViewCookie(origin, null, 0);
+  }
+
+  return {
+    id: "cloudflare-access",
+    isAvailable: () => native !== null,
+    supports: (url) => native !== null && secureOrigin(url) !== null,
+    detect: isAccessResponse,
+    signIn: signInWithAccess,
+    headers: cachedAccessHeaders,
+    cookies: syncAccessCookie,
+    expiry: accessSessionExpiry,
+    forget: forgetAccessSession,
+    isCallback,
+    messages: {
+      title: msg("Sign in with Cloudflare Access"),
+      code: (code) => msg`Cloudflare Access confirmation code: ${{ code }}`,
+      error: msg("Could not sign in with Cloudflare Access."),
+    },
+  };
+}

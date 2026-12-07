@@ -1,5 +1,5 @@
 import { useAccessWebViewCookie } from "../../connection/useAccessWebViewCookie";
-import { environmentFetch } from "../../connection/gateway/fetch";
+import { environmentFetch } from "../../lib/gateway";
 import { AppText } from "../../components/ui/AppText";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { Button } from "../../components/ui/Button";

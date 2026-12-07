@@ -1,4 +1,4 @@
-import { gatewayAuth } from "../../connection/gateway/registry";
+import { gatewayAuth } from "../../lib/gateway";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { requireNativeModule, requireNativeView } from "expo";
 import { useRef, type Ref } from "react";

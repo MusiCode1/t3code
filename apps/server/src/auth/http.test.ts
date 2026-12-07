@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as CloudflareAccess from "./CloudflareAccess.ts";
 import * as ExternalIdentity from "./ExternalIdentity.ts";
 import * as Handoff from "./ExternalIdentityHandoff.ts";
+import * as ExternalIdentityHandoffHttp from "./ExternalIdentityHandoffHttp.ts";
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -372,7 +373,7 @@ it.live("requires approval and delivers a one-time credential only to the reques
         ),
       ),
     );
-    const handoffRoutes = Handoff.route.pipe(
+    const handoffRoutes = ExternalIdentityHandoffHttp.layer(CloudflareAccess.legacyHandoff).pipe(
       Layer.provide(
         ExternalIdentity.layer([
           CloudflareAccess.make({

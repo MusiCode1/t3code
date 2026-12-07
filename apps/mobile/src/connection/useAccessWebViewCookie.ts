@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { gatewayAuth } from "./gateway/registry";
+import { gatewayAuth } from "../lib/gateway";
 
 type CookieState = "pending" | "direct" | "access" | "failed";
 

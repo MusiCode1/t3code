@@ -19,8 +19,8 @@ const fixture = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 
-vi.mock("./gateway/registry", async (importOriginal) => {
-  const { createGatewayRegistry } = await importOriginal<typeof import("./gateway/registry")>();
+vi.mock("../lib/gateway", async () => {
+  const { createGatewayRegistry } = await import("./gateway/registry");
   return {
     gatewayAuth: createGatewayRegistry(
       [

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { AppText } from "../../components/ui/AppText";
-import * as Dialog from "../../components/ui/Dialog";
+import { approveGatewayCode } from "../../connection/gateway/approveCode";
 import { ListRow } from "../../components/ui/ListRow";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { secureOrigin, type GatewayAuth } from "../../connection/gateway/GatewayAuth";
@@ -54,17 +54,7 @@ export function GatewayConnectionForm({
         origin,
         (code) => {
           setAccessCode(code);
-          return new Promise<boolean>((resolveApproval) => {
-            Dialog.alert(
-              resolve(gateway.messages.title),
-              gt`Only approve the request if the browser shows this code: ${{ code }}`,
-              [
-                { text: gt`Cancel`, style: "cancel", onPress: () => resolveApproval(false) },
-                { text: gt`Continue`, onPress: () => resolveApproval(true) },
-              ],
-              { cancelable: false },
-            );
-          });
+          return approveGatewayCode(gateway, code);
         },
         async (publicOrigin, credential) => {
           const outcome = await onConnectPress(buildPairingUrl(publicOrigin, credential), routeFor);

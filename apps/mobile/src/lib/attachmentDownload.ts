@@ -1,7 +1,6 @@
-import { gatewayFetch } from "../connection/gateway/fetch";
-import { gatewayAuth } from "../connection/gateway/registry";
+import { downloadEnvironmentFile } from "./gateway";
 import type { ChatFileAttachment } from "@t3tools/contracts";
-import type { Directory, File as ExpoFile } from "expo-file-system";
+import type { Directory } from "expo-file-system";
 import type { SharingOptions } from "expo-sharing";
 import { msg } from "gt-react-native";
 
@@ -171,19 +170,6 @@ export function nativeViewerErrorMessage(cause: unknown): string {
     : m(msg("The file could not be opened. Check the connection and try again."));
 }
 
-async function downloadFile(url: string, file: ExpoFile, signal: AbortSignal) {
-  if (Object.keys(await gatewayAuth.loadHeaders(url)).length === 0) {
-    const { File } = await import("expo-file-system");
-    await File.downloadFileAsync(url, file, { signal });
-    return;
-  }
-  const response = await gatewayFetch(url, { signal });
-  if (!response.ok || response.body === null) {
-    throw new Error(m(msg("The file could not be downloaded.")));
-  }
-  await response.body.pipeTo(file.writableStream(), { signal });
-}
-
 export async function openAttachmentInViewer(input: {
   readonly uri: string;
   readonly attachment: AttachmentFileMetadata;
@@ -197,7 +183,7 @@ export async function openAttachmentInViewer(input: {
     if (/^(file|content):/.test(input.uri)) {
       await new File(input.uri).copy(cached.file);
     } else {
-      await downloadFile(input.uri, cached.file, input.signal);
+      await downloadEnvironmentFile(input.uri, cached.file, input.signal);
     }
     if (input.signal.aborted) return;
     const endHandoff = beginForegroundHandoff();
@@ -222,6 +208,7 @@ export async function downloadAttachmentForPreview(input: {
   readonly url: string;
   readonly attachment: AttachmentFileMetadata;
   readonly signal: AbortSignal;
+  readonly allowInlineImage?: boolean;
 }): Promise<AttachmentPreviewFile | null> {
   if (input.signal.aborted) return null;
   const cached = await createCachedAttachmentFile(input.attachment);
@@ -230,7 +217,26 @@ export async function downloadAttachmentForPreview(input: {
       cached.preview.dispose();
       return null;
     }
-    await downloadFile(input.url, cached.file, input.signal);
+    const inline = input.allowInlineImage && /^data:image\/([^,]+),([^#]*)/i.exec(input.url);
+    if (inline) {
+      const [, header = "", payload = ""] = inline;
+      cached.file.create();
+      if (/;\s*base64\s*$/i.test(header)) {
+        await cached.file.write(decodeURIComponent(payload), { encoding: "base64" });
+      } else {
+        const encoder = new TextEncoder();
+        const bytes = payload
+          .split(/(%[\da-f]{2})/i)
+          .flatMap((part) =>
+            /^%[\da-f]{2}$/i.test(part)
+              ? [Number.parseInt(part.slice(1), 16)]
+              : [...encoder.encode(part)],
+          );
+        await cached.file.write(Uint8Array.from(bytes));
+      }
+    } else {
+      await downloadEnvironmentFile(input.url, cached.file, input.signal);
+    }
     if (input.signal.aborted) {
       cached.preview.dispose();
       return null;

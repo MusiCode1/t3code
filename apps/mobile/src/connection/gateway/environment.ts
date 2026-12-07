@@ -7,7 +7,7 @@ import {
 import type * as Option from "effect/Option";
 
 import { secureOrigin, type GatewayAuth } from "./GatewayAuth";
-import { gatewayAuth } from "./registry";
+import { gatewayAuth } from "../../lib/gateway";
 
 interface EnvironmentGatewayContext {
   readonly entry: ConnectionCatalogEntry | null;

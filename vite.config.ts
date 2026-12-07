@@ -21,6 +21,7 @@ const TEST_EXCLUDE = [
 const TEST_CONFIG_PACKAGES = [
   "apps/desktop",
   "apps/mobile",
+  "apps/mobile-nitro",
   "apps/server",
   "apps/web",
   "packages/client-runtime",
@@ -214,6 +215,8 @@ export default defineConfig({
       "apps/mobile/modules/t3-highlights/Vendor/**",
       "apps/mobile/modules/t3-highlights/cpp/generated/**",
       "apps/mobile/modules/t3-highlights/nitrogen/generated/**",
+      "apps/mobile-nitro/Modules/T3Highlights/lexer/Vendor/**",
+      "apps/mobile-nitro/Modules/T3Highlights/lexer/generated/**",
       "*.icon/**",
     ],
     sortPackageJson: {},
@@ -352,6 +355,19 @@ export default defineConfig({
         // Users still pick their own project icon from the full Lucide set.
         excludeFiles: ["apps/web/src/projectIconOptions.ts"],
         rules: { "t3code/no-sparkles-icon": "error" },
+      },
+      {
+        files: ["apps/mobile/src/**"],
+        excludeFiles: [
+          "apps/mobile/src/**/*.{test,testkit,spec}.{ts,tsx}",
+          "apps/mobile/src/connection/gateway/fetch.ts",
+          "apps/mobile/src/connection/gateway/registry.ts",
+          "apps/mobile/src/lib/gateway.ts",
+          "apps/mobile/src/native/nativeWebSocket.ts",
+          // This module reads public GitHub release metadata.
+          "apps/mobile/src/features/settings/environment-maintenance.ts",
+        ],
+        rules: { "t3code/no-mobile-environment-transport-bypass": "error" },
       },
       {
         files: ["apps/web/**/*.test.{ts,tsx}"],
@@ -612,7 +628,12 @@ export default defineConfig({
       // Registered always so a disable comment for intentional English counts as used.
       // `vp run i18n:untranslated` counts what it flags.
       {
-        files: ["apps/web/src/**", "apps/mobile/src/**", "packages/client-runtime/src/**"],
+        files: [
+          "apps/web/src/**",
+          "apps/mobile/src/**",
+          "apps/mobile-nitro/src/**",
+          "packages/client-runtime/src/**",
+        ],
         excludeFiles: [
           "**/*.{test,spec,bench}.{ts,tsx}",
           "**/{test,testkit,testing,fixtures}/**",

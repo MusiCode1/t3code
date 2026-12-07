@@ -8,7 +8,7 @@ import { View } from "react-native";
 import { ListRow } from "../../components/ui/ListRow";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import type { GatewayAuth } from "../../connection/gateway/GatewayAuth";
-import { gatewayAuth } from "../../connection/gateway/registry";
+import { gatewayAuth } from "../../lib/gateway";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";

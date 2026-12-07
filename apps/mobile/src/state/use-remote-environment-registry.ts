@@ -1,3 +1,4 @@
+import { approveGatewayCode } from "../connection/gateway/approveCode";
 import {
   forgetEnvironmentGateways,
   preparedGatewayUrl,
@@ -189,18 +190,7 @@ export function useRemoteConnections() {
         connectedUrl,
       },
       {
-        approveCode: (provider, code) =>
-          new Promise<boolean>((resolve) => {
-            Dialog.alert(
-              m(provider.messages.title),
-              m(msg`Only approve the request if the browser shows this code: ${{ code }}`),
-              [
-                { text: m(msg("Cancel")), style: "cancel", onPress: () => resolve(false) },
-                { text: m(msg("Continue")), onPress: () => resolve(true) },
-              ],
-              { cancelable: false },
-            );
-          }),
+        approveCode: approveGatewayCode,
         pair: async (origin, credential) => {
           const result = await pairEnvironment(buildPairingUrl(origin, credential), environmentId);
           if (!result.ok) throw new Error("Gateway pairing was refused");

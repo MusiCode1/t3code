@@ -1,5 +1,5 @@
 import type { fetch as expoFetch } from "expo/fetch";
-import { cloudflareAccess } from "./cloudflareAccess";
+import * as Context from "effect/Context";
 import { secureOrigin, type GatewayAuth, type GatewayResponse } from "./GatewayAuth";
 
 export function createGatewayRegistry(
@@ -72,4 +72,7 @@ export function createGatewayRegistry(
   };
 }
 
-export const gatewayAuth = createGatewayRegistry([cloudflareAccess]);
+export class GatewayRegistry extends Context.Service<
+  GatewayRegistry,
+  ReturnType<typeof createGatewayRegistry>
+>()("@t3tools/mobile/connection/gateway/registry/GatewayRegistry") {}
