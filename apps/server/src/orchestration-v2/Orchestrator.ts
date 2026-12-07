@@ -81,7 +81,6 @@ import {
   type ProviderSessionId,
   type ProviderThreadId,
   type ProviderDriverKind,
-  RunAttemptId,
   RunId,
   RUN_STOPPED_BY_USER_REASON,
   RuntimeMode,
