@@ -55,8 +55,10 @@ export function ConnectionMethodFlow({
   const [codeInput, setCodeInput] = useState(initialPairing.code);
   const gateways = gatewayAuth.available();
   const cloudConfigured = hasCloudPublicConfig();
-  const canChoose = !startWithPairing && (gateways.length > 0 || cloudConfigured);
-  const [selection, setSelection] = useState<ConnectionMethod | null>(null);
+  const canChoose = gateways.length > 0 || cloudConfigured;
+  const [selection, setSelection] = useState<ConnectionMethod | null>(
+    startWithPairing ? "pairing" : null,
+  );
   const method = selection ?? (canChoose ? null : "pairing");
   const title = linked ? gt`Connect to ${{ environment: linked.label }}` : gt`Add environment`;
   const onChooseMethod = canChoose ? () => setSelection(null) : undefined;

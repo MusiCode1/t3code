@@ -349,6 +349,18 @@ it("opens a pairing link directly in the code form and keeps production prefill 
   expect(field("Code")?.value).toBe("fixture-2");
 });
 
+it.each([{ mode: "pairing" }, { pairingUrl: "https://remote.example.test/#token=fixture" }])(
+  "keeps the other connection methods reachable from a linked code form: %o",
+  async (params) => {
+    harness.cloudConfigured = true;
+    render(params);
+    expect(field("Code")).not.toBeNull();
+    await press("Change connection method");
+    await press("T3 Connect");
+    expect(container.textContent).toContain("Sign in to T3 Connect");
+  },
+);
+
 it("offers T3 Connect when the public cloud configuration is available", async () => {
   harness.cloudConfigured = true;
   render();
