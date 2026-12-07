@@ -129,7 +129,7 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
     call.closed = true;
     call.controller.abort();
     call.peer?.close();
-    call.microphone?.getTracks().forEach((track) => track.stop());
+    call.microphone?.release();
     if (call.audio) void releaseAudioSession(call.audio).catch(() => undefined);
   }, []);
 
@@ -198,7 +198,7 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       }
       const microphone = await webrtc.mediaDevices.getUserMedia({ audio: true, video: false });
       if (call.closed) {
-        microphone.getTracks().forEach((track) => track.stop());
+        microphone.release();
         return;
       }
       call.microphone = microphone;
