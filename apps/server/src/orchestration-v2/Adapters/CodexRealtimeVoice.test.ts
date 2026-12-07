@@ -121,7 +121,10 @@ it.effect("stops when the provider acknowledges start but omits SDP", () =>
   }),
 );
 
-it.effect("allows another offer when stopping the previous call omits the closed event", () =>
+it.effect.each([
+  { label: "a late closed notification", staleSignaling: false },
+  { label: "a late error, SDP, and closed notification", staleSignaling: true },
+])("allows another offer despite $label from an unconfirmed stop", ({ staleSignaling }) =>
   Effect.gen(function* () {
     const stopAck = yield* Deferred.make<void>();
     const { voice, driver } = yield* setup(
@@ -133,7 +136,17 @@ it.effect("allows another offer when stopping the previous call omits the closed
         { ...stop[2]!, label: "first-stop-ack" },
         expectOutbound({ ...start.frame, id: 3 }),
         inbound({ id: 3, result: {} }),
-        sdp,
+        ...(staleSignaling
+          ? [
+              inbound({
+                method: "thread/realtime/error",
+                params: { threadId, message: "old transport error" },
+              }),
+              sdp,
+            ]
+          : []),
+        inbound({ method: "thread/realtime/sdp", params: { threadId, sdp: "second-answer" } }),
+        closed,
         expectOutbound({ id: 4, method: "thread/realtime/stop", params: { threadId } }),
         closed,
         inbound({ id: 4, result: {} }),
@@ -150,8 +163,17 @@ it.effect("allows another offer when stopping the previous call omits the closed
     yield* TestClock.adjust("4 seconds");
     yield* Fiber.join(first);
     expect(voice.isActive(threadId)).toBe(false);
-    const second = yield* Effect.scoped(voice.start(threadId, "test-offer"));
-    expect(second.answer).toBe("test-answer");
-    expect(yield* Ref.get(driver.state)).toEqual({ cursor: 11, failure: null });
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const second = yield* voice.start(threadId, "test-offer");
+        expect(second.answer).toBe("second-answer");
+        yield* TestClock.adjust("1 millis");
+        expect(voice.isActive(threadId)).toBe(true);
+      }),
+    );
+    expect(yield* Ref.get(driver.state)).toEqual({
+      cursor: staleSignaling ? 14 : 12,
+      failure: null,
+    });
   }),
 );

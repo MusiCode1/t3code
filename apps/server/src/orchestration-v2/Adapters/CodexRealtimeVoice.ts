@@ -1,6 +1,7 @@
 import { ProviderDriverKind, VoiceOperationError } from "@t3tools/contracts";
 import type { CodexAppServerClient } from "effect-codex-app-server/client";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -12,8 +13,17 @@ interface PendingCall {
   readonly closed: Deferred.Deferred<void>;
   readonly input?: Parameters<ProviderAdapter.ProviderAdapterV2RealtimeVoice["start"]>[0];
   stopping?: Deferred.Deferred<void>;
+  answerSdp?: string;
   nextTranscriptSequence: number;
 }
+
+interface RecentStop {
+  readonly expiresAt: number;
+  readonly answerSdp: string | undefined;
+  awaitingClose: boolean;
+}
+
+const lateNotificationWindowMs = 15_000;
 
 const protocolError = (detail: string) =>
   new ProviderAdapter.ProviderAdapterProtocolError({
@@ -36,6 +46,13 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
   client: CodexAppServerClient["Service"],
 ) {
   const calls = new Map<string, PendingCall>();
+  const recentStops = new Map<string, RecentStop[]>();
+  const currentStops = (threadId: string, now: number) => {
+    const stops = recentStops.get(threadId)?.filter((stop) => stop.expiresAt > now) ?? [];
+    if (stops.length === 0) recentStops.delete(threadId);
+    else recentStops.set(threadId, stops);
+    return stops;
+  };
   const logVoiceEvent = (threadId: string, method: string, itemType?: string) =>
     calls.has(threadId)
       ? Effect.logInfo("codex.voice.handoff", { threadId, method, itemType })
@@ -102,22 +119,42 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
     threadId: string,
     status: "closed" | "error",
   ) {
+    const stops = currentStops(threadId, yield* Clock.currentTimeMillis);
+    if (status === "closed") {
+      const earlier = stops.find((stop) => stop.awaitingClose);
+      if (earlier !== undefined) {
+        earlier.awaitingClose = false;
+        yield* Effect.logInfo("codex.voice.transport", { threadId, status: "late-close" });
+        return;
+      }
+    } else if (stops.length > 0) {
+      // The protocol sends no session ID with errors. ICE or the offer deadline can end this call.
+      yield* Effect.logInfo("codex.voice.transport", { threadId, status: "ambiguous-error" });
+      return;
+    }
+
     const call = calls.get(threadId);
     if (call === undefined) return;
-    yield* Deferred.succeed(call.terminal, status);
     if (status === "closed") {
-      if (calls.get(threadId) === call) calls.delete(threadId);
+      calls.delete(threadId);
       yield* Deferred.succeed(call.closed, undefined);
     }
+    yield* Deferred.succeed(call.terminal, status);
     yield* Effect.logInfo("codex.voice.transport", { threadId, status });
   });
 
   yield* client.handleServerNotification("thread/realtime/sdp", ({ threadId, sdp }) =>
-    Effect.suspend(() => {
+    Effect.gen(function* () {
+      const stops = currentStops(threadId, yield* Clock.currentTimeMillis);
       const call = calls.get(threadId);
-      return call === undefined
-        ? Effect.void
-        : Deferred.succeed(call.answer, sdp).pipe(Effect.asVoid);
+      if (
+        call === undefined ||
+        call.answerSdp !== undefined ||
+        stops.some((stop) => stop.answerSdp === sdp)
+      )
+        return;
+      call.answerSdp = sdp;
+      yield* Deferred.succeed(call.answer, sdp);
     }),
   );
   yield* client.handleServerNotification("thread/realtime/started", ({ threadId }) =>
@@ -223,9 +260,22 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
       () =>
         stop(threadId, call).pipe(
           Effect.ensuring(
-            Effect.sync(() => {
-              if (calls.get(threadId) === call) calls.delete(threadId);
-            }).pipe(Effect.andThen(Deferred.succeed(call.terminal, "closed"))),
+            Effect.gen(function* () {
+              const now = yield* Clock.currentTimeMillis;
+              if (calls.get(threadId) === call) {
+                // A missing closed notification may arrive after the next offer has started.
+                for (const id of recentStops.keys()) currentStops(id, now);
+                const stops = recentStops.get(threadId) ?? [];
+                stops.push({
+                  expiresAt: now + lateNotificationWindowMs,
+                  answerSdp: call.answerSdp,
+                  awaitingClose: true,
+                });
+                recentStops.set(threadId, stops);
+                calls.delete(threadId);
+              }
+              yield* Deferred.succeed(call.terminal, "closed");
+            }),
           ),
         ),
     );
