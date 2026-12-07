@@ -266,7 +266,7 @@ function useZipArchive(input: {
         const failure = isZipFailureError(cause) ? cause.failure : NETWORK;
         setState({ status: "failed", failure });
         if (failure.canLoadAnyway && failure.sizeBytes === undefined) {
-          void readFilePreviewSize(downloadUrl, abort.signal, fetch).then((size) => {
+          void readFilePreviewSize(downloadUrl, abort.signal, gatewayFetch).then((size) => {
             if (!abort.signal.aborted && size !== undefined)
               setState({ status: "failed", failure: { ...failure, sizeBytes: size } });
           });
