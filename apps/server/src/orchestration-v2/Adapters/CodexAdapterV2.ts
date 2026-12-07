@@ -2539,7 +2539,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             {
               readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
               readonly hasPrompt?: boolean;
-              readonly waitForTextAck?: boolean;
+              readonly textAckDone?: Deferred.Deferred<void>;
               readonly startSent: boolean;
             }
           >(),
@@ -5946,7 +5946,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             if (
               pendingRootTurn !== undefined &&
               (voice === undefined ||
-                (pendingRootTurn.startSent && pendingRootTurn.waitForTextAck !== true))
+                (pendingRootTurn.startSent && pendingRootTurn.textAckDone === undefined))
             ) {
               yield* registerRootTurn({
                 ...pendingRootTurn,
@@ -5991,6 +5991,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const gated = yield* voiceTurns.begin({
                 nativeThreadId: payload.threadId,
                 nativeTurnId: payload.turn.id,
+                ...(pendingRootTurn?.startSent && pendingRootTurn.textAckDone !== undefined
+                  ? { textStartDone: pendingRootTurn.textAckDone }
+                  : {}),
                 adopt: (item, isCurrent) =>
                   voiceInput
                     .adoptHandoff({
@@ -8672,11 +8675,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               ...(turnInput.appContext === undefined ? {} : { appContext: turnInput.appContext }),
               ...(configuredReasoningSummary === undefined ? {} : { configuredReasoningSummary }),
             });
+            const textAckDone =
+              voice?.inputFor(threadId) === undefined ? undefined : yield* Deferred.make<void>();
             const pendingTurn = {
               turnInput,
               startSent: false,
               hasPrompt: codexInput.length > 0,
-              waitForTextAck: voice?.inputFor(threadId) !== undefined,
+              ...(textAckDone === undefined ? {} : { textAckDone }),
             };
             yield* Ref.update(pendingRootTurns, (current) => {
               const updated = new Map(current);
@@ -8695,34 +8700,40 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               ...(yield* Ref.get(settledTurns)),
               ...(yield* Ref.get(activeTurns)),
             ]);
-            pendingTurn.startSent = true;
-            const started = yield* client
-              .request("turn/start", turnStartParams)
-              .pipe(withAppServerDeadline("turn/start"));
-            const previousTurn =
-              previousTurns.get(started.turn.id) ??
-              (yield* Ref.get(activeTurns)).get(started.turn.id);
-            if (
-              previousTurn !== undefined &&
-              previousTurn.input.attemptId !== turnInput.attemptId
-            ) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CODEX_PROVIDER,
-                detail:
-                  "Codex returned a turn belonging to an earlier run. Stop the existing turn before retrying this message.",
+            yield* Effect.gen(function* () {
+              pendingTurn.startSent = true;
+              const started = yield* client
+                .request("turn/start", turnStartParams)
+                .pipe(withAppServerDeadline("turn/start"));
+              const previousTurn =
+                previousTurns.get(started.turn.id) ??
+                (yield* Ref.get(activeTurns)).get(started.turn.id);
+              if (
+                previousTurn !== undefined &&
+                previousTurn.input.attemptId !== turnInput.attemptId
+              ) {
+                return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+                  driver: CODEX_PROVIDER,
+                  detail:
+                    "Codex returned a turn belonging to an earlier run. Stop the existing turn before retrying this message.",
+                });
+              }
+              // A turn/started notification may have registered and completed this turn already.
+              if ((yield* Ref.get(pendingRootTurns)).get(threadId) !== pendingTurn) return;
+              const register = registerRootTurn({
+                ...pendingTurn,
+                nativeTurnId: started.turn.id,
+                startedAt: codexTimestamp(started.turn.startedAt),
+                waitForNativeStart: started.turn.startedAt === null && textAckDone === undefined,
               });
-            }
-            // A turn/started notification may have registered and completed this turn already.
-            if ((yield* Ref.get(pendingRootTurns)).get(threadId) !== pendingTurn) return;
-            const register = registerRootTurn({
-              ...pendingTurn,
-              nativeTurnId: started.turn.id,
-              startedAt: codexTimestamp(started.turn.startedAt),
-              waitForNativeStart: started.turn.startedAt === null && !pendingTurn.waitForTextAck,
-            });
-            if (!(yield* voiceTurns.claimText(started.turn.id, register.pipe(Effect.asVoid)))) {
-              yield* register;
-            }
+              if (!(yield* voiceTurns.claimText(started.turn.id, register.pipe(Effect.asVoid)))) {
+                yield* register;
+              }
+            }).pipe(
+              Effect.ensuring(
+                textAckDone === undefined ? Effect.void : Deferred.succeed(textAckDone, undefined),
+              ),
+            );
           },
           (effect, turnInput) =>
             effect.pipe(
