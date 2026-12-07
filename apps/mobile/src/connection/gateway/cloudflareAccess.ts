@@ -77,7 +77,20 @@ export function callbackPayload(url: string, state: string): string | null {
 
 export function createCloudflareAccess(native: AccessHandoffNative | null): GatewayAuth {
   const configured = new Map<string, string | null>();
-  let browserOpen = false;
+  let signingIn: { readonly origin: string; forgotten: boolean } | null = null;
+
+  async function setGrant(
+    origin: string,
+    key: string,
+    token: string | null,
+    platform: AccessHandoffNative,
+  ): Promise<void> {
+    configured.set(origin, token);
+    platform.setTransportToken(origin, token, token ? expiry(token) : 0);
+    if (token) await platform.store(key, token);
+    else await platform.remove(key);
+    await platform.setWebViewCookie(origin, token, token ? expiry(token) : 0);
+  }
 
   async function getAccessToken(url: string): Promise<string | null> {
     const origin = native && secureOrigin(url);
@@ -134,8 +147,9 @@ export function createCloudflareAccess(native: AccessHandoffNative | null): Gate
     pair: (origin: string, credential: string) => Promise<A | null>,
   ): Promise<A | null> {
     const origin = secureOrigin(url);
-    if (!native || !origin || browserOpen) return null;
-    browserOpen = true;
+    if (!native || !origin || signingIn) return null;
+    const attempt = { origin, forgotten: false };
+    signingIn = attempt;
     try {
       const { pub, state } = native.start();
       const code = (await native.sha256(`${pub}.${state}`)).slice(0, 6).toUpperCase();
@@ -155,6 +169,8 @@ export function createCloudflareAccess(native: AccessHandoffNative | null): Gate
       )
         throw new Error("Invalid Access credentials");
       await getAccessToken(origin);
+      // Removing the environment mid-flight discards this sign-in and any grant before it.
+      if (attempt.forgotten) return null;
       const previous = configured.get(origin) ?? null;
       const key = await storageKey(origin, native);
       await native.store(key, accessToken);
@@ -163,35 +179,31 @@ export function createCloudflareAccess(native: AccessHandoffNative | null): Gate
       try {
         native.setTransportToken(origin, accessToken, expiry(accessToken));
         await native.setWebViewCookie(origin, accessToken, expiry(accessToken));
+        if (attempt.forgotten) return null;
         const paired = await pair(origin, pairingCredential);
         if (paired === null) return null;
         committed = true;
         return paired;
       } finally {
-        if (!committed) {
-          configured.set(origin, previous);
-          native.setTransportToken(origin, previous, previous ? expiry(previous) : 0);
-          if (previous) await native.store(key, previous);
-          else await native.remove(key);
-          await native.setWebViewCookie(origin, previous, previous ? expiry(previous) : 0);
-        }
+        if (!committed && !attempt.forgotten) await setGrant(origin, key, previous, native);
+        // Checked last: the removal can also land while the previous grant is being restored.
+        if (attempt.forgotten) await setGrant(origin, key, null, native);
       }
     } finally {
       try {
         native.cancel();
       } finally {
-        browserOpen = false;
+        signingIn = null;
       }
     }
   }
 
   async function forgetAccessSession(url: string): Promise<void> {
     const origin = native && secureOrigin(url);
-    if (!origin || !native || !(await hasAccessSession(origin))) return;
-    await native.remove(await storageKey(origin, native));
-    configured.set(origin, null);
-    native.setTransportToken(origin, null, 0);
-    await native.setWebViewCookie(origin, null, 0);
+    if (!origin || !native) return;
+    if (signingIn?.origin === origin) signingIn.forgotten = true;
+    if (!(await hasAccessSession(origin))) return;
+    await setGrant(origin, await storageKey(origin, native), null, native);
   }
 
   return {
