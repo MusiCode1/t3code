@@ -11,6 +11,7 @@ interface PendingCall {
   readonly terminal: Deferred.Deferred<"closed" | "error">;
   readonly closed: Deferred.Deferred<void>;
   readonly input?: Parameters<ProviderAdapter.ProviderAdapterV2RealtimeVoice["start"]>[0];
+  stopping?: Deferred.Deferred<void>;
   nextTranscriptSequence: number;
 }
 
@@ -105,8 +106,8 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
     if (call === undefined) return;
     yield* Deferred.succeed(call.terminal, status);
     if (status === "closed") {
+      if (calls.get(threadId) === call) calls.delete(threadId);
       yield* Deferred.succeed(call.closed, undefined);
-      calls.delete(threadId);
     }
     yield* Effect.logInfo("codex.voice.transport", { threadId, status });
   });
@@ -173,7 +174,10 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
     threadId: string,
     call: PendingCall,
   ) {
+    const done = yield* Deferred.make<void>();
     if (calls.get(threadId) !== call) return;
+    if (call.stopping !== undefined) return yield* Deferred.await(call.stopping);
+    call.stopping = done;
     yield* client.raw.request("thread/realtime/stop", { threadId }).pipe(
       Effect.timeout("5 seconds"),
       Effect.matchEffect({
@@ -182,9 +186,14 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
         onSuccess: () =>
           Effect.logInfo("codex.voice.transport", { threadId, status: "stop-acknowledged" }),
       }),
+      // Notifications carry only the thread id. Give the previous transport time to drain.
+      Effect.andThen(Deferred.await(call.closed).pipe(Effect.timeout("3 seconds"), Effect.ignore)),
+      Effect.ensuring(
+        Effect.sync(() => delete call.stopping).pipe(
+          Effect.andThen(Deferred.succeed(done, undefined)),
+        ),
+      ),
     );
-    // Notifications carry only the thread id. Wait for close before accepting another offer.
-    yield* Deferred.await(call.closed).pipe(Effect.timeout("3 seconds"), Effect.ignore);
   });
 
   const start = Effect.fn("CodexRealtimeVoice.start")(function* (
@@ -211,7 +220,14 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
         calls.set(threadId, call);
         return Effect.void;
       }),
-      () => stop(threadId, call),
+      () =>
+        stop(threadId, call).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (calls.get(threadId) === call) calls.delete(threadId);
+            }).pipe(Effect.andThen(Deferred.succeed(call.terminal, "closed"))),
+          ),
+        ),
     );
 
     const termination = Effect.raceFirst(
