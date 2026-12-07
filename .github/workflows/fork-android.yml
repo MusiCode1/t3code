@@ -95,8 +95,14 @@ jobs:
         run: >-
           ./gradlew :app:assembleRelease
           -PreactNativeArchitectures=arm64-v8a
-          --no-daemon --max-workers=2
+          --no-daemon --max-workers=2 --stacktrace
           "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g"
+
+      - name: Report runner resources after a failed build
+        if: failure()
+        run: |
+          df -h
+          free -h
 
       - name: Sign and verify APK
         env:
