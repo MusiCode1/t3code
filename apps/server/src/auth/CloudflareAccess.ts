@@ -16,7 +16,7 @@ import { HttpClient, type HttpServerRequest } from "effect/http";
 import type { Provider, VerifiedIdentity } from "./ExternalIdentity.ts";
 
 export const CLOUDFLARE_ACCESS_ASSERTION_HEADER = "cf-access-jwt-assertion";
-export const id = "cloudflare-access";
+const id = "cloudflare-access";
 export const legacyHandoff = {
   path: "/api/auth/cloudflare-access/handoff",
   providerId: id,
