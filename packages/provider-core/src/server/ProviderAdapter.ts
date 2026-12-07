@@ -765,6 +765,14 @@ export interface ProviderAdapterV2McpSignIn {
     readonly server: string;
     readonly callbackUrl: string;
   }) => Effect.Effect<void, ProviderMcpSignInError | ProviderAdapterV2Error>;
+  /**
+   * Connects a server again in the live session, after T3 signed it in for the gateway. A
+   * provider without it reopens the session instead.
+   */
+  readonly reconnect?: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly server: string;
+  }) => Effect.Effect<void, ProviderMcpSignInError | ProviderAdapterV2Error>;
 }
 
 export type ProviderAdapterV2SubagentOutcome = {
@@ -789,13 +797,24 @@ export interface ProviderAdapterV2VoiceHandoff {
   ) => Effect.Effect<void, ProviderAdapterV2Error>;
 }
 
+export interface VoiceTranscriptIdentity {
+  readonly messageId: MessageId;
+  readonly turnItemId: TurnItemId;
+}
+
 export interface ProviderAdapterV2RealtimeVoice {
   /** The operation scope owns teardown of the native connection. */
   readonly start: (input: {
     readonly providerThread: OrchestrationV2ProviderThread;
     readonly offer: string;
+    readonly language?: string;
     readonly callId: string;
     readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
+    readonly reconcileUserTranscript?: <A, E, R>(
+      text: string,
+      write: (existing: VoiceTranscriptIdentity | undefined) => Effect.Effect<A, E, R>,
+      written: (result: A) => boolean,
+    ) => Effect.Effect<A, E, R>;
     readonly adoptHandoff: (handoff: ProviderAdapterV2VoiceHandoff) => Effect.Effect<boolean>;
     readonly persistTranscript: (segment: {
       readonly id: string;
@@ -948,6 +967,7 @@ export class ProviderAdapterV2 extends Context.Service<
      * skips its own check, which only knows the version from the last status probe.
      */
     readonly checksVersionAtHandshake?: boolean;
+    readonly supportsRealtimeVoice?: boolean;
     /**
      * Completes once the provider instance behind this adapter is torn down (settings change,
      * disable, removal). Sessions it opened are dead from then on and must not be reused.
@@ -960,6 +980,14 @@ export class ProviderAdapterV2 extends Context.Service<
     readonly planSelectionTransition: (
       input: ProviderSelectionTransitionInput,
     ) => Effect.Effect<ProviderSelectionTransitionPlan, ProviderAdapterV2Error>;
+    /**
+     * True when `steerTurn` on the provider thread's running turn would decline this text, so
+     * promoting it can only run it next. Runs inside a command decision, so it must not do I/O.
+     */
+    readonly needsOwnTurn?: (input: {
+      readonly text: string;
+      readonly providerThreadId: ProviderThreadId;
+    }) => Effect.Effect<boolean>;
     readonly openSession: (
       input: ProviderAdapterV2OpenSessionInput,
     ) => Effect.Effect<ProviderAdapterV2SessionRuntime, ProviderAdapterV2Error, Scope.Scope>;

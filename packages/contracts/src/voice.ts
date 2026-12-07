@@ -6,6 +6,12 @@ const SessionDescription = Schema.String.check(Schema.isNonEmpty(), Schema.isMax
 export const VoiceStartInput = Schema.Struct({
   threadId: ThreadId,
   offer: SessionDescription,
+  language: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isMaxLength(35),
+      Schema.isPattern(/^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i),
+    ),
+  ),
 });
 export const VoiceCallInput = Schema.Struct({
   threadId: ThreadId,

@@ -461,6 +461,7 @@ export function layerWithRegistry<Error>(
         layerProviderEventIngestorProvided,
         layerStores,
         ProviderInstallationGate.layer,
+        ThreadCommandExecutor.layer,
       ),
     ),
   );
@@ -625,6 +626,7 @@ export function layerWithRegistry<Error>(
     Layer.provide(
       Layer.mergeAll(
         layerStores,
+        layerProvidedRegistry,
         layerProviderSessionManagerProvided,
         layerOrchestratorProvided,
         layerRunExecutionServiceProvided,

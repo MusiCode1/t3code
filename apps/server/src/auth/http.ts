@@ -21,11 +21,12 @@ import {
   EnvironmentAuthenticatedPrincipal,
   mcpClientScopes,
 } from "@t3tools/contracts";
-import type { AuthEnvironmentScope, DpopFailureReason } from "@t3tools/contracts";
+import type { AuthEnvironmentScope, AuthSessionState, DpopFailureReason } from "@t3tools/contracts";
 import { parseOAuthScope } from "@t3tools/shared/oauthScope";
 import { causeErrorTag } from "@t3tools/shared/observability";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -35,6 +36,7 @@ import * as HttpEffect from "effect/http/HttpEffect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
+import * as CloudflareAccess from "./CloudflareAccess.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as SessionStore from "./SessionStore.ts";
 import { traceAuthenticatedRelayRequest, traceRelayRequest } from "../cloud/traceRelayRequest.ts";
@@ -289,6 +291,46 @@ export const layer = HttpApiBuilder.group(
   Effect.fnUntraced(function* (handlers) {
     const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
     const sessions = yield* SessionStore.SessionStore;
+    // Optional, so route layers composed without it keep pairing-only sign-in.
+    const cloudflareAccess = Option.getOrUndefined(
+      yield* Effect.serviceOption(CloudflareAccess.CloudflareAccess),
+    );
+
+    // A browser that Cloudflare Access let through gets a browser session named after its email
+    // here, the first request the web client makes, so it never shows the pairing screen.
+    const signInWithCloudflareAccess = Effect.fn("environment.auth.cloudflareAccess")(function* (
+      request: HttpServerRequest.HttpServerRequest,
+      unauthenticated: AuthSessionState,
+    ) {
+      if (cloudflareAccess === undefined) return unauthenticated;
+      const identity = yield* cloudflareAccess.verifyRequest(request);
+      if (Option.isNone(identity)) return unauthenticated;
+      const label = `${identity.value.email} (Cloudflare Access)`;
+      const signedIn = yield* serverAuth
+        .createPairingLink({ ttl: Duration.minutes(1), label, subject: "cloudflare-access" })
+        .pipe(
+          Effect.flatMap((link) =>
+            serverAuth.createBrowserSession(link.credential, deriveAuthClientMetadata({ request })),
+          ),
+          Effect.option,
+        );
+      if (Option.isNone(signedIn)) {
+        yield* Effect.logWarning("Could not open a session for a Cloudflare Access sign-in");
+        return unauthenticated;
+      }
+      const { response, sessionToken, cookieName } = signedIn.value;
+      yield* appendSessionCookie(
+        request,
+        cookieName ?? sessions.cookieName,
+        sessionToken,
+        response.expiresAt,
+      );
+      yield* appendCredentialResponseHeaders;
+      yield* Effect.logInfo("Signed in a browser through Cloudflare Access", {
+        email: identity.value.email,
+      });
+      return { ...unauthenticated, ...response } satisfies AuthSessionState;
+    });
 
     return handlers
       .handle(
@@ -298,6 +340,9 @@ export const layer = HttpApiBuilder.group(
             yield* annotateEnvironmentRequest(args.endpoint.name);
             const request = yield* HttpServerRequest.HttpServerRequest;
             const result = yield* serverAuth.getSessionState(request);
+            if (!result.authenticated && cloudflareAccess?.enabled === true) {
+              return yield* signInWithCloudflareAccess(request, result);
+            }
             const credential = EnvironmentAuth.selectRequestCredential(
               request,
               sessions.cookieName,

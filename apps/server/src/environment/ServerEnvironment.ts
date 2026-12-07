@@ -1,4 +1,4 @@
-import { ENABLE_CODEX_REALTIME_VOICE_ENV } from "../orchestration-v2/Adapters/CodexRealtimeVoice.ts";
+import { codexVoiceFlag } from "./ExperimentalVoice.ts";
 import {
   EnvironmentId,
   ORCHESTRATION_PROTOCOL_VERSION,
@@ -192,8 +192,7 @@ export const make = Effect.gen(function* () {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const identity = yield* ServerEnvironmentIdentity;
   const hostPlatform = yield* HostProcess.Platform;
-  const codexRealtimeVoice =
-    (yield* HostProcess.Environment)[ENABLE_CODEX_REALTIME_VOICE_ENV] === "1";
+  const codexRealtimeVoice = (yield* HostProcess.Environment)[codexVoiceFlag] === "1";
   const hostArchitecture = yield* HostProcess.Architecture;
   const hostLibc = hostPlatform === "linux" ? yield* HostProcess.LinuxLibc : undefined;
   const environmentId = yield* identity.getEnvironmentId;

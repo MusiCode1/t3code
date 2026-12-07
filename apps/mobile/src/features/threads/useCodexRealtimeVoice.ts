@@ -1,3 +1,4 @@
+import { useLocale } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import {
   createEnvironmentRpcCommand,
@@ -94,6 +95,7 @@ function waitForIceGathering(peer: RTCPeerConnection, signal: AbortSignal): Prom
 }
 
 export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: ThreadId) {
+  const language = useLocale();
   const canStart = useAtomValue(startVoice.permissionAtom(environmentId));
   const options = { reportFailure: false, reportDefect: false };
   const sendStart = useAtomCommand(startVoice, options);
@@ -234,7 +236,7 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
         await stop("signaling");
         return;
       }
-      const result = await sendStart({ environmentId, input: { threadId, offer } });
+      const result = await sendStart({ environmentId, input: { threadId, offer, language } });
       if (result._tag === "Failure") {
         if (call.closed) return;
         const cause = result.cause.reasons.find((reason) => reason._tag === "Fail");

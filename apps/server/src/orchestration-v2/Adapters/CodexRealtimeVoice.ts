@@ -1,11 +1,10 @@
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind, VoiceOperationError } from "@t3tools/contracts";
 import type { CodexAppServerClient } from "effect-codex-app-server/client";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-
-export const ENABLE_CODEX_REALTIME_VOICE_ENV = "T3CODE_EXPERIMENTAL_CODEX_VOICE";
 
 interface PendingCall {
   readonly answer: Deferred.Deferred<string>;
@@ -21,10 +20,83 @@ const protocolError = (detail: string) =>
     detail,
   });
 
+const responsePolicy =
+  "Speak only when the user addresses you in this voice conversation, or when answering a request they made by voice. " +
+  "Do not greet proactively, narrate background activity, or speak responses to unrelated typed messages. " +
+  "Use the language the user speaks. Delegate work requiring Codex tools to the backing agent and use its result to answer the voice request.";
+
+function voicePrompt(language: string | undefined) {
+  return language === undefined
+    ? responsePolicy
+    : `${responsePolicy} Before the user's spoken language is clear, use the app language (${language}).`;
+}
+
 export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
   client: CodexAppServerClient["Service"],
 ) {
   const calls = new Map<string, PendingCall>();
+  const logVoiceEvent = (threadId: string, method: string, itemType?: string) =>
+    calls.has(threadId)
+      ? Effect.logInfo("codex.voice.handoff", { threadId, method, itemType })
+      : Effect.void;
+  yield* client.handleServerNotification("turn/started", ({ threadId }) =>
+    logVoiceEvent(threadId, "turn/started"),
+  );
+  yield* client.handleServerNotification("turn/completed", ({ threadId }) =>
+    logVoiceEvent(threadId, "turn/completed"),
+  );
+  yield* client.handleServerNotification("item/started", ({ threadId, item }) =>
+    logVoiceEvent(threadId, "item/started", item.type),
+  );
+  yield* client.handleServerNotification("item/completed", ({ threadId, item }) =>
+    logVoiceEvent(threadId, "item/completed", item.type),
+  );
+
+  const voiceSettings = new Map<string, Deferred.Deferred<void>>();
+  const confirmsVoicePolicy = Schema.is(
+    Schema.Struct({
+      approvalPolicy: Schema.Literal("untrusted"),
+      approvalsReviewer: Schema.Literal("user"),
+      sandbox: Schema.Struct({ type: Schema.Literal("readOnly") }),
+    }),
+  );
+
+  const prepareVoicePolicy = Effect.fn("CodexRealtimeVoice.prepareVoicePolicy")(
+    function* <E>(threadId: string, readPolicy: Effect.Effect<unknown, E>) {
+      const current = yield* readPolicy;
+      if (confirmsVoicePolicy(current)) return;
+      const ready = yield* Deferred.make<void>();
+      voiceSettings.set(threadId, ready);
+      yield* client.raw
+        .request("thread/settings/update", {
+          threadId,
+          approvalPolicy: "untrusted",
+          approvalsReviewer: "user",
+          sandboxPolicy: { type: "readOnly" },
+        })
+        .pipe(
+          Effect.andThen(Deferred.await(ready)),
+          Effect.timeout("4 seconds"),
+          Effect.ensuring(Effect.sync(() => voiceSettings.delete(threadId))),
+        );
+    },
+    Effect.mapError(() => new VoiceOperationError({ reason: "runtime-policy" })),
+  );
+
+  yield* client.handleServerNotification("thread/settings/updated", (payload) =>
+    Effect.suspend(() => {
+      const pending = voiceSettings.get(payload.threadId);
+      const settings = payload.threadSettings;
+      return pending !== undefined &&
+        confirmsVoicePolicy({
+          ...settings,
+          sandbox: settings.sandboxPolicy,
+        })
+        ? Deferred.succeed(pending, undefined).pipe(Effect.asVoid)
+        : Effect.void;
+    }),
+  );
+
   const finish = Effect.fn("CodexRealtimeVoice.finish")(function* (
     threadId: string,
     status: "closed" | "error",
@@ -153,6 +225,12 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
           transport: { type: "webrtc", sdp: offer },
           outputModality: "audio",
           version: "v3",
+          ...(input === undefined
+            ? {}
+            : {
+                prompt: voicePrompt(input.language),
+                delegationAckFiller: false,
+              }),
         })
         .pipe(
           Effect.andThen(Deferred.await(call.answer)),
@@ -171,6 +249,8 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
 
   return {
     start,
+    prepareVoicePolicy,
+    logVoiceEvent,
     isActive: (threadId: string) => calls.has(threadId),
     inputFor: (threadId: string) => calls.get(threadId)?.input,
     closeForPolicyChange: (threadId: string) =>
@@ -182,3 +262,23 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
       }),
   };
 });
+
+// JSON-RPC keeps audio signaling and transcript messages on realtime methods.
+// Preserve their metadata while withholding their payload.
+export function redactProtocolEvent<
+  T extends { readonly stage: string; readonly payload: unknown },
+>(event: T) {
+  if (
+    event.stage !== "decoded" ||
+    typeof event.payload !== "object" ||
+    event.payload === null ||
+    !("method" in event.payload) ||
+    typeof event.payload.method !== "string" ||
+    !event.payload.method.startsWith("thread/realtime/")
+  )
+    return event;
+  return { ...event, payload: { method: event.payload.method } };
+}
+
+// Codex carries delegated speech and the transcript tail in ordinary turn items.
+export const isPrivateText = (text: string) => text.includes("<realtime_delegation>");

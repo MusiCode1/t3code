@@ -1,3 +1,4 @@
+import { codexVoiceFlag } from "../../environment/ExperimentalVoice.ts";
 import { pipe } from "effect/Function";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
@@ -673,7 +674,7 @@ function codexMcpAppResourceUri(item: CodexDynamicToolItem): string | undefined 
 
 const CODEX_IMAGE_DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i;
 
-export function codexDynamicToolOutput(
+function codexDynamicToolOutput(
   item: Extract<CodexDynamicToolItem, { readonly type: "dynamicToolCall" }>,
 ): unknown | undefined {
   if (item.contentItems !== null && item.contentItems !== undefined) {
@@ -1474,9 +1475,19 @@ function failureResetAt(
   );
 }
 
+type CodexSteerUpdate = Extract<
+  ProviderAdapter.ProviderAdapterV2Event,
+  { readonly type: "steer.updated" }
+>;
+
 interface ActiveCodexTurnContext {
   voiceInputItems?: Set<string>;
   promptPending?: boolean;
+  /**
+   * Steers Codex acknowledged but has not recorded, by the client id sent with each.
+   * Stop can drop one after the acknowledgement, so only its user message item proves delivery.
+   */
+  pendingSteers?: Map<string, CodexSteerUpdate>;
   hookStopReason?: string;
   appliedServiceTier?: string;
   capacityRetryAttempt?: number;
@@ -2014,7 +2025,9 @@ export function makeCodexAppServerProtocolLogger(input: {
           protocol: "codex.app-server",
           kind: "protocol",
           providerSessionId: input.providerSessionId,
-          event: redactCodexProtocolValue(boundProviderEventForLogging(event)),
+          event: redactCodexProtocolValue(
+            boundProviderEventForLogging(CodexRealtimeVoice.redactProtocolEvent(event)),
+          ),
         },
         threadId,
       )
@@ -2030,7 +2043,7 @@ function redactCodexProtocolValue(value: unknown): unknown {
     if (typeof value !== "string") {
       return value;
     }
-    if (/^Bearer\s+/i.test(value)) {
+    if (/^Bearer\s+/i.test(value) || CodexRealtimeVoice.isPrivateText(value)) {
       return "[REDACTED]";
     }
     const trimmed = value.trim();
@@ -2137,15 +2150,10 @@ export const layerAppServerClientFactory: Layer.Layer<
         yield* Effect.acquireRelease(Effect.sync(portDiscovery.trackAgent), (release) =>
           Effect.sync(release),
         );
-        const voiceEnabled =
-          (yield* HostProcess.Environment)[CodexRealtimeVoice.ENABLE_CODEX_REALTIME_VOICE_ENV] ===
-          "1";
-        const protocolLogger = voiceEnabled
-          ? undefined
-          : makeCodexAppServerProtocolLogger({
-              nativeEventLogger,
-              providerSessionId: input.providerSessionId,
-            });
+        const protocolLogger = makeCodexAppServerProtocolLogger({
+          nativeEventLogger,
+          providerSessionId: input.providerSessionId,
+        });
         const clientOptions: CodexClient.CodexAppServerClientOptions =
           protocolLogger === undefined
             ? {}
@@ -2257,18 +2265,30 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   // The elicitation handler shows T3 Code's own requests and passes on the person's answer to each.
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
+  const gatewaySignInRequired = (threadId: ThreadId, server: string) =>
+    mcpSessions
+      .read(threadId)
+      .pipe(
+        Effect.flatMap((session) =>
+          session?.gatewaySignInRequired === undefined
+            ? Effect.succeed(false)
+            : session.gatewaySignInRequired(server),
+        ),
+      );
   const readMcpSession = (threadId: ThreadId | null) =>
     threadId === null ? Effect.undefined : mcpSessions.read(threadId);
   const { clientFactory, digest, fileSystem, idAllocator, serverConfig } = adapterOptions;
   const continuationRequests = adapterOptions.continuationRequests;
   // Codex restarts a thread's MCP servers on each resume, and an idle thread or app-server
   // is released after minutes, so a server that keeps failing would repeat its notice.
+  const voiceEnabled = (yield* HostProcess.Environment)[codexVoiceFlag] === "1";
   const shownMcpStartupFailures = new Map<string, Map<string, string>>();
 
   return ProviderAdapter.ProviderAdapterV2.of({
     instanceId: adapterOptions.instanceId,
     driver: CODEX_PROVIDER,
     checksVersionAtHandshake: adapterOptions.compatibility !== undefined,
+    supportsRealtimeVoice: voiceEnabled,
     getCapabilities: Effect.fn("CodexAdapterV2.getCapabilities")(function () {
       return Effect.succeed(CodexProviderCapabilitiesV2);
     }),
@@ -2299,28 +2319,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           settings: resolvedRuntime?.config ?? adapterOptions.settings,
           environment: resolvedRuntime?.environment ?? adapterOptions.environment,
         });
-        const voiceEnabled =
-          (yield* HostProcess.Environment)[CodexRealtimeVoice.ENABLE_CODEX_REALTIME_VOICE_ENV] ===
-          "1";
         const voice = voiceEnabled ? yield* CodexRealtimeVoice.register(client) : undefined;
-        const logVoiceEvent = (threadId: string, method: string, itemType?: string) =>
-          voice?.isActive(threadId) === true
-            ? Effect.logInfo("codex.voice.handoff", { threadId, method, itemType })
-            : Effect.void;
-        if (voice !== undefined) {
-          yield* client.handleServerNotification("turn/started", ({ threadId }) =>
-            logVoiceEvent(threadId, "turn/started"),
-          );
-          yield* client.handleServerNotification("turn/completed", ({ threadId }) =>
-            logVoiceEvent(threadId, "turn/completed"),
-          );
-          yield* client.handleServerNotification("item/started", ({ threadId, item }) =>
-            logVoiceEvent(threadId, "item/started", item.type),
-          );
-          yield* client.handleServerNotification("item/completed", ({ threadId, item }) =>
-            logVoiceEvent(threadId, "item/completed", item.type),
-          );
-        }
+        const logVoiceEvent = voice?.logVoiceEvent ?? (() => Effect.void);
         const codexZone = codexTimeZone(resolvedRuntime?.environment ?? adapterOptions.environment);
         const additionalContextByThread = yield* Ref.make(
           new Map<string, NonNullable<CodexTurnStartParams["additionalContext"]>>(),
@@ -2540,6 +2540,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
               readonly hasPrompt?: boolean;
               readonly waitForTextAck?: boolean;
+              readonly startSent?: boolean;
             }
           >(),
         );
@@ -2580,7 +2581,6 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           );
         };
         /** Codex acceptForSession covers only the exact command or patch, not future commands. */
-        const voiceSettings = new Map<string, Deferred.Deferred<void>>();
         const sessionApprovals = new Map<
           string,
           { readonly runtimeMode: RuntimeMode; readonly kinds: Set<ProviderRequestKind> }
@@ -2739,6 +2739,17 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         const emitProviderEvent = (event: ProviderAdapter.ProviderAdapterV2Event) =>
           Queue.offer(events, event).pipe(Effect.asVoid);
+
+        // A steer left pending when its turn ends was never read; the orchestrator sends it next.
+        const markSteerRecorded = (
+          context: ActiveCodexTurnContext,
+          clientId: string | null | undefined,
+        ) => {
+          const steer = clientId == null ? undefined : context.pendingSteers?.get(clientId);
+          if (clientId == null || steer === undefined) return Effect.void;
+          context.pendingSteers?.delete(clientId);
+          return emitProviderEvent({ ...steer, status: "completed", atPromptStart: true });
+        };
 
         // Every Codex thread shares this session, so a phase names the one thread it describes.
         // Once a turn opens Codex may answer without its servers, so only a thread still
@@ -2920,6 +2931,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             for (const [name, failure] of failures) {
               if (shown.get(name) === failure.message) continue;
               shown.set(name, failure.message);
+              // A server T3 relays fails its handshake when T3 must sign it in again; Codex can't
+              // tell that from any other failure, so the gateway says.
+              const signIn =
+                failure.signIn || (yield* gatewaySignInRequired(context.projectionThreadId, name));
               const nativeItemId = `mcp-startup-failed:${context.providerTurnId}:${name}`;
               const { ordinal, startedAt } = yield* resolveItemPosition(context, nativeItemId);
               yield* emitProviderEvent({
@@ -2942,7 +2957,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   status: "completed",
                   title: `MCP server ${name} failed to start`,
                   message: failure.message,
-                  ...(failure.signIn ? { mcpSignIn: { server: name } } : {}),
+                  ...(signIn ? { mcpSignIn: { server: name } } : {}),
                   startedAt,
                   completedAt: startedAt,
                   updatedAt: startedAt,
@@ -3063,6 +3078,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             updated.set(input.nativeTurnId, context);
             return updated;
           });
+          if (nativeThreadId != null) {
+            yield* Ref.update(pendingRootTurns, (current) => {
+              if (current.get(nativeThreadId)?.turnInput !== input.turnInput) return current;
+              const updated = new Map(current);
+              updated.delete(nativeThreadId);
+              return updated;
+            });
+          }
           if (continuation !== undefined && nativeThreadId != null) {
             capacityContinuations.delete(nativeThreadId);
           }
@@ -4685,56 +4708,66 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             nativeStartedAt,
           );
           const runId = context.projectionRunId;
-          const messageId = idAllocator.derive.messageFromProviderItem({
-            driver: CODEX_PROVIDER,
-            nativeItemId: item.id,
-          });
-          const common = {
-            threadId: context.projectionThreadId,
-            runId,
-            nodeId: context.rootNodeId,
-            createdBy: "user" as const,
-            creationSource: "provider" as const,
-            text: handoff.text,
-            attachments: [],
-            updatedAt: startedAt,
-          };
-          yield* emitProviderEvent({
-            type: "message.updated",
-            driver: CODEX_PROVIDER,
-            message: {
-              ...common,
-              id: messageId,
-              role: "user",
-              voiceSource: "handoff",
-              streaming: false,
-              createdAt: startedAt,
-            },
-          });
-          yield* emitProviderEvent({
-            type: "turn_item.updated",
-            driver: CODEX_PROVIDER,
-            turnItem: {
-              ...common,
-              id: idAllocator.derive.turnItemFromProviderItem({
+          const write = Effect.fnUntraced(function* (
+            existing?: ProviderAdapter.VoiceTranscriptIdentity,
+          ) {
+            const messageId =
+              existing?.messageId ??
+              idAllocator.derive.messageFromProviderItem({
                 driver: CODEX_PROVIDER,
                 nativeItemId: item.id,
-              }),
-              type: "user_message",
-              voiceSource: "handoff",
-              inputIntent: "steer",
-              messageId,
-              providerThreadId: context.providerThread.id,
-              providerTurnId: context.providerTurnId,
-              nativeItemRef: codexNativeItemRef(item.id),
-              parentItemId: null,
-              ordinal,
-              status: "completed",
-              title: null,
-              startedAt,
-              completedAt: startedAt,
-            },
+              });
+            const common = {
+              threadId: context.projectionThreadId,
+              runId,
+              nodeId: context.rootNodeId,
+              createdBy: "user" as const,
+              creationSource: "provider" as const,
+              text: handoff.text,
+              attachments: [],
+              updatedAt: startedAt,
+            };
+            yield* emitProviderEvent({
+              type: "message.updated",
+              driver: CODEX_PROVIDER,
+              message: {
+                ...common,
+                id: messageId,
+                role: "user",
+                voiceSource: "handoff",
+                streaming: false,
+                createdAt: startedAt,
+              },
+            });
+            yield* emitProviderEvent({
+              type: "turn_item.updated",
+              driver: CODEX_PROVIDER,
+              turnItem: {
+                ...common,
+                id:
+                  existing?.turnItemId ??
+                  idAllocator.derive.turnItemFromProviderItem({
+                    driver: CODEX_PROVIDER,
+                    nativeItemId: item.id,
+                  }),
+                type: "user_message",
+                voiceSource: "handoff",
+                inputIntent: "steer",
+                messageId,
+                providerThreadId: context.providerThread.id,
+                providerTurnId: context.providerTurnId,
+                nativeItemRef: codexNativeItemRef(item.id),
+                parentItemId: null,
+                ordinal,
+                status: "completed",
+                title: null,
+                startedAt,
+                completedAt: startedAt,
+              },
+            });
           });
+          const reconcile = voice?.inputFor(nativeThread)?.reconcileUserTranscript;
+          yield* reconcile ? reconcile(handoff.text, write, () => true) : write();
           (context.voiceInputItems ??= new Set()).add(item.id);
         });
 
@@ -5824,51 +5857,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           }).pipe(Effect.orDie),
         );
 
-        const confirmsVoicePolicy = Schema.is(
-          Schema.Struct({
-            approvalPolicy: Schema.Literal("untrusted"),
-            approvalsReviewer: Schema.Literal("user"),
-            sandbox: Schema.Struct({ type: Schema.Literal("readOnly") }),
-          }),
-        );
-
-        const prepareVoicePolicy = Effect.fn("CodexAdapterV2.prepareVoicePolicy")(function* (
-          threadId: string,
-        ) {
-          const readPolicy = client.raw.request("thread/resume", { threadId, excludeTurns: true });
-          const current = yield* readPolicy.pipe(withAppServerDeadline("thread/resume"));
-          if (confirmsVoicePolicy(current)) return;
-          const ready = yield* Deferred.make<void>();
-          voiceSettings.set(threadId, ready);
-          yield* client.raw
-            .request("thread/settings/update", {
-              threadId,
-              approvalPolicy: "untrusted",
-              approvalsReviewer: "user",
-              sandboxPolicy: { type: "readOnly" },
-            })
-            .pipe(
-              Effect.andThen(Deferred.await(ready)),
-              Effect.timeout("4 seconds"),
-              Effect.ensuring(Effect.sync(() => voiceSettings.delete(threadId))),
-            );
-        });
-
         yield* client.handleServerNotification("thread/settings/updated", (payload) =>
           Effect.sync(() => reroutedThreads.delete(payload.threadId)).pipe(
-            Effect.andThen(
-              Effect.suspend(() => {
-                const pending = voiceSettings.get(payload.threadId);
-                const settings = payload.threadSettings;
-                return pending !== undefined &&
-                  confirmsVoicePolicy({
-                    ...settings,
-                    sandbox: settings.sandboxPolicy,
-                  })
-                  ? Deferred.succeed(pending, undefined).pipe(Effect.asVoid)
-                  : Effect.void;
-              }),
-            ),
             Effect.andThen(
               updateSubagentSelection(
                 payload.threadId,
@@ -5953,16 +5943,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               return;
             }
             const pendingRootTurn = (yield* Ref.get(pendingRootTurns)).get(payload.threadId);
-            if (pendingRootTurn !== undefined && pendingRootTurn.waitForTextAck !== true) {
+            if (pendingRootTurn?.startSent === true && pendingRootTurn.waitForTextAck !== true) {
               yield* registerRootTurn({
                 ...pendingRootTurn,
                 nativeTurnId: payload.turn.id,
                 startedAt: codexTimestamp(payload.turn.startedAt),
-              });
-              yield* Ref.update(pendingRootTurns, (current) => {
-                const updated = new Map(current);
-                updated.delete(payload.threadId);
-                return updated;
               });
               return;
             }
@@ -6285,6 +6270,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
             if (payload.item.type === "userMessage") {
               context.promptPending = false;
+              yield* markSteerRecorded(context, payload.item.clientId);
               if (
                 !(yield* emitSubagentUserMessage(
                   context,
@@ -6476,6 +6462,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
             if (payload.item.type === "userMessage") {
               context.promptPending = false;
+              yield* markSteerRecorded(context, payload.item.clientId);
               if (!(yield* emitSubagentUserMessage(context, payload.item))) {
                 yield* emitRootVoiceInput(context, payload.item);
               }
@@ -8683,6 +8670,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             });
             const pendingTurn = {
               turnInput,
+              startSent: false,
               hasPrompt: codexInput.length > 0,
               waitForTextAck: voice?.inputFor(threadId) !== undefined,
             };
@@ -8703,6 +8691,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               ...(yield* Ref.get(settledTurns)),
               ...(yield* Ref.get(activeTurns)),
             ]);
+            pendingTurn.startSent = true;
             const started = yield* client
               .request("turn/start", turnStartParams)
               .pipe(withAppServerDeadline("turn/start"));
@@ -8733,10 +8722,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           },
           (effect, turnInput) =>
             effect.pipe(
-              Effect.ensuring(
+              Effect.onExit((exit) =>
                 Effect.flatMap(getNativeThreadId(turnInput.providerThread), (threadId) =>
                   Ref.update(pendingRootTurns, (current) => {
-                    if (current.get(threadId)?.turnInput !== turnInput) return current;
+                    const pending = current.get(threadId);
+                    if (pending?.turnInput !== turnInput) return current;
+                    // Codex may have accepted an interrupted turn/start; its late turn/started
+                    // must still register as this root turn so Stop can reach it.
+                    if (pending.startSent === true && Exit.hasInterrupts(exit)) return current;
                     const updated = new Map(current);
                     updated.delete(threadId);
                     return updated;
@@ -9057,8 +9050,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     yield* ensureInitialized.pipe(
                       Effect.mapError(() => toProtocolError("Codex voice initialization failed.")),
                     );
-                    yield* prepareVoicePolicy(nativeThreadId).pipe(
-                      Effect.mapError(() => new VoiceOperationError({ reason: "runtime-policy" })),
+                    yield* voice.prepareVoicePolicy(
+                      nativeThreadId,
+                      client.raw
+                        .request("thread/resume", { threadId: nativeThreadId, excludeTurns: true })
+                        .pipe(withAppServerDeadline("thread/resume")),
                     );
                     sessionApprovals.delete(nativeThreadId);
                     if (yield* findActiveTurnByNativeThreadId(nativeThreadId)) {
@@ -9407,17 +9403,40 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const unsentNotes = (turnInput.appContext ?? []).filter(
                 (entry) => sentContext?.[entry.key]?.value !== entry.text,
               );
-              yield* client.request("turn/steer", {
-                expectedTurnId: activeTurn.nativeTurnId,
-                input: [
-                  ...unsentNotes.map((entry) => ({
-                    type: "text" as const,
-                    text: `<external_${entry.key}>${entry.text}</external_${entry.key}>`,
-                  })),
-                  ...codexInput,
-                ],
-                threadId,
-              });
+              // Register before sending: Codex can record the steer before it answers the request.
+              const clientUserMessageId = turnInput.message.messageId;
+              const pendingSteers = (activeTurn.pendingSteers ??= new Map());
+              const pendingSteer = {
+                type: "steer.updated",
+                driver: CODEX_PROVIDER,
+                threadId: turnInput.threadId,
+                runId: turnInput.runId,
+                messageId: turnInput.message.messageId,
+                status: "pending",
+              } satisfies CodexSteerUpdate;
+              pendingSteers.set(clientUserMessageId, pendingSteer);
+              yield* emitProviderEvent(pendingSteer);
+              yield* client
+                .request("turn/steer", {
+                  clientUserMessageId,
+                  expectedTurnId: activeTurn.nativeTurnId,
+                  input: [
+                    ...unsentNotes.map((entry) => ({
+                      type: "text" as const,
+                      text: `<external_${entry.key}>${entry.text}</external_${entry.key}>`,
+                    })),
+                    ...codexInput,
+                  ],
+                  threadId,
+                })
+                .pipe(
+                  // A steer Codex did not take is not waiting to be read; the caller handles the failure.
+                  Effect.onError(() =>
+                    pendingSteers.delete(clientUserMessageId)
+                      ? emitProviderEvent({ ...pendingSteer, status: "completed" })
+                      : Effect.void,
+                  ),
+                );
               if (unsentNotes.length > 0) {
                 yield* Ref.update(additionalContextByThread, (current) => {
                   const next = new Map(current);
@@ -10042,6 +10061,20 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ),
           mcpApps,
           mcpSignIn: {
+            // Codex reconnects every loaded thread's servers from their config, the thread-level
+            // gateway entries included.
+            reconnect: Effect.fn("CodexAdapterV2.mcpSignIn.reconnect")(function* ({ server }) {
+              yield* ensureInitialized.pipe(
+                Effect.andThen(client.request("config/mcpServer/reload", undefined)),
+                Effect.mapError(
+                  () =>
+                    new ProviderMcpSignInError({
+                      server,
+                      detail: `Signed in, but ${server} didn't reconnect. Restart the agent session to use it.`,
+                    }),
+                ),
+              );
+            }),
             start: Effect.fn("CodexAdapterV2.mcpSignIn.start")(
               function* ({ providerThread, server }) {
                 const threadId = yield* getNativeThreadId(providerThread);

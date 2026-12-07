@@ -456,9 +456,19 @@ describe("orchestrator replay recovery", () => {
               transport: { type: "webrtc", sdp: "test-offer" },
               outputModality: "audio",
               version: "v3",
+              prompt:
+                "Speak only when the user addresses you in this voice conversation, or when answering a request they made by voice. " +
+                "Do not greet proactively, narrate background activity, or speak responses to unrelated typed messages. " +
+                "Use the language the user speaks. Delegate work requiring Codex tools to the backing agent and use its result to answer the voice request. " +
+                "Before the user's spoken language is clear, use the app language (es).",
+              delegationAckFiller: false,
             }),
             response(startRequestId, {}),
             notification("thread/realtime/sdp", { sdp: "test-answer" }),
+            notification("thread/realtime/transcript/done", {
+              role: "user",
+              text: "Can you hear me?",
+            }),
             notification("thread/realtime/transcript/done", {
               role: "user",
               text: "Count the sample files",
@@ -564,7 +574,7 @@ describe("orchestrator replay recovery", () => {
             Stream.runHead,
             Effect.forkScoped,
           );
-          const call = yield* service.start({ threadId, offer: "test-offer" });
+          const call = yield* service.start({ threadId, offer: "test-offer", language: "es" });
           assert.equal(call.answer, "test-answer");
           assert.isTrue(yield* Effect.promise(() => gate.waitForReached("first-voice-turn")));
           yield* TestClock.adjust("121 seconds");
@@ -622,6 +632,10 @@ describe("orchestrator replay recovery", () => {
           );
           assert.lengthOf(
             projection.messages.filter((message) => message.voiceSource === "conversation"),
+            1,
+          );
+          assert.lengthOf(
+            projection.messages.filter((message) => message.text === "Count the sample files"),
             1,
           );
           const transcriptItems = projection.turnItems.filter(
