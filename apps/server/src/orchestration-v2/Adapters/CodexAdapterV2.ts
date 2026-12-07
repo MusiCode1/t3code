@@ -5949,10 +5949,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               return;
             }
             const pendingRootTurn = (yield* Ref.get(pendingRootTurns)).get(payload.threadId);
+            const textAck = pendingRootTurn?.startSent ? pendingRootTurn.textAckDone : undefined;
+            const textStartDone =
+              textAck !== undefined && !(yield* Deferred.isDone(textAck)) ? textAck : undefined;
             if (
               pendingRootTurn !== undefined &&
-              (voice === undefined ||
-                (pendingRootTurn.startSent && pendingRootTurn.textAckDone === undefined))
+              (voice === undefined || (pendingRootTurn.startSent && textStartDone === undefined))
             ) {
               yield* registerRootTurn({
                 ...pendingRootTurn,
@@ -5992,16 +5994,18 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const orphanGoal =
               root && goalsByNativeThread.get(payload.threadId)?.status === "active";
             const voiceInput = voice?.inputFor(payload.threadId);
-            if (root && !explicitStop && voiceInput !== undefined) {
+            if (
+              !explicitStop &&
+              (textStartDone !== undefined || (root && voiceInput !== undefined))
+            ) {
               const startedAt = codexTimestamp(payload.turn.startedAt);
               const gated = yield* voiceTurns.begin({
                 nativeThreadId: payload.threadId,
                 nativeTurnId: payload.turn.id,
-                ...(pendingRootTurn?.startSent && pendingRootTurn.textAckDone !== undefined
-                  ? { textStartDone: pendingRootTurn.textAckDone }
-                  : {}),
-                adopt: (item, isCurrent) =>
-                  voiceInput
+                ...(textStartDone === undefined ? {} : { textStartDone }),
+                adopt: (item, isCurrent) => {
+                  if (voiceInput === undefined) return Effect.succeed(false);
+                  return voiceInput
                     .adoptHandoff({
                       nativeTurnId: payload.turn.id,
                       nativeItemId: item.id,
@@ -6022,7 +6026,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                           Effect.map((turns) => turns.has(payload.turn.id)),
                         ),
                       ),
-                    ),
+                    );
+                },
                 reject: orphanGoal
                   ? interruptOrphanGoal(payload.threadId, payload.turn.id)
                   : Effect.void,

@@ -844,7 +844,7 @@ function withConfigReadBeforeTurnStart(
       const exchanges: Array<readonly [string, unknown, unknown]> = [];
       const isThreadRequest =
         frame.method === "thread/start" ||
-        frame.method === "thread/resume" ||
+        (frame.method === "thread/resume" && entry.label !== "voice policy probe") ||
         frame.method === "thread/fork";
       if (frame.method === "config/read") transcriptReads += 1;
       else if (isThreadRequest && transcriptReads > 0) transcriptReads -= 1;
@@ -4484,6 +4484,104 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           assert.equal(harness.terminalEvents()[0]?.failure?.message, error.message);
         }
       }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "completes text when Live closes before turn/started and the start reply is delayed",
+    () =>
+      Effect.gen(function* () {
+        const nativeThreadId = "voice-closes-during-text";
+        const nativeTurnId = "text-turn";
+        const preamble = codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "work" });
+        const [textStart, textReply, textStarted] = preamble.slice(5);
+        const request = (id: number, method: string, params: object, label?: string) =>
+          ({
+            type: "expect_outbound",
+            frame: { id, method, params },
+            ...(label ? { label } : {}),
+          }) as const;
+        const response = (id: number, result: object) =>
+          ({ type: "emit_inbound", frame: { id, result } }) as const;
+        const notify = (method: string, params: object = {}) =>
+          ({
+            type: "emit_inbound",
+            frame: { method, params: { threadId: nativeThreadId, ...params } },
+          }) as const;
+        const harness = yield* makeCodexReplayHarness(
+          makeCodexReplayTranscript({
+            scenario: "voice-closes-during-text",
+            entries: [
+              ...preamble.slice(0, 5),
+              request(
+                3,
+                "thread/resume",
+                { threadId: nativeThreadId, excludeTurns: true },
+                "voice policy probe",
+              ),
+              response(3, {
+                approvalPolicy: "untrusted",
+                approvalsReviewer: "user",
+                sandbox: { type: "readOnly" },
+              }),
+              request(4, "thread/realtime/start", {
+                threadId: nativeThreadId,
+                transport: { type: "webrtc", sdp: "test-offer" },
+                outputModality: "audio",
+                version: "v3",
+                prompt:
+                  "Speak only when the user addresses you in this voice conversation, or when answering a request they made by voice. " +
+                  "Do not greet proactively, narrate background activity, or speak responses to unrelated typed messages. " +
+                  "Use the language the user speaks. Delegate work requiring Codex tools to the backing agent and use its result to answer the voice request.",
+                delegationAckFiller: false,
+              }),
+              response(4, {}),
+              notify("thread/realtime/sdp", { sdp: "test-answer" }),
+              withReplayRequestId(textStart!, 5),
+              notify("thread/realtime/closed"),
+              textStarted!,
+              notify("turn/completed", {
+                turn: makeCodexReplayTurn({ id: nativeTurnId, status: "completed" }),
+              }),
+              withReplayRequestId(textReply!, 5),
+            ],
+          }),
+        );
+        assert.isDefined(harness.runtime.realtimeVoice);
+        const call = yield* harness.runtime.realtimeVoice!.start({
+          providerThread: harness.providerThread,
+          offer: "test-offer",
+          callId: "voice-call",
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          adoptHandoff: () => Effect.die("unexpected voice adoption"),
+          persistTranscript: () => Effect.void,
+        });
+        assert.equal(call.answer, "test-answer");
+        yield* harness.runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("text-attempt"),
+            text: "work",
+          }),
+        );
+        assert.equal(yield* call.awaitTerminal, "closed");
+        yield* TestClock.adjust("1 millis");
+        assert.deepEqual(
+          harness.terminalEvents().map((event) => event.status),
+          ["completed"],
+        );
+      }).pipe(
+        Effect.provideService(HostProcess.Environment, { T3CODE_EXPERIMENTAL_CODEX_VOICE: "1" }),
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
