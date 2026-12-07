@@ -92,11 +92,12 @@ jobs:
 
       - name: Build standalone release APK
         working-directory: apps/mobile/android
+        timeout-minutes: 45
         run: >-
           ./gradlew :app:assembleRelease
           -PreactNativeArchitectures=arm64-v8a
           --no-daemon --max-workers=2 --stacktrace
-          "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g"
+          "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
 
       - name: Report runner resources after a failed build
         if: failure()
