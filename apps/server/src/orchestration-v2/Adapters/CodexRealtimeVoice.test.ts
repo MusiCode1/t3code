@@ -10,7 +10,7 @@ import * as Replay from "effect-codex-app-server/replay";
 import * as Voice from "./CodexRealtimeVoice.ts";
 
 const threadId = "test-thread";
-const expectOutbound = (frame: unknown) => ({ type: "expect_outbound" as const, frame });
+const expectOutbound = <T>(frame: T) => ({ type: "expect_outbound" as const, frame });
 const inbound = (frame: unknown) => ({ type: "emit_inbound" as const, frame });
 const start = expectOutbound({
   id: 1,
@@ -31,15 +31,21 @@ const stop = [
   inbound({ id: 2, result: {} }),
 ];
 
-const setup = (entries: ReadonlyArray<Replay.CodexAppServerReplayEntry>) =>
+const setup = (
+  entries: ReadonlyArray<Replay.CodexAppServerReplayEntry>,
+  options?: Parameters<typeof Replay.makeReplayDriver>[1],
+) =>
   Effect.gen(function* () {
-    const driver = yield* Replay.makeReplayDriver({
-      provider: "codex",
-      protocol: "codex.app-server",
-      version: "test",
-      scenario: "realtime-voice",
-      entries,
-    });
+    const driver = yield* Replay.makeReplayDriver(
+      {
+        provider: "codex",
+        protocol: "codex.app-server",
+        version: "test",
+        scenario: "realtime-voice",
+        entries,
+      },
+      options,
+    );
     const context = yield* Effect.scope.pipe(
       Effect.flatMap((scope) => Layer.buildWithScope(Replay.layerReplayWithDriver(driver), scope)),
     );
@@ -112,5 +118,62 @@ it.effect("stops when the provider acknowledges start but omits SDP", () =>
     expect(result._tag).toBe("Failure");
     expect(voice.isActive(threadId)).toBe(false);
     expect(yield* Ref.get(driver.state)).toEqual({ cursor: 5, failure: null });
+  }),
+);
+
+it.effect.each([
+  { label: "a late closed notification", staleSignaling: false },
+  { label: "a late error, SDP, and closed notification", staleSignaling: true },
+])("allows another offer despite $label from an unconfirmed stop", ({ staleSignaling }) =>
+  Effect.gen(function* () {
+    const stopAck = yield* Deferred.make<void>();
+    const { voice, driver } = yield* setup(
+      [
+        start,
+        ack,
+        sdp,
+        stop[0]!,
+        { ...stop[2]!, label: "first-stop-ack" },
+        expectOutbound({ ...start.frame, id: 3 }),
+        inbound({ id: 3, result: {} }),
+        ...(staleSignaling
+          ? [
+              inbound({
+                method: "thread/realtime/error",
+                params: { threadId, message: "old transport error" },
+              }),
+              sdp,
+            ]
+          : []),
+        inbound({ method: "thread/realtime/sdp", params: { threadId, sdp: "second-answer" } }),
+        closed,
+        expectOutbound({ id: 4, method: "thread/realtime/stop", params: { threadId } }),
+        closed,
+        inbound({ id: 4, result: {} }),
+      ],
+      {
+        beforeEmitInbound: (entry) =>
+          entry.label === "first-stop-ack"
+            ? Deferred.succeed(stopAck, undefined).pipe(Effect.asVoid)
+            : Effect.void,
+      },
+    );
+    const first = yield* Effect.scoped(voice.start(threadId, "test-offer")).pipe(Effect.forkScoped);
+    yield* Deferred.await(stopAck);
+    yield* TestClock.adjust("4 seconds");
+    yield* Fiber.join(first);
+    expect(voice.isActive(threadId)).toBe(false);
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const second = yield* voice.start(threadId, "test-offer");
+        expect(second.answer).toBe("second-answer");
+        yield* TestClock.adjust("1 millis");
+        expect(voice.isActive(threadId)).toBe(true);
+      }),
+    );
+    expect(yield* Ref.get(driver.state)).toEqual({
+      cursor: staleSignaling ? 14 : 12,
+      failure: null,
+    });
   }),
 );

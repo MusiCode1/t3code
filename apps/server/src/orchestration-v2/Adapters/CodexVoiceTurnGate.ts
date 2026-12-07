@@ -31,6 +31,8 @@ export function makeCodexVoiceTurnGate(scope: Scope.Scope) {
     readonly nativeTurnId: string;
     readonly adopt: (item: VoiceHandoffItem, isCurrent: () => boolean) => Effect.Effect<boolean>;
     readonly reject: Effect.Effect<void>;
+    /** Settles when a concurrent turn/start can no longer claim this candidate. */
+    readonly textStartDone?: Deferred.Deferred<void>;
   }) {
     if (turns.has(input.nativeTurnId)) return true;
     if (turns.size >= maxPendingTurns) return false;
@@ -62,15 +64,20 @@ export function makeCodexVoiceTurnGate(scope: Scope.Scope) {
         adopted = true;
       } else if (owner?.item) {
         adopted = isCurrent() && (yield* input.adopt(owner.item, isCurrent));
-        if (!adopted) {
-          const text = yield* Deferred.await(candidate.textOwner).pipe(
-            Effect.timeout(deadline),
-            Effect.orElseSucceed(() => null),
-          );
-          if (text !== null) {
-            yield* text;
-            adopted = true;
-          }
+      }
+      if (
+        !adopted &&
+        (input.textStartDone !== undefined || (owner?.kind === "voice" && owner.item !== null))
+      ) {
+        const text = yield* Effect.race(
+          Deferred.await(candidate.textOwner),
+          input.textStartDone === undefined
+            ? Effect.sleep(deadline).pipe(Effect.as(null))
+            : Deferred.await(input.textStartDone).pipe(Effect.as(null)),
+        );
+        if (text !== null) {
+          yield* text;
+          adopted = true;
         }
       }
       yield* Deferred.succeed(candidate.registered, adopted);
@@ -105,6 +112,11 @@ export function makeCodexVoiceTurnGate(scope: Scope.Scope) {
     return true;
   });
 
+  const waitForCandidate = (candidate: Candidate | undefined) =>
+    candidate === undefined
+      ? Effect.void
+      : Deferred.await(candidate.registered).pipe(Effect.timeout(deadline), Effect.ignore);
+
   return {
     begin,
     claimText: (nativeTurnId: string, register: Effect.Effect<void>) =>
@@ -117,11 +129,13 @@ export function makeCodexVoiceTurnGate(scope: Scope.Scope) {
             );
       }),
     awaitRegistration: (nativeTurnId: string) =>
+      Effect.suspend(() => waitForCandidate(handoff(nativeTurnId))),
+    awaitThreadRegistration: (nativeThreadId: string) =>
       Effect.suspend(() => {
-        const candidate = handoff(nativeTurnId);
-        return candidate === undefined
-          ? Effect.void
-          : Deferred.await(candidate.registered).pipe(Effect.timeout(deadline), Effect.ignore);
+        const candidates = Array.from(turns.values()).filter(
+          (candidate) => candidate.nativeThreadId === nativeThreadId,
+        );
+        return candidates.length === 1 ? waitForCandidate(candidates[0]) : Effect.void;
       }),
     route: (input: {
       readonly nativeThreadId: string;

@@ -2539,8 +2539,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             {
               readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
               readonly hasPrompt?: boolean;
-              readonly waitForTextAck?: boolean;
-              readonly startSent?: boolean;
+              readonly textAckDone?: Deferred.Deferred<void>;
+              readonly startSent: boolean;
             }
           >(),
         );
@@ -5621,9 +5621,15 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         });
 
         const voiceTurns = makeCodexVoiceTurnGate(scope);
+        const awaitRequestTurn = (nativeTurnId: string) =>
+          voiceTurns
+            .awaitRegistration(nativeTurnId)
+            .pipe(Effect.andThen(awaitActiveTurn(nativeTurnId)));
         type TurnNotification = {
           readonly threadId: string;
-        } & ({ readonly turnId: string } | { readonly turn: { readonly id: string } });
+          readonly turnId?: string | null;
+          readonly turn?: { readonly id: string };
+        };
 
         const handleTurnNotification = <M extends CodexRpc.ServerNotificationMethod>(
           method: M,
@@ -5634,8 +5640,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           client.handleServerNotification(method, (payload) => {
             if (voice === undefined) return handler(payload);
             const notification = payload as TurnNotification;
-            const nativeTurnId =
-              "turnId" in notification ? notification.turnId : notification.turn.id;
+            const nativeTurnId = notification.turnId ?? notification.turn?.id;
+            if (nativeTurnId === undefined) return handler(payload);
             let evidence: { readonly id: string; readonly text: string } | null | undefined;
             if (method === "item/started" || method === "item/completed") {
               const { item } = payload as CodexRpc.ServerNotificationParamsByMethod[
@@ -5943,7 +5949,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               return;
             }
             const pendingRootTurn = (yield* Ref.get(pendingRootTurns)).get(payload.threadId);
-            if (pendingRootTurn?.startSent === true && pendingRootTurn.waitForTextAck !== true) {
+            const textAck = pendingRootTurn?.startSent ? pendingRootTurn.textAckDone : undefined;
+            const textStartDone =
+              textAck !== undefined && !(yield* Deferred.isDone(textAck)) ? textAck : undefined;
+            if (
+              pendingRootTurn !== undefined &&
+              (voice === undefined || (pendingRootTurn.startSent && textStartDone === undefined))
+            ) {
               yield* registerRootTurn({
                 ...pendingRootTurn,
                 nativeTurnId: payload.turn.id,
@@ -5982,13 +5994,18 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const orphanGoal =
               root && goalsByNativeThread.get(payload.threadId)?.status === "active";
             const voiceInput = voice?.inputFor(payload.threadId);
-            if (root && !explicitStop && voiceInput !== undefined) {
+            if (
+              !explicitStop &&
+              (textStartDone !== undefined || (root && voiceInput !== undefined))
+            ) {
               const startedAt = codexTimestamp(payload.turn.startedAt);
               const gated = yield* voiceTurns.begin({
                 nativeThreadId: payload.threadId,
                 nativeTurnId: payload.turn.id,
-                adopt: (item, isCurrent) =>
-                  voiceInput
+                ...(textStartDone === undefined ? {} : { textStartDone }),
+                adopt: (item, isCurrent) => {
+                  if (voiceInput === undefined) return Effect.succeed(false);
+                  return voiceInput
                     .adoptHandoff({
                       nativeTurnId: payload.turn.id,
                       nativeItemId: item.id,
@@ -6009,7 +6026,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                           Effect.map((turns) => turns.has(payload.turn.id)),
                         ),
                       ),
-                    ),
+                    );
+                },
                 reject: orphanGoal
                   ? interruptOrphanGoal(payload.threadId, payload.turn.id)
                   : Effect.void,
@@ -6800,8 +6818,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         yield* client.handleServerRequest("item/commandExecution/requestApproval", (payload) =>
           Effect.gen(function* () {
             yield* logVoiceEvent(payload.threadId, "item/commandExecution/requestApproval");
-            yield* voiceTurns.awaitRegistration(payload.turnId);
-            const context = yield* awaitActiveTurn(payload.turnId);
+            const context = yield* awaitRequestTurn(payload.turnId);
             if (context === undefined) {
               return yield* toProtocolError(
                 `No active Codex turn context for approval turn ${payload.turnId}.`,
@@ -6885,8 +6902,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         yield* client.handleServerRequest("item/fileChange/requestApproval", (payload) =>
           Effect.gen(function* () {
             yield* logVoiceEvent(payload.threadId, "item/fileChange/requestApproval");
-            yield* voiceTurns.awaitRegistration(payload.turnId);
-            const context = yield* awaitActiveTurn(payload.turnId);
+            const context = yield* awaitRequestTurn(payload.turnId);
             if (context === undefined) {
               return yield* toProtocolError(
                 `No active Codex turn context for file change approval turn ${payload.turnId}.`,
@@ -6960,8 +6976,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         yield* client.handleServerRequest("item/permissions/requestApproval", (payload) =>
           Effect.gen(function* () {
             yield* logVoiceEvent(payload.threadId, "item/permissions/requestApproval");
-            yield* voiceTurns.awaitRegistration(payload.turnId);
-            const context = yield* awaitActiveTurn(payload.turnId);
+            const context = yield* awaitRequestTurn(payload.turnId);
             if (context === undefined) {
               return yield* toProtocolError(
                 `No active Codex turn context for permissions approval turn ${payload.turnId}.`,
@@ -7034,9 +7049,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               } satisfies CodexSchema.McpServerElicitationRequestResponse;
             }
             const context =
-              payload.turnId === undefined || payload.turnId === null
-                ? yield* awaitRegisteredTurn(findActiveTurnByNativeThreadId(payload.threadId))
-                : yield* awaitActiveTurn(payload.turnId);
+              payload.turnId == null
+                ? ((yield* findActiveTurnByNativeThreadId(payload.threadId)) ??
+                  (yield* voiceTurns
+                    .awaitThreadRegistration(payload.threadId)
+                    .pipe(
+                      Effect.andThen(
+                        awaitRegisteredTurn(findActiveTurnByNativeThreadId(payload.threadId)),
+                      ),
+                    )))
+                : yield* awaitRequestTurn(payload.turnId);
             if (context === undefined) {
               yield* Effect.logWarning(
                 "Cancelled an MCP elicitation without an active Codex turn context.",
@@ -7274,7 +7296,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         yield* client.handleServerRequest("item/tool/requestUserInput", (payload) =>
           Effect.gen(function* () {
             yield* logVoiceEvent(payload.threadId, "item/tool/requestUserInput");
-            const context = yield* awaitActiveTurn(payload.turnId);
+            const context = yield* awaitRequestTurn(payload.turnId);
             if (context === undefined) {
               return yield* toProtocolError(
                 `No active Codex turn context for user input request turn ${payload.turnId}.`,
@@ -8668,11 +8690,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               ...(turnInput.appContext === undefined ? {} : { appContext: turnInput.appContext }),
               ...(configuredReasoningSummary === undefined ? {} : { configuredReasoningSummary }),
             });
+            const textAckDone =
+              voice?.inputFor(threadId) === undefined ? undefined : yield* Deferred.make<void>();
             const pendingTurn = {
               turnInput,
               startSent: false,
               hasPrompt: codexInput.length > 0,
-              waitForTextAck: voice?.inputFor(threadId) !== undefined,
+              ...(textAckDone === undefined ? {} : { textAckDone }),
             };
             yield* Ref.update(pendingRootTurns, (current) => {
               const updated = new Map(current);
@@ -8691,34 +8715,40 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               ...(yield* Ref.get(settledTurns)),
               ...(yield* Ref.get(activeTurns)),
             ]);
-            pendingTurn.startSent = true;
-            const started = yield* client
-              .request("turn/start", turnStartParams)
-              .pipe(withAppServerDeadline("turn/start"));
-            const previousTurn =
-              previousTurns.get(started.turn.id) ??
-              (yield* Ref.get(activeTurns)).get(started.turn.id);
-            if (
-              previousTurn !== undefined &&
-              previousTurn.input.attemptId !== turnInput.attemptId
-            ) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CODEX_PROVIDER,
-                detail:
-                  "Codex returned a turn belonging to an earlier run. Stop the existing turn before retrying this message.",
+            yield* Effect.gen(function* () {
+              pendingTurn.startSent = true;
+              const started = yield* client
+                .request("turn/start", turnStartParams)
+                .pipe(withAppServerDeadline("turn/start"));
+              const previousTurn =
+                previousTurns.get(started.turn.id) ??
+                (yield* Ref.get(activeTurns)).get(started.turn.id);
+              if (
+                previousTurn !== undefined &&
+                previousTurn.input.attemptId !== turnInput.attemptId
+              ) {
+                return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+                  driver: CODEX_PROVIDER,
+                  detail:
+                    "Codex returned a turn belonging to an earlier run. Stop the existing turn before retrying this message.",
+                });
+              }
+              // A turn/started notification may have registered and completed this turn already.
+              if ((yield* Ref.get(pendingRootTurns)).get(threadId) !== pendingTurn) return;
+              const register = registerRootTurn({
+                ...pendingTurn,
+                nativeTurnId: started.turn.id,
+                startedAt: codexTimestamp(started.turn.startedAt),
+                waitForNativeStart: started.turn.startedAt === null && textAckDone === undefined,
               });
-            }
-            // A turn/started notification may have registered and completed this turn already.
-            if ((yield* Ref.get(pendingRootTurns)).get(threadId) !== pendingTurn) return;
-            const register = registerRootTurn({
-              ...pendingTurn,
-              nativeTurnId: started.turn.id,
-              startedAt: codexTimestamp(started.turn.startedAt),
-              waitForNativeStart: started.turn.startedAt === null && !pendingTurn.waitForTextAck,
-            });
-            if (!(yield* voiceTurns.claimText(started.turn.id, register.pipe(Effect.asVoid)))) {
-              yield* register;
-            }
+              if (!(yield* voiceTurns.claimText(started.turn.id, register.pipe(Effect.asVoid)))) {
+                yield* register;
+              }
+            }).pipe(
+              Effect.ensuring(
+                textAckDone === undefined ? Effect.void : Deferred.succeed(textAckDone, undefined),
+              ),
+            );
           },
           (effect, turnInput) =>
             effect.pipe(
@@ -9262,7 +9292,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             function* (turnInput) {
               const threadId = yield* getNativeThreadId(turnInput.providerThread);
               yield* Ref.update(pendingRootTurns, (current) =>
-                new Map(current).set(threadId, { turnInput }),
+                new Map(current).set(threadId, { turnInput, startSent: true }),
               );
               // Clear on interruption; a late turn/started must not be adopted after an interrupted start.
               yield* client.request("thread/compact/start", { threadId }).pipe(

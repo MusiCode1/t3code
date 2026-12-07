@@ -1,3 +1,4 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { historyResponseItems } from "@t3tools/provider-core/server/handoffBudget";
 import {
   makeProviderTextDeltaCoalescer,
@@ -843,7 +844,7 @@ function withConfigReadBeforeTurnStart(
       const exchanges: Array<readonly [string, unknown, unknown]> = [];
       const isThreadRequest =
         frame.method === "thread/start" ||
-        frame.method === "thread/resume" ||
+        (frame.method === "thread/resume" && entry.label !== "voice policy probe") ||
         frame.method === "thread/fork";
       if (frame.method === "config/read") transcriptReads += 1;
       else if (isThreadRequest && transcriptReads > 0) transcriptReads -= 1;
@@ -4239,87 +4240,92 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     ),
   );
 
-  it.effect("compacts Codex with the native RPC and completes the compaction turn", () =>
-    Effect.gen(function* () {
-      const nativeThreadId = "compact-thread";
-      const nativeTurnId = "compact-turn";
-      const item = { type: "contextCompaction", id: "compact-item" };
-      const transcript = makeCodexReplayTranscript({
-        scenario: "native-compaction",
-        entries: [
-          ...codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "unused" }).slice(0, 5),
-          {
-            type: "expect_outbound",
-            label: "compact",
-            frame: {
-              id: 3,
-              method: "thread/compact/start",
-              params: { threadId: nativeThreadId },
-            },
-          },
-          { type: "emit_inbound", label: "compact", frame: { id: 3, result: {} } },
-          {
-            type: "emit_inbound",
-            label: "start",
-            frame: {
-              method: "turn/started",
-              params: {
-                threadId: nativeThreadId,
-                turn: makeCodexReplayTurn({ id: nativeTurnId, status: "inProgress" }),
+  it.effect.each([false, true])(
+    "compacts Codex with the native RPC and completes the compaction turn (Live=%s)",
+    (live) =>
+      Effect.gen(function* () {
+        const nativeThreadId = "compact-thread";
+        const nativeTurnId = "compact-turn";
+        const item = { type: "contextCompaction", id: "compact-item" };
+        const transcript = makeCodexReplayTranscript({
+          scenario: "native-compaction",
+          entries: [
+            ...codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "unused" }).slice(0, 5),
+            {
+              type: "expect_outbound",
+              label: "compact",
+              frame: {
+                id: 3,
+                method: "thread/compact/start",
+                params: { threadId: nativeThreadId },
               },
             },
-          },
-          ...(["item/started", "item/completed"] as const).map((method) => ({
-            type: "emit_inbound" as const,
-            label: method,
-            frame: { method, params: { threadId: nativeThreadId, turnId: nativeTurnId, item } },
-          })),
-          {
-            type: "emit_inbound",
-            label: "complete",
-            frame: {
-              method: "turn/completed",
-              params: {
-                threadId: nativeThreadId,
-                turn: makeCodexReplayTurn({ id: nativeTurnId, status: "completed" }),
+            { type: "emit_inbound", label: "compact", frame: { id: 3, result: {} } },
+            {
+              type: "emit_inbound",
+              label: "start",
+              frame: {
+                method: "turn/started",
+                params: {
+                  threadId: nativeThreadId,
+                  turn: makeCodexReplayTurn({ id: nativeTurnId, status: "inProgress" }),
+                },
               },
             },
-          },
-        ],
-      });
-      const harness = yield* makeCodexReplayHarness(transcript);
-      assert.isDefined(harness.runtime.compactThread);
-      yield* harness.runtime.compactThread!(
-        makeCodexTestTurnInput({
-          threadId: harness.threadId,
-          providerThread: harness.providerThread,
-          now: yield* DateTime.now,
-          attemptId: RunAttemptId.make("compact-attempt"),
-          text: "/compact",
+            ...(["item/started", "item/completed"] as const).map((method) => ({
+              type: "emit_inbound" as const,
+              label: method,
+              frame: { method, params: { threadId: nativeThreadId, turnId: nativeTurnId, item } },
+            })),
+            {
+              type: "emit_inbound",
+              label: "complete",
+              frame: {
+                method: "turn/completed",
+                params: {
+                  threadId: nativeThreadId,
+                  turn: makeCodexReplayTurn({ id: nativeTurnId, status: "completed" }),
+                },
+              },
+            },
+          ],
+        });
+        const harness = yield* makeCodexReplayHarness(transcript);
+        assert.isDefined(harness.runtime.compactThread);
+        yield* harness.runtime.compactThread!(
+          makeCodexTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("compact-attempt"),
+            text: "/compact",
+          }),
+        );
+        yield* harness.firstTerminal;
+        const items = harness.events.flatMap((event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "compaction"
+            ? [event.turnItem]
+            : [],
+        );
+        assert.deepEqual(
+          items.map((entry) => entry.status),
+          ["running", "completed"],
+        );
+        assert.equal(items[0]?.id, items[1]?.id);
+        assert.equal(harness.terminalEvents()[0]?.status, "completed");
+      }).pipe(
+        Effect.provideService(HostProcess.Environment, {
+          T3CODE_EXPERIMENTAL_CODEX_VOICE: live ? "1" : "0",
         }),
-      );
-      yield* harness.firstTerminal;
-      const items = harness.events.flatMap((event) =>
-        event.type === "turn_item.updated" && event.turnItem.type === "compaction"
-          ? [event.turnItem]
-          : [],
-      );
-      assert.deepEqual(
-        items.map((entry) => entry.status),
-        ["running", "completed"],
-      );
-      assert.equal(items[0]?.id, items[1]?.id);
-      assert.equal(harness.terminalEvents()[0]?.status, "completed");
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          IdAllocator.layer,
-          McpProviderSessions.layer,
-          NodeServices.layer,
-          NodeCrypto.layer,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
         ),
       ),
-    ),
   );
 
   it.effect.each([
@@ -4489,6 +4495,104 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       ),
   );
 
+  it.effect(
+    "completes text when Live closes before turn/started and the start reply is delayed",
+    () =>
+      Effect.gen(function* () {
+        const nativeThreadId = "voice-closes-during-text";
+        const nativeTurnId = "text-turn";
+        const preamble = codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "work" });
+        const [textStart, textReply, textStarted] = preamble.slice(5);
+        const request = (id: number, method: string, params: object, label?: string) =>
+          ({
+            type: "expect_outbound",
+            frame: { id, method, params },
+            ...(label ? { label } : {}),
+          }) as const;
+        const response = (id: number, result: object) =>
+          ({ type: "emit_inbound", frame: { id, result } }) as const;
+        const notify = (method: string, params: object = {}) =>
+          ({
+            type: "emit_inbound",
+            frame: { method, params: { threadId: nativeThreadId, ...params } },
+          }) as const;
+        const harness = yield* makeCodexReplayHarness(
+          makeCodexReplayTranscript({
+            scenario: "voice-closes-during-text",
+            entries: [
+              ...preamble.slice(0, 5),
+              request(
+                3,
+                "thread/resume",
+                { threadId: nativeThreadId, excludeTurns: true },
+                "voice policy probe",
+              ),
+              response(3, {
+                approvalPolicy: "untrusted",
+                approvalsReviewer: "user",
+                sandbox: { type: "readOnly" },
+              }),
+              request(4, "thread/realtime/start", {
+                threadId: nativeThreadId,
+                transport: { type: "webrtc", sdp: "test-offer" },
+                outputModality: "audio",
+                version: "v3",
+                prompt:
+                  "Speak only when the user addresses you in this voice conversation, or when answering a request they made by voice. " +
+                  "Do not greet proactively, narrate background activity, or speak responses to unrelated typed messages. " +
+                  "Use the language the user speaks. Delegate work requiring Codex tools to the backing agent and use its result to answer the voice request.",
+                delegationAckFiller: false,
+              }),
+              response(4, {}),
+              notify("thread/realtime/sdp", { sdp: "test-answer" }),
+              withReplayRequestId(textStart!, 5),
+              notify("thread/realtime/closed"),
+              textStarted!,
+              notify("turn/completed", {
+                turn: makeCodexReplayTurn({ id: nativeTurnId, status: "completed" }),
+              }),
+              withReplayRequestId(textReply!, 5),
+            ],
+          }),
+        );
+        assert.isDefined(harness.runtime.realtimeVoice);
+        const call = yield* harness.runtime.realtimeVoice!.start({
+          providerThread: harness.providerThread,
+          offer: "test-offer",
+          callId: "voice-call",
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          adoptHandoff: () => Effect.die("unexpected voice adoption"),
+          persistTranscript: () => Effect.void,
+        });
+        assert.equal(call.answer, "test-answer");
+        yield* harness.runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("text-attempt"),
+            text: "work",
+          }),
+        );
+        assert.equal(yield* call.awaitTerminal, "closed");
+        yield* TestClock.adjust("1 millis");
+        assert.deepEqual(
+          harness.terminalEvents().map((event) => event.status),
+          ["completed"],
+        );
+      }).pipe(
+        Effect.provideService(HostProcess.Environment, { T3CODE_EXPERIMENTAL_CODEX_VOICE: "1" }),
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
   it.effect.each([
     { hook: "stopped", status: "interrupted", expected: true },
     { hook: "completed", status: "interrupted", expected: false },
@@ -4497,6 +4601,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     { hook: "wrong-turn", status: "interrupted", expected: false },
     { hook: "wrong-thread", status: "interrupted", expected: false },
     { hook: "unscoped", status: "interrupted", expected: false },
+    { hook: "thread-scoped", status: "interrupted", expected: false },
     { hook: "stopped", status: "completed", expected: true },
     { hook: "stopped", status: "failed", expected: false },
   ] as const)(
@@ -4512,13 +4617,18 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             method: "hook/completed",
             params: {
               threadId: hook === "wrong-thread" ? "other-thread" : nativeThreadId,
-              turnId: hook === "unscoped" ? null : hook === "wrong-turn" ? "other-turn" : turnId,
+              ...(hook === "thread-scoped"
+                ? {}
+                : {
+                    turnId:
+                      hook === "unscoped" ? null : hook === "wrong-turn" ? "other-turn" : turnId,
+                  }),
               run: {
                 id: "checkpoint-hook",
                 eventName: "preCompact",
                 source: "project",
                 sourcePath: "/workspace/.codex/hooks.json",
-                scope: "turn",
+                scope: hook === "thread-scoped" ? "thread" : "turn",
                 executionMode: "sync",
                 handlerType: "command",
                 displayOrder: 1,
@@ -4592,6 +4702,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           ],
         );
       }).pipe(
+        Effect.provideService(HostProcess.Environment, { T3CODE_EXPERIMENTAL_CODEX_VOICE: "1" }),
         Effect.scoped,
         Effect.provide(
           Layer.mergeAll(

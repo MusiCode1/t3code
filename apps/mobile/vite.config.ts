@@ -7,6 +7,7 @@ const reactTests = [
   "src/features/browser/LocalPreviewRouteScreen.test.tsx",
   "src/features/threads/ThreadGuestShareSheet.test.tsx",
   "src/features/threads/useSubmitAfterNativeImages.test.tsx",
+  "src/features/threads/useCodexRealtimeVoice.test.tsx",
   "src/i18n/I18nProvider.test.tsx",
   "src/features/threads/ComposerStatus.test.tsx",
   "src/features/threads/git/GitBranchesSheet.test.tsx",

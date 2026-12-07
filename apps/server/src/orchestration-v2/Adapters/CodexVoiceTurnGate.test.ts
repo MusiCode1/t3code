@@ -60,15 +60,19 @@ it.effect(
       const gate = makeCodexVoiceTurnGate(yield* Effect.scope);
       const delivered = yield* Deferred.make<void>();
       const registered = yield* Ref.make(false);
+      const textStartDone = yield* Deferred.make<void>();
       yield* gate.begin({
         ...turn,
+        textStartDone,
         adopt: () => Effect.die("unexpected voice adoption"),
         reject: Effect.die("unexpected rejection"),
       });
       yield* gate.route({
         ...turn,
         deliver: Deferred.succeed(delivered, undefined).pipe(Effect.asVoid),
+        terminal: true,
       });
+      yield* TestClock.adjust("5 seconds");
       expect(yield* gate.claimText(turn.nativeTurnId, Ref.set(registered, true))).toBe(true);
       yield* Deferred.await(delivered);
       expect(yield* Ref.get(registered)).toBe(true);

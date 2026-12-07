@@ -20,9 +20,11 @@ import {
   isAudioSessionOwner,
   releaseAudioSession,
 } from "../../lib/audioSession";
+import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { retryVoiceStop } from "./codexRealtimeVoiceStop";
 import {
   parseVoiceCaption,
   updateVoiceCaptions,
@@ -44,6 +46,9 @@ const voiceEvents = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRun
   idleTtlMs: 0,
 });
 
+const signalingTimeoutMs = 35_000;
+const iceConnectionTimeoutMs = 15_000;
+
 type Phase =
   | "idle"
   | "microphone"
@@ -58,7 +63,9 @@ interface Call {
   peer?: RTCPeerConnection;
   microphone?: MediaStream;
   audio?: ReturnType<typeof acquireAudioSession>;
-  callId?: string;
+  readonly callId: string;
+  startRequested?: true;
+  deadline?: ReturnType<typeof setTimeout>;
   closed: boolean;
   captionSequence: number;
 }
@@ -101,12 +108,15 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
   const sendStart = useAtomCommand(startVoice, options);
   const sendStop = useCallback(
     (callId: string) =>
-      runAtomCommand(
-        appAtomRegistry,
-        stopVoice,
-        { environmentId, input: { threadId, callId } },
-        { reportFailure: false, reportDefect: false },
-      ),
+      retryVoiceStop(async (signal) => {
+        const result = await runAtomCommand(
+          appAtomRegistry,
+          stopVoice,
+          { environmentId, input: { threadId, callId } },
+          { reportFailure: false, reportDefect: false, signal },
+        );
+        return result._tag === "Success";
+      }),
     [environmentId, threadId],
   );
   const [phase, setPhase] = useState<Phase>("idle");
@@ -127,9 +137,10 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
   const closeLocal = useCallback((call: Call) => {
     if (call.closed) return;
     call.closed = true;
+    clearTimeout(call.deadline);
     call.controller.abort();
     call.peer?.close();
-    call.microphone?.getTracks().forEach((track) => track.stop());
+    call.microphone?.release();
     if (call.audio) void releaseAudioSession(call.audio).catch(() => undefined);
   }, []);
 
@@ -141,9 +152,8 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       setCallId(null);
       setMuted(false);
       closeLocal(call);
-      if (call.callId !== undefined) {
-        const stopped = await sendStop(call.callId);
-        if (stopped._tag === "Failure") reason = reason ?? "provider";
+      if (call.startRequested && !(await sendStop(call.callId))) {
+        reason = reason ?? "provider";
       }
       if (current.current === call) {
         current.current = null;
@@ -166,7 +176,7 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       current.current = null;
       if (call === null || call.closed) return;
       closeLocal(call);
-      if (call.callId !== undefined) {
+      if (call.startRequested) {
         void sendStop(call.callId);
       }
     };
@@ -180,7 +190,12 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
 
   const start = async () => {
     if (!canStart || current.current !== null) return;
-    const call: Call = { controller: new AbortController(), closed: false, captionSequence: 0 };
+    const call: Call = {
+      controller: new AbortController(),
+      callId: uuidv4(),
+      closed: false,
+      captionSequence: 0,
+    };
     current.current = call;
     setCaptions([]);
     setPhase("microphone");
@@ -198,12 +213,13 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       }
       const microphone = await webrtc.mediaDevices.getUserMedia({ audio: true, video: false });
       if (call.closed) {
-        microphone.getTracks().forEach((track) => track.stop());
+        microphone.release();
         return;
       }
       call.microphone = microphone;
       failAt = "signaling";
       setPhase("signaling");
+      call.deadline = setTimeout(() => void stop("signaling"), signalingTimeoutMs);
       const peer = new webrtc.RTCPeerConnection();
       call.peer = peer;
       for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
@@ -224,9 +240,18 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       peer.addEventListener("iceconnectionstatechange", () => {
         if (call.closed) return;
         const ice = peer.iceConnectionState;
-        if (ice === "connected" || ice === "completed") setPhase("connected");
-        else if (ice === "disconnected") setPhase("connecting");
-        else if (ice === "failed") void stop("connection");
+        if (ice === "connected" || ice === "completed") {
+          clearTimeout(call.deadline);
+          delete call.deadline;
+          setPhase("connected");
+        } else if (ice === "disconnected") {
+          if (call.deadline === undefined) {
+            call.deadline = setTimeout(() => void stop("connection"), iceConnectionTimeoutMs);
+          }
+          setPhase("connecting");
+        } else if (ice === "failed" || ice === "closed") {
+          void stop("connection");
+        }
       });
       await peer.setLocalDescription(await peer.createOffer({}));
       await waitForIceGathering(peer, call.controller.signal);
@@ -236,22 +261,23 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
         await stop("signaling");
         return;
       }
-      const result = await sendStart({ environmentId, input: { threadId, offer, language } });
+      call.startRequested = true;
+      const result = await sendStart(
+        { environmentId, input: { threadId, callId: call.callId, offer, language } },
+        { signal: call.controller.signal },
+      );
+      if (call.closed) return;
+      clearTimeout(call.deadline);
       if (result._tag === "Failure") {
-        if (call.closed) return;
         const cause = result.cause.reasons.find((reason) => reason._tag === "Fail");
         const error = cause?.error;
         if (error?._tag === "VoiceOperationError") failAt = error.reason;
         await stop(failAt);
         return;
       }
-      call.callId = result.value.callId;
-      if (call.closed) {
-        await sendStop(call.callId);
-        return;
-      }
       setCallId(call.callId);
       setPhase("connecting");
+      call.deadline = setTimeout(() => void stop("connection"), iceConnectionTimeoutMs);
       failAt = "connection";
       await peer.setRemoteDescription(
         new webrtc.RTCSessionDescription({ type: "answer", sdp: result.value.answer }),

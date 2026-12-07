@@ -3,7 +3,6 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import {
   CommandId,
   MessageId,
@@ -18,6 +17,7 @@ import {
   type VoiceStartResult,
 } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -39,7 +39,10 @@ interface LiveCall {
   readonly callId: string;
   readonly scope: Scope.Closeable;
   readonly terminal: Deferred.Deferred<"closed" | "error">;
+  answer?: string;
   closing: boolean;
+  subscribers: number;
+  leaseRevision: number;
 }
 
 export class RealtimeVoice extends Context.Service<
@@ -63,6 +66,9 @@ export const unavailable = RealtimeVoice.of({
   subscribe: () => Stream.succeed({ status: "closed" }),
 });
 
+const reconnectGrace = "45 seconds";
+const cancelledAttemptTtlMs = 120_000;
+const maxCancelledAttempts = 512;
 const activeRunStatuses = ["preparing", "starting", "running", "waiting"] as const;
 
 const make = Effect.gen(function* () {
@@ -77,18 +83,61 @@ const make = Effect.gen(function* () {
   const layerScope = yield* Effect.scope;
   const locks = yield* KeyedLock.make<ThreadId>();
   const calls = new Map<ThreadId, LiveCall>();
+  const cancelledAttempts = new Map<string, number>();
+  const attemptKey = ({ threadId, callId }: VoiceCallInput) => JSON.stringify([threadId, callId]);
+
+  const rememberCancellation = Effect.fnUntraced(function* (input: VoiceCallInput) {
+    const now = yield* Clock.currentTimeMillis;
+    const key = attemptKey(input);
+    cancelledAttempts.delete(key);
+    cancelledAttempts.set(key, now + cancelledAttemptTtlMs);
+    for (const [oldest, expiry] of cancelledAttempts) {
+      if (expiry > now && cancelledAttempts.size <= maxCancelledAttempts) break;
+      cancelledAttempts.delete(oldest);
+    }
+  });
 
   const finish = Effect.fn("RealtimeVoice.finish")(function* (
     threadId: ThreadId,
     call: LiveCall,
     status: "closed" | "error",
+    exit: Exit.Exit<unknown, unknown> = Exit.void,
   ) {
     if (calls.get(threadId) !== call) return;
     call.closing = true;
-    yield* Scope.close(call.scope, Exit.void);
-    calls.delete(threadId);
-    yield* Deferred.succeed(call.terminal, status);
+    yield* Scope.close(call.scope, exit).pipe(
+      Effect.ensuring(
+        Effect.gen(function* () {
+          yield* rememberCancellation({ threadId, callId: call.callId });
+          calls.delete(threadId);
+          yield* Deferred.succeed(call.terminal, status);
+        }),
+      ),
+    );
     yield* Effect.logInfo("voice.call", { threadId, callId: call.callId, status });
+  }, Effect.uninterruptible);
+
+  const expireWhenUnobserved = Effect.fn("RealtimeVoice.expireWhenUnobserved")(function* (
+    threadId: ThreadId,
+    call: LiveCall,
+  ) {
+    const revision = ++call.leaseRevision;
+    yield* Deferred.await(call.terminal).pipe(
+      Effect.asVoid,
+      Effect.timeoutOrElse({
+        duration: reconnectGrace,
+        orElse: () =>
+          locks.withLock(
+            threadId,
+            Effect.suspend(() =>
+              call.subscribers === 0 && call.leaseRevision === revision
+                ? finish(threadId, call, "error")
+                : Effect.void,
+            ),
+          ),
+      }),
+      Effect.forkIn(layerScope),
+    );
   });
 
   const loadError = () => new VoiceOperationError({ reason: "not-loaded" });
@@ -379,13 +428,21 @@ const make = Effect.gen(function* () {
   });
 
   const start = Effect.fn("RealtimeVoice.start")(
-    function* ({ threadId, offer, language }: VoiceStartInput) {
+    function* ({ threadId, callId, offer, language }: VoiceStartInput) {
       let phase = "selection";
       let providerSessionId: ProviderSessionId | undefined;
-      let callId: string | undefined;
       const attempt = Effect.gen(function* () {
-        if (calls.has(threadId))
+        const active = calls.get(threadId);
+        if (active !== undefined) {
+          if (active.callId === callId && active.answer !== undefined) {
+            return { callId, answer: active.answer };
+          }
           return yield* new VoiceOperationError({ reason: "already-started" });
+        }
+        const expiry = cancelledAttempts.get(attemptKey({ threadId, callId }));
+        if (expiry !== undefined && expiry > (yield* Clock.currentTimeMillis)) {
+          return yield* new VoiceOperationError({ reason: "signaling" });
+        }
         const selection = yield* selectThread(threadId);
         const { thread, providerThread } = selection;
         phase = "policy";
@@ -403,8 +460,14 @@ const make = Effect.gen(function* () {
           Effect.gen(function* () {
             const scope = yield* Scope.fork(layerScope);
             const terminal = yield* Deferred.make<"closed" | "error">();
-            const call: LiveCall = { callId: yield* randomUuidV4, scope, terminal, closing: false };
-            callId = call.callId;
+            const call: LiveCall = {
+              callId,
+              scope,
+              terminal,
+              closing: false,
+              subscribers: 0,
+              leaseRevision: 0,
+            };
             calls.set(threadId, call);
             const started = yield* restore(
               Effect.gen(function* () {
@@ -463,15 +526,11 @@ const make = Effect.gen(function* () {
               }).pipe(Effect.provideService(Scope.Scope, scope)),
             ).pipe(
               Effect.onExit((exit) =>
-                Exit.isFailure(exit)
-                  ? Effect.gen(function* () {
-                      call.closing = true;
-                      yield* Scope.close(scope, exit);
-                      calls.delete(threadId);
-                    })
-                  : Effect.void,
+                Exit.isFailure(exit) ? finish(threadId, call, "error", exit) : Effect.void,
               ),
             );
+            call.answer = started.answer;
+            yield* expireWhenUnobserved(threadId, call);
             yield* started.awaitTerminal.pipe(
               Effect.flatMap((status) => locks.withLock(threadId, finish(threadId, call, status))),
               Effect.interruptible,
@@ -498,13 +557,23 @@ const make = Effect.gen(function* () {
         ),
       );
     },
-    (effect, { threadId }) => locks.withLock(threadId, effect),
+    (effect, { threadId }) =>
+      locks.withLock(
+        threadId,
+        effect.pipe(
+          Effect.timeoutOrElse({
+            duration: "30 seconds",
+            orElse: () => Effect.fail(new VoiceOperationError({ reason: "signaling" })),
+          }),
+        ),
+      ),
   );
 
   const stop = Effect.fn("RealtimeVoice.stop")(
-    function* ({ threadId, callId }: VoiceCallInput) {
-      const call = calls.get(threadId);
-      if (call?.callId === callId) yield* Effect.uninterruptible(finish(threadId, call, "closed"));
+    function* (input: VoiceCallInput) {
+      const call = calls.get(input.threadId);
+      if (call?.callId === input.callId) yield* finish(input.threadId, call, "closed");
+      else yield* rememberCancellation(input);
     },
     (effect, { threadId }) => locks.withLock(threadId, effect),
   );
@@ -514,9 +583,24 @@ const make = Effect.gen(function* () {
     stop,
     subscribe: ({ threadId, callId }) =>
       Stream.unwrap(
-        Effect.sync(() => {
+        Effect.gen(function* () {
           const call = calls.get(threadId);
-          if (call?.callId !== callId) return Stream.succeed({ status: "closed" } as const);
+          if (call?.callId !== callId || call.answer === undefined || call.closing) {
+            return Stream.succeed({ status: "closed" } as const);
+          }
+          yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              call.subscribers++;
+              call.leaseRevision++;
+            }),
+            () =>
+              Effect.suspend(() => {
+                if (--call.subscribers === 0 && !call.closing) {
+                  return expireWhenUnobserved(threadId, call);
+                }
+                return Effect.void;
+              }),
+          );
           return Stream.concat(
             Stream.succeed({ status: "started" } as const),
             Stream.fromEffect(
