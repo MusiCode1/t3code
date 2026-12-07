@@ -2540,7 +2540,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
               readonly hasPrompt?: boolean;
               readonly waitForTextAck?: boolean;
-              readonly startSent?: boolean;
+              readonly startSent: boolean;
             }
           >(),
         );
@@ -5943,7 +5943,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               return;
             }
             const pendingRootTurn = (yield* Ref.get(pendingRootTurns)).get(payload.threadId);
-            if (pendingRootTurn?.startSent === true && pendingRootTurn.waitForTextAck !== true) {
+            if (
+              pendingRootTurn !== undefined &&
+              (voice === undefined ||
+                (pendingRootTurn.startSent && pendingRootTurn.waitForTextAck !== true))
+            ) {
               yield* registerRootTurn({
                 ...pendingRootTurn,
                 nativeTurnId: payload.turn.id,
@@ -9262,7 +9266,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             function* (turnInput) {
               const threadId = yield* getNativeThreadId(turnInput.providerThread);
               yield* Ref.update(pendingRootTurns, (current) =>
-                new Map(current).set(threadId, { turnInput }),
+                new Map(current).set(threadId, { turnInput, startSent: true }),
               );
               // Clear on interruption; a late turn/started must not be adopted after an interrupted start.
               yield* client.request("thread/compact/start", { threadId }).pipe(
