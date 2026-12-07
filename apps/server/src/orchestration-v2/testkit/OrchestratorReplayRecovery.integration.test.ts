@@ -285,11 +285,13 @@ const runCursorRecovery = Effect.fn("runCursorRecovery")(function* (input: {
 
 describe("orchestrator replay recovery", () => {
   it.effect.each([
-    { decision: "accept", stopWhileWaiting: false },
-    { decision: "decline", stopWhileWaiting: true },
+    { kind: "approval", decision: "accept", stopWhileWaiting: false },
+    { kind: "approval", decision: "decline", stopWhileWaiting: true },
+    { kind: "question", decision: "accept", stopWhileWaiting: false },
+    { kind: "mcp", decision: "accept", stopWhileWaiting: false },
   ] as const)(
-    "projects an early native voice approval ($decision) and keeps the run through call shutdown",
-    ({ decision, stopWhileWaiting }) =>
+    "projects an early native voice request ($kind/$decision) and keeps the run through call shutdown",
+    ({ kind, decision, stopWhileWaiting }) =>
       Effect.gen(function* () {
         const workspace = yield* checkpointWorkspace("codex-live-handoff");
         const recorded = yield* readCodexTranscript(workspace);
@@ -422,12 +424,18 @@ describe("orchestrator replay recovery", () => {
           }),
           response(3, { thread: { id: nativeThread, updatedAt: time } }),
         ];
-        const approvalRequestId = 100;
+        const requestId = 100;
         const stopFrames = [
           expected(stopRequestId, "thread/realtime/stop", { threadId: nativeThread }),
           notification("thread/realtime/closed", {}),
           response(stopRequestId, {}),
         ];
+        const question = {
+          id: "count-hidden",
+          header: "Hidden files",
+          question: "Include hidden files?",
+          options: [{ label: "Yes", description: "Count the hidden files" }],
+        };
         const approval = notification("item/commandExecution/requestApproval", {
           turnId,
           itemId: command.id,
@@ -438,6 +446,28 @@ describe("orchestrator replay recovery", () => {
           commandActions: [],
           availableDecisions: ["accept", "decline"],
         });
+        const request =
+          kind === "question"
+            ? notification("item/tool/requestUserInput", {
+                turnId,
+                itemId: "native-voice-question",
+                isBlocking: true,
+                questions: [question],
+              })
+            : kind === "mcp"
+              ? notification("mcpServer/elicitation/request", {
+                  serverName: "example",
+                  message: "Proceed with the request?",
+                  mode: "form",
+                  requestedSchema: { type: "object", properties: {} },
+                })
+              : approval;
+        const requestResponse =
+          kind === "question"
+            ? { answers: { [question.id]: { answers: ["Yes"] } } }
+            : kind === "mcp"
+              ? { action: "accept", content: {} }
+              : { decision };
         const transcript: CodexReplay.CodexAppServerReplayTranscript = {
           ...recorded,
           entries: [
@@ -470,17 +500,20 @@ describe("orchestrator replay recovery", () => {
               role: "user",
               text: "Can you hear me?",
             }),
-            notification("thread/realtime/transcript/done", {
-              role: "user",
-              text: "Count the sample files",
-            }),
-            { ...notification("turn/started", { turn }), label: "first-voice-turn" },
-            { ...approval, frame: { ...approval.frame, id: approvalRequestId } },
-            started(first, 1),
+            {
+              ...notification("thread/realtime/transcript/done", {
+                role: "user",
+                text: "Count the sample files",
+              }),
+              label: "first-voice-turn",
+            },
+            notification("turn/started", { turn }),
+            { ...request, frame: { ...request.frame, id: requestId } },
+            { ...started(first, 1), label: "first-voice-item" },
             completed(first, 2),
             started(command, 3),
             ...(stopWhileWaiting ? stopFrames : []),
-            { type: "expect_outbound", frame: { id: approvalRequestId, result: { decision } } },
+            { type: "expect_outbound", frame: { id: requestId, result: requestResponse } },
             started(second, 4),
             completed(second, 5),
             completed(
@@ -521,7 +554,7 @@ describe("orchestrator replay recovery", () => {
         });
         const { phase1Commands, phase1Steps } = splitAfterFirstIdle(materialized);
         const threadId = materialized.projectionThreadIds[0]!;
-        const gate = makeProviderReplayGate(["first-voice-turn"]);
+        const gate = makeProviderReplayGate(["first-voice-turn", "first-voice-item"]);
         yield* Effect.addFinalizer(() => Effect.sync(() => gate.releaseAll()));
         const driver = yield* CodexReplay.makeReplayDriver(transcript, {
           beforeEmitInbound: (entry) =>
@@ -601,26 +634,46 @@ describe("orchestrator replay recovery", () => {
           assert.isTrue(yield* sessions.isLive(sessionId));
           assert.isNull((yield* Ref.get(driver.state)).failure);
           gate.release("first-voice-turn");
+          assert.isTrue(yield* Effect.promise(() => gate.waitForReached("first-voice-item")));
+          yield* TestClock.adjust("1 second");
+          gate.release("first-voice-item");
           const pendingRequest = Option.getOrThrow(yield* Fiber.join(pending));
           if (stopWhileWaiting) {
             yield* service.stop(voiceInput);
             yield* service.stop(voiceInput);
           }
-          yield* orchestrator.dispatch({
+          const reply = {
             type: "runtime-request.respond",
-            commandId: CommandId.make("command:voice-approval-reply"),
+            commandId: CommandId.make("command:voice-request-reply"),
             threadId,
             requestId: pendingRequest.id,
-            decision,
-          });
+          } as const;
+          if (kind === "question") {
+            const projection = yield* orchestrator.getThreadProjection(threadId);
+            const prompt = projection.turnItems.find(
+              (item) => item.type === "user_input_request" && item.requestId === pendingRequest.id,
+            );
+            if (prompt?.type !== "user_input_request" || prompt.questions[0] === undefined) {
+              throw new Error("Missing voice question");
+            }
+            yield* orchestrator.dispatch({
+              ...reply,
+              answers: { [prompt.questions[0].id]: ["Yes"] },
+            });
+          } else {
+            yield* orchestrator.dispatch({ ...reply, decision });
+          }
           const terminals = yield* Fiber.join(terminal);
           assert.lengthOf(terminals, stopWhileWaiting ? 1 : 2);
           if (!stopWhileWaiting) {
             yield* Fiber.interrupt(subscription);
             yield* TestClock.adjust("45 seconds");
-            assert.deepEqual(yield* Stream.runHead(service.subscribe(voiceInput)), Option.some({
-              status: "closed",
-            }));
+            assert.deepEqual(
+              yield* Stream.runHead(service.subscribe(voiceInput)),
+              Option.some({
+                status: "closed",
+              }),
+            );
           }
           const projection = yield* orchestrator.getThreadProjection(threadId);
           assert.lengthOf(projection.runs, stopWhileWaiting ? 2 : 3);

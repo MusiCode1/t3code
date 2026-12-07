@@ -5621,6 +5621,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         });
 
         const voiceTurns = makeCodexVoiceTurnGate(scope);
+        const awaitRequestTurn = (nativeTurnId: string) =>
+          voiceTurns
+            .awaitRegistration(nativeTurnId)
+            .pipe(Effect.andThen(awaitActiveTurn(nativeTurnId)));
         type TurnNotification = {
           readonly threadId: string;
         } & ({ readonly turnId: string } | { readonly turn: { readonly id: string } });
@@ -6807,8 +6811,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         yield* client.handleServerRequest("item/commandExecution/requestApproval", (payload) =>
           Effect.gen(function* () {
             yield* logVoiceEvent(payload.threadId, "item/commandExecution/requestApproval");
-            yield* voiceTurns.awaitRegistration(payload.turnId);
-            const context = yield* awaitActiveTurn(payload.turnId);
+            const context = yield* awaitRequestTurn(payload.turnId);
             if (context === undefined) {
               return yield* toProtocolError(
                 `No active Codex turn context for approval turn ${payload.turnId}.`,
@@ -6892,8 +6895,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         yield* client.handleServerRequest("item/fileChange/requestApproval", (payload) =>
           Effect.gen(function* () {
             yield* logVoiceEvent(payload.threadId, "item/fileChange/requestApproval");
-            yield* voiceTurns.awaitRegistration(payload.turnId);
-            const context = yield* awaitActiveTurn(payload.turnId);
+            const context = yield* awaitRequestTurn(payload.turnId);
             if (context === undefined) {
               return yield* toProtocolError(
                 `No active Codex turn context for file change approval turn ${payload.turnId}.`,
@@ -6967,8 +6969,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         yield* client.handleServerRequest("item/permissions/requestApproval", (payload) =>
           Effect.gen(function* () {
             yield* logVoiceEvent(payload.threadId, "item/permissions/requestApproval");
-            yield* voiceTurns.awaitRegistration(payload.turnId);
-            const context = yield* awaitActiveTurn(payload.turnId);
+            const context = yield* awaitRequestTurn(payload.turnId);
             if (context === undefined) {
               return yield* toProtocolError(
                 `No active Codex turn context for permissions approval turn ${payload.turnId}.`,
@@ -7041,9 +7042,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               } satisfies CodexSchema.McpServerElicitationRequestResponse;
             }
             const context =
-              payload.turnId === undefined || payload.turnId === null
-                ? yield* awaitRegisteredTurn(findActiveTurnByNativeThreadId(payload.threadId))
-                : yield* awaitActiveTurn(payload.turnId);
+              payload.turnId == null
+                ? ((yield* findActiveTurnByNativeThreadId(payload.threadId)) ??
+                  (yield* voiceTurns
+                    .awaitThreadRegistration(payload.threadId)
+                    .pipe(
+                      Effect.andThen(
+                        awaitRegisteredTurn(findActiveTurnByNativeThreadId(payload.threadId)),
+                      ),
+                    )))
+                : yield* awaitRequestTurn(payload.turnId);
             if (context === undefined) {
               yield* Effect.logWarning(
                 "Cancelled an MCP elicitation without an active Codex turn context.",
@@ -7281,7 +7289,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         yield* client.handleServerRequest("item/tool/requestUserInput", (payload) =>
           Effect.gen(function* () {
             yield* logVoiceEvent(payload.threadId, "item/tool/requestUserInput");
-            const context = yield* awaitActiveTurn(payload.turnId);
+            const context = yield* awaitRequestTurn(payload.turnId);
             if (context === undefined) {
               return yield* toProtocolError(
                 `No active Codex turn context for user input request turn ${payload.turnId}.`,
