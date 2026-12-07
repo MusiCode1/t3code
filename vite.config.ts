@@ -367,7 +367,10 @@ export default defineConfig({
           // This module reads public GitHub release metadata.
           "apps/mobile/src/features/settings/environment-maintenance.ts",
         ],
-        rules: { "t3code/no-mobile-environment-transport-bypass": "error" },
+        rules: {
+          "t3code/no-mobile-environment-transport-bypass": "error",
+          "eslint/no-restricted-globals": ["error", "fetch", "WebSocket", "XMLHttpRequest"],
+        },
       },
       {
         files: ["apps/web/**/*.test.{ts,tsx}"],
