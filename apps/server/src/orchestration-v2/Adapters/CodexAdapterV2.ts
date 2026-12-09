@@ -1,4 +1,5 @@
 import { codexVoiceFlag } from "../../environment/ExperimentalVoice.ts";
+import * as Equal from "effect/Equal";
 import { pipe } from "effect/Function";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
@@ -922,6 +923,34 @@ function codexRuntimeModeTurnDefaults(runtimeMode: RuntimeMode): {
   }
 }
 
+/** The approval and sandbox settings a turn gets from the thread's runtime policy. */
+const codexExecutionPolicy = Effect.fn("CodexAdapterV2.codexExecutionPolicy")(function* (
+  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+) {
+  const runtimeModeDefaults = codexRuntimeModeTurnDefaults(runtimePolicy.runtimeMode);
+  const approvalPolicy =
+    runtimePolicy.approvalPolicy === undefined
+      ? runtimeModeDefaults.approvalPolicy
+      : yield* decodeTurnApprovalPolicy(runtimePolicy.approvalPolicy);
+  const baseSandboxPolicy =
+    runtimePolicy.sandboxPolicy === undefined
+      ? runtimeModeDefaults.sandboxPolicy
+      : yield* decodeTurnSandboxPolicy(runtimePolicy.sandboxPolicy);
+  const extraRoots = runtimePolicy.workspace?.extraRoots ?? [];
+  const sandboxPolicy =
+    baseSandboxPolicy?.type === "workspaceWrite" && extraRoots.length > 0
+      ? {
+          ...baseSandboxPolicy,
+          writableRoots: [...new Set([...(baseSandboxPolicy.writableRoots ?? []), ...extraRoots])],
+        }
+      : baseSandboxPolicy;
+  return {
+    approvalPolicy,
+    approvalsReviewer: runtimeModeDefaults.approvalsReviewer,
+    sandboxPolicy,
+  };
+});
+
 const isCodexCyberAccessProgram = Schema.is(CodexSchema.V2TurnStartParams__CyberAccessProgram);
 
 function codexCyberAccess(
@@ -968,24 +997,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     readonly configuredReasoningSummary?: CodexSchema.V2TurnStartParams__ReasoningSummary;
   }) {
     const runtimeModeDefaults = codexRuntimeModeTurnDefaults(input.runtimePolicy.runtimeMode);
-    const approvalPolicy =
-      input.runtimePolicy.approvalPolicy === undefined
-        ? runtimeModeDefaults.approvalPolicy
-        : yield* decodeTurnApprovalPolicy(input.runtimePolicy.approvalPolicy);
-    const baseSandboxPolicy =
-      input.runtimePolicy.sandboxPolicy === undefined
-        ? runtimeModeDefaults.sandboxPolicy
-        : yield* decodeTurnSandboxPolicy(input.runtimePolicy.sandboxPolicy);
-    const extraRoots = input.runtimePolicy.workspace?.extraRoots ?? [];
-    const sandboxPolicy =
-      baseSandboxPolicy?.type === "workspaceWrite" && extraRoots.length > 0
-        ? {
-            ...baseSandboxPolicy,
-            writableRoots: [
-              ...new Set([...(baseSandboxPolicy.writableRoots ?? []), ...extraRoots]),
-            ],
-          }
-        : baseSandboxPolicy;
+    const { approvalPolicy, sandboxPolicy } = yield* codexExecutionPolicy(input.runtimePolicy);
     const selectedEffort = codexReasoningEffort(input.models ?? [], input.modelSelection);
     const effort =
       selectedEffort === undefined ? undefined : yield* decodeTurnReasoningEffort(selectedEffort);
@@ -8626,8 +8638,15 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               (turnInput.runtimePolicy.runtimeMode !== currentVoice.runtimePolicy.runtimeMode ||
                 turnInput.runtimePolicy.interactionMode !==
                   currentVoice.runtimePolicy.interactionMode ||
-                turnInput.runtimePolicy.approvalPolicy !== undefined ||
-                turnInput.runtimePolicy.sandboxPolicy !== undefined ||
+                // Voice runs with the thread's explicit overrides too, so only a change closes it.
+                !Equal.equals(
+                  turnInput.runtimePolicy.approvalPolicy,
+                  currentVoice.runtimePolicy.approvalPolicy,
+                ) ||
+                !Equal.equals(
+                  turnInput.runtimePolicy.sandboxPolicy,
+                  currentVoice.runtimePolicy.sandboxPolicy,
+                ) ||
                 turnInput.runtimePolicy.cwd !== currentVoice.runtimePolicy.cwd)
             ) {
               if (!(yield* voice.closeForPolicyChange(threadId))) {
@@ -9080,11 +9099,22 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     yield* ensureInitialized.pipe(
                       Effect.mapError(() => toProtocolError("Codex voice initialization failed.")),
                     );
+                    const execution = yield* codexExecutionPolicy(voiceInput.runtimePolicy).pipe(
+                      Effect.mapError(() => new VoiceOperationError({ reason: "runtime-policy" })),
+                    );
+                    const defaults = codexRuntimeModeTurnDefaults(
+                      voiceInput.runtimePolicy.runtimeMode,
+                    );
                     yield* voice.prepareVoicePolicy(
                       nativeThreadId,
                       client.raw
                         .request("thread/resume", { threadId: nativeThreadId, excludeTurns: true })
                         .pipe(withAppServerDeadline("thread/resume")),
+                      {
+                        approvalPolicy: execution.approvalPolicy ?? defaults.approvalPolicy,
+                        approvalsReviewer: execution.approvalsReviewer,
+                        sandboxPolicy: execution.sandboxPolicy ?? defaults.sandboxPolicy,
+                      },
                     );
                     sessionApprovals.delete(nativeThreadId);
                     if (yield* findActiveTurnByNativeThreadId(nativeThreadId)) {

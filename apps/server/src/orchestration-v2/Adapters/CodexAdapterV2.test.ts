@@ -4495,11 +4495,27 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       ),
   );
 
-  it.effect(
-    "completes text when Live closes before turn/started and the start reply is delayed",
-    () =>
+  it.effect.each([{ codexSettings: "matching" as const }, { codexSettings: "read-only" as const }])(
+    "completes text when Live closes before turn/started and the start reply is delayed ($codexSettings)",
+    ({ codexSettings }) =>
       Effect.gen(function* () {
         const nativeThreadId = "voice-closes-during-text";
+        // Voice follows the full-access thread, so read-only Codex settings are updated first.
+        const updatesSettings = codexSettings === "read-only";
+        const fullAccess = {
+          approvalPolicy: {
+            granular: {
+              mcp_elicitations: true,
+              request_permissions: false,
+              rules: false,
+              sandbox_approval: false,
+              skill_approval: false,
+            },
+          },
+          approvalsReviewer: "user",
+          sandboxPolicy: { type: "dangerFullAccess" },
+        };
+        const startId = updatesSettings ? 5 : 4;
         const nativeTurnId = "text-turn";
         const preamble = codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "work" });
         const [textStart, textReply, textStarted] = preamble.slice(5);
@@ -4527,12 +4543,39 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                 { threadId: nativeThreadId, excludeTurns: true },
                 "voice policy probe",
               ),
-              response(3, {
-                approvalPolicy: "untrusted",
-                approvalsReviewer: "user",
-                sandbox: { type: "readOnly" },
-              }),
-              request(4, "thread/realtime/start", {
+              response(
+                3,
+                updatesSettings
+                  ? {
+                      approvalPolicy: "untrusted",
+                      approvalsReviewer: "user",
+                      sandbox: { type: "readOnly" },
+                    }
+                  : {
+                      approvalPolicy: fullAccess.approvalPolicy,
+                      approvalsReviewer: "user",
+                      sandbox: fullAccess.sandboxPolicy,
+                    },
+              ),
+              ...(updatesSettings
+                ? [
+                    request(4, "thread/settings/update", {
+                      threadId: nativeThreadId,
+                      ...fullAccess,
+                    }),
+                    response(4, {}),
+                    notify("thread/settings/updated", {
+                      threadSettings: {
+                        ...fullAccess,
+                        collaborationMode: { mode: "default", settings: { model: "gpt-5.5" } },
+                        cwd: "/workspace",
+                        model: "gpt-5.5",
+                        modelProvider: "openai",
+                      },
+                    }),
+                  ]
+                : []),
+              request(startId, "thread/realtime/start", {
                 threadId: nativeThreadId,
                 transport: { type: "webrtc", sdp: "test-offer" },
                 outputModality: "audio",
@@ -4543,15 +4586,15 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                   "Use the language the user speaks. Delegate work requiring Codex tools to the backing agent and use its result to answer the voice request.",
                 delegationAckFiller: false,
               }),
-              response(4, {}),
+              response(startId, {}),
               notify("thread/realtime/sdp", { sdp: "test-answer" }),
-              withReplayRequestId(textStart!, 5),
+              withReplayRequestId(textStart!, startId + 1),
               notify("thread/realtime/closed"),
               textStarted!,
               notify("turn/completed", {
                 turn: makeCodexReplayTurn({ id: nativeTurnId, status: "completed" }),
               }),
-              withReplayRequestId(textReply!, 5),
+              withReplayRequestId(textReply!, startId + 1),
             ],
           }),
         );
