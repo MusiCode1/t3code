@@ -1,11 +1,18 @@
 import { ProviderDriverKind, VoiceOperationError } from "@t3tools/contracts";
 import type { CodexAppServerClient } from "effect-codex-app-server/client";
+import type * as CodexSchema from "effect-codex-app-server/schema";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+
+export interface CodexVoiceThreadPolicy {
+  readonly approvalPolicy: CodexSchema.V2TurnStartParams__AskForApproval;
+  readonly approvalsReviewer: CodexSchema.V2TurnStartParams__ApprovalsReviewer;
+  readonly sandboxPolicy: CodexSchema.V2TurnStartParams__SandboxPolicy;
+}
 
 interface PendingCall {
   readonly answer: Deferred.Deferred<string>;
@@ -70,27 +77,43 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
     logVoiceEvent(threadId, "item/completed", item.type),
   );
 
-  const voiceSettings = new Map<string, Deferred.Deferred<void>>();
-  const confirmsVoicePolicy = Schema.is(
+  const voiceSettings = new Map<
+    string,
+    { readonly ready: Deferred.Deferred<void>; readonly target: CodexVoiceThreadPolicy }
+  >();
+  const readsAsPolicy = Schema.is(
     Schema.Struct({
-      approvalPolicy: Schema.Literal("untrusted"),
-      approvalsReviewer: Schema.Literal("user"),
-      sandbox: Schema.Struct({ type: Schema.Literal("readOnly") }),
+      approvalPolicy: Schema.Unknown,
+      approvalsReviewer: Schema.String,
+      sandbox: Schema.Struct({ type: Schema.String }),
     }),
   );
+  // Codex may echo a granular approval policy with extra defaults, so objects match by kind.
+  const matchesVoicePolicy = (current: unknown, target: CodexVoiceThreadPolicy) =>
+    readsAsPolicy(current) &&
+    current.approvalsReviewer === target.approvalsReviewer &&
+    current.sandbox.type === target.sandboxPolicy.type &&
+    (typeof target.approvalPolicy === "string"
+      ? current.approvalPolicy === target.approvalPolicy
+      : typeof current.approvalPolicy === "object" && current.approvalPolicy !== null);
 
+  // Voice-started turns use the native thread's settings, so they must match the T3 thread's mode.
   const prepareVoicePolicy = Effect.fn("CodexRealtimeVoice.prepareVoicePolicy")(
-    function* <E>(threadId: string, readPolicy: Effect.Effect<unknown, E>) {
+    function* <E>(
+      threadId: string,
+      readPolicy: Effect.Effect<unknown, E>,
+      target: CodexVoiceThreadPolicy,
+    ) {
       const current = yield* readPolicy;
-      if (confirmsVoicePolicy(current)) return;
+      if (matchesVoicePolicy(current, target)) return;
       const ready = yield* Deferred.make<void>();
-      voiceSettings.set(threadId, ready);
+      voiceSettings.set(threadId, { ready, target });
       yield* client.raw
         .request("thread/settings/update", {
           threadId,
-          approvalPolicy: "untrusted",
-          approvalsReviewer: "user",
-          sandboxPolicy: { type: "readOnly" },
+          approvalPolicy: target.approvalPolicy,
+          approvalsReviewer: target.approvalsReviewer,
+          sandboxPolicy: target.sandboxPolicy,
         })
         .pipe(
           Effect.andThen(Deferred.await(ready)),
@@ -106,11 +129,8 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
       const pending = voiceSettings.get(payload.threadId);
       const settings = payload.threadSettings;
       return pending !== undefined &&
-        confirmsVoicePolicy({
-          ...settings,
-          sandbox: settings.sandboxPolicy,
-        })
-        ? Deferred.succeed(pending, undefined).pipe(Effect.asVoid)
+        matchesVoicePolicy({ ...settings, sandbox: settings.sandboxPolicy }, pending.target)
+        ? Deferred.succeed(pending.ready, undefined).pipe(Effect.asVoid)
         : Effect.void;
     }),
   );

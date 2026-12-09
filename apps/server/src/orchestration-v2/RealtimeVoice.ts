@@ -182,14 +182,7 @@ const make = Effect.gen(function* () {
     const policy = yield* policies
       .resolve({ thread, modelSelection: thread.modelSelection })
       .pipe(Effect.mapError(() => new VoiceOperationError({ reason: "runtime-policy" })));
-    if (
-      policy.runtimeMode !== "approval-required" ||
-      policy.interactionMode !== "default" ||
-      policy.approvalPolicy !== undefined ||
-      policy.sandboxPolicy !== undefined
-    ) {
-      return yield* new VoiceOperationError({ reason: "runtime-policy" });
-    }
+    // Any thread mode is allowed; the adapter applies it to turns the voice starts.
     return policy;
   });
 
