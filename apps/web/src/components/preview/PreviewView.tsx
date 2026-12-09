@@ -16,6 +16,7 @@ import {
 import {
   AuthOrchestrationOperateScope,
   DEFAULT_BROWSER_PROFILE_ID,
+  REMOTE_BROWSER_PROFILE,
   INCOGNITO_BROWSER_PROFILE_ID,
   FILL_PREVIEW_VIEWPORT,
   type PreviewAnnotationPayload,
@@ -278,7 +279,10 @@ export function PreviewView({
   const browserDefaults = useBrowserDefaults();
   // IPC interprets undefined profile ids as all profiles.
   const activeProfileId = snapshot?.profileId ?? DEFAULT_BROWSER_PROFILE_ID;
-  const activeProfileName = previewProfileName(browserDefaults.profiles, activeProfileId, messages);
+  const activeProfileName =
+    activeProfileId === REMOTE_BROWSER_PROFILE.id
+      ? REMOTE_BROWSER_PROFILE.name
+      : previewProfileName(browserDefaults.profiles, activeProfileId, messages);
   const panelRect = useBrowserSurfaceStore((state) =>
     runtimeTabId ? (state.byTabId[runtimeTabId]?.rect ?? null) : null,
   );
@@ -531,8 +535,12 @@ export function PreviewView({
         zoomIn: handleZoomIn,
         zoomOut: handleZoomOut,
         resetZoom: handleResetZoom,
-        clearCookies: () => void adjustServerTab({ clear: "cookies" }),
-        clearCache: () => void adjustServerTab({ clear: "cache" }),
+        ...(activeProfileId === REMOTE_BROWSER_PROFILE.id
+          ? {}
+          : {
+              clearCookies: () => void adjustServerTab({ clear: "cookies" }),
+              clearCache: () => void adjustServerTab({ clear: "cache" }),
+            }),
         ...(nativeServerTab && previewBridge
           ? {
               openDevTools: desktopCall(previewBridge.openDevTools),

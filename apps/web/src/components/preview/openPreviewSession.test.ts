@@ -58,6 +58,20 @@ afterEach(() => {
 });
 
 describe("openPreviewSession", () => {
+  it("requests a server stream when opening Remote Chrome from a native desktop", async () => {
+    const openPreview = vi.fn(async () => AsyncResult.success(snapshot));
+    await openPreviewSession({
+      threadRef,
+      openPreview,
+      profileId: "t3:remote-cdp",
+      runtime: "desktop",
+    });
+    expect(openPreview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({ profileId: "t3:remote-cdp", runtime: "server" }),
+      }),
+    );
+  });
   it("duplicates a browser beside its source using its URL, profile, viewport and runtime", async () => {
     const source: PreviewSessionSnapshot = {
       ...snapshot,

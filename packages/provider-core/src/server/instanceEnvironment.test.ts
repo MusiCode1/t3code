@@ -8,6 +8,13 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { mergeProviderInstanceEnvironment } from "./instanceEnvironment.ts";
 
 describe("mergeProviderInstanceEnvironment", () => {
+  it.effect("keeps the browser endpoint out of child processes", () =>
+    Effect.gen(function* () {
+      const base = { t3code_cdp_ws_endpoint: "wss://chrome.invalid/private", KEEP: "yes" };
+      expect(yield* mergeProviderInstanceEnvironment(undefined, base)).toEqual({ KEEP: "yes" });
+      expect(base.t3code_cdp_ws_endpoint).toContain("chrome.invalid");
+    }),
+  );
   it.effect.each([{ value: "~/.account", tail: ".account" }])(
     "expands configured provider homes set to $value",
     ({ value, tail }) =>

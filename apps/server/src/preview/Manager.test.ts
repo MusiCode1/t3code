@@ -59,6 +59,23 @@ it.layer(layer)("PreviewManager", (it) => {
     }),
   );
 
+  it.effect("streams the operator's remote profile and refuses to clear its site data", () =>
+    Effect.gen(function* () {
+      const threadId = freshThreadId();
+      const manager = yield* PreviewManager.PreviewManager;
+      const remote = yield* manager.open({
+        threadId,
+        profileId: "t3:remote-cdp",
+        runtime: "desktop",
+      });
+      expect(remote).toMatchObject({ runtime: "server", headless: true });
+      const error = yield* manager
+        .adjust({ threadId, tabId: remote.tabId, clear: "cookies" })
+        .pipe(Effect.flip);
+      expect(error._tag).toBe("PreviewExternalProfileDataError");
+    }),
+  );
+
   it.effect("reissues presentation requests without replaying them on navigation", () =>
     Effect.gen(function* () {
       const threadId = freshThreadId();

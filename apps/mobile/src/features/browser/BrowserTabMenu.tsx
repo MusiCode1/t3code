@@ -3,6 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
 import {
   DEFAULT_PREVIEW_ZOOM_FACTOR,
+  REMOTE_BROWSER_PROFILE,
   type EnvironmentId,
   FILL_PREVIEW_VIEWPORT,
   PREVIEW_ZOOM_LEVELS,
@@ -138,15 +139,19 @@ export function BrowserTabMenu({
         state: option.id === viewportId ? "on" : "off",
       })),
     },
-    {
-      id: "site-data",
-      title: gt`Site data`,
-      image: "trash",
-      subactions: [
-        { id: "clear:cookies", title: gt`Clear cookies`, attributes: { destructive: true } },
-        { id: "clear:cache", title: gt`Clear cache`, attributes: { destructive: true } },
-      ],
-    },
+    ...(tab.profileId === REMOTE_BROWSER_PROFILE.id
+      ? []
+      : [
+          {
+            id: "site-data",
+            title: gt`Site data`,
+            image: "trash",
+            subactions: [
+              { id: "clear:cookies", title: gt`Clear cookies`, attributes: { destructive: true } },
+              { id: "clear:cache", title: gt`Clear cache`, attributes: { destructive: true } },
+            ],
+          } satisfies MenuAction,
+        ]),
     closeAction,
   ];
 

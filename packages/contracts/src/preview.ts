@@ -414,6 +414,15 @@ export class PreviewControlRequiredError extends Schema.TaggedError<PreviewContr
   }
 }
 
+export class PreviewExternalProfileDataError extends Schema.TaggedError<PreviewExternalProfileDataError>()(
+  "PreviewExternalProfileDataError",
+  { profileId: Schema.String },
+) {
+  override get message() {
+    return "Site data for this profile is managed by the external browser.";
+  }
+}
+
 export class PreviewClearProfileError extends Schema.TaggedError<PreviewClearProfileError>()(
   "PreviewClearProfileError",
   { profileId: Schema.String, cause: Schema.Defect() },
@@ -427,5 +436,6 @@ export const PreviewError = Schema.Union([
   PreviewSessionLookupError,
   PreviewInvalidUrlError,
   PreviewControlRequiredError,
+  PreviewExternalProfileDataError,
 ]);
 export type PreviewError = typeof PreviewError.Type;

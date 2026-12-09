@@ -7,6 +7,10 @@ and Windows x64 desktop clients. The archives and built-in updater use
 
 Each release also attaches `t3-<version>-linux-x64.tgz` for direct npm or Bun installation from its GitHub asset URL. It contains the same executable, web UI, and bundled native dependencies as the standalone archive, without depending on upstream's registry packages.
 
+## Remote Chrome for browser previews
+
+Operators can connect a dedicated Chromium instance to an environment. The Remote Chrome profile opens streamed tabs. A thread can list and attach to existing tabs on configured origins. Closing an attached preview releases the original tab. Setup is described in the [browser guide](docs/user/browser.md#remote-chrome).
+
 ## In-app server updates
 
 - Upstream's sidebar **Update everything** popup is retained. Its standalone-server publication check uses this fork's GitHub release assets instead of upstream npm, refreshing every five minutes. It updates providers first, remote servers next, and the local desktop app last. Track switching also resolves releases from this fork. A cross-track switch stays blocked when a target release does not supply the database migration compatibility metadata.

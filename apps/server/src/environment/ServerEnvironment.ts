@@ -299,6 +299,7 @@ export const make = Effect.gen(function* () {
       ...(serverSelfUpdate === "boot-service" ? { serverUpdateStaging: true } : {}),
       ...(desktopAppUpdate ? { desktopAppUpdate: true, desktopAppChannelSwitch: true } : {}),
       serverBrowser: true,
+      ...(serverConfig.remoteBrowserEndpoint ? { remoteBrowserProfile: true } : {}),
       peerLinks: true,
       mcpModeLimitHeader: true,
       linkFence: true,

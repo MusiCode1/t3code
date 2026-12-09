@@ -1,3 +1,4 @@
+import { REMOTE_BROWSER_PROFILE } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -1207,7 +1208,15 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
-  const browserProfiles = useBrowserDefaults().profiles;
+  const configs = useServerConfigs();
+  const localProfiles = useBrowserDefaults().profiles.filter(
+    (profile) => profile.id !== REMOTE_BROWSER_PROFILE.id,
+  );
+  const browserProfiles =
+    props.environmentId &&
+    configs.get(props.environmentId)?.environment.capabilities.remoteBrowserProfile
+      ? [...localProfiles, REMOTE_BROWSER_PROFILE]
+      : localProfiles;
   const { resolvedTheme } = useTheme();
   const tabListRef = useRef<HTMLDivElement>(null);
   const addSurfaceTriggerRef = useRef<HTMLButtonElement>(null);

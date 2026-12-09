@@ -3,6 +3,7 @@ import {
   type PreviewEvent,
   type PreviewError,
   PreviewInvalidUrlError,
+  PreviewExternalProfileDataError,
   type PreviewListInput,
   type PreviewListResult,
   type PreviewOpenInput,
@@ -10,6 +11,7 @@ import {
   type PreviewResizeInput,
   type PreviewAdjustInput,
   FILL_PREVIEW_VIEWPORT,
+  REMOTE_BROWSER_PROFILE,
   PreviewSessionLookupError,
   type PreviewSessionSnapshot,
 } from "@t3tools/contracts";
@@ -190,7 +192,8 @@ export const make = Effect.gen(function* PreviewManagerMake() {
 
   const open: PreviewManager["Service"]["open"] = Effect.fn("PreviewManager.open")(
     function* (input) {
-      const runtime = input.runtime;
+      const remote = input.profileId === REMOTE_BROWSER_PROFILE.id;
+      const runtime = remote ? "server" : input.runtime;
       // Persisted client surfaces must not bind to a different tab after a server restart.
       const tabId = `${newPreviewTabId()}${runtime === "server" ? `_${serverEpoch}` : ""}`;
       const updatedAt = yield* currentIsoTimestamp;
@@ -205,6 +208,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
         viewport: input.viewport ?? FILL_PREVIEW_VIEWPORT,
         ...(input.profileId === undefined ? {} : { profileId: input.profileId }),
         ...(runtime === undefined ? {} : { runtime }),
+        ...(remote ? { headless: true } : {}),
         ...(input.colorScheme === undefined ? {} : { colorScheme: input.colorScheme }),
         ...(input.zoomFactor === undefined ? {} : { zoomFactor: input.zoomFactor }),
         ...(runtime === "server" && input.automationOwner !== undefined
@@ -372,6 +376,11 @@ export const make = Effect.gen(function* PreviewManagerMake() {
         input.threadId,
         input.tabId,
         Effect.fn("PreviewManager.adjustSession")(function* (session) {
+          if (input.clear && session.snapshot.profileId === REMOTE_BROWSER_PROFILE.id) {
+            return yield* new PreviewExternalProfileDataError({
+              profileId: REMOTE_BROWSER_PROFILE.id,
+            });
+          }
           const updatedAt = yield* currentIsoTimestamp;
           const snapshot: PreviewSessionSnapshot = {
             ...session.snapshot,

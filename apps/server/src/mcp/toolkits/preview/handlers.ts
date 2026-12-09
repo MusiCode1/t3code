@@ -20,6 +20,7 @@ import {
   type PreviewAutomationSnapshot,
   type PreviewAutomationSnapshotMetadata,
   type PreviewAutomationStatus,
+  type PreviewAutomationStatusInput,
   type PreviewTabId,
 } from "@t3tools/contracts";
 
@@ -189,12 +190,17 @@ export const claimPreviewRecording = Effect.fn("PreviewToolkit.claimRecording")(
   return { ...recording, id: finalId, path: finalPath };
 });
 
+const previewStatus = (input: typeof PreviewAutomationStatusInput.Type) =>
+  invokeTargeted<PreviewAutomationStatus>("status", input ?? {});
+
 const handlers = {
   preview_dialog: McpToolAccess.actsAsCaller((input) =>
     invokeTargeted<PreviewAutomationStatus>("dialog", input),
   ),
-  preview_status: McpToolAccess.readsAsCaller((input) =>
-    invokeTargeted<PreviewAutomationStatus>("status", input ?? {}),
+  preview_status: McpToolAccess.either(
+    (input) => input?.discoverRemoteTabs === true,
+    McpToolAccess.actsAsCaller(previewStatus),
+    McpToolAccess.readsAsCaller(previewStatus),
   ),
   // Models often pass a dev server as both `url` and `target`; the target knows the environment.
   preview_open: McpToolAccess.actsAsCaller(({ target, url, ...input }) =>

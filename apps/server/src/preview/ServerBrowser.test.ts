@@ -1,4 +1,6 @@
 import * as NodeEvents from "node:events";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Redacted from "effect/Redacted";
 import * as NodeVM from "node:vm";
 // @effect-diagnostics-next-line nodeBuiltinImport:off - Playwright download mocks perform real file operations outside the Effect runtime.
 import * as NodeFSP from "node:fs/promises";
@@ -43,11 +45,17 @@ import * as ServerBrowser from "./ServerBrowser.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import { SessionControl } from "./SessionControl.ts";
 
+const { ServerBrowserContexts: ProductionContexts } = await vi.importActual<
+  typeof import("./ServerBrowserContexts.ts")
+>("./ServerBrowserContexts.ts");
+
 vi.mock("./ServerBrowserContexts.ts", () => ({
   presentAsChrome: async () => {},
   ServerBrowserContexts: class {
     private readonly onClose: ((context: BrowserContext) => void) | undefined;
-    constructor(options: { onContextClose?: (context: BrowserContext) => void }) {
+    private readonly actual: InstanceType<typeof ProductionContexts>;
+    constructor(options: ConstructorParameters<typeof ProductionContexts>[0]) {
+      this.actual = new ProductionContexts(options);
       this.onClose = options.onContextClose;
     }
     async contextFor(profileId: string, isolationKey?: string) {
@@ -67,6 +75,24 @@ vi.mock("./ServerBrowserContexts.ts", () => ({
     }
     async scratchPage() {
       return encoderPageOverride ?? (makeEncoderPage() as unknown as Page);
+    }
+    connectRemote(endpoint: string, origins: ReadonlyArray<string>) {
+      if (liveRemoteEndpoint && endpoint === liveRemoteEndpoint) {
+        return this.actual.connectRemote(endpoint, origins);
+      }
+      return {
+        list: async () => [{ ref: "shared-form", title: "Test form" }],
+        acquire: async (_thread: string, ref?: string) => {
+          if (ref === "shared-form") return remoteForm!.page;
+          if (ref) throw new Error("Remote tab unavailable.");
+          const fresh = makeContext();
+          contexts.push(fresh);
+          return fresh.page;
+        },
+        reserve: () => {},
+        release: () => {},
+        close: async () => {},
+      };
     }
     async connectDesktopPage(endpoint: string) {
       const context = makeContext(undefined, desktopPageUrl);
@@ -442,6 +468,8 @@ const desktopConnections: Array<{
   context: ReturnType<typeof makeContext>;
   browser: { close: ReturnType<typeof vi.fn> };
 }> = [];
+const liveRemoteEndpoint = process.env.T3CODE_TEST_DEDICATED_CDP_ENDPOINT;
+let remoteForm: ReturnType<typeof makeContext> | undefined;
 const testThread = {
   threadId: ThreadId.make("browser-test-thread"),
   providerSessionId: "agent-a",
@@ -554,6 +582,21 @@ const dependencies = Layer.mergeAll(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 const layer = ServerBrowser.layer.pipe(Layer.provideMerge(dependencies));
+const remoteLayer = ServerBrowser.layer.pipe(
+  Layer.updateService(ServerConfig.ServerConfig, (config) => ({
+    ...config,
+    remoteBrowserEndpoint: Redacted.make("http://remote.invalid"),
+  })),
+  Layer.provideMerge(dependencies),
+);
+const liveRemoteLayer = ServerBrowser.layer.pipe(
+  Layer.updateService(ServerConfig.ServerConfig, (config) => ({
+    ...config,
+    remoteBrowserEndpoint: Redacted.make(liveRemoteEndpoint ?? ""),
+    remoteBrowserTabOrigins: ["https://t3-preview-test.invalid"],
+  })),
+  Layer.provideMerge(dependencies),
+);
 const ready = Effect.gen(function* () {
   const browser = yield* ServerBrowser.ServerBrowser;
   const broker = yield* Broker.PreviewAutomationBroker;
@@ -634,6 +677,101 @@ beforeEach(() => {
   desktopViewerSizes.length = 0;
   desktopConnections.length = 0;
 });
+
+it.effect("attaches to the existing remote document and releases it without unloading", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      yield* ServerBrowser.ServerBrowser;
+      const broker = yield* Broker.PreviewAutomationBroker;
+      const manager = yield* Manager.PreviewManager;
+      yield* Effect.yieldNow;
+      remoteForm = makeContext(undefined, "https://preview.example/form");
+      const listed = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "status",
+        input: { discoverRemoteTabs: true },
+      });
+      expect(listed.remoteTabs).toEqual([{ ref: "shared-form", title: "Test form" }]);
+      const opened = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "open",
+        input: { remoteTabRef: "shared-form", show: false },
+      });
+      expect(opened.url).toBe("https://preview.example/form");
+      expect(remoteForm.page.goto).not.toHaveBeenCalled();
+      expect(remoteForm.page.reload).not.toHaveBeenCalled();
+      const tabId = PreviewTabId.make(opened.tabId!);
+      const snapshot = (yield* manager.list({ threadId: testThread.threadId })).sessions[0];
+      expect(snapshot).toMatchObject({ runtime: "server", headless: true });
+      yield* broker.invoke({ scope, operation: "close", tabId, input: {} });
+      expect(remoteForm.page.close).not.toHaveBeenCalled();
+      expect(remoteForm.page.isClosed()).toBe(false);
+      expect(remoteForm.sessions[0]?.detach).toHaveBeenCalled();
+      expect(contextRequests).toEqual([]);
+    }),
+  ).pipe(Effect.provide(remoteLayer)),
+);
+
+it.live.skipIf(!liveRemoteEndpoint)(
+  "preserves an unsaved form in a dedicated external Chrome",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const witness = yield* Effect.acquireRelease(
+          Effect.promise(() =>
+            chromium.connectOverCDP(liveRemoteEndpoint!, { noDefaults: true, isLocal: false }),
+          ),
+          (browser) => Effect.promise(() => browser.close()),
+        );
+        const page = yield* Effect.acquireRelease(
+          Effect.promise(() => witness.contexts()[0]!.newPage()),
+          (page) => Effect.promise(() => page.close()),
+        );
+        const title = "Remote form " + (yield* (yield* SecureRandom.SecureRandom).uuidV4());
+        yield* Effect.promise(async () => {
+          await page.route("https://t3-preview-test.invalid/**", (route) =>
+            route.fulfill({
+              contentType: "text/html",
+              body: `<title>${title}</title><input id="draft">`,
+            }),
+          );
+          await page.goto("https://t3-preview-test.invalid/form");
+          await page.locator("#draft").fill("unsaved text");
+        });
+        yield* ServerBrowser.ServerBrowser;
+        const broker = yield* Broker.PreviewAutomationBroker;
+        const list = yield* broker.invoke<PreviewAutomationStatus>({
+          scope,
+          operation: "status",
+          input: { discoverRemoteTabs: true },
+        });
+        const ref = list.remoteTabs?.find((item) => item.title === title)?.ref;
+        expect(ref).toBeDefined();
+        const opened = yield* broker.invoke<PreviewAutomationStatus>({
+          scope,
+          operation: "open",
+          input: { remoteTabRef: ref, show: false },
+        });
+        const tabId = PreviewTabId.make(opened.tabId!);
+        expect(opened.title).toBe(title);
+        const browser = yield* ServerBrowser.ServerBrowser;
+        const viewer = yield* browser.attachViewer(viewerInput(tabId, true));
+        yield* viewer.input({ type: "takeControl" });
+        const driving = yield* broker.invoke<PreviewAutomationStatus>({
+          scope,
+          tabId,
+          operation: "status",
+          input: {},
+        });
+        expect(driving.control?.owner).toBe("human");
+        yield* viewer.input({ type: "releaseControl" });
+        yield* broker.invoke({ scope, operation: "close", tabId, input: {} });
+        expect(yield* Effect.promise(() => page.locator("#draft").inputValue())).toBe(
+          "unsaved text",
+        );
+      }),
+    ).pipe(Effect.provide(liveRemoteLayer)),
+);
 
 it.effect("preview_open reports its navigation timeout instead of the request budget", () =>
   Effect.scoped(
