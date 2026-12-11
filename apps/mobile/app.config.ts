@@ -12,6 +12,7 @@ process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
 const isAndroidForkBuild = repoEnv.T3CODE_ANDROID_FORK_BUILD === "1";
+const isReadAloudTestBuild = repoEnv.T3CODE_ANDROID_READ_ALOUD_TEST === "1";
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
   process.env.MOBILE_VERSION_POLICY ??
@@ -235,7 +236,7 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 // Match iOS PostScript names on Android so RN and the native composer share fonts before runtime loading.
 
 const config: ExpoConfig = {
-  name: variant.appName,
+  name: isReadAloudTestBuild ? "T3 Read Aloud Test" : variant.appName,
   slug: "t3-code",
   platforms: ["ios", "android"],
   scheme: variant.scheme,
@@ -301,7 +302,11 @@ const config: ExpoConfig = {
   },
   android: {
     icon: variant.assets.appIcon,
-    package: isAndroidForkBuild ? "com.ttv20.t3code.rtl" : variant.androidPackage,
+    package: isReadAloudTestBuild
+      ? "com.ttv20.t3code.rtl.readaloudtest"
+      : isAndroidForkBuild
+        ? "com.ttv20.t3code.rtl"
+        : variant.androidPackage,
     ...(isAndroidForkBuild
       ? { versionCode: Number(repoEnv.T3CODE_ANDROID_VERSION_CODE ?? "1") }
       : {}),
