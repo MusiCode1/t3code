@@ -1,0 +1,6 @@
+# Sparse-checkout patterns (non-cone) for the worktrees T3 Code creates, named by
+# worktreeSparsePatternsPath in t3.json. The vendored reference repositories under
+# .repos/ hold about half of a checkout and nothing builds or imports them, so
+# worktrees leave them out. Read them with `git show HEAD:.repos/<path>`.
+/*
+!/.repos/
