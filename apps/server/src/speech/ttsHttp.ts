@@ -1,0 +1,112 @@
+import {
+  AuthOrchestrationOperateScope,
+  AuthSettingsWriteScope,
+  CloudTtsBodyTooLargeError,
+  CloudTtsConfigurationUpdate,
+  CloudTtsInputError,
+  CloudTtsRateLimitError,
+  CloudTtsSynthesisRequest,
+  EnvironmentHttpApi,
+} from "@t3tools/contracts";
+import * as ByteSize from "effect/ByteSize";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import {
+  annotateEnvironmentRequest,
+  failEnvironmentInternal,
+  requireEnvironmentScope,
+} from "../auth/http.ts";
+import { CloudTts, withCloudTtsDeadline } from "./CloudTts.ts";
+import { MAX_VOICE_HTTP_BODY_BYTES } from "./bodyLimit.ts";
+
+const readJson = <A>(
+  request: HttpServerRequest.HttpServerRequest,
+  schema: Schema.Decoder<A>,
+  maxBytes: number,
+) =>
+  Effect.gen(function* () {
+    if (Number(request.headers["content-length"]) > maxBytes) {
+      return yield* new CloudTtsBodyTooLargeError();
+    }
+    if (
+      request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json"
+    ) {
+      return yield* new CloudTtsInputError();
+    }
+    const body = yield* request.json.pipe(
+      Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(maxBytes)),
+      Effect.mapError(({ reason }) =>
+        reason._tag === "RequestParseError" && reason.reason === "BodyTooLarge"
+          ? new CloudTtsBodyTooLargeError()
+          : new CloudTtsInputError(),
+      ),
+    );
+    return yield* Schema.decodeUnknownEffect(schema)(body).pipe(
+      Effect.mapError(() => new CloudTtsInputError()),
+    );
+  });
+
+export const ttsHttpApiLayer = HttpApiBuilder.group(EnvironmentHttpApi, "cloudTts", (handlers) =>
+  Effect.gen(function* () {
+    const cloud = yield* CloudTts;
+    return handlers
+      .handle(
+        "configuration",
+        Effect.fnUntraced(function* ({ endpoint }) {
+          yield* annotateEnvironmentRequest(endpoint.name);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          return yield* cloud.configuration.pipe(
+            Effect.catch(() => failEnvironmentInternal("internal_error")),
+          );
+        }),
+      )
+      .handleRaw(
+        "updateConfiguration",
+        Effect.fnUntraced(function* ({ endpoint, request }) {
+          yield* annotateEnvironmentRequest(endpoint.name);
+          yield* requireEnvironmentScope(AuthSettingsWriteScope);
+          const update = yield* readJson(request, CloudTtsConfigurationUpdate, 32 * 1024);
+          return yield* cloud
+            .updateConfiguration(update)
+            .pipe(Effect.catch(() => failEnvironmentInternal("internal_error")));
+        }),
+      )
+      .handleRaw(
+        "synthesize",
+        Effect.fnUntraced(
+          function* ({ endpoint, request }) {
+            yield* annotateEnvironmentRequest(endpoint.name);
+            yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+            const { text } = yield* readJson(
+              request,
+              CloudTtsSynthesisRequest,
+              MAX_VOICE_HTTP_BODY_BYTES,
+            );
+            const audio = yield* cloud.synthesize(text);
+            return HttpServerResponse.uint8Array(audio, {
+              contentType: "audio/mpeg",
+              headers: { "cache-control": "no-store" },
+            });
+          },
+          (effect) =>
+            withCloudTtsDeadline(effect).pipe(
+              Effect.catchTag("CloudTtsRateLimitError", (error) =>
+                HttpServerResponse.schemaJson(CloudTtsRateLimitError)(error, {
+                  status: 429,
+                  headers:
+                    error.retryAfterMillis === undefined
+                      ? { "cache-control": "no-store" }
+                      : {
+                          "cache-control": "no-store",
+                          "retry-after": String(Math.ceil(error.retryAfterMillis / 1000)),
+                        },
+                }).pipe(Effect.orDie),
+              ),
+            ),
+        ),
+      );
+  }),
+);
