@@ -1641,14 +1641,16 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
     registrations,
   }).pipe(Layer.provide(layerMcpAuthMiddleware));
 
-const layerSandboxPermissionsToolkit = Layer.unwrap(Effect.gen(function* () {
-  const permissions = yield* Effect.serviceOption(SandboxPermissions);
-  return Option.isNone(permissions)
-    ? Layer.empty
-    : toolkitRegistration(SandboxPermissionsToolkit, SandboxPermissionsHandlers.layer).pipe(
-        Layer.provide(Layer.succeed(SandboxPermissions, permissions.value)),
-      );
-}));
+const layerSandboxPermissionsToolkit = Layer.unwrap(
+  Effect.gen(function* () {
+    const permissions = yield* Effect.serviceOption(SandboxPermissions);
+    return Option.isNone(permissions)
+      ? Layer.empty
+      : toolkitRegistration(SandboxPermissionsToolkit, SandboxPermissionsHandlers.layer).pipe(
+          Layer.provide(Layer.succeed(SandboxPermissions, permissions.value)),
+        );
+  }),
+);
 
 /** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
 export const layerTools = Layer.mergeAll(
@@ -1851,8 +1853,10 @@ const layerDeferredListing = McpServer.visibility(
         yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext),
       );
       if (scope?.sandboxReadOnly === true) {
-        return (method === "tools/list" || method === "tools/call") &&
-          (target === "t3_thread_read" || target === "t3_request_permissions");
+        return (
+          (method === "tools/list" || method === "tools/call") &&
+          (target === "t3_thread_read" || target === "t3_request_permissions")
+        );
       }
       if (method !== "tools/list") return true;
       const providerSessionId = scope?.thread?.providerSessionId;

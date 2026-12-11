@@ -6,6 +6,7 @@ import {
   type SandboxPermissionState,
   type SandboxPermissionSpec,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { mFallback, msg, type M } from "gt-i18n";
 
 export const sandboxPermissionCopy = {
@@ -17,6 +18,7 @@ export const sandboxPermissionCopy = {
   deny: msg("Deny all"),
   revoke: msg("Revoke permission"),
   retry: msg("Reload permissions"),
+  unlockVault: msg("Unlock Bitwarden"),
   applying: msg("Submitting permission decision…"),
   revoking: msg("Revoking permission…"),
   reconnecting: msg("Reconnecting to the permissions server…"),
@@ -51,6 +53,7 @@ const resultCodeLabels = {
   unsupported: msg("This permission is unsupported."),
   target_not_allowed: msg("The sandbox policy disallows this target."),
   item_unavailable: msg("The credential is unavailable."),
+  vault_locked: msg("Bitwarden is locked. Unlock it and request the permission again."),
   helper_failed: msg("The sandbox could not apply the permission."),
 };
 
@@ -126,7 +129,7 @@ export function sandboxPermissionError(
   cause: unknown,
   m: M = mFallback,
 ) {
-  if (cause instanceof SandboxPermissionError) {
+  if (isSandboxPermissionError(cause)) {
     switch (cause.code) {
       case "disabled":
         return m(msg("Sandbox permissions are disabled on this server."));
@@ -150,3 +153,5 @@ export function sandboxPermissionError(
       )
     : m(msg("Could not revoke the permission. Check the latest status before trying again."));
 }
+
+const isSandboxPermissionError = Schema.is(SandboxPermissionError);

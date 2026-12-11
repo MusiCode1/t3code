@@ -181,7 +181,12 @@ export const make = (
     ...(sandboxOpenCode === undefined ? {} : { sandboxOpenCode }),
     sandboxClaudeConfigDir: (threadId) => NodePath.join(stateDir, sandboxName(threadId), "claude"),
     sandboxProviderLaunch: Effect.fn("SandboxAgentScope.sandboxProviderLaunch")(function* (input) {
-      if (!input.threadId || input.shared === true || !input.cwd || !NodePath.isAbsolute(input.cwd)) {
+      if (
+        !input.threadId ||
+        input.shared === true ||
+        !input.cwd ||
+        !NodePath.isAbsolute(input.cwd)
+      ) {
         return yield* new SandboxProviderLaunchError({
           message: `OpenShell requires a dedicated thread and absolute workspace path for ${input.provider}.`,
         });

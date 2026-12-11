@@ -109,7 +109,8 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
                         providerSessionId: input.providerSessionId,
                         cause: new SandboxProviderLaunchError({
                           message:
-                            adapter.sandboxLaunch ?? "This provider has no OpenShell launch support.",
+                            adapter.sandboxLaunch ??
+                            "This provider has no OpenShell launch support.",
                         }),
                       });
                     }

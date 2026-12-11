@@ -5,7 +5,9 @@ const Id = Schema.String.check(Schema.isUUID());
 const Explanation = TrimmedNonEmptyString.check(Schema.isMaxLength(1000));
 const Host = Schema.String.check(
   Schema.isMaxLength(253),
-  Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/),
+  Schema.isPattern(
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/,
+  ),
 );
 const AbsolutePath = Schema.String.check(
   Schema.isMaxLength(1024),
@@ -24,8 +26,17 @@ const ItemName = TrimmedNonEmptyString.check(
 const endpoint = { host: Host, port: PortSchema, reason: Explanation };
 
 export const SandboxPermissionSpec = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("network"), ...endpoint, httpRules: Schema.optionalKey(HttpRules) }),
-  Schema.Struct({ type: Schema.Literal("httpSecret"), ...endpoint, httpRules: HttpRules, itemName: ItemName }),
+  Schema.Struct({
+    type: Schema.Literal("network"),
+    ...endpoint,
+    httpRules: Schema.optionalKey(HttpRules),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("httpSecret"),
+    ...endpoint,
+    httpRules: HttpRules,
+    itemName: ItemName,
+  }),
   Schema.Struct({ type: Schema.Literal("ssh"), ...endpoint, itemName: ItemName }),
   Schema.Struct({ type: Schema.Literal("vaultItem"), itemName: ItemName, reason: Explanation }),
   Schema.Struct({
@@ -64,13 +75,19 @@ export const SandboxPermissionResultCode = Schema.Literals([
   "unsupported",
   "target_not_allowed",
   "item_unavailable",
+  "vault_locked",
   "helper_failed",
 ]);
+export const SandboxPermissionUnlockUrl = Schema.String.check(
+  Schema.isMaxLength(2048),
+  Schema.isPattern(/^https:\/\/[a-z\d][^\s\\]*$/i),
+);
 export const SandboxPermissionItemResult = Schema.Struct({
   itemId: Id,
   outcome: Schema.Literals(["applied", "next_turn", "denied", "failed", "unknown"]),
   code: Schema.optionalKey(SandboxPermissionResultCode),
   deliveryPath: Schema.optionalKey(AbsolutePath),
+  actionUrl: Schema.optionalKey(SandboxPermissionUnlockUrl),
 });
 export type SandboxPermissionItemResult = typeof SandboxPermissionItemResult.Type;
 
@@ -107,15 +124,26 @@ export const SandboxPermissionAnswerInput = Schema.Struct({
 });
 export type SandboxPermissionAnswerInput = typeof SandboxPermissionAnswerInput.Type;
 
-export const SandboxPermissionRevokeInput = Schema.Struct({ threadId: ThreadId, requestId: Id, itemId: Id });
+export const SandboxPermissionRevokeInput = Schema.Struct({
+  threadId: ThreadId,
+  requestId: Id,
+  itemId: Id,
+});
 export type SandboxPermissionRevokeInput = typeof SandboxPermissionRevokeInput.Type;
 
 export class SandboxPermissionError extends Schema.TaggedError<SandboxPermissionError>()(
   "SandboxPermissionError",
   {
     code: Schema.Literals([
-      "disabled", "not_found", "pending", "follow_up_required", "rate_limited",
-      "invalid_decisions", "expired", "helper_failed", "storage_failed",
+      "disabled",
+      "not_found",
+      "pending",
+      "follow_up_required",
+      "rate_limited",
+      "invalid_decisions",
+      "expired",
+      "helper_failed",
+      "storage_failed",
     ]),
     message: Schema.String,
   },

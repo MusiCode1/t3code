@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, type AuthSessionState } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, WS_METHODS, type AuthSessionState } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,11 +15,13 @@ import {
   AVAILABLE_CONNECTION_STATE,
   PrimaryConnectionTarget,
   type PreparedConnection,
+  type SupervisorConnectionState,
 } from "../connection/model.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as RpcHttp from "../rpc/http.ts";
 import type { RpcSession } from "../rpc/session.ts";
+import { createSandboxPermissionAtoms } from "./sandboxPermissions.ts";
 import { createEnvironmentSessionAtoms, sessionDeniesScope } from "./session.ts";
 
 const TARGET = new PrimaryConnectionTarget({
@@ -51,13 +53,17 @@ const rpcSession = (): RpcSession => ({ closed: Effect.never }) as unknown as Rp
 
 const makeHarness = Effect.fn("TestSessionState.makeHarness")(function* (
   reply: (requestNumber: number) => Promise<Response>,
+  initialTransport = rpcSession(),
 ) {
   let requestCount = 0;
   const originChecks = yield* Ref.make(0);
-  const transport = yield* SubscriptionRef.make(Option.some(rpcSession()));
+  const transport = yield* SubscriptionRef.make(Option.some(initialTransport));
   const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
     target: TARGET,
-    state: yield* SubscriptionRef.make(AVAILABLE_CONNECTION_STATE),
+    state: yield* SubscriptionRef.make<SupervisorConnectionState>({
+      ...AVAILABLE_CONNECTION_STATE,
+      phase: "connected",
+    }),
     session: transport,
     prepared: yield* SubscriptionRef.make(Option.some(PREPARED)),
     connect: Effect.void,
@@ -100,12 +106,45 @@ const makeHarness = Effect.fn("TestSessionState.makeHarness")(function* (
       if (!result.waiting && result._tag !== "Initial") return result;
     }
   });
-  return { transport, originChecks, nextSettled };
+  return { transport, originChecks, nextSettled, runtime, registry };
 });
 
 const unreachable = () => Promise.reject(new TypeError("Network request failed"));
 
 describe("environment session state", () => {
+  it.effect("accepts a sandbox snapshot while its subscription is still open", () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("sandbox-permissions-test");
+      const transport = {
+        ...rpcSession(),
+        client: {
+          [WS_METHODS.sandboxPermissionsWatch]: () =>
+            Stream.make({ threadId, grants: [], pending: null, lastResult: null }).pipe(
+              Stream.concat(Stream.never),
+            ),
+        } as unknown as RpcSession["client"],
+      };
+      const harness = yield* makeHarness(() => Promise.resolve(Response.json(SESSION)), transport);
+      yield* harness.nextSettled();
+      const permissions = createSandboxPermissionAtoms(harness.runtime);
+      const ref = { environmentId: TARGET.environmentId, threadId };
+      const panel = permissions.panelAtom(ref);
+      const sync = yield* Effect.callback<string>((resume) => {
+        const unsubscribe = harness.registry.subscribe(
+          panel,
+          (value) => {
+            if (value !== null && value.sync !== "reconnecting") {
+              resume(Effect.succeed(value.sync));
+            }
+          },
+          { immediate: true },
+        );
+        return Effect.sync(unsubscribe);
+      });
+      expect(sync).toBe("ready");
+    }),
+  );
+
   it.effect("fetches permissions again when the connection is re-established", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness((requestNumber) =>

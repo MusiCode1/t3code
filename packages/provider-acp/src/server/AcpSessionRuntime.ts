@@ -1582,16 +1582,15 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           ...wrapCommandForLinuxCgroup(linuxCgroupLease, containedTargetCommand, spawnCommand.args),
           shell: false,
         };
-  const spawnEnvironment =
-    sandboxed
-      ? undefined
-      : linuxCgroupLease === undefined
-        ? options.spawn.env
-        : {
-            ...options.spawn.env,
-            ELECTRON_RUN_AS_NODE: "1",
-            T3_ACP_CGROUP_WRAPPER: "1",
-          };
+  const spawnEnvironment = sandboxed
+    ? undefined
+    : linuxCgroupLease === undefined
+      ? options.spawn.env
+      : {
+          ...options.spawn.env,
+          ELECTRON_RUN_AS_NODE: "1",
+          T3_ACP_CGROUP_WRAPPER: "1",
+        };
   const child = yield* spawner
     .spawn(
       ChildProcess.make(containedSpawnCommand.command, containedSpawnCommand.args, {

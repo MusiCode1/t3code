@@ -1343,7 +1343,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
                     />
                   ) : null}
                   {shell ? (
-                    <SandboxPermissions key={`${environmentId}:${threadId}`} threadRef={threadRef} />
+                    <SandboxPermissions
+                      key={`${environmentId}:${threadId}`}
+                      threadRef={threadRef}
+                    />
                   ) : null}
                   <ChildThreadApprovals threadRef={threadRef} />
                   <ThreadGuestShareBar threadRef={threadRef} canOperateThread={canOperate} />

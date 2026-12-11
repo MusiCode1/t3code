@@ -2032,28 +2032,41 @@ export const layerWithOptions = (
       }) =>
         withActivityError(
           input.providerSessionId,
-          Ref.modify(sessions, (current) => {
-            const entry = current.get(sessionKey(input.providerSessionId));
-            if (entry === undefined || entry.attachedThreadIds.has(input.threadId)) {
-              return [undefined, current] as const;
-            }
-            if (agentScope.sandboxActive === true) {
-              return [
-                new SandboxProviderLaunchError({
-                  message: "An OpenShell provider session cannot attach to a different thread.",
-                }),
-                current,
-              ] as const;
-            }
-            const updated = new Map(current);
-            updated.set(sessionKey(input.providerSessionId), {
-              ...entry,
-              attachedThreadIds: new Set([...entry.attachedThreadIds, input.threadId]),
-            });
-            return [entry.runtime, updated] as const;
-          }).pipe(
-            Effect.flatMap((result) =>
-              result instanceof SandboxProviderLaunchError ? result : Effect.succeed(result),
+          Ref.modify(
+            sessions,
+            (
+              current,
+            ): readonly [
+              (
+                | ProviderAdapter.ProviderAdapterV2SessionRuntime
+                | SandboxProviderLaunchError
+                | undefined
+              ),
+              typeof current,
+            ] => {
+              const entry = current.get(sessionKey(input.providerSessionId));
+              if (entry === undefined || entry.attachedThreadIds.has(input.threadId)) {
+                return [undefined, current];
+              }
+              if (agentScope.sandboxActive === true) {
+                return [
+                  new SandboxProviderLaunchError({
+                    message: "An OpenShell provider session cannot attach to a different thread.",
+                  }),
+                  current,
+                ];
+              }
+              const updated = new Map(current);
+              updated.set(sessionKey(input.providerSessionId), {
+                ...entry,
+                attachedThreadIds: new Set([...entry.attachedThreadIds, input.threadId]),
+              });
+              return [entry.runtime, updated];
+            },
+          ).pipe(
+            Effect.filterOrElse(
+              (result) => !Schema.is(SandboxProviderLaunchError)(result),
+              (failure) => Effect.fail(failure),
             ),
           ),
         );

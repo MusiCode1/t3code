@@ -14,7 +14,7 @@ import {
 import type { SandboxPermissionSpec, ScopedThreadRef } from "@t3tools/contracts";
 import { useMessages } from "gt-react-native";
 import { useContext, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Linking, Pressable, ScrollView, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText, ContentText } from "../../components/ui/AppText";
@@ -63,6 +63,9 @@ export function SandboxPermissions({ threadRef }: { threadRef: ScopedThreadRef }
     return null;
 
   const { pending, grants, lastResult } = view.state;
+  const vaultUnlockUrl = lastResult?.results.find(
+    (item) => item.code === "vault_locked",
+  )?.actionUrl;
   const disabled = view.busy !== null || view.sync !== "ready";
   const canAnswer = !disabled && view.canAnswer;
   const canRevoke = !disabled && view.canRevoke;
@@ -162,6 +165,13 @@ export function SandboxPermissions({ threadRef }: { threadRef: ScopedThreadRef }
       {view.sync === "ready" &&
       ((pending && !view.canAnswer) || (grants.length > 0 && !view.canRevoke)) ? (
         <AppText className="text-xs text-foreground-muted">{m(copy.readOnly)}</AppText>
+      ) : null}
+      {vaultUnlockUrl ? (
+        <Button
+          size="compact"
+          label={m(copy.unlockVault)}
+          onPress={() => void Linking.openURL(vaultUnlockUrl)}
+        />
       ) : null}
       {grants.length > 0 || lastResult ? (
         <Pressable

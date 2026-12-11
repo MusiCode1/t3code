@@ -4072,9 +4072,7 @@ export default function ChatView(props: ChatViewProps) {
                         : undefined
                     }
                   >
-                    {activeThreadRef ? (
-                      <SandboxPermissions threadRef={activeThreadRef} />
-                    ) : null}
+                    {activeThreadRef ? <SandboxPermissions threadRef={activeThreadRef} /> : null}
                     <ChildThreadApprovals threadRef={activeThreadRef} />
                     <div className="relative">
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>

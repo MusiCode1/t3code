@@ -2629,7 +2629,10 @@ const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   error: Schema.Union([GuestShareCreateError, EnvironmentAuthorizationError]),
 });
 
-const sandboxPermissionRpcError = Schema.Union([SandboxPermissionError, EnvironmentAuthorizationError]);
+const sandboxPermissionRpcError = Schema.Union([
+  SandboxPermissionError,
+  EnvironmentAuthorizationError,
+]);
 
 const WsSandboxPermissionsWatchRpc = Rpc.make(WS_METHODS.sandboxPermissionsWatch, {
   payload: SandboxPermissionWatchInput,

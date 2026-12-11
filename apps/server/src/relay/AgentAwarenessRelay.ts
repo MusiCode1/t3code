@@ -608,10 +608,14 @@ export const make = Effect.gen(function* () {
       pendingSubagentRequest: yield* currentSubagentRequestFor(threadId),
     });
     const pending = threadShell?.pendingRuntimeRequest;
-    const sandboxWait = pending?.kind === "permission" && pending.userOnly === true
-      ? { requestId: pending.id, updatedAt: pending.createdAt }
-      : null;
-    const publishIdentity = agentAwarenessPublishIdentity(snapshot.state, sandboxWait ?? snapshot.subagentWait);
+    const sandboxWait =
+      pending?.kind === "permission" && pending.userOnly === true
+        ? { requestId: pending.id, updatedAt: pending.createdAt }
+        : null;
+    const publishIdentity = agentAwarenessPublishIdentity(
+      snapshot.state,
+      sandboxWait ?? snapshot.subagentWait,
+    );
     const publishedStateByThread = yield* Ref.get(publishedStateByThreadRef);
     if (
       (snapshot.state?.phase === "completed" || snapshot.state?.phase === "failed") &&

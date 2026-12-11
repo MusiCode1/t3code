@@ -109,7 +109,7 @@ export function createSandboxPermissionAtoms<R, E>(
         ? "reconnecting"
         : result._tag === "Failure"
           ? "unavailable"
-          : currentTransport !== snapshot.transport || result.waiting || sessionState.waiting
+          : currentTransport !== snapshot.transport || sessionState.waiting
             ? "syncing"
             : "ready";
       const isUser = session.sessionId !== undefined;

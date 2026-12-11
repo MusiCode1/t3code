@@ -19,6 +19,7 @@ import { connectionAtomRuntime } from "../../connection/runtime.ts";
 import { useMessages } from "../../i18n/messages.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
+import { OpenLink } from "../../ui/OpenLink.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { Card, RequestError, RequestNote, RequestTitle } from "./RequestCards.tsx";
@@ -67,6 +68,9 @@ export function SandboxPermissions({ threadRef }: { threadRef: ScopedThreadRef }
     return null;
 
   const { pending, grants, lastResult } = view.state;
+  const vaultUnlockUrl = lastResult?.results.find(
+    (item) => item.code === "vault_locked",
+  )?.actionUrl;
   const disabled = view.busy !== null || view.sync !== "ready";
   const canAnswer = !disabled && view.canAnswer;
   const canRevoke = !disabled && view.canRevoke;
@@ -158,6 +162,7 @@ export function SandboxPermissions({ threadRef }: { threadRef: ScopedThreadRef }
       ((pending && !view.canAnswer) || (grants.length > 0 && !view.canRevoke)) ? (
         <RequestNote>{m(copy.readOnly)}</RequestNote>
       ) : null}
+      {vaultUnlockUrl ? <OpenLink url={vaultUnlockUrl} label={m(copy.unlockVault)} /> : null}
       {grants.length > 0 || lastResult ? (
         <Button
           compact

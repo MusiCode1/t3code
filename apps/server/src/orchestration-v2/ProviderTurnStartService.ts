@@ -80,6 +80,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
 import {
   ContextHandoffBackgroundWorkError,
   knownProviderFailureMessage,
@@ -431,6 +432,9 @@ export const layer: Layer.Layer<
     const providerAuth = yield* ProviderAuthService.ProviderAuthService;
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+    const sandboxPermissions = Option.getOrUndefined(
+      yield* Effect.serviceOption(SandboxPermissions),
+    );
     const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
     const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
     const restoreMissingWorktree = yield* makeRestoreMissingWorktree;
@@ -1197,6 +1201,21 @@ export const layer: Layer.Layer<
         sourceOrdinalWithinScope,
       });
       const brokenNativeThread = providerThread.status === "error";
+      if (
+        sandboxPermissions !== undefined &&
+        (yield* sandboxPermissions
+          .hasQueuedMount(threadId)
+          .pipe(Effect.orElseSucceed(() => false))) &&
+        (yield* providerSessions.isLive(providerSessionId))
+      ) {
+        yield* providerSessions.releaseUnlessBusy({
+          providerSessionId,
+          ownProviderThreadIds: [],
+          throughRunOrdinal: run.ordinal - 1,
+          reason: "idle_timeout",
+          detail: "Reopen the thread session to apply an approved sandbox mount.",
+        });
+      }
       // Opened without the broken native id, a session that was not live starts fresh.
       const opensFreshSession =
         brokenNativeThread &&

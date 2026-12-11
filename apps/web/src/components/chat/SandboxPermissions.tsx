@@ -59,6 +59,9 @@ export function SandboxPermissions({ threadRef }: { threadRef: ScopedThreadRef }
     return null;
 
   const { pending, grants, lastResult } = view.state;
+  const vaultUnlockUrl = lastResult?.results.find(
+    (item) => item.code === "vault_locked",
+  )?.actionUrl;
   const disabled = view.busy !== null || view.sync !== "ready";
   const canAnswer = !disabled && view.canAnswer;
   const canRevoke = !disabled && view.canRevoke;
@@ -157,6 +160,16 @@ export function SandboxPermissions({ threadRef }: { threadRef: ScopedThreadRef }
       {view.sync === "ready" &&
       ((pending && !view.canAnswer) || (grants.length > 0 && !view.canRevoke)) ? (
         <p className="mt-2 text-muted-foreground">{m(copy.readOnly)}</p>
+      ) : null}
+      {vaultUnlockUrl ? (
+        <a
+          className="mt-2 inline-block underline"
+          href={vaultUnlockUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {m(copy.unlockVault)}
+        </a>
       ) : null}
       {grants.length > 0 || lastResult ? (
         <details className="mt-2">

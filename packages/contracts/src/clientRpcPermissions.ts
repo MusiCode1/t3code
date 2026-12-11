@@ -145,7 +145,10 @@ export function clientRpcRequiredScopes(
     const held = mcpClientScopes(decodeLinkPairing(input).access);
     return [AuthAccessWriteScope, ...held];
   }
-  if (method === WS_METHODS.sandboxPermissionsAnswer || method === WS_METHODS.sandboxPermissionsRevoke) {
+  if (
+    method === WS_METHODS.sandboxPermissionsAnswer ||
+    method === WS_METHODS.sandboxPermissionsRevoke
+  ) {
     return [AuthAccessWriteScope, AuthOrchestrationOperateScope];
   }
   if (method === WS_METHODS.guestShareCreate) {

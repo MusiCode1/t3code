@@ -2601,7 +2601,8 @@ export const layerWsRpc = (
             Effect.andThen(guestShares.create(input)),
           ),
         [WS_METHODS.sandboxPermissionsWatch]: ({ threadId }) =>
-          sandboxPermissions?.watch(threadId) ?? Stream.make(SandboxPermissions.emptyState(threadId)),
+          sandboxPermissions?.watch(threadId) ??
+          Stream.make(SandboxPermissions.emptyState(threadId)),
         [WS_METHODS.sandboxPermissionsAnswer]: (input) =>
           sandboxPermissions?.answer(input) ?? Effect.fail(SandboxPermissions.disabled()),
         [WS_METHODS.sandboxPermissionsRevoke]: (input) =>

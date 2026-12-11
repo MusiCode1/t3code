@@ -49,7 +49,10 @@ describe("RPC authorization scopes", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.sandboxPermissionsWatch)).toBe(
       AuthOrchestrationReadScope,
     );
-    for (const method of [WS_METHODS.sandboxPermissionsAnswer, WS_METHODS.sandboxPermissionsRevoke]) {
+    for (const method of [
+      WS_METHODS.sandboxPermissionsAnswer,
+      WS_METHODS.sandboxPermissionsRevoke,
+    ]) {
       expect(clientRpcRequiredScopes(method, undefined)).toEqual([
         AuthAccessWriteScope,
         AuthOrchestrationOperateScope,
