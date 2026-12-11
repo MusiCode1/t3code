@@ -8,7 +8,7 @@ export class SandboxProviderLaunchError extends Schema.TaggedError<SandboxProvid
   { message: Schema.String },
 ) {}
 
-type SandboxProvider = "claude" | "codex" | "acp";
+type SandboxProvider = "claude" | "codex" | "acp" | "cursor";
 
 export interface AgentScopeLaunchInput {
   readonly command: string;
@@ -69,6 +69,8 @@ export interface AgentScopeShape {
     input: SandboxProviderLaunchInput,
   ) => Effect.Effect<AgentScopeCommand, SandboxProviderLaunchError>;
   readonly sandboxOpenCode?: SandboxOpenCodeLauncher;
+  /** Absolute path to the operator-pinned executable for the fixed Cursor SDK worker entrypoint. */
+  readonly sandboxCursorWorker?: string;
   readonly wrap: (input: AgentScopeLaunchInput) => Effect.Effect<AgentScopeCommand>;
   readonly oomKilled: (threadId: string) => Effect.Effect<boolean>;
   /**

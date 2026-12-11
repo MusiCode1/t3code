@@ -1,6 +1,10 @@
 import type { AgentMessage, InteractionUpdate, RunResult, SteerAckOutcome } from "@cursor/sdk";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import {
+  AgentScope,
+  SandboxProviderLaunchError,
+  wrapProviderAgent,
+} from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -133,6 +137,7 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
   }) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const agentScope = yield* AgentScope;
+    const sandboxActive = agentScope.sandboxActive === true;
     const hostEnvironment = yield* HostProcess.Environment;
     const runnerContext = yield* Effect.context<never>();
     const activeCleanups = new Set<Effect.Effect<void>>();
@@ -145,14 +150,51 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
     );
 
     const spawnWorker = Effect.fn("CursorAgentSdkProcessRunner.spawnWorker")(
-      function* (): Effect.fn.Return<
-        SpawnedCursorWorker,
-        CursorAgentSdk.CursorAgentSdkRunnerError
-      > {
-        if (agentScope.sandboxActive === true) {
-          return yield* toRunnerError(
-            "worker.launch",
-            "OpenShell requires a dedicated Cursor SDK worker with in-box authentication.",
+      function* (thread?: {
+        readonly threadId: string;
+        readonly cwd: string;
+      }): Effect.fn.Return<SpawnedCursorWorker, CursorAgentSdk.CursorAgentSdkRunnerError> {
+        const launchFailure = (message: string) =>
+          toRunnerError("worker.launch", new SandboxProviderLaunchError({ message }));
+        const sandboxCommand = sandboxActive ? agentScope.sandboxCursorWorker : undefined;
+        if (sandboxActive && (!sandboxCommand?.startsWith("/") || thread === undefined)) {
+          return yield* launchFailure(
+            "OpenShell requires a pinned Cursor SDK worker and a dedicated thread.",
+          );
+        }
+        const launch: CursorSdkWorkerLaunch =
+          sandboxCommand === undefined
+            ? yield* options.resolveLaunch
+            : { command: sandboxCommand, args: ["__cursor-sdk-worker"] };
+        const env: NodeJS.ProcessEnv = sandboxActive
+          ? {
+              HOME: hostEnvironment.HOME,
+              PATH: hostEnvironment.PATH,
+              XDG_CONFIG_HOME: hostEnvironment.XDG_CONFIG_HOME,
+              XDG_RUNTIME_DIR: hostEnvironment.XDG_RUNTIME_DIR,
+            }
+          : { ...hostEnvironment, ...launch.env, ELECTRON_RUN_AS_NODE: "1" };
+        const wrapped = yield* (thread === undefined
+          ? agentScope.wrap({
+              command: launch.command,
+              args: launch.args,
+              name: "cursor-sdk",
+              env,
+              shared: true,
+            })
+          : wrapProviderAgent(agentScope, {
+              command: launch.command,
+              args: launch.args,
+              name: "cursor-sdk",
+              provider: "cursor",
+              threadId: thread.threadId,
+              cwd: thread.cwd,
+              env: { T3CODE_THREAD_ID: thread.threadId },
+            })).pipe(Effect.mapError((cause) => toRunnerError("worker.launch", cause)));
+        const unit = wrapped.unit;
+        if (sandboxActive && unit === undefined) {
+          return yield* launchFailure(
+            "OpenShell did not bind the Cursor SDK worker to a managed launch.",
           );
         }
         const workerScope = yield* Scope.make();
@@ -171,22 +213,7 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
             ),
           );
 
-        const launch = yield* options.resolveLaunch.pipe(
-          Effect.onError(() => teardownScope()),
-          Effect.mapError((cause) => toRunnerError("worker.launch", cause)),
-        );
-        const env: NodeJS.ProcessEnv = {
-          ...hostEnvironment,
-          ...launch.env,
-          ELECTRON_RUN_AS_NODE: "1",
-        };
-        const wrapped = yield* agentScope.wrap({
-          command: launch.command,
-          args: launch.args,
-          name: "cursor-sdk",
-          env,
-          shared: true,
-        });
+        if (unit !== undefined) yield* Scope.addFinalizer(workerScope, agentScope.stop(unit));
 
         const handle = yield* Scope.provide(
           Effect.acquireRelease(
@@ -196,19 +223,12 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
                 stdout: "pipe",
                 stderr: "pipe",
                 env,
+                ...(sandboxActive ? { extendEnv: false } : {}),
                 killSignal: "SIGTERM",
                 forceKillAfter: WORKER_EXIT_TIMEOUT,
               }),
             ),
-            (child) =>
-              child
-                .kill()
-                .pipe(
-                  Effect.ignore,
-                  Effect.andThen(
-                    wrapped.unit === undefined ? Effect.void : agentScope.stop(wrapped.unit),
-                  ),
-                ),
+            (child) => child.kill().pipe(Effect.ignore),
           ),
           workerScope,
         ).pipe(
@@ -729,8 +749,7 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
       },
     );
 
-    // Every session and text generation shares one worker: a process per session duplicates the
-    // SDK's ~250 MB baseline and pages the host under concurrent threads. Idle, the worker exits.
+    // Sharing the SDK's ~250 MB baseline is safe only when thread isolation is off.
     interface WorkerLease {
       readonly worker: SpawnedCursorWorker;
       users: number;
@@ -766,8 +785,48 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
           Effect.flatMap((shouldClose) => (shouldClose ? lease.worker.close(true) : Effect.void)),
         );
 
-    return CursorAgentSdk.CursorAgentSdkRunner.of({
-      open: Effect.fn("CursorAgentSdkProcessRunner.open")(function* (input) {
+    const sandboxThreads = new Set<string>();
+    const acquireOpenWorker = Effect.fnUntraced(
+      function* (input: CursorAgentSdk.CursorAgentSdkOpenInput) {
+        if (!sandboxActive) {
+          const lease = yield* acquireWorker;
+          return { worker: lease.worker, release: releaseWorker(lease) };
+        }
+        const cwd = input.options.local?.cwd;
+        if (typeof cwd !== "string" || !cwd.startsWith("/") || !input.threadId.trim()) {
+          return yield* toRunnerError(
+            "worker.launch",
+            new SandboxProviderLaunchError({
+              message: "OpenShell requires a dedicated Cursor thread and absolute workspace path.",
+            }),
+          );
+        }
+        if (sandboxThreads.has(input.threadId)) {
+          return yield* toRunnerError(
+            "worker.launch",
+            new SandboxProviderLaunchError({
+              message: "A Cursor SDK worker already owns this OpenShell thread.",
+            }),
+          );
+        }
+        sandboxThreads.add(input.threadId);
+        const releaseThread = Effect.sync(() => {
+          sandboxThreads.delete(input.threadId);
+        });
+        const worker = yield* spawnWorker({ threadId: input.threadId, cwd }).pipe(
+          Effect.onError(() => releaseThread),
+        );
+        return { worker, release: worker.close(true).pipe(Effect.ensuring(releaseThread)) };
+      },
+    );
+
+    const openWithWorker = Effect.fnUntraced(
+      function* (
+        input: CursorAgentSdk.CursorAgentSdkOpenInput,
+        lease: { readonly worker: SpawnedCursorWorker; readonly release: Effect.Effect<void> },
+      ) {
+        const { apiKey: _apiKey, ...isolatedOptions } = input.options;
+        const agentOptions = sandboxActive ? isolatedOptions : input.options;
         const protocolLogger = options.protocolLoggerFor(input);
         const log = (event: CursorAgentSdk.CursorAgentSdkProtocolLogEvent) =>
           protocolLogger === undefined ? Effect.void : protocolLogger(event);
@@ -779,11 +838,10 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
             type: "agent.open",
             operation: input.operation,
             ...(input.agentId === undefined ? {} : { agentId: input.agentId }),
-            options: CursorAgentSdk.loggedCursorAgentOptions(input.options),
+            options: CursorAgentSdk.loggedCursorAgentOptions(agentOptions),
           },
         });
 
-        const lease = yield* acquireWorker;
         const { worker } = lease;
         const sessionId = worker.nextId();
         if (protocolLogger !== undefined) {
@@ -816,21 +874,19 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
               Effect.ensuring(worker.failSessionRuns(sessionId)),
             );
         }).pipe(Effect.ensuring(Deferred.succeed(sessionClosedDone, undefined)));
-        const release = (closeInWorker: boolean) =>
-          (closeInWorker ? closeWorkerSession : Effect.void).pipe(
-            Effect.ensuring(forgetLogger),
-            Effect.ensuring(releaseWorker(lease)),
-          );
+        const closeOpenSession = (closeInWorker: boolean) =>
+          (closeInWorker ? closeWorkerSession : Effect.void).pipe(Effect.ensuring(forgetLogger));
         return yield* Effect.gen(function* () {
           const openedAgent = (yield* worker.requestWithId(
             sessionId,
             {
               id: sessionId,
               type: "open",
+              ...(sandboxActive ? { sandbox: true as const } : {}),
               operation: input.operation,
               ...(input.agentId === undefined ? {} : { agentId: input.agentId }),
               ...(input.storeCwd === undefined ? {} : { storeCwd: input.storeCwd }),
-              options: input.options,
+              options: agentOptions,
               threadId: input.threadId,
               providerSessionId: input.providerSessionId,
             },
@@ -864,7 +920,7 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
                 type: "agent.close",
                 agentId,
               },
-            }).pipe(Effect.andThen(release(true))),
+            }).pipe(Effect.andThen(closeOpenSession(true)), Effect.ensuring(lease.release)),
           );
 
           const session = {
@@ -1141,12 +1197,33 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
         }).pipe(
           Effect.ensuring(
             Effect.suspend(() =>
-              handedOff ? Effect.void : release(opened || (openTransmitted && !openRejected)),
+              handedOff
+                ? Effect.void
+                : closeOpenSession(opened || (openTransmitted && !openRejected)),
             ),
           ),
         );
-      }),
+      },
+    );
+
+    return CursorAgentSdk.CursorAgentSdkRunner.of({
+      open: Effect.fn("CursorAgentSdkProcessRunner.open")(
+        (input: CursorAgentSdk.CursorAgentSdkOpenInput) =>
+          Effect.acquireUseRelease(
+            acquireOpenWorker(input),
+            (lease) => openWithWorker(input, lease),
+            (lease, exit) => (Exit.isFailure(exit) ? lease.release : Effect.void),
+          ),
+      ),
       textGenerate: Effect.fn("CursorAgentSdkProcessRunner.textGenerate")(function* (input) {
+        if (sandboxActive) {
+          return yield* toRunnerError(
+            "textGenerate",
+            new SandboxProviderLaunchError({
+              message: "Cursor SDK cannot generate text outside an isolated thread.",
+            }),
+          );
+        }
         const lease = yield* acquireWorker;
         const { worker } = lease;
         const textGenerateId = worker.nextId();
