@@ -1,50 +1,37 @@
-import { extractPairingUrlFromQrPayload } from "./pairing";
-import { buildPairingUrl } from "./pairing";
-import { parsePairingUrl } from "./pairing";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { T, useGT } from "gt-react-native";
-import { ListRow } from "../../components/ui/ListRow";
-import * as Dialog from "../../components/ui/Dialog";
-import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { useAuth } from "@clerk/expo";
 import { useAtomValue } from "@effect/atom-react";
-import {
-  StackActions,
-  useIsFocused,
-  useNavigation,
-  type StaticScreenProps,
-} from "@react-navigation/native";
+import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
-
+import { T, useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
+
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { AppTextInput, AppText as Text, type AppTextInputProps } from "../../components/ui/AppText";
-
+import { AppText as Text } from "../../components/ui/AppText";
+import * as Dialog from "../../components/ui/Dialog";
 import { FrostedCutout } from "../../components/ui/FrostedCutout";
-
+import { ListRow } from "../../components/ui/ListRow";
+import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+import type { GatewayAuth } from "../../connection/gateway/GatewayAuth";
+import { gatewayAuth } from "../../lib/gateway";
 import { cn } from "../../lib/cn";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
-import { hasCloudPublicConfig } from "../cloud/publicConfig";
-import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
-import { leaveSettingsPage } from "../settings/settings-navigation";
-import { CloudEnvironmentRows } from "./CloudEnvironmentRows";
+import { ConnectionInputRow } from "./ConnectionInputRow";
+import { ConnectionMethodFlow, type PairingFormProps } from "./ConnectionMethodFlow";
 import {
   autoConnectReport,
   devAutoConnectAttemptAtom,
   pairingLinksAllowed,
 } from "./devAutoConnect";
 import { linkedEnvironmentPrefillAtom } from "./linkedEnvironmentPrefill";
-import { splitEnvironmentSections } from "./environmentSections";
-
-import { m } from "../../i18n/messages";
+import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
 
 type ConnectionsNewRouteParams = {
   readonly mode?: string;
@@ -59,39 +46,43 @@ export function ConnectionsNewRouteScreen({
   route,
 }: StaticScreenProps<ConnectionsNewRouteParams | undefined>) {
   const params = route.params ?? {};
-  // Store builds ignore the prefill so a link can never supply an attacker-chosen host and token.
-  const routePairingUrl = pairingLinksAllowed() ? (params.pairingUrl?.trim() ?? "") : "";
+  const requestedPairingUrl = typeof params.pairingUrl === "string" ? params.pairingUrl.trim() : "";
+  // Store builds can open the form from a link without prefilling an untrusted destination.
+  const routePairingUrl = pairingLinksAllowed() ? requestedPairingUrl : "";
   const known = useAtomValue(linkedEnvironmentPrefillAtom);
   const linked = known !== null && known.environmentId === params.linked ? known : null;
-  // A new prefill link replaces whatever the form held.
+  const routeFor = params.routeFor ?? linked?.environmentId;
   return (
-    <PairingForm
-      key={`${routePairingUrl}:${linked?.environmentId ?? ""}`}
+    <ConnectionMethodFlow
+      key={JSON.stringify([routePairingUrl, routeFor, linked?.environmentId, params.mode])}
+      PairingForm={PairingForm}
+      startWithPairing={requestedPairingUrl !== "" || params.mode === "pairing"}
       routePairingUrl={routePairingUrl}
-      routeFor={params.routeFor ?? linked?.environmentId}
+      routeFor={routeFor}
       linked={linked}
     />
   );
 }
 
 function PairingForm({
+  title,
   routePairingUrl,
   routeFor,
-  linked,
-}: {
-  readonly routePairingUrl: string;
-  readonly routeFor: EnvironmentId | undefined;
-  readonly linked: { readonly label: string; readonly host: string | null } | null;
-}) {
+  linkedLabel,
+  hostInput,
+  codeInput,
+  onChangeHost,
+  onChangeCode,
+  onChooseGateway,
+  onChooseMethod,
+  onSuccess,
+}: PairingFormProps) {
   const gt = useGT();
-  const { connectionPairingUrl, onChangeConnectionPairingUrl, onConnectPress } =
-    useRemoteConnections();
-  const navigation = useNavigation();
+  const resolve = useMessages();
+  const { onChangeConnectionPairingUrl, onConnectPress } = useRemoteConnections();
   const insets = useSafeAreaInsets();
-  const [initialPairing] = useState(() => parsePairingUrl(routePairingUrl || connectionPairingUrl));
-  const [hostInput, setHostInput] = useState(linked?.host ?? initialPairing.host);
-  const [codeInput, setCodeInput] = useState(initialPairing.code);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [suggestedGateway, setSuggestedGateway] = useState<GatewayAuth | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   // The user's own edit or submit dismisses the dev auto-connect report.
   const [ownAttempt, setOwnAttempt] = useState(false);
@@ -104,6 +95,7 @@ function PairingForm({
   const pairingConnectionError = submitError ?? autoConnect.error;
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const screenFocused = useIsFocused();
+  const navigation = useNavigation();
   const mountedRef = useRef(true);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records unmount so a pairing that settles after this form is gone does not update or navigate
   useEffect(() => {
@@ -118,26 +110,27 @@ function PairingForm({
 
   const headerIconColor = useUniwindTheme()["--color-icon"];
 
-  const connectDisabled = connecting || hostInput.trim().length === 0;
+  const connectDisabled = connecting || !hostInput.trim() || !codeInput.trim();
 
   const clearError = () => {
     setSubmitError(null);
+    setSuggestedGateway(null);
     setOwnAttempt(true);
   };
 
   const handleHostChange = (value: string) => {
     const pairing = parsePairingUrl(value);
     if (pairing.code) {
-      setHostInput(pairing.host);
-      setCodeInput(pairing.code);
+      onChangeHost(pairing.host);
+      onChangeCode(pairing.code);
     } else {
-      setHostInput(value);
+      onChangeHost(value);
     }
     clearError();
   };
 
   const handleCodeChange = (value: string) => {
-    setCodeInput(value);
+    onChangeCode(value);
     clearError();
   };
 
@@ -168,9 +161,10 @@ function PairingForm({
     try {
       const pairingUrl = extractPairingUrlFromQrPayload(data);
       const { host, code } = parsePairingUrl(pairingUrl);
-      setHostInput(host);
-      setCodeInput(code);
+      onChangeHost(host);
+      onChangeCode(code);
       onChangeConnectionPairingUrl(pairingUrl);
+      clearError();
       setScanComplete(true);
       setScannerLocked(false);
     } catch (error) {
@@ -178,7 +172,7 @@ function PairingForm({
       Dialog.alert(
         gt`Invalid QR code`,
         error instanceof Error
-          ? (errorDisplayMessage(error, m) ?? error.message)
+          ? (errorDisplayMessage(error, resolve) ?? error.message)
           : gt`Scanned QR code was not recognized.`,
       );
       setTimeout(() => {
@@ -188,35 +182,41 @@ function PairingForm({
   };
 
   const handleSubmit = async () => {
+    if (connectDisabled) return;
     const pairingUrl = buildPairingUrl(hostInput, codeInput);
-    setOwnAttempt(true);
-    setSubmitError(null);
+    clearError();
     setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
-    const outcome = await onConnectPress(pairingUrl, routeFor);
-    if (!mountedRef.current) return;
-    setIsSubmitting(false);
-    setSubmitError(outcome.error);
-    if (!navigation.isFocused()) return;
-    void Haptics.notificationAsync(
-      outcome.ok
-        ? Haptics.NotificationFeedbackType.Success
-        : Haptics.NotificationFeedbackType.Error,
-    );
-    if (outcome.ok) {
-      // Replacing with Home would nest it inside any sheet below; return to the opener.
-      if (!navigation.canGoBack()) {
-        navigation.dispatch(StackActions.replace("Home"));
-      } else {
-        // Added from the Settings list, the new environment shows on Environments.
-        leaveSettingsPage(navigation, workspaceHasColumns(), "SettingsEnvironments");
+    const connect = async () => {
+      const gateway = await gatewayAuth.probe(pairingUrl);
+      if (!mountedRef.current) return;
+      if (gateway) {
+        setSuggestedGateway(gateway);
+        return;
       }
-    }
+      const result = await onConnectPress(pairingUrl, routeFor);
+      if (!mountedRef.current) return;
+      setSubmitError(result.error);
+      if (!navigation.isFocused()) return;
+      void Haptics.notificationAsync(
+        result.ok
+          ? Haptics.NotificationFeedbackType.Success
+          : Haptics.NotificationFeedbackType.Error,
+      );
+      if (result.ok) onSuccess();
+    };
+    await connect()
+      .catch(() => {
+        if (mountedRef.current) setSubmitError(gt`Failed to pair with the environment.`);
+      })
+      .finally(() => {
+        if (mountedRef.current) setIsSubmitting(false);
+      });
   };
 
   return (
     <SettingsScreen
-      title={linked ? gt`Connect to ${{ environment: linked.label }}` : gt`Add environment`}
+      title={title}
       actions={[
         {
           accessibilityLabel: connecting
@@ -265,7 +265,7 @@ function PairingForm({
                 pairingConnectionError ? "border-danger-foreground" : "border-transparent",
               )}
             >
-              <PairingInputRow
+              <ConnectionInputRow
                 label={gt`Address`}
                 keyboardType="url"
                 placeholder="192.168.1.100:3773"
@@ -273,7 +273,7 @@ function PairingForm({
                 onChangeText={handleHostChange}
               />
               <View className="ml-4 border-t border-border-subtle" />
-              <PairingInputRow
+              <ConnectionInputRow
                 label={gt({ context: "pairing code field" })`Code`}
                 placeholder={gt`Pairing code`}
                 returnKeyType="go"
@@ -292,13 +292,26 @@ function PairingForm({
               )}
             >
               {pairingConnectionError ??
-                (linked
-                  ? gt`Create a pairing code on ${{ environment: linked.label }}, in its Settings → Sharing & access or with \`t3 auth pairing create\`, and enter it here.`
+                (linkedLabel
+                  ? gt`Create a pairing code on ${{ environment: linkedLabel }}, in its Settings → Sharing & access or with \`t3 auth pairing create\`, and enter it here.`
                   : gt`For machines on your local network or tailnet. The machine keeps its own provider credentials.`)}
             </Text>
           </View>
 
-          {hasCloudPublicConfig() ? <T3ConnectSection /> : null}
+          {suggestedGateway ? (
+            <ListRow
+              label={resolve(suggestedGateway.messages.title)}
+              description={gt`This address requires gateway sign-in.`}
+              onPress={() => onChooseGateway(suggestedGateway)}
+            />
+          ) : null}
+          {onChooseMethod ? (
+            <ListRow
+              label={gt`Change connection method`}
+              disabled={connecting}
+              onPress={onChooseMethod}
+            />
+          ) : null}
         </View>
       </ScrollView>
     </SettingsScreen>
@@ -395,68 +408,5 @@ function PairingScanCard(props: {
         </Text>
       </View>
     </Pressable>
-  );
-}
-
-function T3ConnectSection() {
-  const gt = useGT();
-  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
-  const navigation = useNavigation();
-  const { connectedEnvironments, onSetEnvironmentEnabled, onRemoveEnvironmentPress } =
-    useRemoteConnections();
-  const { connectedCloudEnvironments } = splitEnvironmentSections({
-    connectedEnvironments,
-    cloudEnvironments: null,
-  });
-
-  return (
-    <View collapsable={false} className="gap-2">
-      <Text className="px-4 text-sm font-t3-medium text-foreground-muted">
-        <T>Or use the managed relay</T>
-      </Text>
-      {isSignedIn ? (
-        <CloudEnvironmentRows
-          connectedCloudEnvironments={connectedCloudEnvironments}
-          onSetEnvironmentEnabled={onSetEnvironmentEnabled}
-          onRemoveEnvironment={onRemoveEnvironmentPress}
-          showHeader={false}
-        />
-      ) : (
-        <ListRow
-          label={gt`Sign in to ${{ product: "T3 Connect" }}`}
-          description={gt`Reach your machines from anywhere, no network setup.`}
-          disabled={!isLoaded}
-          onPress={() => navigation.navigate("SettingsAuth")}
-        />
-      )}
-    </View>
-  );
-}
-
-function PairingInputRow({
-  label,
-  ...inputProps
-}: Omit<AppTextInputProps, "accessibilityLabel" | "className"> & {
-  readonly label: string;
-}) {
-  return (
-    <View collapsable={false} className="min-h-[48px] flex-row items-center gap-3 px-4">
-      <Text
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        className="w-20 text-base leading-[23px] text-foreground-muted"
-      >
-        {label}
-      </Text>
-      <AppTextInput
-        {...inputProps}
-        accessibilityLabel={label}
-        autoCapitalize="none"
-        autoCorrect={false}
-        lineBreakModeIOS="middle"
-        textAlignVertical="center"
-        className="min-h-[48px] flex-1 self-stretch rounded-none border-0 bg-transparent p-0 text-base leading-[23px]"
-      />
-    </View>
   );
 }

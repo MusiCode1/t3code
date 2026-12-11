@@ -10499,7 +10499,6 @@
   "7faad0b047fe4aa9": "QR コードをスキャン",
   "b39cfcc77695cca9": "または入力",
   "5aecefdf7630f733": "タップしてスキャン",
-  "230a7de3117292db": "または管理対象のリレーを使用",
   "5883004554464d02": "環境を閉じる",
   "83a931e05f64c696": ["複数のマシンを ", ["environment"], " にリンク…"],
   "613383a88d730855": "複数の環境をリンク",
@@ -12845,5 +12844,15 @@
   "1ab119761e56e578": "ライトとダークの両方の外観を設定します",
   "24acaf6376f08666": [["theme"], " テーマ"],
   "fc81bc22e1922b68": [["mode"], " の外観"],
-  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。"
+  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。",
+  "a3f89e44c33fe927": "The file could not be downloaded.",
+  "7b6ed956a7230923": ["Only approve the request if the browser shows this code: ", ["code"]],
+  "d33437d7ae113cdc": "Could not remove the environment.",
+  "b0b35f07ba755472": "Sign in with Cloudflare Access",
+  "82f1a53e1d119fb8": ["Cloudflare Access confirmation code: ", ["code"]],
+  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
+  "2ae245c26ae30af3": "Change connection method",
+  "161c9a0c830b1a7d": "Pairing code or QR code",
+  "754f2c96bfa68893": "This address requires gateway sign-in.",
+  "e952f3ff86c458b9": "Enter a valid HTTPS address to sign in through the gateway."
 }

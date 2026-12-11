@@ -11072,7 +11072,6 @@
   "7faad0b047fe4aa9": "Escanear código QR",
   "b39cfcc77695cca9": "O introdúcelo",
   "5aecefdf7630f733": "Toca para escanear",
-  "230a7de3117292db": "O usa el relay gestionado",
   "5883004554464d02": "Cerrar entornos",
   "83a931e05f64c696": ["Vincular varias máquinas a ", ["environment"], "…"],
   "613383a88d730855": "Vincular varios entornos",
@@ -13581,5 +13580,15 @@
   "1ab119761e56e578": "Define las apariencias clara y oscura",
   "24acaf6376f08666": ["Tema ", ["theme"]],
   "fc81bc22e1922b68": ["Apariencia ", ["mode"]],
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "a3f89e44c33fe927": "The file could not be downloaded.",
+  "7b6ed956a7230923": ["Only approve the request if the browser shows this code: ", ["code"]],
+  "d33437d7ae113cdc": "Could not remove the environment.",
+  "b0b35f07ba755472": "Sign in with Cloudflare Access",
+  "82f1a53e1d119fb8": ["Cloudflare Access confirmation code: ", ["code"]],
+  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
+  "2ae245c26ae30af3": "Change connection method",
+  "161c9a0c830b1a7d": "Pairing code or QR code",
+  "754f2c96bfa68893": "This address requires gateway sign-in.",
+  "e952f3ff86c458b9": "Enter a valid HTTPS address to sign in through the gateway."
 }

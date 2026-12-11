@@ -5,6 +5,9 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import { layerRemoteHttpClient } from "@t3tools/client-runtime/rpc";
 
 import * as Dpop from "../features/cloud/dpop";
+import { createGatewayFetch } from "../connection/gateway/fetch";
+import { GatewayRegistry } from "../connection/gateway/registry";
+import { layerGateway } from "./gateway";
 import * as ManagedRelayLayer from "../features/cloud/managedRelayLayer";
 import { resolveCloudPublicConfig } from "../features/cloud/publicConfig";
 import * as Tracing from "../features/observability/tracing";
@@ -19,7 +22,11 @@ function configuredRelayUrl(): string {
   return resolveCloudPublicConfig().relay.url ?? "http://relay.invalid";
 }
 
-const layerHttpClient = layerRemoteHttpClient(fetch);
+const layerHttpClient = Layer.unwrap(
+  Effect.map(GatewayRegistry, (registry) =>
+    layerRemoteHttpClient(createGatewayFetch(registry).environment),
+  ),
+);
 
 type RuntimeLayerSource =
   | ReturnType<typeof ManagedRelayLayer.layer>
@@ -37,6 +44,7 @@ const layerRuntime = Layer.merge(
   Layer.provideMerge(layerHttpClient),
   Layer.provideMerge(Tracing.layer.pipe(Layer.provide(layerHttpClient))),
   Layer.provideMerge(Persistence.layer),
+  Layer.provide(layerGateway),
   // These layers read the keychain and the database while they build, and a
   // failed build is kept for the life of the process.
   Layer.provide(Layer.effectDiscard(Effect.promise(whenProtectedDataAvailable))),

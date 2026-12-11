@@ -1,3 +1,4 @@
+import { gatewayAuth } from "../../lib/gateway";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { requireNativeModule, requireNativeView } from "expo";
 import { useRef, type Ref } from "react";
@@ -106,10 +107,16 @@ export function TunnelWebView({
         url={url}
         {...(Platform.OS === "ios" ? { topInset: topInset ?? 0 } : {})}
         onAccessRequest={({ nativeEvent }) => {
-          void readPreviewTunnelUrl(environmentId).then((tunnelUrl) => {
-            onAccess?.(tunnelUrl !== null);
-            PreviewTunnel.resolveAccess(nativeEvent.requestId, tunnelUrl);
-          });
+          void readPreviewTunnelUrl(environmentId)
+            .then(async (tunnelUrl) => {
+              if (tunnelUrl) await gatewayAuth.cookies(tunnelUrl);
+              onAccess?.(tunnelUrl !== null);
+              PreviewTunnel.resolveAccess(nativeEvent.requestId, tunnelUrl);
+            })
+            .catch(() => {
+              onAccess?.(false);
+              PreviewTunnel.resolveAccess(nativeEvent.requestId, null);
+            });
         }}
         onNavigationChange={({ nativeEvent }) => onNavigationChange(nativeEvent)}
         onPageScroll={({ nativeEvent }) => {

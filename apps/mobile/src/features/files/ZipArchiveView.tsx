@@ -1,4 +1,4 @@
-import { fetch } from "expo/fetch";
+import { gatewayFetch } from "../../lib/gateway";
 import { Progress } from "../../components/ui/Progress";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { LegendList } from "@legendapp/list/react-native";
@@ -231,7 +231,7 @@ function useZipArchive(input: {
         return openArchive(await file.arrayBuffer(), abort.signal);
       }
       downloadUrl = (await refresh()) ?? uri;
-      const response = await fetch(downloadUrl, { signal: abort.signal });
+      const response = await gatewayFetch(downloadUrl, { signal: abort.signal });
       const headerSize = filePreviewResponseSize(response);
       if (response.status === 413 || (headerSize ?? 0) > limit) {
         void response.body?.cancel().catch(() => undefined);
@@ -266,7 +266,7 @@ function useZipArchive(input: {
         const failure = isZipFailureError(cause) ? cause.failure : NETWORK;
         setState({ status: "failed", failure });
         if (failure.canLoadAnyway && failure.sizeBytes === undefined) {
-          void readFilePreviewSize(downloadUrl, abort.signal, fetch).then((size) => {
+          void readFilePreviewSize(downloadUrl, abort.signal, gatewayFetch).then((size) => {
             if (!abort.signal.aborted && size !== undefined)
               setState({ status: "failed", failure: { ...failure, sizeBytes: size } });
           });

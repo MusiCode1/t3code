@@ -10116,7 +10116,6 @@
   "7faad0b047fe4aa9": "扫描二维码",
   "b39cfcc77695cca9": "或手动输入",
   "5aecefdf7630f733": "轻点以扫描",
-  "230a7de3117292db": "或使用托管中继",
   "5883004554464d02": "关闭环境",
   "83a931e05f64c696": ["将多台机器关联到 ", ["environment"], "…"],
   "613383a88d730855": "关联多个环境",
@@ -12455,5 +12454,15 @@
   "1ab119761e56e578": "同时设置浅色和深色外观",
   "24acaf6376f08666": [["theme"], " 主题"],
   "fc81bc22e1922b68": [["mode"], " 外观"],
-  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。"
+  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。",
+  "a3f89e44c33fe927": "The file could not be downloaded.",
+  "7b6ed956a7230923": ["Only approve the request if the browser shows this code: ", ["code"]],
+  "d33437d7ae113cdc": "Could not remove the environment.",
+  "b0b35f07ba755472": "Sign in with Cloudflare Access",
+  "82f1a53e1d119fb8": ["Cloudflare Access confirmation code: ", ["code"]],
+  "ae0282becab68153": "Could not sign in with Cloudflare Access.",
+  "2ae245c26ae30af3": "Change connection method",
+  "161c9a0c830b1a7d": "Pairing code or QR code",
+  "754f2c96bfa68893": "This address requires gateway sign-in.",
+  "e952f3ff86c458b9": "Enter a valid HTTPS address to sign in through the gateway."
 }

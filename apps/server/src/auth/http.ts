@@ -36,7 +36,7 @@ import * as HttpEffect from "effect/http/HttpEffect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
-import * as CloudflareAccess from "./CloudflareAccess.ts";
+import * as ExternalIdentity from "./ExternalIdentity.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as SessionStore from "./SessionStore.ts";
 import { traceAuthenticatedRelayRequest, traceRelayRequest } from "../cloud/traceRelayRequest.ts";
@@ -291,23 +291,21 @@ export const layer = HttpApiBuilder.group(
   Effect.fnUntraced(function* (handlers) {
     const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
     const sessions = yield* SessionStore.SessionStore;
-    // Optional, so route layers composed without it keep pairing-only sign-in.
-    const cloudflareAccess = Option.getOrUndefined(
-      yield* Effect.serviceOption(CloudflareAccess.CloudflareAccess),
+    const providers = Option.getOrElse(
+      yield* Effect.serviceOption(ExternalIdentity.ExternalIdentity),
+      () => [],
     );
 
-    // A browser that Cloudflare Access let through gets a browser session named after its email
-    // here, the first request the web client makes, so it never shows the pairing screen.
-    const signInWithCloudflareAccess = Effect.fn("environment.auth.cloudflareAccess")(function* (
+    const signInWithExternalIdentity = Effect.fn("environment.auth.externalIdentity")(function* (
       request: HttpServerRequest.HttpServerRequest,
       unauthenticated: AuthSessionState,
     ) {
-      if (cloudflareAccess === undefined) return unauthenticated;
-      const identity = yield* cloudflareAccess.verifyRequest(request);
-      if (Option.isNone(identity)) return unauthenticated;
-      const label = `${identity.value.email} (Cloudflare Access)`;
+      const match = yield* ExternalIdentity.verifyRequest(providers, request);
+      if (Option.isNone(match)) return unauthenticated;
+      const { provider, identity } = match.value;
+      const label = `${identity.email} (${provider.label})`;
       const signedIn = yield* serverAuth
-        .createPairingLink({ ttl: Duration.minutes(1), label, subject: "cloudflare-access" })
+        .createPairingLink({ ttl: Duration.minutes(1), label, subject: provider.id })
         .pipe(
           Effect.flatMap((link) =>
             serverAuth.createBrowserSession(link.credential, deriveAuthClientMetadata({ request })),
@@ -315,7 +313,9 @@ export const layer = HttpApiBuilder.group(
           Effect.option,
         );
       if (Option.isNone(signedIn)) {
-        yield* Effect.logWarning("Could not open a session for a Cloudflare Access sign-in");
+        yield* Effect.logWarning("Could not open a session for external sign-in", {
+          provider: provider.id,
+        });
         return unauthenticated;
       }
       const { response, sessionToken, cookieName } = signedIn.value;
@@ -326,8 +326,9 @@ export const layer = HttpApiBuilder.group(
         response.expiresAt,
       );
       yield* appendCredentialResponseHeaders;
-      yield* Effect.logInfo("Signed in a browser through Cloudflare Access", {
-        email: identity.value.email,
+      yield* Effect.logInfo("Signed in a browser through external identity", {
+        provider: provider.id,
+        email: identity.email,
       });
       return { ...unauthenticated, ...response } satisfies AuthSessionState;
     });
@@ -340,8 +341,8 @@ export const layer = HttpApiBuilder.group(
             yield* annotateEnvironmentRequest(args.endpoint.name);
             const request = yield* HttpServerRequest.HttpServerRequest;
             const result = yield* serverAuth.getSessionState(request);
-            if (!result.authenticated && cloudflareAccess?.enabled === true) {
-              return yield* signInWithCloudflareAccess(request, result);
+            if (!result.authenticated && providers.length > 0) {
+              return yield* signInWithExternalIdentity(request, result);
             }
             const credential = EnvironmentAuth.selectRequestCredential(
               request,
