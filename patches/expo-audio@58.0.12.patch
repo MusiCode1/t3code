@@ -1,8 +1,19 @@
 diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..16125c679c870e2eae48f8db953dedd3fc842c3d 100644
+index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..3517e1af39abfd96d9dbc2ea59ec56870daf32a2 100644
 --- a/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioModule.kt
-@@ -677,7 +677,7 @@ class AudioModule : Module() {
+@@ -390,6 +390,10 @@ class AudioModule : Module() {
+   override fun definition() = ModuleDefinition {
+     Name("ExpoAudio")
+ 
++    AsyncFunction("btSpikeMark") { runId: String, marker: String ->
++      BluetoothSpikeLog.mark(context, runId, marker)
++    }.runOnQueue(Queues.MAIN)
++
+     OnCreate {
+       audioManager = appContext.reactContext?.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+       context.registerReceiver(ringerModeReceiver, IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION))
+@@ -677,7 +681,7 @@ class AudioModule : Module() {
          }
        }
  
@@ -11,7 +22,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..16125c679c870e2eae48f8db953dedd3
          runOnMain {
            player.isPaused = false
            player.ref.pause()
-@@ -824,10 +824,14 @@ class AudioModule : Module() {
+@@ -824,10 +828,14 @@ class AudioModule : Module() {
          return@Function recorder.getAvailableInputs(audioManager)
        }
  
@@ -183,19 +194,21 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..1ced279991294d3d81cb20fa339ca73e
        }
      }
 diff --git a/android/src/main/java/expo/modules/audio/AudioUtils.kt b/android/src/main/java/expo/modules/audio/AudioUtils.kt
-index 81819c1d771bdeec093bb35a65a5e1e1af0cf9d7..b52d0cd0622c233b45115b90057c1765337e4297 100644
+index 81819c1d771bdeec093bb35a65a5e1e1af0cf9d7..8c4d40d518f57fd0fc3e28692524b391e208bdd9 100644
 --- a/android/src/main/java/expo/modules/audio/AudioUtils.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioUtils.kt
-@@ -2,6 +2,8 @@ package expo.modules.audio
+@@ -1,7 +1,10 @@
+ package expo.modules.audio
  
  import android.content.Context
++import android.content.Intent
  import android.media.AudioDeviceInfo
 +import android.media.AudioManager
 +import android.os.Build
  import android.os.Bundle
  import androidx.annotation.OptIn
  import androidx.media3.common.Player
-@@ -17,22 +19,57 @@ fun ensureDirExists(dir: File): File {
+@@ -17,25 +20,72 @@ fun ensureDirExists(dir: File): File {
    return dir
  }
  
@@ -262,7 +275,184 @@ index 81819c1d771bdeec093bb35a65a5e1e1af0cf9d7..b52d0cd0622c233b45115b90057c1765
 +
  @OptIn(UnstableApi::class)
  fun buildBasicMediaSession(context: Context, player: Player, onPlay: () -> Unit): MediaSession {
-   return MediaSession.Builder(context, PlayRequestingPlayer(player, onPlay))
+-  return MediaSession.Builder(context, PlayRequestingPlayer(player, onPlay))
++  val builder = MediaSession.Builder(context, PlayRequestingPlayer(player, onPlay))
+     .setId("ExpoAudioBasicMediaSession_${player.hashCode()}")
+-    .build()
++  if (BluetoothSpikeLog.enabled(context)) {
++    builder.setCallback(object : MediaSession.Callback {
++      override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
++        BluetoothSpikeLog.mediaButton(context, "basic", session, controllerInfo, intent)
++        return false
++      }
++
++      override fun onPlayerInteractionFinished(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, playerCommands: Player.Commands) {
++        BluetoothSpikeLog.transport(context, "basic", session, controllerInfo, playerCommands)
++      }
++    })
++  }
++  return builder.build().also { BluetoothSpikeLog.sessionReady(context, "basic", it) }
+ }
+diff --git a/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt b/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt
+index 53571c6ffa7037091a5a8e7ccef15b2bfe0da3df..a2ac5f83cbdcffedcea9aa6bfa41ab1707a29801 100644
+--- a/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt
++++ b/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt
+@@ -79,6 +79,7 @@ abstract class BaseAudioPlayer(
+   protected fun installPlayerListeners() {
+     val listener = object : Player.Listener {
+       override fun onIsPlayingChanged(isPlaying: Boolean) {
++        logSpikeState("playing", "value=$isPlaying")
+         playing = isPlaying
+         onPlaybackStateChange?.invoke(isPlaying)
+ 
+@@ -110,6 +111,7 @@ abstract class BaseAudioPlayer(
+       }
+ 
+       override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
++        logSpikeState("track", "reason=$reason hasMediaItem=${mediaItem != null}")
+         this@BaseAudioPlayer.onMediaItemChanged(mediaItem, reason)
+       }
+ 
+@@ -119,6 +121,7 @@ abstract class BaseAudioPlayer(
+         reason: Int
+       ) {
+         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
++          logSpikeState("seek", "fromIndex=${oldPosition.mediaItemIndex} toIndex=${newPosition.mediaItemIndex}")
+           sendStatusUpdate(mapOf("currentTime" to (newPosition.positionMs / 1000.0)))
+         }
+       }
+@@ -131,6 +134,13 @@ abstract class BaseAudioPlayer(
+     ref.addListener(listener)
+   }
+ 
++  private fun logSpikeState(kind: String, detail: String) {
++    val context = appContext?.reactContext ?: return
++    if (!BluetoothSpikeLog.enabled(context)) return
++    val session = (this as? LockScreenPlayable)?.mediaSession ?: return
++    BluetoothSpikeLog.playerState(context, session, kind, detail)
++  }
++
+   protected open fun onLoadingChanged(isLoading: Boolean) {
+     sendStatusUpdate()
+   }
+@@ -159,7 +169,16 @@ abstract class BaseAudioPlayer(
+     super.sharedObjectDidRelease()
+     // Run on GlobalScope (not appContext.mainQueue) so that reloading doesn't cancel the release process
+     GlobalScope.launch(Dispatchers.Main) {
++      val context = appContext?.reactContext
++      val sessionId = if (context != null && BluetoothSpikeLog.enabled(context)) {
++        (this@BaseAudioPlayer as? LockScreenPlayable)?.mediaSession?.id
++      } else {
++        null
++      }
+       releasePlayer()
++      if (context != null && sessionId != null) {
++        BluetoothSpikeLog.sessionReleased(context, sessionId)
++      }
+     }
+   }
+ 
+diff --git a/android/src/main/java/expo/modules/audio/BluetoothSpikeLog.kt b/android/src/main/java/expo/modules/audio/BluetoothSpikeLog.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..06bd4a1cb228b024b541af823e8df2bc62a6aa5b
+--- /dev/null
++++ b/android/src/main/java/expo/modules/audio/BluetoothSpikeLog.kt
+@@ -0,0 +1,95 @@
++package expo.modules.audio
++
++import android.content.Context
++import android.content.Intent
++import android.os.PowerManager
++import android.os.SystemClock
++import android.util.Log
++import android.util.LruCache
++import android.view.KeyEvent
++import androidx.annotation.OptIn
++import androidx.core.content.IntentCompat
++import androidx.media3.common.Player
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.session.MediaSession
++
++@OptIn(UnstableApi::class)
++object BluetoothSpikeLog {
++  private const val TAG = "T3BtSpike"
++  private const val PACKAGE = "com.ttv20.t3code.rtl.btspike"
++  private var runId = "startup"
++  private val seen = LruCache<String, Boolean>(128)
++
++  fun enabled(context: Context) = context.packageName == PACKAGE
++
++  fun mark(context: Context, nextRunId: String, marker: String) {
++    if (!enabled(context)) return
++    runId = nextRunId
++    write(context, "marker action=$marker")
++  }
++
++  fun sessionReady(context: Context, origin: String, session: MediaSession) {
++    if (!enabled(context)) return
++    write(context, "session-ready origin=$origin session=${session.id} ${state(session.player)}")
++  }
++
++  fun sessionReleased(context: Context, sessionId: String) {
++    write(context, "session-released session=$sessionId")
++  }
++
++  fun mediaButton(
++    context: Context,
++    origin: String,
++    session: MediaSession,
++    controller: MediaSession.ControllerInfo,
++    intent: Intent
++  ) {
++    if (!enabled(context)) return
++    val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
++    val prefix = "origin=$origin session=${session.id} ${controllerInfo(controller)}"
++    if (key == null) {
++      write(context, "media-intent $prefix intentAction=${intent.action} key=missing ${state(session.player)}")
++      return
++    }
++    val fingerprint = fingerprint(key)
++    val duplicate = seen.put("${session.id}/$fingerprint", true) != null
++    write(context, "key $prefix duplicateInSession=$duplicate ${keyInfo(key, fingerprint)} ${state(session.player)}")
++  }
++
++  fun activityKey(context: Context, key: KeyEvent) {
++    if (!enabled(context)) return
++    write(context, "key origin=activity session=none controller=none ${keyInfo(key, fingerprint(key))}")
++  }
++
++  fun transport(context: Context, origin: String, session: MediaSession, controller: MediaSession.ControllerInfo, commands: Player.Commands) {
++    if (!enabled(context)) return
++    val values = (0 until commands.size()).joinToString(",") { commands.get(it).toString() }
++    write(context, "transport origin=$origin session=${session.id} ${controllerInfo(controller)} commands=$values ${state(session.player)}")
++  }
++
++  fun playerState(context: Context, session: MediaSession, kind: String, detail: String) {
++    val origin = if (session.id.startsWith("ExpoAudioLockScreenSession_")) "lockscreen" else "basic"
++    write(context, "$kind origin=$origin session=${session.id} $detail ${state(session.player)}")
++  }
++
++  private fun write(context: Context, message: String) {
++    val interactive = context.getSystemService(PowerManager::class.java)?.isInteractive
++    Log.i(TAG, "runId=$runId uptimeMs=${SystemClock.uptimeMillis()} interactive=$interactive $message")
++  }
++
++  private fun controllerInfo(controller: MediaSession.ControllerInfo) =
++    "controller=${controller.packageName} uid=${controller.uid} controllerVersion=${controller.controllerVersion}"
++
++  private fun state(player: Player) =
++    "isPlaying=${player.isPlaying} playWhenReady=${player.playWhenReady} playbackState=${player.playbackState} " +
++      "items=${player.mediaItemCount} index=${player.currentMediaItemIndex} positionMs=${player.currentPosition}"
++
++  private fun fingerprint(key: KeyEvent) =
++    "${key.deviceId}/${key.source}/${key.scanCode}/${key.keyCode}/${key.action}/${key.downTime}/${key.eventTime}/${key.repeatCount}"
++
++  private fun keyInfo(key: KeyEvent, fingerprint: String) =
++    "keyCode=${key.keyCode} keyName=${KeyEvent.keyCodeToString(key.keyCode)} action=${key.action} " +
++      "actionName=${KeyEvent.actionToString(key.action)} repeatCount=${key.repeatCount} flags=0x${key.flags.toString(16)} " +
++      "downTime=${key.downTime} eventTime=${key.eventTime} deviceId=${key.deviceId} inputSource=0x${key.source.toString(16)} " +
++      "scanCode=${key.scanCode} fingerprint=$fingerprint"
++}
 diff --git a/android/src/main/java/expo/modules/audio/RecordingInputRoute.kt b/android/src/main/java/expo/modules/audio/RecordingInputRoute.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..372ab7554df73f043b9cb832a6b1d769d2ed69bf
@@ -322,6 +512,67 @@ index 0000000000000000000000000000000000000000..372ab7554df73f043b9cb832a6b1d769
 +    }
 +  }
 +}
+diff --git a/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt b/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
+index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..ae368ce3de01d96fe52063a557ed6fd9c498b445 100644
+--- a/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
++++ b/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
+@@ -23,6 +23,7 @@ import androidx.media3.session.MediaSession
+ import androidx.media3.session.MediaSessionService
+ import androidx.media3.session.MediaStyleNotificationHelper
+ import androidx.media3.session.SessionCommand
++import expo.modules.audio.BluetoothSpikeLog
+ import expo.modules.audio.AudioLockScreenOptions
+ import expo.modules.audio.LockScreenPlayable
+ import expo.modules.audio.Metadata
+@@ -469,6 +470,7 @@ class AudioControlsService : MediaSessionService() {
+         addSession(session)
+         mediaSession = session
+         sessionMetadataPlayer = sessionPlayer
++        BluetoothSpikeLog.sessionReady(context, "lockscreen", session)
+ 
+         updateSessionCustomLayout(playable.player.isPlaying)
+ 
+@@ -548,6 +550,7 @@ class AudioControlsService : MediaSessionService() {
+         addSession(session)
+         mediaSession = session
+         sessionMetadataPlayer = sessionPlayer
++        BluetoothSpikeLog.sessionReady(context, "lockscreen", session)
+ 
+         updateSessionCustomLayout(playable.player.isPlaying)
+         postOrStartForegroundNotification(startInForeground = false)
+diff --git a/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt b/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
+index ee83be1fa02e01f15d9040e6f5fedb3c7e1ac34a..30e405f27f10612892e5c59cca6cab2f228da7a6 100644
+--- a/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
++++ b/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
+@@ -1,5 +1,6 @@
+ package expo.modules.audio.service
+ 
++import android.content.Intent
+ import android.os.Bundle
+ import androidx.annotation.OptIn
+ import androidx.media3.common.Player
+@@ -9,11 +10,21 @@ import androidx.media3.session.SessionCommand
+ import androidx.media3.session.SessionResult
+ import com.google.common.util.concurrent.Futures
+ import com.google.common.util.concurrent.ListenableFuture
++import expo.modules.audio.BluetoothSpikeLog
+ 
+ @OptIn(UnstableApi::class)
+ class AudioMediaSessionCallback(
+   private val service: AudioControlsService
+ ) : MediaSession.Callback {
++  override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
++    BluetoothSpikeLog.mediaButton(service, "lockscreen", session, controllerInfo, intent)
++    return false
++  }
++
++  override fun onPlayerInteractionFinished(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, playerCommands: Player.Commands) {
++    BluetoothSpikeLog.transport(service, "lockscreen", session, controllerInfo, playerCommands)
++  }
++
+   override fun onConnect(
+     session: MediaSession,
+     controller: MediaSession.ControllerInfo
 diff --git a/android/src/test/java/expo/modules/audio/RecordingInputIdentityTest.kt b/android/src/test/java/expo/modules/audio/RecordingInputIdentityTest.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..4dd0567e2170770e9b0f6a17dc4581bc769d5c6a

@@ -1,0 +1,100 @@
+name: Bluetooth diagnostics APK
+
+on:
+  push:
+    branches:
+      - task/t3-read-aloud-3-spike
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'MusiCode1/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      APP_VARIANT: production
+      T3CODE_ANDROID_BT_SPIKE: "1"
+      T3CODE_MOBILE_UPDATES_ENABLED: "0"
+      MOBILE_VERSION_POLICY: appVersion
+      EXPO_NO_DOTENV: "1"
+      EXPO_NO_TELEMETRY: "1"
+      NODE_OPTIONS: --max-old-space-size=3072
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: |
+            args:
+              - --filter=@t3tools/mobile...
+              - --filter=@t3tools/scripts...
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Generate the Android project
+        working-directory: apps/mobile
+        run: vp exec expo prebuild --clean --platform android --no-install
+
+      - name: Assemble arm64 APK with Expo's test key
+        working-directory: apps/mobile/android
+        run: >-
+          ./gradlew :app:assembleRelease
+          -PreactNativeArchitectures=arm64-v8a
+          --no-daemon --max-workers=2
+          "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g"
+
+      - name: Verify the signed APK and record provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          mkdir apk-artifact
+          apk=apk-artifact/T3-Bluetooth-Diagnostics-arm64.apk
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$apk"
+          "$build_tools/apksigner" verify --verbose --print-certs "$apk" > apk-artifact/signature.txt
+          grep -q 'CN=Android Debug' apk-artifact/signature.txt
+          "$build_tools/aapt" dump badging "$apk" > apk-artifact/badging.txt
+          grep -q "^package: name='com.ttv20.t3code.rtl.btspike'" apk-artifact/badging.txt
+          grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" apk-artifact/badging.txt
+          grep -q "^uses-permission: name='android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'" apk-artifact/badging.txt
+          if grep -Eq "^application-debuggable|^uses-permission: name='android.permission.INTERNET'" apk-artifact/badging.txt; then
+            exit 1
+          fi
+          "$build_tools/aapt" dump xmltree "$apk" AndroidManifest.xml > apk-artifact/manifest.txt
+          grep -q 'expo.modules.audio.service.AudioControlsService' apk-artifact/manifest.txt
+          grep -A 4 'expo.modules.audio.service.AudioControlsService' apk-artifact/manifest.txt | grep 'android:foregroundServiceType.*0x2$'
+          grep -A 2 'expo.modules.updates.ENABLED' apk-artifact/manifest.txt | grep 'android:value.*0x0$'
+          unzip -Z1 "$apk" > apk-artifact/entries.txt
+          grep -Fxq assets/index.android.bundle apk-artifact/entries.txt
+          "$build_tools/aapt" dump resources "$apk" > "$RUNNER_TEMP/diagnostics-resources.txt"
+          for tone in low middle high; do
+            grep -q "raw/.*bt_spike_${tone}" "$RUNNER_TEMP/diagnostics-resources.txt"
+          done
+          cd apk-artifact
+          sha256sum ./*.apk > SHA256SUMS
+          printf '%s\n' "$GITHUB_SHA" > source-commit.txt
+
+      - name: Upload diagnostics APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: bluetooth-diagnostics-${{ github.sha }}
+          retention-days: 7
+          path: apk-artifact/
+          if-no-files-found: error
