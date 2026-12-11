@@ -47,7 +47,7 @@ import {
 import { resolveLauncherPath } from "./cloud/pinnedRuntime.ts";
 import { fixPath } from "./os-jank.ts";
 import * as Ws from "./ws.ts";
-import * as AgentScopeLive from "./process/agentScope.ts";
+import * as SandboxAgentScope from "./process/sandboxAgentScope.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as AsarSafeFileSystem from "./AsarSafeFileSystem.ts";
 import * as ProcessLauncher from "./process/ProcessLauncher.ts";
@@ -1026,6 +1026,24 @@ const layerMakeRoutes = Layer.mergeAll(
 const layerMakeServer = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
+    const environment = yield* HostProcess.Environment;
+    const sandboxHelper = environment.T3CODE_OPENSHELL_HELPER || undefined;
+    const sandboxStateDir = environment.T3CODE_OPENSHELL_STATE_DIR ?? "";
+    const mcpEndpoint = McpSessionRegistry.publishedEndpoint(environment.T3CODE_MCP_PUBLISHED_URL);
+    if (sandboxHelper !== undefined) {
+      if (
+        (yield* HostProcess.Platform) !== "linux" ||
+        !sandboxHelper.startsWith("/") ||
+        !sandboxStateDir.startsWith("/")
+      ) {
+        return yield* Effect.die(
+          "OpenShell requires absolute T3CODE_OPENSHELL_HELPER and T3CODE_OPENSHELL_STATE_DIR paths on Linux.",
+        );
+      }
+      if (mcpEndpoint === undefined) {
+        return yield* Effect.die("T3CODE_MCP_PUBLISHED_URL is required for OpenShell.");
+      }
+    }
     // Before anything opens the database: one server per T3 home.
     const ownership = yield* ServerOwnership.acquireServerOwnership(config.serverRuntimeStatePath);
     const activation = yield* Deferred.make<void>();
@@ -1467,7 +1485,10 @@ const layerMakeServer = Layer.unwrap(
       Layer.provideMerge(AgentMcpServers.layer),
       Layer.provideMerge(McpServerIcons.layer),
       Layer.provideMerge(
-        McpSessionRegistry.layer.pipe(
+        McpSessionRegistry.layerWithOptions({
+          publishedEndpoint: mcpEndpoint,
+          sandboxReadOnly: sandboxHelper !== undefined,
+        }).pipe(
           Layer.provide(ServerEnvironment.layer.pipe(Layer.provide(ServerSecretStore.layer))),
         ),
       ),
@@ -1480,7 +1501,13 @@ const layerMakeServer = Layer.unwrap(
       Layer.provide(layerApplicationObservability),
       Layer.provideMerge(FetchHttpClient.layer),
       Layer.provide(VcsProcess.layer),
-      Layer.provideMerge(AgentScopeLive.layer),
+      Layer.provideMerge(
+        SandboxAgentScope.layer(
+          sandboxHelper === undefined
+            ? undefined
+            : { helper: sandboxHelper, stateDir: sandboxStateDir },
+        ),
+      ),
       Layer.provideMerge(layerPlatformServices),
       Layer.provideMerge(FeatureFlags.layer),
       Layer.provide(Layer.succeed(HostProcess.InvokedAs, invokedAs)),

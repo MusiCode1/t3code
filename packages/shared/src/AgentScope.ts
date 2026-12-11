@@ -2,11 +2,15 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
 export interface AgentScopeShape {
+  readonly sandboxActive?: boolean;
+  readonly sandboxClaudeConfigDir?: (threadId: string) => string;
   readonly wrap: (input: {
     readonly command: string;
     readonly args: ReadonlyArray<string>;
     readonly name: string;
     readonly threadId?: string | undefined;
+    readonly terminalThreadId?: string | undefined;
+    readonly cwd?: string | undefined;
     readonly env?: NodeJS.ProcessEnv | undefined;
     /** Terminals may survive restarts; agents must remain eligible for orphan cleanup. */
     readonly survivesRestart?: boolean | undefined;
@@ -39,6 +43,8 @@ export interface AgentScopeShape {
    * it, even when the next session runs without one (Cursor, OpenCode).
    */
   readonly clear: (threadId: string) => Effect.Effect<void>;
+  /** Deletes an isolated environment after a durable thread deletion. */
+  readonly deleteThreadSandbox?: (threadId: string) => Effect.Effect<void, Error>;
 }
 
 export interface AgentControlGroups {
