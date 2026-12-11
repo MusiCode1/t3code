@@ -100,6 +100,7 @@ import { useThreadGitMenu } from "./git/useThreadGitMenu.ts";
 import { LinkedThreadScreen } from "./LinkedThreadScreen.tsx";
 import { ProviderSubagentBar } from "./ProviderSubagentBar.tsx";
 import { PendingApprovalCard, PendingUserInputCard } from "./RequestCards.tsx";
+import { SandboxPermissions } from "./SandboxPermissions.tsx";
 import {
   ThreadAgentsScreen,
   ThreadInlineWorkflowCards,
@@ -1274,6 +1275,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               }}
             >
               <ThreadHandoffCard thread={shell} />
+              <SandboxPermissions key={`${environmentId}:${threadId}`} threadRef={threadRef} />
               <ChildThreadApprovals threadRef={threadRef} />
               <ProviderSubagentBar
                 provider={providerSubagentProvider}
@@ -1314,6 +1316,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               }}
             >
               <ThreadHandoffCard thread={shell} />
+              <SandboxPermissions key={`${environmentId}:${threadId}`} threadRef={threadRef} />
             </View>
           ) : (
             <Composer
@@ -1338,6 +1341,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
                       thread={shell}
                       environmentId={environmentId}
                     />
+                  ) : null}
+                  {shell ? (
+                    <SandboxPermissions key={`${environmentId}:${threadId}`} threadRef={threadRef} />
                   ) : null}
                   <ChildThreadApprovals threadRef={threadRef} />
                   <ThreadGuestShareBar threadRef={threadRef} canOperateThread={canOperate} />

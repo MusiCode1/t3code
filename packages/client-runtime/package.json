@@ -679,6 +679,14 @@
       "types": "./src/mcpApps/host.ts",
       "default": "./src/mcpApps/host.ts"
     },
+    "./sandbox-permission-copy": {
+      "types": "./src/sandboxPermissionCopy.ts",
+      "default": "./src/sandboxPermissionCopy.ts"
+    },
+    "./state/sandbox-permissions": {
+      "types": "./src/state/sandboxPermissions.ts",
+      "default": "./src/state/sandboxPermissions.ts"
+    },
     "./state/mcp-apps": {
       "types": "./src/state/mcpApps.ts",
       "default": "./src/state/mcpApps.ts"
