@@ -13,7 +13,7 @@ module.exports = function withBluetoothSpike(config) {
       throw new Error("Bluetooth spike: Expo Android Gradle template changed.");
     }
     gradle.contents = gradle.contents
-      .replace(entry, '$1entryFile = new File(projectRoot, "src/bluetooth-spike/index.ts")')
+      .replace(entry, '$1entryFile = new File(projectRoot, "src/bluetooth-spike/index.tsx")')
       .replace(dependencies, "dependencies {\n    implementation project(':expo-audio')");
     return nextConfig;
   });

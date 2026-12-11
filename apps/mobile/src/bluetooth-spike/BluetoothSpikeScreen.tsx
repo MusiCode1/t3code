@@ -1,3 +1,4 @@
+import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Button, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -6,13 +7,9 @@ import { createSpikeSession, mark } from "./session.ts";
 import type { PlaybackState, Scenario, SessionMode, SpikeSession } from "./session.ts";
 
 const initialStatus: PlaybackState = { playing: false, loaded: false, items: 0, index: 0 };
-const scenarios: Record<Scenario, string> = {
-  playlist: "Create three tracks (middle selected)",
-  single: "Create single player",
-  empty: "Create empty playlist",
-};
 
 export function BluetoothSpikeScreen() {
+  const gt = useGT();
   const [mode, setMode] = useState<SessionMode>("basic");
   const [status, setStatus] = useState(initialStatus);
   const [scenario, setScenario] = useState<Scenario | null>(null);
@@ -33,10 +30,9 @@ export function BluetoothSpikeScreen() {
       await action();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
-    } finally {
-      pending.current = false;
-      setBusy(false);
     }
+    pending.current = false;
+    setBusy(false);
   }
 
   function create(next: Scenario) {
@@ -48,37 +44,45 @@ export function BluetoothSpikeScreen() {
     });
   }
 
+  const scenarios: Record<Scenario, string> = {
+    playlist: gt`Create three tracks (middle selected)`,
+    single: gt`Create single player`,
+    empty: gt`Create empty playlist`,
+  };
   const active = scenario !== null;
   const hasAudio = active && scenario !== "empty" && !cleared;
+  const playback = status.playing ? gt`Playing` : status.loaded ? gt`Paused` : gt`Idle/loading`;
+  const { items, index } = status;
+  const sessionLabel = `${mode} · ${scenario}`;
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.page}>
         <ScrollView contentContainerStyle={styles.content}>
-          <Text style={styles.title}>Bluetooth media diagnostics</Text>
-          <Text>Run {runId} · Native log tag T3BtSpike</Text>
-          <Text style={styles.heading}>Session mode</Text>
+          <Text style={styles.title}>{gt`Bluetooth media diagnostics`}</Text>
+          <Text>{gt`Run ${{ runId }} · Native log tag T3BtSpike`}</Text>
+          <Text style={styles.heading}>{gt`Session mode`}</Text>
           <View style={styles.buttons}>
             <Button
-              title={mode === "basic" ? "Basic (selected)" : "Basic"}
+              title={mode === "basic" ? gt`Basic (selected)` : gt`Basic`}
               disabled={active || busy}
               onPress={() => setMode("basic")}
             />
             <Button
-              title={mode === "lockscreen" ? "Lock screen (selected)" : "Lock screen"}
+              title={mode === "lockscreen" ? gt`Lock screen (selected)` : gt`Lock screen`}
               disabled={active || busy}
               onPress={() => setMode("lockscreen")}
             />
           </View>
           <Text>
-            {active ? `${mode} · ${scenario}${cleared ? " (cleared)" : ""}` : "No audio session"}
+            {active
+              ? cleared
+                ? gt`${{ sessionLabel }} (cleared)`
+                : sessionLabel
+              : gt`No audio session`}
           </Text>
           {active ? (
-            <Text>
-              {status.playing ? "Playing" : status.loaded ? "Paused" : "Idle/loading"}
-              {" · "}
-              {status.items} items{" · "}index {status.index}
-            </Text>
+            <Text>{gt`${{ playback }} · ${{ items }} items · index ${{ index }}`}</Text>
           ) : null}
           {(Object.keys(scenarios) as Scenario[]).map((next) => (
             <Button
@@ -90,23 +94,23 @@ export function BluetoothSpikeScreen() {
           ))}
           <View style={styles.buttons}>
             <Button
-              title="Play"
+              title={gt`Play`}
               disabled={!hasAudio || busy}
               onPress={() => void perform(async () => session.current?.play())}
             />
             <Button
-              title="Pause"
+              title={gt`Pause`}
               disabled={!hasAudio || busy}
               onPress={() => void perform(async () => session.current?.pause())}
             />
             <Button
-              title="Reset position"
+              title={gt`Reset position`}
               disabled={!hasAudio || busy}
               onPress={() => void perform(async () => session.current?.resetPosition())}
             />
           </View>
           <Button
-            title="Clear items (keep session)"
+            title={gt`Clear items (keep session)`}
             disabled={!hasAudio || busy}
             onPress={() =>
               void perform(async () => {
@@ -117,22 +121,20 @@ export function BluetoothSpikeScreen() {
             }
           />
           <Button
-            title="Release session"
+            title={gt`Release session`}
             disabled={!active || busy}
             onPress={() =>
               void perform(async () => {
-                try {
-                  await session.current?.release();
-                } finally {
-                  session.current = null;
-                  setStatus(initialStatus);
-                  setScenario(null);
-                }
+                const releasing = session.current;
+                session.current = null;
+                setStatus(initialStatus);
+                setScenario(null);
+                await releasing?.release();
               })
             }
           />
           <Button
-            title={`Mark trial ${trial + 1}`}
+            title={gt`Mark trial ${{ trial: trial + 1 }}`}
             disabled={busy}
             onPress={() =>
               void perform(async () => {
