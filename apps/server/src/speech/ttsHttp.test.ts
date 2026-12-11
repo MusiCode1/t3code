@@ -242,7 +242,8 @@ it.effect(
       expect(upstream).toHaveBeenCalledTimes(3);
     }).pipe(
       Effect.scoped,
-      Effect.provide(authLayer),
-      Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      Effect.provide(
+        authLayer.pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+      ),
     ),
 );
