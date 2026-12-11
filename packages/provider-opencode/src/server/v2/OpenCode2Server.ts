@@ -13,6 +13,7 @@ import * as Stream from "effect/Stream";
 import * as HttpClientError from "effect/http/HttpClientError";
 
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
+import * as OpenCodeSandbox from "../OpenCodeSandbox.ts";
 import * as OpenCodeServerOwner from "../OpenCodeServerOwner.ts";
 import * as OpenCode2Client from "./OpenCode2Client.ts";
 
@@ -118,6 +119,21 @@ const verifyServer = (client: OpenCodeClient, environment?: NodeJS.ProcessEnv) =
     ),
     Effect.map((info) => info.version),
   );
+
+export const connectSandbox = Effect.fn("OpenCode2Server.connectSandbox")(function* (
+  sandbox: OpenCodeSandbox.OpenCodeSandboxConnection,
+  opencode: OpenCode2Client.OpenCode2Client["Service"],
+) {
+  const api = yield* opencode.connect({ baseUrl: sandbox.url, fetch: sandbox.fetch });
+  const version = yield* OpenCodeSandbox.verifyVersion(sandbox, verifyServer(api.client));
+  return {
+    ...api,
+    url: sandbox.url,
+    version,
+    external: false,
+    processExit: sandbox.lost,
+  } satisfies OpenCode2Connection;
+});
 
 export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
   readonly binaryPath: string;

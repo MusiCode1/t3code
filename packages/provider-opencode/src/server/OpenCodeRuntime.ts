@@ -172,7 +172,7 @@ export const runOpenCodeSdk = <A>(
       new OpenCodeRuntimeError({ operation, detail: openCodeRuntimeErrorDetail(cause), cause }),
   }).pipe(Effect.withSpan(`opencode.${operation}`));
 
-const verifyOpenCodeServerVersion = Effect.fn("verifyOpenCodeServerVersion")(function* (
+export const verifyOpenCodeServerVersion = Effect.fn("verifyOpenCodeServerVersion")(function* (
   client: OpencodeClient,
   environment?: NodeJS.ProcessEnv,
 ) {
@@ -366,6 +366,7 @@ export class OpenCodeRuntime extends Context.Service<
       readonly baseUrl: string;
       readonly directory: string;
       readonly serverPassword?: string;
+      readonly fetch?: typeof globalThis.fetch;
     }) => OpencodeClient;
     readonly loadOpenCodeInventory: (
       client: OpencodeClient,
@@ -546,6 +547,12 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
     "OpenCodeRuntime.runOpenCodeCommand",
   )(
     function* (input) {
+      if (agentScope.sandboxActive === true) {
+        return yield* new OpenCodeRuntimeError({
+          operation: "runOpenCodeCommand",
+          detail: OPEN_CODE_SANDBOX_UNAVAILABLE,
+        });
+      }
       const spawnCommand = yield* resolveCommand(input.binaryPath, input.args, input.environment);
       const child = yield* spawner.spawn(
         ChildProcess.make(spawnCommand.command, spawnCommand.args, {
@@ -598,6 +605,7 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
     createOpencodeClient({
       baseUrl: input.baseUrl,
       directory: input.directory,
+      ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
       ...(input.serverPassword
         ? {
             headers: {
