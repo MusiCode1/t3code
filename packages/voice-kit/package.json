@@ -1,0 +1,104 @@
+{
+  "name": "@t3tools/voice-kit",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./cache-key": {
+      "types": "./src/cache-key.ts",
+      "default": "./src/cache-key.ts"
+    },
+    "./capabilities": {
+      "types": "./src/capabilities.ts",
+      "default": "./src/capabilities.ts"
+    },
+    "./echo-gate": {
+      "types": "./src/echo-gate.ts",
+      "default": "./src/echo-gate.ts"
+    },
+    "./live-actions": {
+      "types": "./src/live-actions.ts",
+      "default": "./src/live-actions.ts"
+    },
+    "./live-agent-prompt": {
+      "types": "./src/live-agent-prompt.ts",
+      "default": "./src/live-agent-prompt.ts"
+    },
+    "./live-config": {
+      "types": "./src/live-config.ts",
+      "default": "./src/live-config.ts"
+    },
+    "./live-dispatch": {
+      "types": "./src/live-dispatch.ts",
+      "default": "./src/live-dispatch.ts"
+    },
+    "./live-memory": {
+      "types": "./src/live-memory.ts",
+      "default": "./src/live-memory.ts"
+    },
+    "./live-prompt": {
+      "types": "./src/live-prompt.ts",
+      "default": "./src/live-prompt.ts"
+    },
+    "./live-read-recent": {
+      "types": "./src/live-read-recent.ts",
+      "default": "./src/live-read-recent.ts"
+    },
+    "./live-search": {
+      "types": "./src/live-search.ts",
+      "default": "./src/live-search.ts"
+    },
+    "./live-seed": {
+      "types": "./src/live-seed.ts",
+      "default": "./src/live-seed.ts"
+    },
+    "./live-speech-gate": {
+      "types": "./src/live-speech-gate.ts",
+      "default": "./src/live-speech-gate.ts"
+    },
+    "./live-types": {
+      "types": "./src/live-types.ts",
+      "default": "./src/live-types.ts"
+    },
+    "./narration-prompt": {
+      "types": "./src/narration-prompt.ts",
+      "default": "./src/narration-prompt.ts"
+    },
+    "./pcm": {
+      "types": "./src/pcm.ts",
+      "default": "./src/pcm.ts"
+    },
+    "./select": {
+      "types": "./src/select.ts",
+      "default": "./src/select.ts"
+    },
+    "./sentence-boundary": {
+      "types": "./src/sentence-boundary.ts",
+      "default": "./src/sentence-boundary.ts"
+    },
+    "./speakable": {
+      "types": "./src/speakable.ts",
+      "default": "./src/speakable.ts"
+    },
+    "./translation-prompt": {
+      "types": "./src/translation-prompt.ts",
+      "default": "./src/translation-prompt.ts"
+    },
+    "./tts-queue": {
+      "types": "./src/tts-queue.ts",
+      "default": "./src/tts-queue.ts"
+    },
+    "./tts-types": {
+      "types": "./src/tts-types.ts",
+      "default": "./src/tts-types.ts"
+    },
+    "./unprompted-guard": {
+      "types": "./src/unprompted-guard.ts",
+      "default": "./src/unprompted-guard.ts"
+    }
+  },
+  "dependencies": {
+    "arktype": "^2.0.0"
+  }
+}
