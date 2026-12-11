@@ -1,4 +1,5 @@
 // @effect-diagnostics globalFetch:off globalFetchInEffect:off - loopback HTTP streaming boundary.
+import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -12,11 +13,13 @@ import {
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { FetchHttpClient, HttpClient, HttpRouter, HttpServer } from "effect/http";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as TestClock from "effect/testing/TestClock";
 import { expect, vi } from "vite-plus/test";
 import { makeDpopKey } from "../auth/dpop.testkit.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
@@ -39,10 +42,11 @@ const authLayer = EnvironmentAuth.layer.pipe(
   Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-tts-http-test-" })),
 );
 
-it.live(
+it.effect(
   "protects the cloud TTS HTTP API with DPoP and scopes and returns complete uncached MP3",
   () =>
     Effect.gen(function* () {
+      yield* TestClock.setTime(1_800_000_000_000);
       const auth = yield* EnvironmentAuth.EnvironmentAuth;
       const key = makeDpopKey();
       const tokenFor = Effect.fnUntraced(function* (...scopes: AuthEnvironmentScope[]) {
@@ -88,8 +92,14 @@ it.live(
           ),
         ),
       );
-      yield* Layer.build(HttpRouter.serve(routes, { disableLogger: true, disableListenLog: true }));
-      const { address } = yield* HttpServer.HttpServer;
+      const server = NodeHttp.createServer();
+      const http = NodeHttpServer.layer(() => server, { host: "127.0.0.1", port: 0 });
+      const context = yield* Layer.build(
+        HttpRouter.serve(routes, { disableLogger: true, disableListenLog: true }).pipe(
+          Layer.provideMerge(http),
+        ),
+      );
+      const { address } = Context.get(context, HttpServer.HttpServer);
       if (address._tag !== "InetAddressV4" && address._tag !== "InetAddressV6")
         return yield* Effect.die("Expected a loopback TCP listener");
       const host = address._tag === "InetAddressV6" ? "[::1]" : "127.0.0.1";
@@ -150,7 +160,56 @@ it.live(
       const metadata = { provider: "elevenlabs", voiceId: "FixtureVoice", configured: true };
       expect(yield* Effect.promise(() => saved.json())).toEqual(metadata);
       const read = yield* call("configuration", operator);
+      expect(read.headers.get("cache-control")).toBe("no-store");
       expect(yield* Effect.promise(() => read.json())).toEqual(metadata);
+
+      const reading = Promise.withResolvers<void>();
+      server.prependOnceListener("request", (incoming) => {
+        incoming.on("newListener", (event) => {
+          if (event === "data" || event === "readable") reading.resolve();
+        });
+      });
+      const uploadUrl = new URL("synthesize", base).href;
+      const iat = Math.floor((yield* Clock.currentTimeMillis) / 1000);
+      const result = Promise.withResolvers<{ status: number | undefined; text: string }>();
+      const readError = (error: Error) =>
+        result.resolve({ status: undefined, text: error.message });
+      const upload = yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const stream = NodeHttp.request(
+            uploadUrl,
+            {
+              method: "POST",
+              headers: {
+                authorization: `DPoP ${operator}`,
+                dpop: key.sign({ method: "POST", url: uploadUrl, token: operator, iat }),
+                "content-type": "application/json",
+              },
+            },
+            (response) => {
+              let text = "";
+              response.setEncoding("utf8");
+              response.on("data", (chunk: string) => {
+                text += chunk;
+              });
+              response.once("end", () => result.resolve({ status: response.statusCode, text }));
+              response.once("error", readError);
+            },
+          );
+          stream.once("error", readError);
+          stream.write('{"text":"unfinished');
+          return stream;
+        }),
+        (stream) => Effect.sync(() => stream.destroy()),
+      );
+      yield* Effect.promise(() => reading.promise);
+      yield* TestClock.adjust("60 seconds");
+      const timedOut = yield* Effect.promise(() => result.promise);
+      upload.destroy();
+      expect(timedOut.status).toBe(504);
+      expect(JSON.parse(timedOut.text)).toMatchObject({ _tag: "CloudTtsTimeoutError" });
+      expect(upstream).not.toHaveBeenCalled();
+
       const success = yield* synthesize(operator, "שלום");
       expect(success.status).toBe(200);
       expect(success.headers.get("content-type")).toBe("audio/mpeg");
@@ -184,8 +243,6 @@ it.live(
     }).pipe(
       Effect.scoped,
       Effect.provide(authLayer),
-      Effect.provide(
-        Layer.mergeAll(NodeHttpServer.layerTest, NodeServices.layer, NodeCrypto.layer),
-      ),
+      Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     ),
 );

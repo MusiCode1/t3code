@@ -132,7 +132,6 @@ function CloudTtsEditor({ id, canWrite }: { id: EnvironmentId; canWrite: boolean
   if (!AsyncResult.isSuccess(configuration) || configuration.value === null) {
     return (
       <ListActionRow
-        separated
         label={
           configuration._tag === "Failure"
             ? gt`Could not load read-aloud settings · Retry`
@@ -158,9 +157,8 @@ function CloudTtsEditor({ id, canWrite }: { id: EnvironmentId; canWrite: boolean
       reload();
     } catch {
       setSaveFailed(true);
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
   };
   const voiceLabel = gt`ElevenLabs voice ID`;
   const keyLabel = gt`ElevenLabs API key`;
@@ -189,7 +187,6 @@ function CloudTtsEditor({ id, canWrite }: { id: EnvironmentId; canWrite: boolean
       {canWrite ? (
         <>
           <ListActionRow
-            separated
             label={gt`Save voice ID`}
             disabled={!editable || !isVoiceId(voiceId) || voiceId === saved.voiceId}
             onPress={() => void save({ voiceId })}
@@ -210,13 +207,11 @@ function CloudTtsEditor({ id, canWrite }: { id: EnvironmentId; canWrite: boolean
             />
           </View>
           <ListActionRow
-            separated
             label={gt`Save API key`}
             disabled={!editable || !isApiKey(apiKey)}
             onPress={() => void save({ key: apiKey })}
           />
           <ListActionRow
-            separated
             label={gt`Clear API key`}
             disabled={!editable}
             onPress={() => void save({ key: null })}
