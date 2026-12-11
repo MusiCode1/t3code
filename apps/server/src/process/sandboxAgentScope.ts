@@ -5,6 +5,8 @@ import {
   AgentScope,
   type AgentScopeLaunchInput,
   type AgentScopeShape,
+  type SandboxOpenCodeLaunchInput,
+  type SandboxOpenCodeLease,
   SandboxProviderLaunchError,
 } from "@t3tools/shared/AgentScope";
 import * as Effect from "effect/Effect";
@@ -13,6 +15,7 @@ import * as Schema from "effect/Schema";
 import * as ProcessRunner from "../processRunner.ts";
 import * as AgentScopeLive from "./agentScope.ts";
 import * as ProviderProcesses from "./providerProcesses.ts";
+import * as SandboxOpenCode from "./sandboxOpenCode.ts";
 
 const forwardedEnvironment = [
   "COLORTERM",
@@ -42,9 +45,10 @@ export const make = (
   stateDir: string,
   host: AgentScopeShape,
   runner: ProcessRunner.ProcessRunner["Service"],
+  configuredOpenCodeVersion?: string,
 ): AgentScopeShape => {
   const control = Effect.fn("SandboxAgentScope.control")(function* (
-    operation: "stop" | "kill" | "delete",
+    operation: "stop" | "kill" | "delete" | "opencode-stop",
     box: string,
     launchId?: string,
   ) {
@@ -62,6 +66,84 @@ export const make = (
       .pipe(Effect.mapError(() => failure));
     if (result.code !== 0) return yield* failure;
   });
+
+  const openCodeVersion = SandboxOpenCode.pinnedVersion(configuredOpenCodeVersion);
+  const openCodeBinary = NodePath.join(stateDir, "provider-runtime", "opencode");
+  const openCodeLeases = new Map<string, SandboxOpenCodeLease>();
+  const changingBoxes = new Set<string>();
+  const sandboxOpenCode =
+    openCodeVersion === undefined || !NodePath.isAbsolute(openCodeBinary)
+      ? undefined
+      : {
+          pinnedVersion: (binaryPath: string) =>
+            binaryPath === openCodeBinary ? openCodeVersion : undefined,
+          launch: Effect.fn("SandboxAgentScope.launchOpenCode")(function* (
+            input: SandboxOpenCodeLaunchInput,
+          ) {
+            if (input.threadId.trim().length === 0 || input.binaryPath !== openCodeBinary) {
+              return yield* new SandboxProviderLaunchError({
+                message: "OpenShell requires a dedicated thread and its pinned OpenCode binary.",
+              });
+            }
+            const box = sandboxName(input.threadId);
+            return yield* Effect.try({
+              try: () => {
+                if (openCodeLeases.has(box) || changingBoxes.has(box)) {
+                  throw new SandboxProviderLaunchError({
+                    message: "The previous OpenShell operation must finish before launching OpenCode.",
+                  });
+                }
+                const lease: SandboxOpenCodeLease = SandboxOpenCode.start(
+                  helper,
+                  box,
+                  input,
+                  openCodeVersion,
+                  control("opencode-stop", box, input.launchId).pipe(
+                    Effect.mapError(({ message }) => new SandboxProviderLaunchError({ message })),
+                    Effect.tap(() =>
+                      Effect.sync(() => {
+                        if (openCodeLeases.get(box) === lease) openCodeLeases.delete(box);
+                      }),
+                    ),
+                  ),
+                );
+                openCodeLeases.set(box, lease);
+                return lease;
+              },
+              catch: (error) =>
+                error instanceof SandboxProviderLaunchError
+                  ? error
+                  : new SandboxProviderLaunchError({
+                      message: "Could not start the OpenShell OpenCode wrapper.",
+                    }),
+            });
+          }, Effect.uninterruptible),
+        } satisfies NonNullable<AgentScopeShape["sandboxOpenCode"]>;
+
+  const controlBox = (operation: "kill" | "delete", box: string) =>
+    sandboxOpenCode === undefined
+      ? control(operation, box)
+      : Effect.acquireUseRelease(
+          Effect.suspend(() => {
+            if (changingBoxes.has(box)) {
+              return Effect.fail(
+                new OpenShellControlError({
+                  message: `An OpenShell lifecycle operation is already running for ${box}.`,
+                }),
+              );
+            }
+            changingBoxes.add(box);
+            return Effect.void;
+          }),
+          () =>
+            (openCodeLeases.get(box)?.close ?? Effect.void).pipe(
+              Effect.andThen(control(operation, box)),
+            ),
+          () =>
+            Effect.sync(() => {
+              changingBoxes.delete(box);
+            }),
+        );
 
   const launch = (
     input: AgentScopeLaunchInput,
@@ -96,6 +178,7 @@ export const make = (
   return {
     ...host,
     sandboxActive: true,
+    ...(sandboxOpenCode === undefined ? {} : { sandboxOpenCode }),
     sandboxClaudeConfigDir: (threadId) => NodePath.join(stateDir, sandboxName(threadId), "claude"),
     sandboxProviderLaunch: Effect.fn("SandboxAgentScope.sandboxProviderLaunch")(function* (input) {
       if (!input.threadId || input.shared === true || !input.cwd || !NodePath.isAbsolute(input.cwd)) {
@@ -127,17 +210,25 @@ export const make = (
       );
     }),
     kill: (threadId) =>
-      control("kill", sandboxName(threadId)).pipe(
+      controlBox("kill", sandboxName(threadId)).pipe(
         Effect.as(true),
         Effect.catch((error) => Effect.logWarning(error.message).pipe(Effect.as(false))),
       ),
-    deleteThreadSandbox: (threadId) => control("delete", sandboxName(threadId)),
+    deleteThreadSandbox: (threadId) => controlBox("delete", sandboxName(threadId)),
     oomKilled: () => Effect.succeed(false),
     controlGroups: Effect.undefined,
   };
 };
 
-export const layer = (config: { readonly helper: string; readonly stateDir: string } | undefined) =>
+export const layer = (
+  config:
+    | {
+        readonly helper: string;
+        readonly stateDir: string;
+        readonly openCodeVersion?: string | undefined;
+      }
+    | undefined,
+) =>
   config === undefined
     ? AgentScopeLive.layer
     : Layer.effect(
@@ -148,6 +239,7 @@ export const layer = (config: { readonly helper: string; readonly stateDir: stri
             config.stateDir,
             yield* AgentScopeLive.make,
             yield* ProcessRunner.ProcessRunner,
+            config.openCodeVersion,
           );
         }),
       ).pipe(Layer.provide(ProcessRunner.layer), Layer.provideMerge(ProviderProcesses.layer));

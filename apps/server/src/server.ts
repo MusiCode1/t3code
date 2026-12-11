@@ -1506,7 +1506,11 @@ const layerMakeServer = Layer.unwrap(
         SandboxAgentScope.layer(
           sandboxHelper === undefined
             ? undefined
-            : { helper: sandboxHelper, stateDir: sandboxStateDir },
+            : {
+                helper: sandboxHelper,
+                stateDir: sandboxStateDir,
+                openCodeVersion: environment.T3CODE_OPENSHELL_OPENCODE_VERSION,
+              },
         ),
       ),
       Layer.provideMerge(
