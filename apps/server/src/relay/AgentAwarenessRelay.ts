@@ -5,7 +5,7 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2TurnItem,
   type Project,
-  type RuntimeRequestId,
+  RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts";
 import {
@@ -53,6 +53,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
 import { forkParked } from "../serverActivation.ts";
 
 export class AgentAwarenessRelay extends Context.Service<
@@ -288,6 +289,7 @@ const makePublishProof = Effect.fn("makePublishProof")(function* (input: {
     state: input.state,
   } satisfies RelayAgentActivityPublishProofPayload;
   const signingKey = yield* EnvironmentSigningKey;
+  const sandboxPermissions = Option.getOrUndefined(yield* Effect.serviceOption(SandboxPermissions));
   return yield* signingKey.sign({ typ: RELAY_ACTIVITY_PUBLISH_TYP, payload });
 });
 
@@ -432,6 +434,7 @@ export const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const random = yield* SecureRandom.SecureRandom;
   const signingKey = yield* EnvironmentSigningKey;
+  const sandboxPermissions = Option.getOrUndefined(yield* Effect.serviceOption(SandboxPermissions));
   const scope = yield* Effect.scope;
   const startedAt = (yield* DateTime.now).epochMilliseconds;
   const catchUpRequests = yield* Queue.dropping<void>(1);
@@ -604,7 +607,11 @@ export const make = Effect.gen(function* () {
       project,
       pendingSubagentRequest: yield* currentSubagentRequestFor(threadId),
     });
-    const publishIdentity = agentAwarenessPublishIdentity(snapshot.state, snapshot.subagentWait);
+    const pending = threadShell?.pendingRuntimeRequest;
+    const sandboxWait = pending?.kind === "permission" && pending.userOnly === true
+      ? { requestId: pending.id, updatedAt: pending.createdAt }
+      : null;
+    const publishIdentity = agentAwarenessPublishIdentity(snapshot.state, sandboxWait ?? snapshot.subagentWait);
     const publishedStateByThread = yield* Ref.get(publishedStateByThreadRef);
     if (
       (snapshot.state?.phase === "completed" || snapshot.state?.phase === "failed") &&
@@ -728,10 +735,25 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  const readAwarenessThread = (threadId: ThreadId) =>
-    threads
-      .getAgentAwarenessSnapshot(threadId)
-      .pipe(Effect.map((snapshot) => snapshot.threads[0] ?? null));
+  const readAwarenessThread = Effect.fnUntraced(function* (threadId: ThreadId) {
+    const snapshot = yield* threads.getAgentAwarenessSnapshot(threadId);
+    const thread = snapshot.threads[0];
+    if (thread === undefined) return null;
+    if (sandboxPermissions === undefined) return thread;
+    const request = yield* sandboxPermissions.pending(threadId);
+    if (request === null) return thread;
+    const createdAt = DateTime.makeUnsafe(request.createdAt);
+    return {
+      ...thread,
+      updatedAt: DateTime.max(thread.updatedAt, createdAt),
+      pendingRuntimeRequest: {
+        id: RuntimeRequestId.make(request.requestId),
+        kind: "permission" as const,
+        createdAt,
+        userOnly: true,
+      },
+    };
+  });
 
   // The subagent helpers below are untraced: they run per event inside
   // publishThreadUnsafe, whose span already covers them.
@@ -980,6 +1002,9 @@ export const make = Effect.gen(function* () {
           Effect.andThen(publishActiveThreadsWhenConfigured(startupState !== "enabled")),
         ),
       );
+      if (sandboxPermissions !== undefined) {
+        yield* forkParked(Stream.runForEach(sandboxPermissions.changes, enqueueThreadPublish));
+      }
       yield* forkParked(
         Stream.runForEach(threads.streamDomainEvents, (event) => {
           const threadId = eventThreadId(event);

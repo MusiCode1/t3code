@@ -154,7 +154,7 @@ export interface McpInvocationScope {
   readonly requestNamespace: string;
   readonly thread: McpThreadCaller | undefined;
   readonly client: McpClientCaller | undefined;
-  /** Pilot sandbox credentials can read only the calling thread. */
+  /** Sandbox credentials can read their thread and request user-approved permissions. */
   readonly sandboxReadOnly?: boolean;
   /** False while the Linked environments beta is off here; `/mcp` reads it per request. */
   readonly linkedEnvironments?: boolean;

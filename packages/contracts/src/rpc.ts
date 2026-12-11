@@ -483,6 +483,14 @@ import {
   ScheduledTaskUpsertInput,
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
+import {
+  SandboxPermissionAnswerInput,
+  SandboxPermissionError,
+  SandboxPermissionResult,
+  SandboxPermissionRevokeInput,
+  SandboxPermissionState,
+  SandboxPermissionWatchInput,
+} from "./sandboxPermissions.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
@@ -696,6 +704,9 @@ export const WS_METHODS = {
   scheduledTasksRunNow: "scheduledTasks.runNow",
   scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
   secretsAnswerRequest: "secrets.answerRequest",
+  sandboxPermissionsWatch: "sandboxPermissions.watch",
+  sandboxPermissionsAnswer: "sandboxPermissions.answer",
+  sandboxPermissionsRevoke: "sandboxPermissions.revoke",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
@@ -2618,6 +2629,27 @@ const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   error: Schema.Union([GuestShareCreateError, EnvironmentAuthorizationError]),
 });
 
+const sandboxPermissionRpcError = Schema.Union([SandboxPermissionError, EnvironmentAuthorizationError]);
+
+const WsSandboxPermissionsWatchRpc = Rpc.make(WS_METHODS.sandboxPermissionsWatch, {
+  payload: SandboxPermissionWatchInput,
+  success: SandboxPermissionState,
+  error: sandboxPermissionRpcError,
+  stream: true,
+});
+
+const WsSandboxPermissionsAnswerRpc = Rpc.make(WS_METHODS.sandboxPermissionsAnswer, {
+  payload: SandboxPermissionAnswerInput,
+  success: SandboxPermissionResult,
+  error: sandboxPermissionRpcError,
+});
+
+const WsSandboxPermissionsRevokeRpc = Rpc.make(WS_METHODS.sandboxPermissionsRevoke, {
+  payload: SandboxPermissionRevokeInput,
+  success: SandboxPermissionState,
+  error: sandboxPermissionRpcError,
+});
+
 const WsSecretsAnswerRequestRpc = Rpc.make(WS_METHODS.secretsAnswerRequest, {
   payload: SecretRequestAnswerInput,
   error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
@@ -2771,6 +2803,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsScheduledTasksRunNowRpc,
   WsScheduledTasksRotateWebhookTokenRpc,
   WsSecretsAnswerRequestRpc,
+  WsSandboxPermissionsWatchRpc,
+  WsSandboxPermissionsAnswerRpc,
+  WsSandboxPermissionsRevokeRpc,
   WsAgentFeedbackAnswerRequestRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,

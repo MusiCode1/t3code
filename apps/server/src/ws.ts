@@ -147,6 +147,7 @@ import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
+import * as SandboxPermissions from "./sandboxPermissions/SandboxPermissions.ts";
 import * as FeedbackStore from "./feedback/FeedbackStore.ts";
 import * as GuestShareService from "./guest/GuestShareService.ts";
 import {
@@ -1608,6 +1609,9 @@ export const layerWsRpc = (
       const toWorkflowRequestError = (error: Workflows.WorkflowError) =>
         new WorkflowRequestError({ message: error.message });
       const secretRequests = yield* SecretRequests.SecretRequests;
+      const sandboxPermissions = Option.getOrUndefined(
+        yield* Effect.serviceOption(SandboxPermissions.SandboxPermissions),
+      );
       const feedbackStore = yield* FeedbackStore.FeedbackStore;
       const guestShares = yield* GuestShareService.GuestShareService;
       const pullRequests = yield* PullRequestService.PullRequestService;
@@ -2596,6 +2600,12 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),
           ),
+        [WS_METHODS.sandboxPermissionsWatch]: ({ threadId }) =>
+          sandboxPermissions?.watch(threadId) ?? Stream.make(SandboxPermissions.emptyState(threadId)),
+        [WS_METHODS.sandboxPermissionsAnswer]: (input) =>
+          sandboxPermissions?.answer(input) ?? Effect.fail(SandboxPermissions.disabled()),
+        [WS_METHODS.sandboxPermissionsRevoke]: (input) =>
+          sandboxPermissions?.revoke(input) ?? Effect.fail(SandboxPermissions.disabled()),
         [WS_METHODS.secretsAnswerRequest]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(secretRequests.answer(input)),

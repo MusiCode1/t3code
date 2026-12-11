@@ -48,6 +48,7 @@ import { resolveLauncherPath } from "./cloud/pinnedRuntime.ts";
 import { fixPath } from "./os-jank.ts";
 import * as Ws from "./ws.ts";
 import * as SandboxAgentScope from "./process/sandboxAgentScope.ts";
+import * as SandboxPermissions from "./sandboxPermissions/SandboxPermissions.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as AsarSafeFileSystem from "./AsarSafeFileSystem.ts";
 import * as ProcessLauncher from "./process/ProcessLauncher.ts";
@@ -1507,6 +1508,14 @@ const layerMakeServer = Layer.unwrap(
             ? undefined
             : { helper: sandboxHelper, stateDir: sandboxStateDir },
         ),
+      ),
+      Layer.provideMerge(
+        sandboxHelper === undefined
+          ? Layer.empty
+          : SandboxPermissions.layer(sandboxHelper).pipe(
+              Layer.provide(ProjectionStoreV2.layer),
+              Layer.provide(layerPersistence),
+            ),
       ),
       Layer.provideMerge(layerPlatformServices),
       Layer.provideMerge(FeatureFlags.layer),

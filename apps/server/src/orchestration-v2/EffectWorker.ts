@@ -32,6 +32,7 @@ import * as ProviderTurnStartService from "./ProviderTurnStartService.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
+import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { continueRestartedRun } from "./RestartContinuation.ts";
 
@@ -112,6 +113,9 @@ export const layerExecutor: Layer.Layer<
   Effect.gen(function* () {
     const runFinalization = yield* RunFinalizationService.RunFinalizationService;
     const agentScope = yield* AgentScope;
+    const sandboxPermissions = Option.getOrUndefined(
+      yield* Effect.serviceOption(SandboxPermissions),
+    );
     const resourceCleanup = yield* ResourceCleanupService.ResourceCleanupService;
     const checkpointRollback = yield* CheckpointRollbackService.CheckpointRollbackServiceV2;
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
@@ -718,8 +722,11 @@ export const layerExecutor: Layer.Layer<
               ),
             );
           }
-          case "thread-content.purge":
-            return (agentScope.deleteThreadSandbox?.(effect.threadId) ?? Effect.void).pipe(
+          case "thread-content.purge": {
+            const removeSandbox = agentScope.deleteThreadSandbox?.(effect.threadId) ?? Effect.void;
+            return (
+              sandboxPermissions?.deleteSandbox(effect.threadId, removeSandbox) ?? removeSandbox
+            ).pipe(
               Effect.andThen(projectionMaintenance.purgeDeletedThread(effect.threadId)),
               Effect.asVoid,
               Effect.mapError(
@@ -731,6 +738,7 @@ export const layerExecutor: Layer.Layer<
                   }),
               ),
             );
+          }
           case "thread-title.generate":
             return threadTitleRegeneration
               .execute({
