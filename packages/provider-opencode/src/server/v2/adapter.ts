@@ -912,9 +912,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
   ) {
     const sandbox = initial.sandbox;
     let connection = initial.connection;
-    const capabilities = sandbox === undefined
-      ? OpenCode2ProviderCapabilities
-      : OpenCodeSandbox.restrictCapabilities(OpenCode2ProviderCapabilities);
+    const capabilities =
+      sandbox === undefined
+        ? OpenCode2ProviderCapabilities
+        : OpenCodeSandbox.restrictCapabilities(OpenCode2ProviderCapabilities);
     const supportsNativeGoals = () => compareSemverVersions(connection.version, "2.2.5") >= 0;
     nativeGoalSupport = supportsNativeGoals();
     const goalHoldsTurn = (state: ThreadState) =>
@@ -3993,9 +3994,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       const scope = yield* Scope.make();
       const { next, stream } = yield* Effect.gen(function* () {
         // A dropped stream can reattach, but a lost lease must go through a new T3 session.
-        const next = sandbox === undefined
-          ? yield* borrow.pipe(Effect.provideService(Scope.Scope, scope))
-          : initial.connection;
+        const next =
+          sandbox === undefined
+            ? yield* borrow.pipe(Effect.provideService(Scope.Scope, scope))
+            : initial.connection;
         const events = next.events.pipe(Effect.provideService(Scope.Scope, scope));
         return { next, stream: yield* whileAlive(next.processExit, events) };
       }).pipe(Effect.onError(() => Scope.close(scope, Exit.void)));
@@ -5267,7 +5269,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       ),
       resumeThread: Effect.fn("OpenCode2Adapter.resumeThread")(
         function* (threadInput) {
-          if (sandbox !== undefined && threadInput.providerThread.appThreadId !== sandbox.threadId) {
+          if (
+            sandbox !== undefined &&
+            threadInput.providerThread.appThreadId !== sandbox.threadId
+          ) {
             return yield* new ProviderAdapter.ProviderAdapterProtocolError({
               driver,
               detail: "An OpenCode sandbox session is bound to its launch thread.",
@@ -6001,7 +6006,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
           advisory: yield* host.compatibility(driver, connection.version),
         });
         if (broken !== undefined) {
-          return yield* new ProviderAdapter.ProviderAdapterProtocolError({ driver, detail: broken });
+          return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+            driver,
+            detail: broken,
+          });
         }
         return yield* openSession(input, { connection, scope, sandbox });
       },

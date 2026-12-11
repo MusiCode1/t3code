@@ -297,7 +297,7 @@ export const make = Effect.gen(function* () {
         Effect.provideService(HttpClient.HttpClient, fillCompactionRecents(authenticated)),
         Effect.map((client) => ({
           client,
-          usageLimits: (directory) =>
+          usageLimits: (directory: string | undefined) =>
             readServerUsageLimits(directory).pipe(
               Effect.provideService(
                 HttpClient.HttpClient,

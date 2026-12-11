@@ -48,7 +48,7 @@ export const SandboxPermissionSpec = Schema.Union([
 ]);
 export type SandboxPermissionSpec = typeof SandboxPermissionSpec.Type;
 
-export const MAX_SANDBOX_PERMISSION_ITEMS = 10;
+const MAX_SANDBOX_PERMISSION_ITEMS = 10;
 const boundedItems = <S extends Schema.Top>(item: S) =>
   Schema.Array(item).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SANDBOX_PERMISSION_ITEMS));
 

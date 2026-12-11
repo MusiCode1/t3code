@@ -465,12 +465,13 @@ export const OpenCodeDriver: ProviderDriver<
                 Effect.provideService(AgentScope, agentScope),
                 Effect.provideService(Path.Path, pathService),
                 Effect.provideService(SecureRandom.SecureRandom, random),
-                Effect.mapError((cause) =>
-                  new ProviderAdapter.ProviderAdapterOpenSessionError({
-                    driver: DRIVER_KIND,
-                    providerSessionId: input.providerSessionId,
-                    cause,
-                  }),
+                Effect.mapError(
+                  (cause) =>
+                    new ProviderAdapter.ProviderAdapterOpenSessionError({
+                      driver: DRIVER_KIND,
+                      providerSessionId: input.providerSessionId,
+                      cause,
+                    }),
                 ),
               );
               const adapter = sandbox.generation === "v1" ? openCodeV1Adapter : openCodeV2Adapter;
@@ -479,11 +480,16 @@ export const OpenCodeDriver: ProviderDriver<
                 Effect.onError(() => sandbox.revoke),
               );
               yield* Effect.addFinalizer(() => sandbox.revoke);
-              yield* runtimeProbe.record({ generation: sandbox.generation, version: sandbox.version });
+              yield* runtimeProbe.record({
+                generation: sandbox.generation,
+                version: sandbox.version,
+              });
               return session;
             }).pipe(
               Effect.provideService(Scope.Scope, scope),
-              Effect.onExit((exit) => Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void),
+              Effect.onExit((exit) =>
+                Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void,
+              ),
             );
           }),
         }
@@ -712,7 +718,8 @@ export const OpenCodeDriver: ProviderDriver<
                   ...draft,
                   installed: true,
                   version: pinnedVersion ?? null,
-                  message: "OpenCode checks its server and credentials when an isolated thread opens.",
+                  message:
+                    "OpenCode checks its server and credentials when an isolated thread opens.",
                 }
               : { ...draft, message: sandboxLaunch },
         ),

@@ -1175,13 +1175,15 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             detail: broken,
           });
         }
-        const client = sandboxClient ?? runtime.createOpenCodeSdkClient({
-          baseUrl: connection.url,
-          directory: cwd,
-          ...(connection.serverPassword !== undefined
-            ? { serverPassword: connection.serverPassword }
-            : {}),
-        });
+        const client =
+          sandboxClient ??
+          runtime.createOpenCodeSdkClient({
+            baseUrl: connection.url,
+            directory: cwd,
+            ...(connection.serverPassword !== undefined
+              ? { serverPassword: connection.serverPassword }
+              : {}),
+          });
 
         const mcpSession = yield* mcpSessions.read(input.threadId);
         const hasT3Mcp = mcpSession !== undefined && !connection.external;
@@ -1250,9 +1252,10 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
           status: "ready",
           cwd,
           model: input.modelSelection.model,
-          capabilities: sandbox === undefined
-            ? OpenCodeProviderCapabilitiesV2
-            : OpenCodeSandbox.restrictCapabilities(OpenCodeProviderCapabilitiesV2),
+          capabilities:
+            sandbox === undefined
+              ? OpenCodeProviderCapabilitiesV2
+              : OpenCodeSandbox.restrictCapabilities(OpenCodeProviderCapabilitiesV2),
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -3434,9 +3437,10 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
               abortController.signal.aborted
                 ? Effect.void
                 : Effect.gen(function* () {
-                    const detail = sandbox === undefined
-                      ? `OpenCode server exited unexpectedly (${code}).`
-                      : "The OpenCode sandbox server or forward was lost.";
+                    const detail =
+                      sandbox === undefined
+                        ? `OpenCode server exited unexpectedly (${code}).`
+                        : "The OpenCode sandbox server or forward was lost.";
                     nativeStreamFailure = makeProviderFailure({
                       message: detail,
                       class: "transport_error",
@@ -3797,7 +3801,9 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
           ensureThread: Effect.fn("OpencodeAdapter.ensureThread")(
             function* (threadInput) {
               if (sandbox !== undefined && threadInput.threadId !== sandbox.threadId) {
-                return yield* protocolError("An OpenCode sandbox session is bound to its launch thread.");
+                return yield* protocolError(
+                  "An OpenCode sandbox session is bound to its launch thread.",
+                );
               }
               if (threadInput.existingProviderThread?.nativeThreadRef != null) {
                 return yield* runtimeSession.resumeThread({
@@ -3850,8 +3856,13 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
           ),
           resumeThread: Effect.fn("OpencodeAdapter.resumeThread")(
             function* (threadInput) {
-              if (sandbox !== undefined && threadInput.providerThread.appThreadId !== sandbox.threadId) {
-                return yield* protocolError("An OpenCode sandbox session is bound to its launch thread.");
+              if (
+                sandbox !== undefined &&
+                threadInput.providerThread.appThreadId !== sandbox.threadId
+              ) {
+                return yield* protocolError(
+                  "An OpenCode sandbox session is bound to its launch thread.",
+                );
               }
               const sessionId = nativeThreadId(threadInput.providerThread);
               const response = yield* sdkCall("session.get", { sessionID: sessionId }, () =>
@@ -4597,7 +4608,9 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
           forkThread: Effect.fn("OpencodeAdapter.forkThread")(
             function* (forkInput) {
               if (sandbox !== undefined) {
-                return yield* protocolError("Native OpenCode forks across isolated threads are unavailable.");
+                return yield* protocolError(
+                  "Native OpenCode forks across isolated threads are unavailable.",
+                );
               }
               const sourceSessionId = nativeThreadId(forkInput.sourceProviderThread);
               const sourceState = threads.get(sourceSessionId);

@@ -138,7 +138,10 @@ export const CursorDriver: ProviderDriver<
           if (!enabled) return stampIdentity(draft);
           const models = draft.models.some((model) => model.slug === "auto")
             ? draft.models
-            : [{ slug: "auto", name: "Auto", isCustom: false, capabilities: null }, ...draft.models];
+            : [
+                { slug: "auto", name: "Auto", isCustom: false, capabilities: null },
+                ...draft.models,
+              ];
           return stampIdentity({
             ...draft,
             installed: launchConfigured,

@@ -227,7 +227,7 @@ export function cursorMcpServers(
   if (session === undefined) {
     return undefined;
   }
-  const servers = includeUserServers ? session.tools?.servers ?? [] : [];
+  const servers = includeUserServers ? (session.tools?.servers ?? []) : [];
   return {
     ...Object.fromEntries(
       servers.map((server): [string, McpServerConfig] => [
@@ -2950,14 +2950,16 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             threadId,
             providerSessionId: input.providerSessionId,
           });
-          const sdkSession = yield* (sandboxActive
-            ? Scope.provide(
-                Effect.acquireRelease(sdkOpen, (opened) => opened.close.pipe(Effect.ignore), {
-                  interruptible: true,
-                }),
-                sessionScope,
-              )
-            : sdkOpen).pipe(
+          const sdkSession = yield* (
+            sandboxActive
+              ? Scope.provide(
+                  Effect.acquireRelease(sdkOpen, (opened) => opened.close.pipe(Effect.ignore), {
+                    interruptible: true,
+                  }),
+                  sessionScope,
+                )
+              : sdkOpen
+          ).pipe(
             Effect.mapError(classifyCursorModelRejection(openInput.modelSelection)),
             Effect.onError(() => emitStartupPhase(undefined)),
           );

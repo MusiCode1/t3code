@@ -119,7 +119,10 @@ export const start = (
   const waitForExit = Deferred.await(exited).pipe(Effect.timeoutOption("5 seconds"));
   return {
     ready: Deferred.await(ready).pipe(
-      Effect.flatMap((reply) => (available ? Effect.succeed(reply) : Effect.fail(unavailable))),
+      Effect.filterOrFail(
+        () => available,
+        () => unavailable,
+      ),
     ),
     lost: Deferred.await(lost),
     close: closeGate.withPermit(

@@ -2037,22 +2037,23 @@ export const layerWithOptions = (
             (
               current,
             ): readonly [
-              (
-                | ProviderAdapter.ProviderAdapterV2SessionRuntime
-                | SandboxProviderLaunchError
-                | undefined
-              ),
-              typeof current,
+              Effect.Effect<
+                ProviderAdapter.ProviderAdapterV2SessionRuntime | undefined,
+                SandboxProviderLaunchError
+              >,
+              Map<string, LiveSessionEntry>,
             ] => {
               const entry = current.get(sessionKey(input.providerSessionId));
               if (entry === undefined || entry.attachedThreadIds.has(input.threadId)) {
-                return [undefined, current];
+                return [Effect.undefined, current];
               }
               if (agentScope.sandboxActive === true) {
                 return [
-                  new SandboxProviderLaunchError({
-                    message: "An OpenShell provider session cannot attach to a different thread.",
-                  }),
+                  Effect.fail(
+                    new SandboxProviderLaunchError({
+                      message: "An OpenShell provider session cannot attach to a different thread.",
+                    }),
+                  ),
                   current,
                 ];
               }
@@ -2061,14 +2062,9 @@ export const layerWithOptions = (
                 ...entry,
                 attachedThreadIds: new Set([...entry.attachedThreadIds, input.threadId]),
               });
-              return [entry.runtime, updated];
+              return [Effect.succeed(entry.runtime), updated];
             },
-          ).pipe(
-            Effect.filterOrElse(
-              (result) => !Schema.is(SandboxProviderLaunchError)(result),
-              (failure) => Effect.fail(failure),
-            ),
-          ),
+          ).pipe(Effect.flatten),
         );
 
       const removeThreadAttachment = (input: {

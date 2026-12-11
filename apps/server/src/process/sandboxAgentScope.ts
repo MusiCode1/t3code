@@ -74,7 +74,7 @@ export const make = (
   const sandboxOpenCode =
     openCodeVersion === undefined || !NodePath.isAbsolute(openCodeBinary)
       ? undefined
-      : {
+      : ({
           pinnedVersion: (binaryPath: string) =>
             binaryPath === openCodeBinary ? openCodeVersion : undefined,
           launch: Effect.fn("SandboxAgentScope.launchOpenCode")(function* (
@@ -90,7 +90,8 @@ export const make = (
               try: () => {
                 if (openCodeLeases.has(box) || changingBoxes.has(box)) {
                   throw new SandboxProviderLaunchError({
-                    message: "The previous OpenShell operation must finish before launching OpenCode.",
+                    message:
+                      "The previous OpenShell operation must finish before launching OpenCode.",
                   });
                 }
                 const lease: SandboxOpenCodeLease = SandboxOpenCode.start(
@@ -111,14 +112,14 @@ export const make = (
                 return lease;
               },
               catch: (error) =>
-                error instanceof SandboxProviderLaunchError
+                Schema.is(SandboxProviderLaunchError)(error)
                   ? error
                   : new SandboxProviderLaunchError({
                       message: "Could not start the OpenShell OpenCode wrapper.",
                     }),
             });
           }, Effect.uninterruptible),
-        } satisfies NonNullable<AgentScopeShape["sandboxOpenCode"]>;
+        } satisfies NonNullable<AgentScopeShape["sandboxOpenCode"]>);
 
   const controlBox = (operation: "kill" | "delete", box: string) =>
     sandboxOpenCode === undefined

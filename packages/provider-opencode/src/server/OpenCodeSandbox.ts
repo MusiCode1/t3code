@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off -- A private Node HTTP agent pins the socket and revokes live streams.
 import * as Http from "node:http";
 import { Readable } from "node:stream";
 
@@ -38,13 +39,19 @@ const makeTransport = (password: Redacted.Redacted) => {
       agent.destroy();
       Redacted.wipeUnsafe(password);
     },
-    bind: (origin: string, authenticated: boolean): typeof globalThis.fetch =>
+    bind:
+      (origin: string, authenticated: boolean): typeof globalThis.fetch =>
       async (input, init) => {
         const request = new Request(input, init);
         const url = new URL(request.url);
         const signal = AbortSignal.any([request.signal, lifetime.signal]);
         signal.throwIfAborted();
-        if (url.origin !== origin || url.username || url.password || request.headers.has("upgrade")) {
+        if (
+          url.origin !== origin ||
+          url.username ||
+          url.password ||
+          request.headers.has("upgrade")
+        ) {
           throw new TypeError("Invalid OpenCode sandbox request.");
         }
         const headers = new Headers(request.headers);
@@ -107,9 +114,9 @@ export const Session = Context.Reference<OpenCodeSandboxConnection | undefined>(
   { defaultValue: () => undefined },
 );
 
-export const verifyVersion = (
+export const verifyVersion = <E>(
   sandbox: OpenCodeSandboxConnection,
-  reported: Effect.Effect<string, unknown>,
+  reported: Effect.Effect<string, E>,
 ) =>
   reported.pipe(
     Effect.mapError(() => failure("Could not authenticate to the OpenCode sandbox server.")),
@@ -144,7 +151,9 @@ export const acquire = Effect.fn("OpenCodeSandbox.acquire")(function* (input: {
   const version = launcher.pinnedVersion(binaryPath);
   const generation = version === undefined ? undefined : generationOf(version);
   if (version === undefined || generation === undefined) {
-    return yield* failure("OpenShell has no compatible OpenCode binary pinned at the configured path.");
+    return yield* failure(
+      "OpenShell has no compatible OpenCode binary pinned at the configured path.",
+    );
   }
 
   const random = yield* SecureRandom.SecureRandom;
@@ -167,7 +176,9 @@ export const acquire = Effect.fn("OpenCodeSandbox.acquire")(function* (input: {
   const ready = yield* lease.ready.pipe(
     Effect.mapError(() => failure("The OpenCode sandbox server or forward failed to start.")),
     Effect.raceFirst(
-      lease.lost.pipe(Effect.andThen(Effect.fail(failure("The OpenCode sandbox launch was lost.")))),
+      lease.lost.pipe(
+        Effect.andThen(Effect.fail(failure("The OpenCode sandbox launch was lost."))),
+      ),
     ),
     Effect.timeoutOrElse({
       duration: "30 seconds",
@@ -180,7 +191,9 @@ export const acquire = Effect.fn("OpenCodeSandbox.acquire")(function* (input: {
     ready.localPort < 1 ||
     ready.localPort > 65535
   ) {
-    return yield* failure("OpenShell returned an unsupported OpenCode version or an invalid forward port.");
+    return yield* failure(
+      "OpenShell returned an unsupported OpenCode version or an invalid forward port.",
+    );
   }
   const url = new URL(`http://127.0.0.1:${ready.localPort}`).origin;
   const unauthenticated = transport.bind(url, false);

@@ -3,6 +3,7 @@ import {
   SandboxPermissionGrant,
   SandboxPermissionResult,
   ThreadId,
+  type RunId,
   type SandboxPermissionAnswerInput,
   type SandboxPermissionItemResult,
   type SandboxPermissionRequest,
@@ -50,7 +51,7 @@ const empty: Stored = { grants: [], lastResult: null, approvedBefore: false, att
 interface Waiting {
   readonly request: SandboxPermissionRequest;
   readonly caller: McpThreadCaller;
-  readonly runId: string | null;
+  readonly runId: RunId;
   readonly result: Deferred.Deferred<SandboxPermissionResult, SandboxPermissionError>;
 }
 
@@ -87,6 +88,7 @@ export class SandboxPermissions extends Context.Service<
     ) => Stream.Stream<SandboxPermissionState, SandboxPermissionError>;
     readonly changes: Stream.Stream<ThreadId>;
     readonly pending: (threadId: ThreadId) => Effect.Effect<SandboxPermissionRequest | null>;
+    readonly cancelRun: (threadId: ThreadId, runId: RunId) => Effect.Effect<void>;
     readonly hasQueuedMount: (threadId: ThreadId) => Effect.Effect<boolean, SandboxPermissionError>;
     readonly deleteSandbox: <E>(
       threadId: ThreadId,
@@ -192,14 +194,18 @@ const make = Effect.fn("SandboxPermissions.make")(function* (helperExecutable: s
             threadId,
             Effect.gen(function* () {
               const thread = yield* getLiveThread(threadId);
-              if (!isLiveCallerShell(thread, caller.providerInstanceId))
+              const runId = thread.activeRunId;
+              if (runId === null || !isLiveCallerShell(thread, caller.providerInstanceId)) {
                 return yield* missingThread();
-              if (waiting.has(threadId)) {
+              }
+              const pending = waiting.get(threadId);
+              if (pending?.runId === runId) {
                 return yield* permissionError(
                   "pending",
                   "This thread already has a permission request waiting for an answer.",
                 );
               }
+              if (pending !== undefined) yield* finishWaiting(pending, "cancelled");
               const stored = yield* read(threadId);
               if (stored.approvedBefore && input.followUpReason === undefined) {
                 return yield* permissionError(
@@ -233,7 +239,7 @@ const make = Effect.fn("SandboxPermissions.make")(function* (helperExecutable: s
                     : { followUpReason: input.followUpReason }),
                 },
                 caller,
-                runId: thread.activeRunId,
+                runId,
                 result: yield* Deferred.make<SandboxPermissionResult, SandboxPermissionError>(),
               } satisfies Waiting;
               yield* save(threadId, { ...stored, attempts: [...attempts, now] });
@@ -505,6 +511,26 @@ const make = Effect.fn("SandboxPermissions.make")(function* (helperExecutable: s
     pending: Effect.fn("SandboxPermissions.pending")((threadId) =>
       Effect.sync(() => waiting.get(threadId)?.request ?? null),
     ),
+    cancelRun: Effect.fn("SandboxPermissions.cancelRun")(function* (threadId, runId) {
+      if (waiting.get(threadId)?.runId !== runId) return;
+      yield* locks
+        .withLock(
+          threadId,
+          Effect.gen(function* () {
+            const entry = waiting.get(threadId);
+            if (entry?.runId === runId) yield* finishWaiting(entry, "cancelled");
+          }),
+        )
+        .pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Unable to record the cancelled sandbox permission request.", {
+              threadId,
+              runId,
+              cause,
+            }),
+          ),
+        );
+    }),
     hasQueuedMount: Effect.fn("SandboxPermissions.hasQueuedMount")((threadId) =>
       read(threadId).pipe(
         Effect.map((stored) =>
