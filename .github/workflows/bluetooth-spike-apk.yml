@@ -22,14 +22,19 @@ jobs:
       EXPO_NO_TELEMETRY: "1"
       NODE_OPTIONS: --max-old-space-size=3072
     steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
+      - name: Fetch the public source at the event commit
+        shell: bash
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          git init -q
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git config submodule.recurse false
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git fetch --depth=1 --no-tags --filter=blob:none origin "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - uses: voidzero-dev/setup-vp@v1
         with:
