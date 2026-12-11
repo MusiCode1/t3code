@@ -354,10 +354,10 @@ index 53571c6ffa7037091a5a8e7ccef15b2bfe0da3df..a2ac5f83cbdcffedcea9aa6bfa41ab17
  
 diff --git a/android/src/main/java/expo/modules/audio/BluetoothSpikeLog.kt b/android/src/main/java/expo/modules/audio/BluetoothSpikeLog.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..06bd4a1cb228b024b541af823e8df2bc62a6aa5b
+index 0000000000000000000000000000000000000000..7927fbdef489a12846dc063498d98d0bea197717
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/BluetoothSpikeLog.kt
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,102 @@
 +package expo.modules.audio
 +
 +import android.content.Context
@@ -447,9 +447,16 @@ index 0000000000000000000000000000000000000000..06bd4a1cb228b024b541af823e8df2bc
 +  private fun fingerprint(key: KeyEvent) =
 +    "${key.deviceId}/${key.source}/${key.scanCode}/${key.keyCode}/${key.action}/${key.downTime}/${key.eventTime}/${key.repeatCount}"
 +
++  private fun actionName(action: Int) = when (action) {
++    KeyEvent.ACTION_DOWN -> "ACTION_DOWN"
++    KeyEvent.ACTION_UP -> "ACTION_UP"
++    KeyEvent.ACTION_MULTIPLE -> "ACTION_MULTIPLE"
++    else -> "UNKNOWN"
++  }
++
 +  private fun keyInfo(key: KeyEvent, fingerprint: String) =
 +    "keyCode=${key.keyCode} keyName=${KeyEvent.keyCodeToString(key.keyCode)} action=${key.action} " +
-+      "actionName=${KeyEvent.actionToString(key.action)} repeatCount=${key.repeatCount} flags=0x${key.flags.toString(16)} " +
++      "actionName=${actionName(key.action)} repeatCount=${key.repeatCount} flags=0x${key.flags.toString(16)} " +
 +      "downTime=${key.downTime} eventTime=${key.eventTime} deviceId=${key.deviceId} inputSource=0x${key.source.toString(16)} " +
 +      "scanCode=${key.scanCode} fingerprint=$fingerprint"
 +}
