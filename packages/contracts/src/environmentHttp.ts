@@ -8,6 +8,17 @@ import * as HttpApiMiddleware from "effect/http-api/HttpApiMiddleware";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import {
+  CloudTtsBodyTooLargeError,
+  CloudTtsConfiguration,
+  CloudTtsConfigurationUpdate,
+  CloudTtsError,
+  CloudTtsInputError,
+  CloudTtsRateLimitError,
+  CloudTtsSynthesisRequest,
+  CloudTtsTimeoutError,
+  CloudTtsUnavailableError,
+} from "./cloudTts.ts";
 
 import {
   AuthAccessTokenResult,
@@ -853,6 +864,34 @@ export class EnvironmentVoiceBodyLimit extends HttpApiMiddleware.Service<Environ
   { error: EnvironmentRequestInvalidError },
 ) {}
 
+export class EnvironmentCloudTtsHttpApi extends HttpApiGroup.make("cloudTts").add(
+  HttpApiEndpoint.get("configuration", "/api/voice/cloud/tts/configuration", {
+    headers: OptionalBearerHeaders,
+    success: CloudTtsConfiguration,
+    error: EnvironmentScopedOperationErrors,
+  }).middleware(EnvironmentAuthenticatedAuth),
+  HttpApiEndpoint.post("updateConfiguration", "/api/voice/cloud/tts/configuration", {
+    headers: OptionalBearerHeaders,
+    payload: CloudTtsConfigurationUpdate,
+    success: CloudTtsConfiguration,
+    error: [...EnvironmentScopedOperationErrors, CloudTtsInputError, CloudTtsBodyTooLargeError],
+  }).middleware(EnvironmentAuthenticatedAuth),
+  HttpApiEndpoint.post("synthesize", "/api/voice/cloud/tts/synthesize", {
+    headers: OptionalBearerHeaders,
+    payload: CloudTtsSynthesisRequest,
+    success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "audio/mpeg" })),
+    error: [
+      ...EnvironmentScopedOperationErrors,
+      CloudTtsInputError,
+      CloudTtsBodyTooLargeError,
+      CloudTtsError,
+      CloudTtsRateLimitError,
+      CloudTtsUnavailableError,
+      CloudTtsTimeoutError,
+    ],
+  }).middleware(EnvironmentAuthenticatedAuth),
+) {}
+
 export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
   .add(
     HttpApiEndpoint.get("cloudKeys", "/api/voice/cloud/keys", {
@@ -1117,6 +1156,7 @@ export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentPullRequestsHttpApi)
   .add(EnvironmentProjectsHttpApi)
   .add(EnvironmentVoiceHttpApi)
+  .add(EnvironmentCloudTtsHttpApi)
   .add(EnvironmentConnectHttpApi)
   .add(EnvironmentWebhooksHttpApi)
   .add(EnvironmentPeerLinkHttpApi) {}

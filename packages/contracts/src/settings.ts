@@ -27,6 +27,7 @@ import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
+import { CloudTtsProvider, CloudTtsVoiceId } from "./cloudTts.ts";
 import { EnvironmentMachineKind, ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
 import { KeybindingShortcut } from "./keybindings.ts";
 import {
@@ -1459,6 +1460,14 @@ export const CloudSpeechCredentials = Schema.Struct({
   openrouter: CloudSpeechCredential,
 });
 
+export const CloudTtsSettings = Schema.Struct({
+  provider: CloudTtsProvider.pipe(
+    Schema.withDecodingDefault(Effect.succeed("elevenlabs" as const)),
+  ),
+  voiceId: Schema.NullOr(CloudTtsVoiceId).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  key: CloudSpeechCredential,
+});
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1499,6 +1508,11 @@ export const ServerSettings = Schema.Struct({
   enablePreviewTunnel: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   cloudSpeechCredentials: CloudSpeechCredentials.pipe(
     Schema.withDecodingDefault(Effect.succeed({ openai: "", xai: "", openrouter: "" })),
+  ),
+  cloudTts: CloudTtsSettings.pipe(
+    Schema.withDecodingDefault(
+      Effect.succeed({ provider: "elevenlabs" as const, voiceId: null, key: "" }),
+    ),
   ),
   speechModelId: Schema.String.pipe(
     Schema.withDecodingDefault(Effect.succeed("handy-computer/parakeet-unified-en-0.6b-gguf")),
@@ -1985,6 +1999,12 @@ export const ServerSettingsPatch = Schema.Struct({
       openai: Schema.optionalKey(SettingsSecretValue),
       xai: Schema.optionalKey(SettingsSecretValue),
       openrouter: Schema.optionalKey(SettingsSecretValue),
+    }),
+  ),
+  cloudTts: Schema.optionalKey(
+    Schema.Struct({
+      voiceId: Schema.optionalKey(Schema.NullOr(CloudTtsVoiceId)),
+      key: Schema.optionalKey(SettingsSecretValue),
     }),
   ),
   speechModelId: Schema.optionalKey(Schema.String),
