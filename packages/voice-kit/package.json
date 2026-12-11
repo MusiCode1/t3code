@@ -5,6 +5,22 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./audio-playlist-admission": {
+      "types": "./src/audio-playlist-admission.ts",
+      "default": "./src/audio-playlist-admission.ts"
+    },
+    "./audio-playlist-types": {
+      "types": "./src/audio-playlist-types.ts",
+      "default": "./src/audio-playlist-types.ts"
+    },
+    "./bt-chat-actions": {
+      "types": "./src/bt-chat-actions.ts",
+      "default": "./src/bt-chat-actions.ts"
+    },
+    "./bt-remote": {
+      "types": "./src/bt-remote.ts",
+      "default": "./src/bt-remote.ts"
+    },
     "./cache-key": {
       "types": "./src/cache-key.ts",
       "default": "./src/cache-key.ts"
@@ -53,6 +69,10 @@
       "types": "./src/live-seed.ts",
       "default": "./src/live-seed.ts"
     },
+    "./live-session": {
+      "types": "./src/live-session.ts",
+      "default": "./src/live-session.ts"
+    },
     "./live-speech-gate": {
       "types": "./src/live-speech-gate.ts",
       "default": "./src/live-speech-gate.ts"
@@ -68,6 +88,14 @@
     "./pcm": {
       "types": "./src/pcm.ts",
       "default": "./src/pcm.ts"
+    },
+    "./playback-request-observation": {
+      "types": "./src/playback-request-observation.ts",
+      "default": "./src/playback-request-observation.ts"
+    },
+    "./playback-request-policy": {
+      "types": "./src/playback-request-policy.ts",
+      "default": "./src/playback-request-policy.ts"
     },
     "./select": {
       "types": "./src/select.ts",
@@ -89,6 +117,14 @@
       "types": "./src/tts-queue.ts",
       "default": "./src/tts-queue.ts"
     },
+    "./tts-request-failure": {
+      "types": "./src/tts-request-failure.ts",
+      "default": "./src/tts-request-failure.ts"
+    },
+    "./tts-request-queue": {
+      "types": "./src/tts-request-queue.ts",
+      "default": "./src/tts-request-queue.ts"
+    },
     "./tts-types": {
       "types": "./src/tts-types.ts",
       "default": "./src/tts-types.ts"
@@ -96,6 +132,10 @@
     "./unprompted-guard": {
       "types": "./src/unprompted-guard.ts",
       "default": "./src/unprompted-guard.ts"
+    },
+    "./voice-logger": {
+      "types": "./src/voice-logger.ts",
+      "default": "./src/voice-logger.ts"
     }
   },
   "dependencies": {
