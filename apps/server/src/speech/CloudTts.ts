@@ -29,7 +29,7 @@ import {
   type HttpClientResponse,
 } from "effect/http";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
-import * as ServerSettings from "../serverSettings.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
 
 const ENDPOINT = "https://api.elevenlabs.io/v1/text-to-speech";
 const MP3_LIMIT = 16 * 1024 * 1024;
@@ -70,7 +70,9 @@ function retryAfterMillis(value: string | undefined, now: number): number | unde
   return Number.isSafeInteger(delay) ? Math.min(Math.max(0, delay), 15 * 60_000) : undefined;
 }
 
-const readMp3 = Effect.fnUntraced(function* (response: HttpClientResponse.HttpClientResponse) {
+const readMp3 = Effect.fn("CloudTts.readMp3")(function* (
+  response: HttpClientResponse.HttpClientResponse,
+) {
   const unavailable = () => new CloudTtsUnavailableError();
   if (response.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "audio/mpeg") {
     return yield* unavailable();
@@ -123,7 +125,7 @@ export function withCloudTtsDeadline<A, E, R>(effect: Effect.Effect<A, E, R>) {
 export const layer = Layer.effect(
   CloudTts,
   Effect.gen(function* () {
-    const settings = yield* ServerSettings.ServerSettingsService;
+    const settings = yield* ServerSettingsService;
     const resolver = yield* SecretResolver.SecretResolver;
     const http = HttpClient.withScope(yield* HttpClient.HttpClient);
     const saved = settings.getSettings.pipe(Effect.map((value) => value.cloudTts));

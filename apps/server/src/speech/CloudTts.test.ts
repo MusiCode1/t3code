@@ -1,6 +1,5 @@
 import { it } from "@effect/vitest";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -132,12 +131,12 @@ it.effect("times out while reading audio and aborts the provider request", () =>
   Effect.gen(function* () {
     const tts = yield* CloudTts;
     yield* configure(tts);
-    const reading = yield* Deferred.make<void>();
+    const reading = Promise.withResolvers<void>();
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       mp3(
         new ReadableStream({
           pull() {
-            Effect.runSync(Deferred.succeed(reading, undefined));
+            reading.resolve();
           },
         }),
       ),
@@ -145,7 +144,7 @@ it.effect("times out while reading audio and aborts the provider request", () =>
     const fiber = yield* tts
       .synthesize("fixture")
       .pipe(Effect.flip, Effect.provideService(FetchHttpClient.Fetch, fetch), Effect.forkChild);
-    yield* Deferred.await(reading);
+    yield* Effect.promise(() => reading.promise);
     yield* TestClock.adjust("60 seconds");
     expect(yield* Fiber.join(fiber)).toMatchObject({ _tag: "CloudTtsTimeoutError" });
     expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
