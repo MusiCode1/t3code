@@ -1,7 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Names and launch identities use the host's crypto.
 import * as NodeCrypto from "node:crypto";
 import * as NodePath from "node:path";
-import { AgentScope, type AgentScopeShape } from "@t3tools/shared/AgentScope";
+import {
+  AgentScope,
+  type AgentScopeLaunchInput,
+  type AgentScopeShape,
+  SandboxProviderLaunchError,
+} from "@t3tools/shared/AgentScope";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -58,37 +63,61 @@ export const make = (
     if (result.code !== 0) return yield* failure;
   });
 
+  const launch = (
+    input: AgentScopeLaunchInput,
+    threadId: string,
+    mode: "agent" | "terminal",
+    provider: string,
+  ) => {
+    const box = sandboxName(threadId);
+    const launchId = NodeCrypto.randomUUID();
+    const env = forwardedEnvironment.flatMap((name) => {
+      const value = input.env?.[name];
+      return value === undefined ? [] : ["--env", `${name}=${value}`];
+    });
+    return {
+      command: helper,
+      args: [
+        "exec",
+        box,
+        launchId,
+        mode,
+        provider,
+        input.cwd ?? "",
+        ...env,
+        "--",
+        input.command,
+        ...input.args,
+      ],
+      unit: `openshell:${box}:${launchId}`,
+    };
+  };
+
   return {
     ...host,
     sandboxActive: true,
     sandboxClaudeConfigDir: (threadId) => NodePath.join(stateDir, sandboxName(threadId), "claude"),
-    wrap: Effect.fn("SandboxAgentScope.wrap")(function* (input) {
-      const threadId = input.terminalThreadId ?? input.threadId;
-      if (threadId === undefined) return yield* host.wrap(input);
-      if (input.terminalThreadId === undefined && input.name !== "claude") {
-        return yield* Effect.die(new Error("This provider has no OpenShell launch support."));
+    sandboxProviderLaunch: Effect.fn("SandboxAgentScope.sandboxProviderLaunch")(function* (input) {
+      if (!input.threadId || input.shared === true || !input.cwd || !NodePath.isAbsolute(input.cwd)) {
+        return yield* new SandboxProviderLaunchError({
+          message: `OpenShell requires a dedicated thread and absolute workspace path for ${input.provider}.`,
+        });
       }
-      const box = sandboxName(threadId);
-      const launchId = NodeCrypto.randomUUID();
-      const env = forwardedEnvironment.flatMap((name) => {
-        const value = input.env?.[name];
-        return value === undefined ? [] : ["--env", `${name}=${value}`];
-      });
-      return {
-        command: helper,
-        args: [
-          "exec",
-          box,
-          launchId,
-          input.terminalThreadId === undefined ? "agent" : "terminal",
-          input.cwd ?? "",
-          ...env,
-          "--",
-          input.command,
-          ...input.args,
-        ],
-        unit: `openshell:${box}:${launchId}`,
-      };
+      if (!NodePath.isAbsolute(input.command)) {
+        return yield* new SandboxProviderLaunchError({
+          message: `OpenShell requires a configured absolute executable path for ${input.provider}.`,
+        });
+      }
+      return launch(input, input.threadId, "agent", input.provider);
+    }),
+    wrap: Effect.fn("SandboxAgentScope.wrap")(function* (input) {
+      if (input.terminalThreadId !== undefined) {
+        return launch(input, input.terminalThreadId, "terminal", "-");
+      }
+      if (input.threadId === undefined) return yield* host.wrap(input);
+      return yield* Effect.die(
+        new Error("Thread providers must use the OpenShell provider launch interface."),
+      );
     }),
     stop: Effect.fn("SandboxAgentScope.stop")(function* (unit) {
       const match = sandboxUnit.exec(unit);

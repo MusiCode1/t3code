@@ -23,6 +23,7 @@ import {
 import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot";
 import type { CodexEffectiveRuntime } from "../../provider/CodexManagedRuntime.ts";
 import { classifyCodexManagedError } from "../../provider/CodexManagedErrors.ts";
+import { codexAppServerArgs } from "../../provider/codexLaunchArgs.ts";
 import {
   buildCodexInitializeParams,
   codexAppServerEnvironment,
@@ -57,7 +58,7 @@ import {
 } from "@t3tools/contracts";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import { AgentScope, wrapProviderAgent } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   COMPUTER_USE_TOOL_SOURCE,
@@ -1065,6 +1066,7 @@ function providerSession(input: {
   readonly cwd: string | null;
   readonly model: string;
   readonly now: DateTime.Utc;
+  readonly capabilities: OrchestrationV2ProviderSession["capabilities"];
 }): OrchestrationV2ProviderSession {
   return {
     id: input.providerSessionId,
@@ -1073,7 +1075,7 @@ function providerSession(input: {
     status: "ready",
     cwd: input.cwd ?? process.cwd(),
     model: input.model,
-    capabilities: CodexProviderCapabilitiesV2,
+    capabilities: input.capabilities,
     createdAt: input.now,
     updatedAt: input.now,
     lastError: null,
@@ -1905,22 +1907,28 @@ export const makeCodexAppServerSpawnCommand = Effect.fn(
   readonly extendEnv?: boolean | undefined;
   readonly threadId?: string | undefined;
 }) {
-  const launch = yield* (yield* AgentScope).wrap({
+  const agentScope = yield* AgentScope;
+  const sandboxed = agentScope.sandboxActive === true;
+  const launch = yield* wrapProviderAgent(agentScope, {
     command: input.command,
     args: input.args,
     name: "codex",
+    provider: "codex",
     threadId: input.threadId,
+    cwd: input.cwd,
     env: input.env,
-    shared: true,
+    shared: !sandboxed,
   });
+  const env = sandboxed ? undefined : input.env;
+  const extendEnv = sandboxed ? undefined : input.extendEnv;
   const spawnCommand = yield* resolveSpawnCommand(launch.command, launch.args, {
-    ...(input.env === undefined ? {} : { env: input.env }),
-    ...(input.extendEnv === undefined ? {} : { extendEnv: input.extendEnv }),
+    ...(env === undefined ? {} : { env }),
+    ...(extendEnv === undefined ? {} : { extendEnv }),
   });
   const command = ChildProcess.make(spawnCommand.command, spawnCommand.args, {
     ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
-    ...(input.env === undefined ? {} : { env: input.env }),
-    ...(input.extendEnv === undefined ? {} : { extendEnv: input.extendEnv }),
+    ...(env === undefined ? {} : { env }),
+    ...(extendEnv === undefined ? {} : { extendEnv }),
     shell: spawnCommand.shell,
     forceKillAfter: CODEX_APP_SERVER_FORCE_KILL_AFTER,
   });
@@ -2107,23 +2115,36 @@ export const layerAppServerClientFactory: Layer.Layer<
     return CodexAppServerClientFactory.of({
       open: Effect.fn("CodexAdapterV2.open")(function* (input) {
         const scope = yield* Scope.Scope;
+        const sandboxed = agentScope.sandboxActive === true;
         const environment = {
           ...codexAppServerEnvironment(input.environment),
           ...(input.settings.homePath ? { CODEX_HOME: input.settings.homePath } : {}),
         };
         const binaryPath = input.settings.binaryPath || "codex";
-        const args = yield* resolveCodexAppServerArgs({
-          binaryPath,
-          launchArgs: resolveCodexLaunchArgs(input.settings.launchArgs, input.environment),
-          cwd: yield* HostProcess.WorkingDirectory,
-          environment,
-        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+        const args = sandboxed
+          ? codexAppServerArgs()
+          : yield* resolveCodexAppServerArgs({
+              binaryPath,
+              launchArgs: resolveCodexLaunchArgs(input.settings.launchArgs, input.environment),
+              cwd: yield* HostProcess.WorkingDirectory,
+              environment,
+            }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
         const { command, unit } = yield* makeCodexAppServerSpawnCommand({
           command: binaryPath,
           args,
-          env: environment,
+          ...(sandboxed ? { cwd: input.runtimePolicy.cwd ?? undefined } : { env: environment }),
           threadId: input.threadId,
-        }).pipe(Effect.provideService(AgentScope, agentScope));
+        }).pipe(
+          Effect.provideService(AgentScope, agentScope),
+          Effect.mapError(
+            (cause) =>
+              new ProviderAdapter.ProviderAdapterOpenSessionError({
+                driver: CODEX_PROVIDER,
+                providerSessionId: input.providerSessionId,
+                cause,
+              }),
+          ),
+        );
         // Finalizers run in reverse order: reap detached work after terminating the app-server.
         if (unit !== undefined) yield* Scope.addFinalizer(scope, agentScope.stop(unit));
         const handle = yield* spawner.spawn(command).pipe(
@@ -2254,6 +2275,24 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
   adapterOptions: CodexAdapterV2Options,
 ) {
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+  const agentScope = yield* AgentScope;
+  const capabilities =
+    agentScope.sandboxActive === true
+      ? {
+          ...CodexProviderCapabilitiesV2,
+          sessions: {
+            ...CodexProviderCapabilitiesV2.sessions,
+            supportsMultipleProviderThreadsPerSession: false,
+          },
+          threads: {
+            ...CodexProviderCapabilitiesV2.threads,
+            canForkThread: false,
+            canForkFromTurn: false,
+            canForkWhileSourceRunning: false,
+            canForkFromSubagentThread: false,
+          },
+        }
+      : CodexProviderCapabilitiesV2;
   // The elicitation handler shows T3 Code's own requests and passes on the person's answer to each.
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
   const gatewaySignInRequired = (threadId: ThreadId, server: string) =>
@@ -2277,9 +2316,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
   return ProviderAdapter.ProviderAdapterV2.of({
     instanceId: adapterOptions.instanceId,
     driver: CODEX_PROVIDER,
+    sandboxLaunch: true,
     checksVersionAtHandshake: adapterOptions.compatibility !== undefined,
     getCapabilities: Effect.fn("CodexAdapterV2.getCapabilities")(function () {
-      return Effect.succeed(CodexProviderCapabilitiesV2);
+      return Effect.succeed(capabilities);
     }),
     planSelectionTransition: Effect.fn("CodexAdapterV2.planSelectionTransition")(function () {
       return Effect.succeed(turnScopedSelectionTransition());
@@ -2288,7 +2328,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
       function* (input) {
         const scope = yield* Scope.Scope;
         const resolvedRuntime =
-          adapterOptions.resolveRuntime === undefined
+          agentScope.sandboxActive === true || adapterOptions.resolveRuntime === undefined
             ? undefined
             : yield* adapterOptions.resolveRuntime.pipe(
                 Effect.mapError(
@@ -2483,6 +2523,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           cwd: input.runtimePolicy.cwd,
           model: input.modelSelection.model,
           now,
+          capabilities,
         });
         const rateLimitSnapshot = yield* Ref.make<CodexRateLimitSnapshot | undefined>(undefined);
         const limitedTurnItems = yield* Ref.make(
@@ -10172,6 +10213,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ),
           forkThread: Effect.fn("CodexAdapterV2.forkThread")(
             function* (threadInput) {
+              if (agentScope.sandboxActive === true) {
+                return yield* new ProviderAdapter.ProviderAdapterForkThreadError({
+                  driver: CODEX_PROVIDER,
+                  providerThreadId: threadInput.sourceProviderThread.id,
+                  cause: "A native Codex fork cannot run in another thread's OpenShell sandbox.",
+                });
+              }
               const threadId = yield* getNativeThreadId(threadInput.sourceProviderThread);
               const boundary = yield* resolveCodexForkBoundary(threadInput);
               const stdioMcpServers = yield* readStdioMcpServers(threadInput.runtimePolicy?.cwd);

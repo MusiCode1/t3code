@@ -22,6 +22,7 @@ import {
 import { prefersHttpMcpTransport } from "./mcpTransport.ts";
 import { defaultInstanceIdForDriver, ProviderDriverKind } from "@t3tools/contracts";
 import { readCustomModelEntries } from "@t3tools/shared/model";
+import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 import { AcpRegistrySettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime";
@@ -150,6 +151,17 @@ function makeAcpRegistryRuntime(
   > =>
     Effect.gen(function* () {
       const { processEnvironment, ...runtimeInput } = input;
+      if (
+        (yield* AgentScope).sandboxActive === true &&
+        !options.settings.commandPath.trim().startsWith("/")
+      ) {
+        return yield* new EffectAcpErrors.AcpSpawnError({
+          command: ACP_REGISTRY_PROVIDER,
+          cause: new SandboxProviderLaunchError({
+            message: "OpenShell ACP requires an absolute, operator-provisioned command path.",
+          }),
+        });
+      }
       const resolved = yield* catalog
         .resolve(options.settings, input.cwd, options.environment)
         .pipe(
@@ -348,6 +360,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
           alwaysSetModel: true,
         }),
     mcpOverHttp: useHttpMcpServers,
+    ...(options.makeRuntime === undefined ? { sandboxLaunch: true as const } : {}),
     makeRuntime: options.makeRuntime ?? makeAcpRegistryRuntime(runtimeOptions, catalog),
     ...(runtimeCoordinator === undefined
       ? {}

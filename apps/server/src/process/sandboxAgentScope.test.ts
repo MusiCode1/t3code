@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import { AgentScope, wrapProviderAgent } from "@t3tools/shared/AgentScope";
 import * as Effect from "effect/Effect";
 import * as ProcessRunner from "../processRunner.ts";
 import * as AgentScopeLive from "./agentScope.ts";
@@ -27,10 +27,11 @@ it.effect("uses one deterministic sandbox name for a thread's agent and terminal
       T3_ACP_MCP_TOKEN: "fake bearer",
       PATH: "/a/host/path",
     };
-    const agent = yield* sandboxScope.wrap({
-      command: "claude",
+    const agent = yield* wrapProviderAgent(sandboxScope, {
+      command: "/operator/bin/claude",
       args: ["--example", "semi;colon"],
       name: "claude",
+      provider: "claude",
       cwd,
       threadId,
       env,
@@ -53,11 +54,12 @@ it.effect("uses one deterministic sandbox name for a thread's agent and terminal
         box,
         expect.any(String),
         "agent",
+        "claude",
         cwd,
         "--env",
         "TERM=xterm",
         "--",
-        "claude",
+        "/operator/bin/claude",
         "--example",
         "semi;colon",
       ],
@@ -67,12 +69,29 @@ it.effect("uses one deterministic sandbox name for a thread's agent and terminal
       box,
       expect.any(String),
       "terminal",
+      "-",
       cwd,
       "--env",
       "TERM=xterm",
       "--",
       "/bin/bash",
     ]);
+  }),
+);
+
+it.effect("rejects shared provider processes and provider launches without a thread", () =>
+  Effect.gen(function* () {
+    const launch = {
+      command: "/operator/bin/codex",
+      args: ["app-server"],
+      name: "codex",
+      provider: "codex",
+      cwd: "/project",
+    } as const;
+    for (const input of [launch, { ...launch, threadId: "thread", shared: true }]) {
+      const error = yield* wrapProviderAgent(sandboxScope, input).pipe(Effect.flip);
+      expect(error._tag).toBe("SandboxProviderLaunchError");
+    }
   }),
 );
 

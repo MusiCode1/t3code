@@ -1,25 +1,40 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+export class SandboxProviderLaunchError extends Schema.TaggedError<SandboxProviderLaunchError>()(
+  "SandboxProviderLaunchError",
+  { message: Schema.String },
+) {}
+
+type SandboxProvider = "claude" | "codex" | "acp";
+
+export interface AgentScopeLaunchInput {
+  readonly command: string;
+  readonly args: ReadonlyArray<string>;
+  readonly name: string;
+  readonly threadId?: string | undefined;
+  readonly terminalThreadId?: string | undefined;
+  readonly cwd?: string | undefined;
+  readonly env?: NodeJS.ProcessEnv | undefined;
+  /** Terminals may survive restarts; agents must remain eligible for orphan cleanup. */
+  readonly survivesRestart?: boolean | undefined;
+  /**
+   * Keep a shared process running after a tool OOM when supported.
+   * Falls back to ordinary scope behavior on older systemd.
+   */
+  readonly shared?: boolean | undefined;
+}
+
+type SandboxProviderLaunchInput = AgentScopeLaunchInput & { readonly provider: SandboxProvider };
 
 export interface AgentScopeShape {
   readonly sandboxActive?: boolean;
   readonly sandboxClaudeConfigDir?: (threadId: string) => string;
-  readonly wrap: (input: {
-    readonly command: string;
-    readonly args: ReadonlyArray<string>;
-    readonly name: string;
-    readonly threadId?: string | undefined;
-    readonly terminalThreadId?: string | undefined;
-    readonly cwd?: string | undefined;
-    readonly env?: NodeJS.ProcessEnv | undefined;
-    /** Terminals may survive restarts; agents must remain eligible for orphan cleanup. */
-    readonly survivesRestart?: boolean | undefined;
-    /**
-     * Keep a shared process running after a tool OOM when supported.
-     * Falls back to ordinary scope behavior on older systemd.
-     */
-    readonly shared?: boolean | undefined;
-  }) => Effect.Effect<AgentScopeCommand>;
+  readonly sandboxProviderLaunch?: (
+    input: SandboxProviderLaunchInput,
+  ) => Effect.Effect<AgentScopeCommand, SandboxProviderLaunchError>;
+  readonly wrap: (input: AgentScopeLaunchInput) => Effect.Effect<AgentScopeCommand>;
   readonly oomKilled: (threadId: string) => Effect.Effect<boolean>;
   /**
    * Reaps processes left after the owning agent exits, including setsid
@@ -83,6 +98,22 @@ export const AgentScopeThreadId = Context.Reference<string | undefined>(
   "@t3tools/shared/AgentScope/ThreadId",
   { defaultValue: () => undefined },
 );
+
+export function wrapProviderAgent(
+  scope: AgentScopeShape,
+  input: SandboxProviderLaunchInput,
+): Effect.Effect<AgentScopeCommand, SandboxProviderLaunchError> {
+  if (scope.sandboxActive !== true) {
+    const { provider: _provider, ...launch } = input;
+    return scope.wrap(launch);
+  }
+  return (
+    scope.sandboxProviderLaunch?.(input) ??
+    Effect.fail(
+      new SandboxProviderLaunchError({ message: "OpenShell provider launch is unavailable." }),
+    )
+  );
+}
 
 // Above the user manager's default (200) so agents die before the session, but close
 // to it: jobs agents detach with `systemd-run --user` get that default, so a detached

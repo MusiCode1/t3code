@@ -1,4 +1,4 @@
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
@@ -2037,13 +2037,25 @@ export const layerWithOptions = (
             if (entry === undefined || entry.attachedThreadIds.has(input.threadId)) {
               return [undefined, current] as const;
             }
+            if (agentScope.sandboxActive === true) {
+              return [
+                new SandboxProviderLaunchError({
+                  message: "An OpenShell provider session cannot attach to a different thread.",
+                }),
+                current,
+              ] as const;
+            }
             const updated = new Map(current);
             updated.set(sessionKey(input.providerSessionId), {
               ...entry,
               attachedThreadIds: new Set([...entry.attachedThreadIds, input.threadId]),
             });
             return [entry.runtime, updated] as const;
-          }),
+          }).pipe(
+            Effect.flatMap((result) =>
+              result instanceof SandboxProviderLaunchError ? result : Effect.succeed(result),
+            ),
+          ),
         );
 
       const removeThreadAttachment = (input: {
@@ -3685,20 +3697,19 @@ export const layerWithOptions = (
                 instanceId: input.modelSelection.instanceId,
                 expectedDriver: input.expectedDriver,
               };
-              if (agentScope.sandboxActive === true) {
-                const adapter = yield* lookupAdapter(target);
-                if (
-                  adapter.driver !== "claudeAgent" ||
-                  cwd === null ||
-                  (existing !== undefined && !existing.attachedThreadIds.has(input.threadId))
-                ) {
-                  return yield* new ProviderSessionOpenError({
-                    instanceId: target.instanceId,
-                    providerSessionId: target.providerSessionId,
-                    cause:
-                      "OpenShell requires a native Claude session and a workspace dedicated to this thread.",
-                  });
-                }
+              if (
+                agentScope.sandboxActive === true &&
+                (cwd === null ||
+                  (existing !== undefined && !existing.attachedThreadIds.has(input.threadId)))
+              ) {
+                return yield* new ProviderSessionOpenError({
+                  instanceId: target.instanceId,
+                  providerSessionId: target.providerSessionId,
+                  cause: new SandboxProviderLaunchError({
+                    message:
+                      "OpenShell requires a workspace and provider session dedicated to this thread.",
+                  }),
+                });
               }
               if (existing !== undefined) {
                 yield* checkDriver(target, existing.runtime.driver);

@@ -149,6 +149,12 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
         SpawnedCursorWorker,
         CursorAgentSdk.CursorAgentSdkRunnerError
       > {
+        if (agentScope.sandboxActive === true) {
+          return yield* toRunnerError(
+            "worker.launch",
+            "OpenShell requires a dedicated Cursor SDK worker with in-box authentication.",
+          );
+        }
         const workerScope = yield* Scope.make();
         let activeCleanup: Effect.Effect<void> = Scope.close(workerScope, Exit.void).pipe(
           Effect.ignore,

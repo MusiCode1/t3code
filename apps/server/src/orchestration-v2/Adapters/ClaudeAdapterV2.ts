@@ -85,7 +85,11 @@ import {
   MCP_APP_OUTPUT_KEY,
   mcpAppToolResourceUri,
 } from "@t3tools/shared/mcpApp";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import {
+  AgentScope,
+  SandboxProviderLaunchError,
+  wrapProviderAgent,
+} from "@t3tools/shared/AgentScope";
 import * as LaunchedChild from "../../process/launchedChild.ts";
 import * as ProviderProcesses from "../../process/providerProcesses.ts";
 import * as SpawnWorker from "../../process/SpawnWorker.ts";
@@ -1858,7 +1862,10 @@ export const layerQueryRunner: Layer.Layer<
         agentScope.sandboxActive === true &&
         (!acceptsScope || sdkOptions.spawnClaudeCodeProcess !== undefined)
       ) {
-        return yield* queryRunnerError("OpenShell requires a native Claude binary.", "query");
+        return yield* queryRunnerError(
+          new SandboxProviderLaunchError({ message: "OpenShell requires a native Claude binary." }),
+          "query",
+        );
       }
       // Jobs the agent starts inherit the thread, so port discovery can attribute their servers.
       let resumeSessionAt = sdkOptions.resumeSessionAt;
@@ -1909,14 +1916,15 @@ export const layerQueryRunner: Layer.Layer<
       };
       // The SDK can prepend a scope wrapper to native binaries; script entries run through node.
       const launch = acceptsScope
-        ? yield* agentScope.wrap({
+        ? yield* wrapProviderAgent(agentScope, {
             command: binaryPath,
             args: [],
             name: "claude",
+            provider: "claude",
             threadId: input.threadId,
             cwd: queryOptions.cwd,
             env: queryOptions.env,
-          })
+          }).pipe(Effect.mapError((cause) => queryRunnerError(cause, "query")))
         : undefined;
       const options =
         launch === undefined || launch.args.length === 0
@@ -1982,7 +1990,11 @@ export const layerQueryRunner: Layer.Layer<
       let processExited = false;
       let processExit: Promise<void> | undefined;
       const spawnClaudeCodeProcess = (spawnOptions: ClaudeSpawnOptions) => {
-        const child = spawnProcess(spawnOptions);
+        const child = spawnProcess(
+          agentScope.sandboxActive === true
+            ? { ...spawnOptions, env: hostEnvironment }
+            : spawnOptions,
+        );
         spawnedProcess = child;
         // A spawn that fails emits only "error".
         const releaseAgent = portDiscovery.trackAgent();
@@ -6764,6 +6776,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   return ProviderAdapter.ProviderAdapterV2.of({
     instanceId: adapterOptions.instanceId,
     driver: CLAUDE_PROVIDER,
+    sandboxLaunch: true,
     getCapabilities: Effect.fn("ClaudeAdapterV2.getCapabilities")(function () {
       return Effect.succeed(ClaudeProviderCapabilitiesV2);
     }),

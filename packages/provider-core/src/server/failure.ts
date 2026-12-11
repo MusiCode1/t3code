@@ -15,6 +15,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
+import { SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 
 import * as IdAllocator from "./IdAllocator.ts";
 import type { ProviderAdapterFailureReason } from "./ProviderAdapter.ts";
@@ -126,6 +127,9 @@ function curatedCauseMessages(cause: unknown): {
         continue;
       }
       if (typeof cause !== "object") break;
+      if (cause instanceof SandboxProviderLaunchError) {
+        return { known: cause.message, category: categoryMessage() };
+      }
       const tag = (cause as Record<string, unknown>)._tag;
       switch (tag) {
         case "ContextHandoffBudgetError":

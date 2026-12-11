@@ -4,7 +4,7 @@ import {
   type OrchestrationV2ProviderCapabilities,
   type ServerProvider,
 } from "@t3tools/contracts";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -102,12 +102,18 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
               ...adapter,
               openSession: (input) => {
                 const open = Effect.gen(function* () {
-                  if (agentScope.sandboxActive === true && adapter.driver !== "claudeAgent") {
-                    return yield* new ProviderAdapter.ProviderAdapterOpenSessionError({
-                      driver: adapter.driver,
-                      providerSessionId: input.providerSessionId,
-                      cause: "Only native Claude sessions are available with OpenShell.",
-                    });
+                  if (agentScope.sandboxActive === true) {
+                    if (adapter.sandboxLaunch !== true) {
+                      return yield* new ProviderAdapter.ProviderAdapterOpenSessionError({
+                        driver: adapter.driver,
+                        providerSessionId: input.providerSessionId,
+                        cause: new SandboxProviderLaunchError({
+                          message:
+                            adapter.sandboxLaunch ?? "This provider has no OpenShell launch support.",
+                        }),
+                      });
+                    }
+                    return yield* adapter.openSession(input);
                   }
                   if (!adapter.checksVersionAtHandshake) {
                     let refused = yield* refuseBroken(yield* instance.snapshot.getSnapshot);
