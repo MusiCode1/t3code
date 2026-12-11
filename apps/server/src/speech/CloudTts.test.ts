@@ -16,7 +16,10 @@ const fakeService = layer.pipe(
   Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
 );
 const audio = new Uint8Array([0xff, 0xfb, 0x90, 0x44]);
-const mp3 = (body: BodyInit | null = audio, headers?: HeadersInit) =>
+const mp3 = (
+  body: ConstructorParameters<typeof Response>[0] = audio,
+  headers?: Record<string, string>,
+) =>
   new Response(body, {
     headers: { "content-type": "audio/mpeg", ...headers },
   });

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalFetch:off globalFetchInEffect:off - loopback HTTP streaming boundary.
+// @effect-diagnostics globalFetch:off globalFetchInEffect:off nodeBuiltinImport:off - loopback HTTP streaming boundary.
 import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";

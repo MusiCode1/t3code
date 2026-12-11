@@ -50,7 +50,7 @@ const readJson = Effect.fn("ttsHttp.readJson")(function* <A>(
       (text, chunk) => text + chunk,
     ),
   );
-  return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(body).pipe(
+  return yield* Schema.decodeEffect(Schema.fromJsonString(schema))(body).pipe(
     Effect.mapError(() => new CloudTtsInputError()),
   );
 });
