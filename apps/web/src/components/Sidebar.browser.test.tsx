@@ -351,7 +351,7 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
   await expect.element(headings.last()).toHaveTextContent(/Not connected/);
   await expect.element(screen.getByText("Shared north thread", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Shared south thread", { exact: true })).toBeVisible();
-  await screen.getByRole("button", { name: /^Projects/ }).click();
+  await screen.getByRole("combobox", { name: /^Projects/ }).click();
   await expect.element(page.getByRole("option", { name: /Shared.*North/ })).toBeVisible();
   await expect
     .element(page.getByRole("option", { name: /Southern checkout.*South/ }))
@@ -363,7 +363,7 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
       sidebarProjectGroupingMode: "separate",
     }),
   );
-  await screen.getByRole("button", { name: /^Projects/ }).click();
+  await screen.getByRole("combobox", { name: /^Projects/ }).click();
   await expect.element(page.getByRole("option", { name: /Shared.*North/ })).toBeVisible();
   await expect
     .element(page.getByRole("option", { name: /Southern checkout.*South/ }))
