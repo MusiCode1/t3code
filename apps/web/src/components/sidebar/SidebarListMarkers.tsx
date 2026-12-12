@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@t3tools/contracts";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useLayoutEffect, type ReactNode } from "react";
@@ -12,6 +13,7 @@ import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
 
 function SortableSidebarMarker(props: {
+  environmentId?: EnvironmentId | undefined;
   marker: SidebarListMarker;
   className?: string;
   children?: ReactNode;
@@ -19,7 +21,7 @@ function SortableSidebarMarker(props: {
   "data-testid"?: string;
 }) {
   const { node, setNodeRef, transform, transition } = useSortable({
-    id: sidebarMarkerId(props.marker),
+    id: sidebarMarkerId(props.marker, props.environmentId),
     disabled: SIDEBAR_SORTABLE_DRAG_DISABLED,
     animateLayoutChanges: animateSidebarLayoutChanges,
   });
@@ -34,6 +36,7 @@ function SortableSidebarMarker(props: {
       ref={setNodeRef}
       data-thread-selection-safe
       data-testid={props["data-testid"]}
+      data-sidebar-sortable-marker={sidebarMarkerId(props.marker, props.environmentId)}
       className={cn("list-none", props.className)}
       style={{
         transform: CSS.Translate.toString(transform),
@@ -47,6 +50,7 @@ function SortableSidebarMarker(props: {
 }
 
 export function SidebarSectionPlaceholder(props: {
+  environmentId?: EnvironmentId | undefined;
   marker: "active-placeholder" | "settled-placeholder";
   label: string;
   showHint: boolean;
@@ -57,6 +61,7 @@ export function SidebarSectionPlaceholder(props: {
   return (
     <SortableSidebarMarker
       marker={props.marker}
+      environmentId={props.environmentId}
       data-testid={`sidebar-${props.marker}`}
       className="relative mx-0.5 -mb-px h-0"
       // Revealing on every drag scrolls the list out from under the pointer.
@@ -79,6 +84,7 @@ export function SidebarSectionPlaceholder(props: {
 }
 
 export function SidebarDragBoundary(props: {
+  environmentId?: EnvironmentId | undefined;
   marker: "pinned-header" | "pinned-divider";
   label: string;
   visible: boolean;
@@ -89,6 +95,7 @@ export function SidebarDragBoundary(props: {
   return (
     <SortableSidebarMarker
       marker={props.marker}
+      environmentId={props.environmentId}
       data-testid={`sidebar-${props.marker}`}
       className="pointer-events-none relative mx-0.5 -mb-px h-0"
     >
@@ -115,7 +122,18 @@ export function SidebarDragBoundary(props: {
   );
 }
 
+export function sidebarShelfRowId(
+  shelf: "working" | "snoozed" | "settled",
+  environmentId?: EnvironmentId,
+) {
+  return environmentId === undefined
+    ? `shelf:${shelf}`
+    : sidebarMarkerId(`${shelf}-header`, environmentId);
+}
+
 export function SidebarSectionHeader(props: {
+  environmentId?: EnvironmentId | undefined;
+  navigationParent?: string | undefined;
   marker: "working-header" | "snoozed-header" | "settled-header";
   label: string;
   /** A muted trailing count. */
@@ -136,11 +154,13 @@ export function SidebarSectionHeader(props: {
   return (
     <SortableSidebarMarker
       marker={props.marker}
+      environmentId={props.environmentId}
       data-testid={`sidebar-${props.marker}`}
       className={cn("relative mx-0.5 h-8", props.className)}
     >
       <CollapsibleSectionHeader
-        data-sidebar-row={`shelf:${shelf}`}
+        data-sidebar-row={sidebarShelfRowId(shelf, props.environmentId)}
+        data-sidebar-parent={props.navigationParent}
         onClick={props.toggle.onToggle}
         expanded={props.toggle.expanded}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}

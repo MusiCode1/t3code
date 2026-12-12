@@ -1,0 +1,82 @@
+import { useAtomValue } from "@effect/atom-react";
+import { EnvironmentId } from "@t3tools/contracts";
+import {
+  buildEnvironmentThreadSections,
+  orderEnvironmentsForGrouping,
+} from "@t3tools/client-runtime/state/environment-grouping";
+import * as Schema from "effect/Schema";
+import { useClientSettings } from "../../hooks/useSettings";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { environmentCatalog } from "../../connection/catalog";
+import { useConnectedEnvironmentIds } from "../../state/environments";
+
+export function useSidebarEnvironmentOrder() {
+  const { entries } = useAtomValue(environmentCatalog.catalogValueAtom);
+  const connectedEnvironmentIds = useConnectedEnvironmentIds();
+  const connected = new Set(connectedEnvironmentIds);
+  const environments = [...entries].map(([environmentId, entry]) => ({
+    environmentId,
+    label: entry.target.label,
+    enabled: entry.enabled,
+    ...(entry.unsupportedReason === undefined
+      ? {}
+      : { unsupportedReason: entry.unsupportedReason }),
+    isConnected: connected.has(environmentId),
+  }));
+  const [environmentOrder, setEnvironmentOrder] = useLocalStorage(
+    "t3code:sidebar:environment-order",
+    [],
+    Schema.Array(EnvironmentId),
+  );
+  return {
+    environments,
+    connectedEnvironmentIds,
+    environmentOrder,
+    setEnvironmentOrder,
+    orderedEnvironments: orderEnvironmentsForGrouping(environments, environmentOrder),
+  };
+}
+
+export function useSidebarEnvironments() {
+  const order = useSidebarEnvironmentOrder();
+  const enabled = useClientSettings((settings) => settings.sidebarEnvironmentGroupingEnabled);
+  const [storedEnvironmentId, selectEnvironment] = useLocalStorage(
+    "t3code:sidebar:environment",
+    null,
+    Schema.NullOr(EnvironmentId),
+  );
+  const [collapsed, setCollapsed] = useLocalStorage(
+    "t3code:sidebar:collapsed-environments",
+    [],
+    Schema.Array(EnvironmentId),
+  );
+  const selectedEnvironmentId = order.orderedEnvironments.some(
+    ({ environmentId }) => environmentId === storedEnvironmentId,
+  )
+    ? storedEnvironmentId
+    : null;
+  const groupThreads = <Thread extends { readonly environmentId: EnvironmentId }>(
+    threads: readonly Thread[],
+  ) =>
+    buildEnvironmentThreadSections({
+      enabled,
+      selectedEnvironmentId,
+      environments: order.environments,
+      environmentOrder: order.environmentOrder,
+      collapsedEnvironmentIds: new Set(collapsed),
+      threads,
+    });
+
+  return {
+    ...order,
+    selectedEnvironmentId,
+    selectEnvironment,
+    groupThreads,
+    toggleEnvironment: (environmentId: EnvironmentId) =>
+      setCollapsed((current) =>
+        current.includes(environmentId)
+          ? current.filter((id) => id !== environmentId)
+          : [...current, environmentId],
+      ),
+  };
+}

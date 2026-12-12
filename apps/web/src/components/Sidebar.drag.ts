@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@t3tools/contracts";
 import { closestCenter, type CollisionDetection, type Modifier } from "@dnd-kit/core";
 import { verticalListSortingStrategy, type SortingStrategy } from "@dnd-kit/sortable";
 import {
@@ -33,19 +34,30 @@ export function createSidebarCollisionDetection(
   options: {
     items?: readonly SidebarListItem[];
     activationY?: number | null;
+    environmentId?: EnvironmentId;
   } = {},
 ): CollisionDetection {
+  const scopedIds =
+    options.environmentId === undefined ? null : new Set(options.items?.map(sidebarListItemId));
   const validity = new Map<string, boolean>();
   const sections = new Map<string, SidebarSection | null>();
   let previousPointerY = options.activationY;
   let boundarySection: "pinned" | "active" | undefined;
   return (args) => {
     let collisions = closestCenter(args);
+    const nearestId = collisions[0]?.id;
+    if (scopedIds && nearestId !== undefined && !scopedIds.has(String(nearestId))) {
+      return [];
+    }
+    if (scopedIds)
+      collisions = collisions.filter((collision) => scopedIds.has(String(collision.id)));
     const pointer = args.pointerCoordinates;
     const items = options.items;
     const source = items?.find((item) => item.kind === "thread" && item.key === args.active.id);
     const boundary = args.droppableContainers
-      .find((container) => container.id === sidebarMarkerId("pinned-divider"))
+      .find(
+        (container) => container.id === sidebarMarkerId("pinned-divider", options.environmentId),
+      )
       ?.node.current?.querySelector(".sidebar-drag-boundary-label")
       ?.getBoundingClientRect();
     if (items && boundary && source?.kind === "thread" && pointer) {
@@ -58,7 +70,9 @@ export function createSidebarCollisionDetection(
         else if (pointer.y > previousY && pointer.y >= boundary.top) boundarySection = "active";
         const nextHeader = (["working-header", "snoozed-header", "settled-header"] as const)
           .map((marker) =>
-            args.droppableContainers.find((container) => container.id === sidebarMarkerId(marker)),
+            args.droppableContainers.find(
+              (container) => container.id === sidebarMarkerId(marker, options.environmentId),
+            ),
           )
           .find((container) => container !== undefined);
         const activeBottom = nextHeader?.node.current?.getBoundingClientRect().top;
@@ -92,6 +106,7 @@ export function createSidebarCollisionDetection(
 export function createSidebarSortingStrategy(input: {
   items: readonly SidebarListItem[];
   enabled?: boolean;
+  environmentId?: EnvironmentId;
   settledOrder: readonly string[];
   activeOrder?: readonly string[];
   settledExpanded: boolean;
@@ -111,7 +126,13 @@ export function createSidebarSortingStrategy(input: {
   function project({ rects, activeIndex, overIndex }: Layout) {
     const active = items[activeIndex];
     const over = items[overIndex] ?? active;
-    if (active?.kind !== "thread" || !over || !rects[0]) return [];
+    if (
+      active?.kind !== "thread" ||
+      !over ||
+      !rects[0] ||
+      (input.environmentId !== undefined && overIndex < 0)
+    )
+      return [];
     const target = resolveSidebarDropTarget(items, active.key, sidebarListItemId(over));
     if (!target) return [];
     const groups: Record<SidebarSection, ThreadItem[]> = {
@@ -167,7 +188,12 @@ export function createSidebarSortingStrategy(input: {
     }
     groups.settled = visible.map((key) => ({ kind: "thread", key, section: "settled" }));
     const projected: SidebarListItem[] = [];
-    const marker = (name: SidebarListMarker) => projected.push({ kind: "marker", marker: name });
+    const marker = (name: SidebarListMarker) =>
+      projected.push({
+        kind: "marker",
+        marker: name,
+        ...(input.environmentId === undefined ? {} : { environmentId: input.environmentId }),
+      });
     const section = (name: "active" | "settled") => {
       if (groups[name].length > 0) projected.push(...groups[name]);
       else marker(`${name}-placeholder`);
