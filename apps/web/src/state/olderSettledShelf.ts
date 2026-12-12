@@ -7,64 +7,83 @@ import {
   unloadedOlderSettledCount,
   wantedOlderSettledPages,
   type OlderSettledScope,
+  type OlderSettledShelfEnvironment,
 } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import * as Option from "effect/Option";
 import { useEffect, useState } from "react";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSummaries } from "./presentation";
+import { environmentShell } from "./shell";
 import { olderSettledThreads, threadFamilies } from "./threads";
 
 const NO_PAGES: ReadonlyMap<EnvironmentId, number> = new Map();
 
-type PageRequest = { readonly scope: OlderSettledScope; readonly pages: number };
+type PageRequest = {
+  readonly scope: OlderSettledScope;
+  readonly pages: number;
+  readonly canFetch: boolean;
+};
 type ShelfInput = {
   readonly id: EnvironmentId | null;
   readonly scopes: readonly OlderSettledScope[];
   readonly expanded: boolean;
+  readonly canFetch: boolean;
   readonly visibleCount: number;
 };
+type ShelfReads = OlderSettledShelfEnvironment["pages"]["reads"];
+const NO_ROWS: ShelfReads = [];
 
-const shelfRowsAtom = Atom.family((key: string) => {
-  const { scope, pages } = JSON.parse(key) as PageRequest;
-  const liveRows = olderSettledThreads.pageRowsAtom(scope, pages);
-  return Atom.make((get): Atom.Type<typeof liveRows> => {
-    const connected = get(environmentSummaries.connectedEnvironmentIdsAtom).includes(
-      scope.environmentId,
-    );
-    // Keep the mounted pages when the shell switches back to its cached snapshot on disconnect.
-    return connected
-      ? get(liveRows)
-      : (Option.getOrUndefined(get.self<Atom.Type<typeof liveRows>>()) ?? []);
-  });
-});
-
-const retainableShelfAtom = Atom.family((key: string) => {
-  const requests = JSON.parse(key) as PageRequest[];
-  return Atom.make(
-    (get) =>
-      new Map(
-        requests.map(({ scope, pages }) => {
-          const connected = get(environmentSummaries.connectedEnvironmentIdsAtom).includes(
-            scope.environmentId,
-          );
+function createRetainableShelfAtom() {
+  // Rows outlive the page subscriptions released by collapse, search, or disconnect.
+  const cachedPages = new Map<
+    string,
+    { readonly generation: number; readonly reads: ShelfReads }
+  >();
+  return Atom.family((key: string) => {
+    const requests = JSON.parse(key) as PageRequest[];
+    return Atom.make((get) => {
+      const connectedIds = new Set(get(environmentSummaries.connectedEnvironmentIdsAtom));
+      return new Map(
+        requests.map(({ scope, pages, canFetch }) => {
+          const { environmentId } = scope;
+          const connected = connectedIds.has(environmentId);
+          const generation = get(environmentShell.stateValueAtom(environmentId)).generation;
+          const scopeKey = JSON.stringify(scope);
+          const cached = cachedPages.get(scopeKey);
+          const previous =
+            generation === 0 || cached?.generation === generation ? cached?.reads : undefined;
+          if (cached && !previous) cachedPages.delete(scopeKey);
+          const fetching = connected && canFetch && pages > 0;
+          const result = get(olderSettledThreads.pagesAtom(scope, fetching ? pages : 0));
+          const loaded =
+            fetching &&
+            generation > 0 &&
+            (result.status === "ready" || result.reads.length > (previous?.length ?? 0));
+          const reads = loaded ? result.reads : (previous ?? NO_ROWS);
+          if (loaded) {
+            if (reads.length > 0) cachedPages.set(scopeKey, { generation, reads });
+            else cachedPages.delete(scopeKey);
+          }
           return [
-            scope.environmentId,
+            environmentId,
             {
-              older: get(olderSettledThreads.olderSettledAtom(scope.environmentId)),
-              pages: get(olderSettledThreads.pagesAtom(scope, connected ? pages : 0)),
+              older: get(olderSettledThreads.olderSettledAtom(environmentId)),
+              pages: result,
               connected,
+              reads,
             },
           ] as const;
         }),
-      ),
-  );
-});
+      );
+    });
+  });
+}
 
 /** Mounts pages for the open shelves. Each shelf derives its frontier from its own environments. */
 export function useOlderSettledShelves(inputs: readonly ShelfInput[]) {
+  const [shelfAtomFor] = useState(createRetainableShelfAtom);
   const [requested, setRequested] = useState<
     ReadonlyMap<string, ReadonlyMap<EnvironmentId, number>>
   >(new Map());
@@ -77,9 +96,11 @@ export function useOlderSettledShelves(inputs: readonly ShelfInput[]) {
     shelf.scopes.map((scope) => ({
       scope,
       pages: shelf.expanded ? (shelf.pages.get(scope.environmentId) ?? 0) : 0,
+      canFetch: shelf.canFetch,
     })),
   );
-  const data = useAtomValue(retainableShelfAtom(JSON.stringify(requests)));
+  const shelfAtom = shelfAtomFor(JSON.stringify(requests));
+  const data = useAtomValue(shelfAtom);
   const mountedKey = JSON.stringify(requests.filter(({ pages }) => pages > 0));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- leases page rows in the thread registry for open shelves
   useEffect(() => {
@@ -88,13 +109,16 @@ export function useOlderSettledShelves(inputs: readonly ShelfInput[]) {
         appAtomRegistry,
         request.scope.environmentId,
         olderSettledThreads.rowsKey(request.scope, request.pages),
-        shelfRowsAtom(JSON.stringify(request)),
+        Atom.map(
+          shelfAtom,
+          (entries) => entries.get(request.scope.environmentId)?.reads ?? NO_ROWS,
+        ),
       ),
     );
     return () => {
       for (const release of releases) release();
     };
-  }, [mountedKey]);
+  }, [mountedKey, shelfAtom]);
 
   const byId = new Map(
     shelves.map((shelf) => {
@@ -120,7 +144,7 @@ export function useOlderSettledShelves(inputs: readonly ShelfInput[]) {
             isListedSettledThread(thread.source, frontier),
           unloadedCount: (threads: readonly EnvironmentThreadShell[]) =>
             unloadedOlderSettledCount({
-              scopes: shelf.scopes,
+              scopes: shelf.scopes.filter(({ environmentId }) => environments.has(environmentId)),
               olderSettled: (environmentId) => data.get(environmentId)?.older ?? null,
               threads,
             }),
