@@ -2441,3 +2441,45 @@ export function ThreadRowLines(props: {
     </>
   );
 }
+
+export function ThreadListV2EnvironmentHeader(props: {
+  readonly label: string;
+  readonly count: number;
+  readonly expanded: boolean;
+  readonly connected: boolean;
+  readonly onToggle: () => void;
+}) {
+  const gt = useGT();
+  const { direction } = useUiLanguage();
+  const { label, count } = props;
+  const status = props.connected ? null : gt`Not connected`;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: props.expanded }}
+      onPress={props.onToggle}
+      className="min-h-12 flex-row items-center gap-2 border-b border-border-subtle px-5"
+      style={({ pressed }) => ({ direction, opacity: pressed ? 0.6 : 1 })}
+    >
+      <Text
+        className="min-w-0 flex-1 text-sm font-t3-medium text-foreground"
+        style={{ textAlign: "start", writingDirection: direction }}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+      {status === null ? null : <Text className="text-xs text-foreground-muted">{status}</Text>}
+      <Text className="text-xs tabular-nums text-foreground-muted">{count}</Text>
+      <SymbolView
+        name="chevron.down"
+        size={12}
+        tintColorClassName="accent-foreground-muted"
+        style={{
+          transform: [
+            { rotate: props.expanded ? "0deg" : direction === "rtl" ? "90deg" : "-90deg" },
+          ],
+        }}
+      />
+    </Pressable>
+  );
+}

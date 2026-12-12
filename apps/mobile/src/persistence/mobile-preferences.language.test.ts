@@ -1,3 +1,4 @@
+import { EnvironmentId } from "@t3tools/contracts";
 import { INTERFACE_LANGUAGES } from "@t3tools/client-runtime/i18n";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -66,3 +67,42 @@ describe("saved interface language", () => {
       }),
   );
 });
+
+it.effect("reopens environment grouping with legacy filters and independent shelf state", () =>
+  Effect.gen(function* () {
+    const filters = { environmentId: null, projectKey: "github.com/example/demo" };
+    let saved = { payload: JSON.stringify({ threadListFilters: filters }), updatedAt: 1 };
+    const dependencies = Layer.mergeAll(
+      Layer.mock(MobileDatabase.MobileDatabase)({
+        loadPreferencesJson: Effect.sync(() => Option.some(saved)),
+        savePreferencesJson: (payload, updatedAt) =>
+          Effect.sync(() => {
+            saved = { payload, updatedAt };
+          }),
+      }),
+      Layer.mock(MobileSecureStorage.MobileSecureStorage)({
+        getItem: () => Effect.succeed(null),
+        removeItem: () => Effect.void,
+      }),
+    );
+    const loadStore = MobilePreferences.MobilePreferencesStore.pipe(
+      Effect.provide(MobilePreferences.layer),
+      Effect.provide(dependencies),
+    );
+    const store = yield* loadStore;
+    expect(yield* store.load).toMatchObject({ threadListFilters: filters });
+    const a = EnvironmentId.make("a");
+    const b = EnvironmentId.make("b");
+    const grouping = { order: [b, a], collapsed: [b], snoozedExpanded: [b], settledExpanded: [a] };
+    yield* store.savePatch({
+      sidebarEnvironmentGroupingEnabled: false,
+      threadListEnvironmentGrouping: grouping,
+    });
+    const reopened = yield* loadStore;
+    expect(yield* reopened.load).toMatchObject({
+      threadListFilters: filters,
+      sidebarEnvironmentGroupingEnabled: false,
+      threadListEnvironmentGrouping: grouping,
+    });
+  }),
+);

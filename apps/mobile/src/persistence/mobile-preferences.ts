@@ -66,6 +66,16 @@ const ThreadListFilters = Schema.Struct({
 });
 export type ThreadListFilters = typeof ThreadListFilters.Type;
 
+const ThreadListEnvironmentGrouping = Schema.Struct({
+  order: Schema.optional(Schema.Array(EnvironmentId)),
+  collapsed: Schema.optional(Schema.Array(EnvironmentId)),
+  workingExpanded: Schema.optional(Schema.Array(EnvironmentId)),
+  snoozedExpanded: Schema.optional(Schema.Array(EnvironmentId)),
+  settledExpanded: Schema.optional(Schema.Array(EnvironmentId)),
+});
+export type ThreadListEnvironmentGrouping = typeof ThreadListEnvironmentGrouping.Type;
+const isThreadListEnvironmentGrouping = Schema.is(ThreadListEnvironmentGrouping);
+
 const PullRequestListPreferences = Schema.Struct({
   environmentId: Schema.NullOr(Schema.String),
   controls: Schema.Record(Schema.String, PullRequestListControls),
@@ -191,6 +201,8 @@ export interface Preferences {
   readonly threadListSnoozedShelfExpanded?: boolean;
   readonly threadListWorkingShelfExpanded?: boolean;
   readonly threadListFilters?: ThreadListFilters;
+  readonly sidebarEnvironmentGroupingEnabled?: boolean;
+  readonly threadListEnvironmentGrouping?: ThreadListEnvironmentGrouping;
   readonly threadSearchHistory?: ReadonlyArray<string>;
   readonly pullRequestListFilters?: PullRequestListPreferences;
   readonly workspaceSelections?: WorkspaceSelections;
@@ -299,6 +311,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListSnoozedShelfExpanded?: boolean;
     threadListWorkingShelfExpanded?: boolean;
     threadListFilters?: ThreadListFilters;
+    sidebarEnvironmentGroupingEnabled?: boolean;
+    threadListEnvironmentGrouping?: ThreadListEnvironmentGrouping;
     threadSearchHistory?: ReadonlyArray<string>;
     pullRequestListFilters?: PullRequestListPreferences;
     workspaceSelections?: WorkspaceSelections;
@@ -506,6 +520,12 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (typeof parsed.threadListWorkingShelfExpanded === "boolean") {
     preferences.threadListWorkingShelfExpanded = parsed.threadListWorkingShelfExpanded;
+  }
+  if (typeof parsed.sidebarEnvironmentGroupingEnabled === "boolean") {
+    preferences.sidebarEnvironmentGroupingEnabled = parsed.sidebarEnvironmentGroupingEnabled;
+  }
+  if (isThreadListEnvironmentGrouping(parsed.threadListEnvironmentGrouping)) {
+    preferences.threadListEnvironmentGrouping = parsed.threadListEnvironmentGrouping;
   }
   if (isThreadListFilters(parsed.threadListFilters)) {
     preferences.threadListFilters = parsed.threadListFilters;
