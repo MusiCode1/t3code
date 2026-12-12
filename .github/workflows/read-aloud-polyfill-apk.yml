@@ -1,0 +1,168 @@
+name: Measure read-aloud Segmenter APK
+
+on:
+  push:
+    branches: [task/t3-read-aloud-2-apk-measure]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    if: github.repository == 'MusiCode1/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      APP_VARIANT: production
+      T3CODE_ANDROID_FORK_BUILD: "1"
+      T3CODE_ANDROID_VERSION_CODE: "2026121202"
+      T3CODE_MOBILE_VERSION: "2.5.0"
+      MOBILE_VERSION_POLICY: appVersion
+      EXPO_NO_DOTENV: "1"
+      EXPO_NO_TELEMETRY: "1"
+      CI: "1"
+      NODE_OPTIONS: --max-old-space-size=3072
+      BEFORE_SHA: e54c283507f0456c4ed112a96f0a18b198437c7a
+      AFTER_SHA: 52e205efed0354e2be2e849a5bb0b5f83be28548
+      SDK_PLATFORM: "37"
+      TARGET_SDK: "36"
+      BUILD_TOOLS: "37.0.0"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: voidzero-dev/setup-vp@v1
+        with:
+          version: 1.8.0
+          node-version: 26.13.1
+          run-install: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17.0.17+10"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Pin Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-${SDK_PLATFORM}" "build-tools;${BUILD_TOOLS}" "ndk;27.1.12297006" "cmake;3.22.1"
+      - name: Build and measure both signed APKs
+        env:
+          T3CODE_ANDROID_KEYSTORE_BASE64: ${{ secrets.T3CODE_ANDROID_KEYSTORE_BASE64 }}
+          T3CODE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.T3CODE_ANDROID_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          output="$RUNNER_TEMP/polyfill-measure"
+          mkdir -p "$output"
+          printf '%s' "$T3CODE_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/polyfill-signing.p12"
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          git fetch --depth=2 origin "$AFTER_SHA"
+          test "$(git rev-parse "$AFTER_SHA^")" = "$BEFORE_SHA"
+          git diff --name-only "$BEFORE_SHA" "$AFTER_SHA" > "$output/source-delta.txt"
+          printf '%s\n' apps/mobile/package.json apps/mobile/src/i18n/intl-polyfills.ts pnpm-lock.yaml > "$RUNNER_TEMP/expected-delta.txt"
+          cmp "$RUNNER_TEMP/expected-delta.txt" "$output/source-delta.txt"
+          for side in before after; do
+            if [ "$side" = before ]; then source_sha="$BEFORE_SHA"; else source_sha="$AFTER_SHA"; fi
+            git fetch --depth=1 origin "$source_sha"
+            git checkout --detach "$source_sha"
+            test "$(git rev-parse HEAD)" = "$source_sha"
+            vp install --frozen-lockfile --filter=@t3tools/mobile... --filter=@t3tools/scripts...
+            (
+              cd apps/mobile
+              vp exec expo prebuild --clean --platform android --no-install
+              cd android
+              ./gradlew :app:assembleRelease \
+                -PreactNativeArchitectures=arm64-v8a -PhermesEnabled=true \
+                -Pandroid.compileSdkVersion="$SDK_PLATFORM" -Pandroid.targetSdkVersion="$TARGET_SDK" \
+                -Pandroid.buildToolsVersion="$BUILD_TOOLS" -Pandroid.ndkVersion=27.1.12297006 \
+                --no-daemon --max-workers=2 \
+                "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g"
+              ./gradlew --version > "$output/$side-gradle.txt"
+            )
+            apk="$output/$side.apk"
+            "$tools/zipalign" -P 16 -f 4 apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/polyfill-aligned.apk"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/polyfill-signing.p12" --ks-type PKCS12 \
+              --ks-key-alias T3CodeRTL --ks-pass env:T3CODE_ANDROID_KEYSTORE_PASSWORD \
+              --key-pass env:T3CODE_ANDROID_KEYSTORE_PASSWORD --out "$apk" "$RUNNER_TEMP/polyfill-aligned.apk"
+            "$tools/apksigner" verify --verbose --print-certs "$apk" > "$output/$side-signature.txt"
+            "$tools/zipalign" -c -P 16 4 "$apk"
+            "$tools/aapt" dump badging "$apk" > "$output/$side-badging.txt"
+            grep -q "^package: name='com.ttv20.t3code.rtl' versionCode='${T3CODE_ANDROID_VERSION_CODE}' versionName='${T3CODE_MOBILE_VERSION}'" "$output/$side-badging.txt"
+            grep -q "native-code: 'arm64-v8a'" "$output/$side-badging.txt"
+            if grep -q '^application-debuggable' "$output/$side-badging.txt"; then exit 1; fi
+            python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); print(z.open("assets/index.android.bundle").read(8).hex(" "))' "$apk" > "$output/$side-hermes-magic.txt"
+            grep -q 'c6 1f bc 03 c1 03 19 1f' "$output/$side-hermes-magic.txt"
+            sha256sum pnpm-lock.yaml > "$output/$side-lock.sha256"
+            sha256sum apps/mobile/app.config.ts apps/mobile/babel.config.js apps/mobile/metro.config.js pnpm-workspace.yaml > "$output/$side-config.sha256"
+            sha256sum apps/mobile/android/build.gradle apps/mobile/android/settings.gradle apps/mobile/android/app/build.gradle apps/mobile/android/gradle.properties apps/mobile/android/gradle/wrapper/gradle-wrapper.properties > "$output/$side-native-config.sha256"
+            export side source_sha output
+            python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          root = pathlib.Path(os.environ['output'])
+          side = os.environ['side']
+          def digest(path): return hashlib.sha256(path.read_bytes()).hexdigest()
+          def command(*args): return subprocess.check_output(args, stderr=subprocess.STDOUT, text=True).strip()
+          apk = root / f'{side}.apk'
+          data = dict(side=side, bytes=apk.stat().st_size, sha256=digest(apk), source_sha=os.environ['source_sha'],
+              workflow_sha=os.environ['GITHUB_SHA'], workflow_ref=os.environ['GITHUB_WORKFLOW_REF'],
+              run_url=f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
+              lock_sha256=digest(pathlib.Path('pnpm-lock.yaml')), config_sha256=digest(root / f'{side}-config.sha256'),
+              native_config_sha256=digest(root / f'{side}-native-config.sha256'),
+              abi='arm64-v8a', variant='production', build_type='release', hermes=True,
+              version_name=os.environ['T3CODE_MOBILE_VERSION'], version_code=os.environ['T3CODE_ANDROID_VERSION_CODE'],
+              node=command('node','--version'), vp=command('vp','--version'), java=command('java','-version'),
+              gradle=(root / f'{side}-gradle.txt').read_text(), sdk_platform=os.environ['SDK_PLATFORM'], build_tools=os.environ['BUILD_TOOLS'], target_sdk=os.environ['TARGET_SDK'],
+              ndk='27.1.12297006', cmake='3.22.1', runner_image=os.environ.get('ImageVersion'),
+              sdk_properties=(pathlib.Path(os.environ['ANDROID_HOME']) / 'platforms/android-37/source.properties').read_text(),
+              build_tools_properties=(pathlib.Path(os.environ['ANDROID_HOME']) / 'build-tools/37.0.0/source.properties').read_text(),
+              ndk_properties=(pathlib.Path(os.environ['ANDROID_HOME']) / 'ndk/27.1.12297006/source.properties').read_text(),
+              flags=[':app:assembleRelease','-PreactNativeArchitectures=arm64-v8a','-PhermesEnabled=true',
+              '-Pandroid.compileSdkVersion=37','-Pandroid.targetSdkVersion=36','-Pandroid.buildToolsVersion=37.0.0',
+              '-Pandroid.ndkVersion=27.1.12297006','--no-daemon','--max-workers=2','-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g'])
+          (root / f'{side}.json').write_text(json.dumps(data, indent=2)+'\n')
+          print(json.dumps(data))
+          PY
+          done
+          cmp "$output/before-config.sha256" "$output/after-config.sha256"
+          cmp "$output/before-native-config.sha256" "$output/after-native-config.sha256"
+          cmp "$output/before-signature.txt" "$output/after-signature.txt"
+          python3 - <<'PY'
+          import json, os, pathlib
+          root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'polyfill-measure'
+          before, after = [json.loads((root / f'{side}.json').read_text()) for side in ['before','after']]
+          delta = after['bytes'] - before['bytes']
+          manifest = dict(before=before, after=after, delta_bytes=delta, delta_percent=100*delta/before['bytes'])
+          (root / 'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
+          print(json.dumps(manifest))
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: segmenter-before-arm64-apk
+          retention-days: 30
+          path: |
+            ${{ runner.temp }}/polyfill-measure/before*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: segmenter-after-arm64-apk
+          retention-days: 30
+          path: |
+            ${{ runner.temp }}/polyfill-measure/after*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: segmenter-measurement-manifest
+          retention-days: 30
+          path: |
+            ${{ runner.temp }}/polyfill-measure/manifest.json
+            ${{ runner.temp }}/polyfill-measure/source-delta.txt
+          if-no-files-found: error
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/polyfill-signing.p12" "$RUNNER_TEMP/polyfill-aligned.apk"
