@@ -1,3 +1,4 @@
+import { useAccessWebViewCookie } from "../../connection/useAccessWebViewCookie";
 import type { DeviceStreamStatus } from "@t3tools/client-runtime/device/stream";
 import deviceStreamScript from "@t3tools/mobile-device-stream";
 import {
@@ -58,6 +59,7 @@ export function DeviceStreamWebView({
 }: Omit<DeviceStreamConfiguration, "labels"> & NativeStreamBridge) {
   const gt = useGT();
   const [attempt, setAttempt] = useState(0);
+  const cookie = useAccessWebViewCookie(props.access.httpBase, attempt);
   const processRetried = useRef(false);
   const configuration = JSON.stringify({
     access: props.access,
@@ -70,12 +72,26 @@ export function DeviceStreamWebView({
       reconnectingControls: gt`Reconnecting device controls...`,
     },
   } satisfies DeviceStreamConfiguration);
+  if (cookie === "pending") return <AppActivityIndicator colorClassName="accent-icon" />;
+  if (cookie === "failed") {
+    return (
+      <Button
+        label={gt`Reconnect`}
+        tone="secondary"
+        onPress={() => setAttempt((current) => current + 1)}
+      />
+    );
+  }
   return (
     <DeviceStreamDocumentView
       key={`${attempt}:${configuration}`}
       ref={ref}
       configuration={configuration}
-      baseUrl={deviceStreamBaseUrl(Platform.OS, props.platform, props.access.httpBase)}
+      baseUrl={
+        cookie === "access"
+          ? `${new URL(props.access.httpBase).origin}/`
+          : deviceStreamBaseUrl(Platform.OS, props.platform, props.access.httpBase)
+      }
       background={props.colors.background}
       onUnauthorized={props.onUnauthorized}
       onInputConnected={props.onInputConnected}

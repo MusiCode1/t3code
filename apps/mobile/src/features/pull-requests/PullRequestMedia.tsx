@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
 import { makePullRequestMediaKindAtom } from "@t3tools/client-runtime/pull-request-markdown";
-import { fetch } from "expo/fetch";
+import { gatewayFetch } from "../../lib/gateway";
 import { useGT } from "gt-react-native";
 import { createContext, useContext, useState } from "react";
 import {
@@ -35,7 +35,7 @@ export const PullRequestMediaVisibleContext = createContext(true);
 
 export const PullRequestMediaContext = createContext<PullRequestMediaLocation | null>(null);
 
-const pullRequestMediaKind = makePullRequestMediaKindAtom(fetch);
+const pullRequestMediaKind = makePullRequestMediaKindAtom(gatewayFetch);
 
 export function usePullRequestMediaUrl(url: string) {
   const context = useContext(PullRequestMediaContext);

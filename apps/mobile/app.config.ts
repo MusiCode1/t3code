@@ -320,11 +320,15 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: true,
     // expo-sensors declares this for its pedometer, which the app does not use.
     blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
+    ...(isAndroidForkBuild ? { permissions: ["android.permission.RECORD_AUDIO"] } : {}),
     intentFilters: [
       {
         action: "VIEW",
         autoVerify: true,
-        data: [{ scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" }],
+        data: [
+          { scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" },
+          { scheme: "https", host: HOSTED_APP_HOST, path: "/pair" },
+        ],
         category: ["BROWSABLE", "DEFAULT"],
       },
     ],

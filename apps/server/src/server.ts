@@ -185,6 +185,8 @@ import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as AuthHttp from "./auth/http.ts";
 import * as CloudflareAccess from "./auth/CloudflareAccess.ts";
+import * as ExternalIdentity from "./auth/ExternalIdentity.ts";
+import * as ExternalIdentityHandoffHttp from "./auth/ExternalIdentityHandoffHttp.ts";
 import * as ReplayMarkers from "./auth/replayMarkers.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as CodexManagedTokenBroker from "./provider/CodexManagedTokenBroker.ts";
@@ -920,10 +922,12 @@ const layerCommandReadiness = HttpRouter.middleware(
   { global: true },
 );
 
+const layerExternalIdentity = ExternalIdentity.layer([CloudflareAccess.fromConfig]);
+
 const layerMakeRoutes = Layer.mergeAll(
   Layer.mergeAll(
     HttpApiBuilder.layer(EnvironmentHttpApi).pipe(
-      Layer.provide(AuthHttp.layer.pipe(Layer.provide(CloudflareAccess.layer))),
+      Layer.provide(AuthHttp.layer.pipe(Layer.provide(layerExternalIdentity))),
       Layer.provide(McpOAuthHttp.layer.pipe(Layer.provide(McpOAuth.layer))),
       Layer.provide(PeerClientPairingHttp.layer.pipe(Layer.provide(PeerClientPairing.layerIssuer))),
       Layer.provide(CloudHttp.layer),
@@ -945,6 +949,9 @@ const layerMakeRoutes = Layer.mergeAll(
     DeviceHubProxy.layer,
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,
+    ExternalIdentityHandoffHttp.layer(CloudflareAccess.legacyHandoff).pipe(
+      Layer.provide(layerExternalIdentity),
+    ),
     ServerHttp.layerStaticAndDevRoute,
     Ws.layer,
     speechStreamRouteLayer,

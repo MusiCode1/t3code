@@ -1,0 +1,28 @@
+name: Build signed Android test APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Android version name (for example 1.2.3)
+        required: true
+        type: string
+      version_code:
+        description: Android version code (choose one above the installed build)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/fork-android.yml
+    with:
+      ref: ${{ github.sha }}
+      version: ${{ inputs.version }}
+      version_code: ${{ inputs.version_code }}
+      publish_release: false
+    secrets:
+      T3CODE_ANDROID_KEYSTORE_BASE64: ${{ secrets.T3CODE_ANDROID_KEYSTORE_BASE64 }}
+      T3CODE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.T3CODE_ANDROID_KEYSTORE_PASSWORD }}

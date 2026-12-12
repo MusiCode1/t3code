@@ -1,3 +1,4 @@
+import * as RealtimeVoice from "./RealtimeVoice.ts";
 import * as WorktreeBranchSync from "./WorktreeBranchSync.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
@@ -450,6 +451,20 @@ export const layer = Layer.mergeAll(
 );
 
 export const layerProduction = Layer.mergeAll(
+  RealtimeVoice.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        ProjectionStore.layer,
+        ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
+        layerProviderSessionManagerProvided,
+        layerOrchestratorProvided,
+        layerRunExecutionServiceProvided,
+        layerRuntimePolicyProvided,
+        layerEventSink,
+        IdAllocator.layer,
+      ),
+    ),
+  ),
   WorktreeBranchSync.layer.pipe(
     Layer.provide(Layer.merge(layerThreadManagementProvided, ProjectionStore.layer)),
   ),
