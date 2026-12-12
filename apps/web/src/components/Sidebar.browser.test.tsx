@@ -14,6 +14,9 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
+import { RelayConnectionTarget } from "@t3tools/client-runtime/connection";
+import type { EnvironmentCatalogState } from "@t3tools/client-runtime/state/connections";
+import * as Option from "effect/Option";
 import {
   scopedThreadKey,
   scopeProjectRef,
@@ -47,6 +50,8 @@ import { useNowMinute } from "../hooks/useNowMinute";
 import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
+import { appAtomRegistry, AppAtomRegistryProvider } from "../rpc/atomRegistry";
+import { useUiStateStore } from "../uiStateStore";
 import {
   readEnvironmentServerConfigLoaded,
   readThreadShell,
@@ -65,9 +70,27 @@ import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SidebarProvider } from "./ui/sidebar";
 
+const catalogFixtureAtom = await vi.hoisted(async () => {
+  const { Atom } = await import("effect/reactivity");
+  return Atom.keepAlive(Atom.make<EnvironmentCatalogState | null>(null));
+});
+vi.mock(import("../connection/catalog"), async (original) => {
+  const actual = await original();
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...actual,
+    environmentCatalog: {
+      ...actual.environmentCatalog,
+      catalogValueAtom: Atom.make(
+        (get) => get(catalogFixtureAtom) ?? get(actual.environmentCatalog.catalogValueAtom),
+      ),
+    },
+  };
+});
+
 vi.mock(import("../state/olderSettledShelf"), async (original) => {
   const actual = await original();
-  return { ...actual, useOlderSettledShelf: vi.fn(actual.useOlderSettledShelf) };
+  return { ...actual, useOlderSettledShelves: vi.fn(actual.useOlderSettledShelves) };
 });
 vi.mock("../state/entities", { spy: true });
 vi.mock("../state/environments", { spy: true });
@@ -237,6 +260,128 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
     title: `Thread ${index}`,
   });
 }
+
+it("keeps duplicate repository choices and constrains search and shortcuts to visible environments", async () => {
+  using stack = new DisposableStack();
+  const previousSettings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    sidebarEnvironmentGroupingEnabled: true,
+  });
+
+  const storageKeys = [
+    "t3code:sidebar:environment",
+    "t3code:sidebar:environment-order",
+    "t3code:sidebar:collapsed-environments",
+  ];
+  for (const key of storageKeys) {
+    const previous = localStorage.getItem(key);
+    stack.defer(() =>
+      previous === null ? localStorage.removeItem(key) : localStorage.setItem(key, previous),
+    );
+    localStorage.removeItem(key);
+  }
+  const previousScope = useUiStateStore.getState().sidebarProjectScopeKeys;
+  stack.defer(() => useUiStateStore.getState().setSidebarProjectScopeKeys(previousScope));
+  useUiStateStore.getState().setSidebarProjectScopeKeys(["github.com/example/shared"]);
+
+  const repositoryIdentity = {
+    canonicalKey: "github.com/example/shared",
+    displayName: "Shared",
+    locator: {
+      source: "git-remote" as const,
+      remoteName: "origin",
+      remoteUrl: "https://github.com/example/shared.git",
+    },
+  };
+  const north = { ...project("Shared"), repositoryIdentity };
+  const south = { ...north, environmentId: EnvironmentId.make("south") };
+  const projects = [north, south];
+  const threads = projects.map(({ environmentId, id }, index) =>
+    makeThreadFixture({
+      environmentId,
+      projectId: id,
+      id: ThreadId.make("shared-thread"),
+      title: index === 0 ? "Shared north thread" : "Shared south thread",
+    }),
+  );
+  appAtomRegistry.set(catalogFixtureAtom, {
+    isReady: true,
+    entries: new Map(
+      projects.map(({ environmentId }, index) => [
+        environmentId,
+        {
+          target: new RelayConnectionTarget({
+            environmentId,
+            label: index === 0 ? "North" : "South",
+          }),
+          enabled: true,
+          profile: Option.none(),
+        },
+      ]),
+    ),
+  });
+  stack.defer(() => appAtomRegistry.set(catalogFixtureAtom, null));
+  localStorage.setItem(
+    "t3code:sidebar:environment-order",
+    JSON.stringify([south.environmentId, north.environmentId]),
+  );
+  vi.mocked(useProjects).mockReturnValue(projects);
+  vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+  stack.defer(() => {
+    vi.mocked(useProjects).mockReset();
+    vi.mocked(useQuietThreadShells).mockReset();
+  });
+
+  const view = (key: string) => (
+    <AppAtomRegistryProvider>
+      <SidebarProvider key={key}>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>
+    </AppAtomRegistryProvider>
+  );
+  await using screen = await render(view("first"));
+  const headings = screen.getByTestId("sidebar-environment-toggle");
+  await expect.element(headings.first()).toHaveTextContent("South");
+  await expect.element(headings.last()).toHaveTextContent("Not connected");
+  await expect.element(screen.getByText("Shared north thread", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Shared south thread", { exact: true })).toBeVisible();
+  await screen.getByRole("button", { name: /^Projects/ }).click();
+  await expect.element(page.getByRole("option", { name: "Shared · North" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "Shared · South" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+  await userEvent.keyboard("{Control>}1{/Control}");
+  await vi.waitFor(() =>
+    expect(screen.router!.state.location.pathname).toBe(`/${south.environmentId}/shared-thread`),
+  );
+
+  await headings.first().click();
+  await expect.element(headings.first()).toHaveAttribute("aria-expanded", "false");
+  await screen.rerender(view("remounted"));
+  await expect.element(headings.first()).toHaveAttribute("aria-expanded", "false");
+  await expect
+    .element(screen.getByText("Shared south thread", { exact: true }))
+    .not.toBeInTheDocument();
+
+  const search = screen.getByRole("combobox", { name: "Search threads" });
+  await userEvent.fill(search, "shared");
+  const results = screen.getByRole("listbox", { name: "Thread search results" });
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect
+    .element(search)
+    .toHaveAttribute("aria-activedescendant", "sidebar-thread-search-result-0");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() =>
+    expect(screen.router!.state.location.pathname).toBe(`/${north.environmentId}/shared-thread`),
+  );
+
+  await screen.getByRole("button", { name: "Filter by environment" }).click();
+  await page.getByRole("menuitemradio", { name: "South" }).click();
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect.element(results.getByRole("option")).toHaveTextContent("Shared south thread");
+});
 
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
@@ -840,12 +985,15 @@ describe("sidebar settled pagination", () => {
     // Threads below `loaded` are listed; a page past them fails while `failing` is set.
     let loaded = 0;
     let failing = false;
-    const originalShelf = vi.mocked(shelfHooks.useOlderSettledShelf).getMockImplementation()!;
-    using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelf").mockImplementation((input) => {
+    const originalShelves = vi.mocked(shelfHooks.useOlderSettledShelves).getMockImplementation()!;
+    using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelves").mockImplementation((inputs) => {
+      const shelves = originalShelves(inputs);
+      const input = inputs[0]!;
       const [, setVersion] = useState(0);
       if (!failing) loaded = Math.max(loaded, input.visibleCount);
-      return {
-        ...originalShelf(input),
+      const byId = new Map(shelves.byId);
+      byId.set(input.id, {
+        ...byId.get(input.id)!,
         isListed: (thread) => Number(thread.id.split("-")[1]) < loaded,
         failed: input.visibleCount > loaded,
         retry: () => {
@@ -853,7 +1001,8 @@ describe("sidebar settled pagination", () => {
           failing = false;
           setVersion((version) => version + 1);
         },
-      };
+      });
+      return { ...shelves, byId };
     });
     const activeProject = project("active");
     const threads = Array.from({ length: 70 }, (_, index) =>
