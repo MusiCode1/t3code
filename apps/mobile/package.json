@@ -64,6 +64,7 @@
     "@formatjs/intl-getcanonicallocales": "catalog:",
     "@formatjs/intl-locale": "catalog:",
     "@formatjs/intl-pluralrules": "catalog:",
+    "@formatjs/intl-segmenter": "12.3.5",
     "@generaltranslation/react-core": "12.0.0-samsara.15",
     "@legendapp/list": "catalog:",
     "@material/material-color-utilities": "0.3.0",

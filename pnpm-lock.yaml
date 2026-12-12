@@ -649,6 +649,9 @@ importers:
       '@formatjs/intl-pluralrules':
         specifier: 'catalog:'
         version: 5.4.6
+      '@formatjs/intl-segmenter':
+        specifier: 12.3.5
+        version: 12.3.5
       '@generaltranslation/react-core':
         specifier: 12.0.0-samsara.15
         version: 12.0.0-samsara.15(react@19.3.0)(typescript@6.0.3)
@@ -4984,6 +4987,9 @@ packages:
   '@formatjs/fast-memoize@2.2.7':
     resolution: {integrity: sha512-Yabmi9nSvyOMrlSeGGWDiH7rf3a7sIwplbvo/dlz9WCIjzIQAfy1RMf4S0X3yG724n5Ghu2GmEl5NJIV6O9sZQ==}
 
+  '@formatjs/fast-memoize@3.1.8':
+    resolution: {integrity: sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA==}
+
   '@formatjs/intl-datetimeformat@6.18.2':
     resolution: {integrity: sha512-XXGJVOi/vmB+eLtYDs+ggDIvba/+VNmNrDZOtMyol5D0zl+zzuPps6W3TgDflpKfzg4memAEbLnA1wC6/TBSjQ==}
 
@@ -5003,6 +5009,9 @@ packages:
   '@formatjs/intl-locale@4.2.13':
     resolution: {integrity: sha512-Qcs0mP9JhEPCinPfpZ5JKzOa+VYDg94TQSFZozYuqG8R+hEGUTKyoyMqB5xi5QZT/hlB0CSgeNc/0fWMGtTFXA==}
 
+  '@formatjs/intl-localematcher@0.10.4':
+    resolution: {integrity: sha512-G8uaHxciSKWiKRuBsB/kXd1401ZFXn9OB6N6wXH831b5ffJAnTUOH0dNOvPbMojAntwzvIohGoB8Av+D/yiB+A==}
+
   '@formatjs/intl-localematcher@0.6.2':
     resolution: {integrity: sha512-XOMO2Hupl0wdd172Y06h6kLpBz6Dv+J4okPLl4LPtzbr8f66WbIoy4ev98EBuZ6ZK4h5ydTN6XneT4QVpD7cdA==}
 
@@ -5014,6 +5023,9 @@ packages:
 
   '@formatjs/intl-relativetimeformat@11.4.13':
     resolution: {integrity: sha512-fNs6cpz9zIUEgTlE3kPSEyRfslxeMG19dT7sLz2C6U7Jxkx8xK/IH1ImZzCeqd6JlqE81O7uNW4oZTb1pz8lUw==}
+
+  '@formatjs/intl-segmenter@12.3.5':
+    resolution: {integrity: sha512-eKEUlpNF+Uqgo1wBfrn3ztOvy2HSi4AmKhLfBopHeYQ2tsWjrLA2swKHhVq01PJyhhocwDAdgb8urf/MpQA9TA==}
 
   '@generaltranslation/api@0.7.0-samsara.4':
     resolution: {integrity: sha512-3ALtENePfRzvcAVn2dHGCERebiHpdArRR4li9M15eRHILO/JuPkH7i4gjkgtFRXqmDt9pg6R9N8nqtpU33772w==}
@@ -17652,6 +17664,8 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
+  '@formatjs/fast-memoize@3.1.8': {}
+
   '@formatjs/intl-datetimeformat@6.18.2':
     dependencies:
       '@formatjs/ecma402-abstract': 2.3.6
@@ -17687,6 +17701,10 @@ snapshots:
       '@formatjs/intl-getcanonicallocales': 2.5.6
       tslib: 2.8.1
 
+  '@formatjs/intl-localematcher@0.10.4':
+    dependencies:
+      '@formatjs/fast-memoize': 3.1.8
+
   '@formatjs/intl-localematcher@0.6.2':
     dependencies:
       tslib: 2.8.1
@@ -17710,6 +17728,10 @@ snapshots:
       '@formatjs/ecma402-abstract': 2.3.6
       '@formatjs/intl-localematcher': 0.6.2
       tslib: 2.8.1
+
+  '@formatjs/intl-segmenter@12.3.5':
+    dependencies:
+      '@formatjs/intl-localematcher': 0.10.4
 
   '@generaltranslation/api@0.7.0-samsara.4': {}
 
