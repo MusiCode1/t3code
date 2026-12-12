@@ -12,15 +12,16 @@ import { environmentCatalog } from "../../connection/catalog";
 import type { MessageResolver } from "../../i18n/messages";
 import type { ThreadListEnvironmentGrouping } from "../../persistence/mobile-preferences";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
-import { environmentPresentations } from "../../state/presentation";
+import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { WorkspaceEnvironment } from "../../state/workspaceModel";
 import { homeListFilterEnvironments } from "./home-list-filter-menu";
 import { useHomeListOptions } from "./home-list-options";
 import { buildHomeProjectFilterModel } from "./homeThreadList";
 
-const environmentsAtom = Atom.make((get) =>
-  orderEnvironmentsForGrouping(
+const environmentsAtom = Atom.make((get) => {
+  const connected = new Set(get(connectedEnvironmentIdsAtom));
+  return orderEnvironmentsForGrouping(
     [...get(environmentCatalog.catalogValueAtom).entries].map(([environmentId, entry]) => ({
       environmentId,
       label: entry.target.label,
@@ -28,13 +29,11 @@ const environmentsAtom = Atom.make((get) =>
       ...(entry.unsupportedReason === undefined
         ? {}
         : { unsupportedReason: entry.unsupportedReason }),
-      isConnected:
-        get(environmentPresentations.presentationAtom(environmentId))?.connectionState ===
-        "connected",
+      isConnected: connected.has(environmentId),
     })),
     [],
-  ),
-);
+  );
+});
 
 const EMPTY_GROUPING: ThreadListEnvironmentGrouping = {};
 
