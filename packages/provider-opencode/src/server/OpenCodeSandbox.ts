@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off -- A private Node HTTP agent pins the socket and revokes live streams.
-import * as Http from "node:http";
-import { Readable } from "node:stream";
+import * as NodeHttp from "node:http";
+import * as NodeStream from "node:stream";
 
 import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts";
 import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
@@ -31,7 +31,7 @@ export const restrictCapabilities = (capabilities: OrchestrationV2ProviderCapabi
 });
 
 const makeTransport = (password: Redacted.Redacted) => {
-  const agent = new Http.Agent({ keepAlive: true });
+  const agent = new NodeHttp.Agent({ keepAlive: true });
   const lifetime = new AbortController();
   return {
     revoke: () => {
@@ -68,7 +68,7 @@ const makeTransport = (password: Redacted.Redacted) => {
         signal.throwIfAborted();
         return new Promise<Response>((resolve, reject) => {
           // A dedicated agent avoids ambient proxies and makes open SSE sockets revocable.
-          const outgoing = Http.request(
+          const outgoing = NodeHttp.request(
             url,
             { agent, signal, method: request.method, headers: Object.fromEntries(headers) },
             (incoming) => {
@@ -86,7 +86,7 @@ const makeTransport = (password: Redacted.Redacted) => {
               const responseBody =
                 request.method === "HEAD" || status === 204 || status === 205
                   ? null
-                  : (Readable.toWeb(incoming) as ReadableStream<Uint8Array>);
+                  : (NodeStream.Readable.toWeb(incoming) as ReadableStream<Uint8Array>);
               if (responseBody === null) incoming.resume();
               resolve(new Response(responseBody, { status, headers: responseHeaders }));
             },

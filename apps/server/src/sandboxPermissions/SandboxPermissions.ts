@@ -431,49 +431,47 @@ const make = Effect.fn("SandboxPermissions.make")(function* (helperExecutable: s
       threadId,
       Effect.gen(function* () {
         const stored = yield* read(threadId);
-        let updated = stored;
-        for (const grant of stored.grants.filter((value) => value.outcome === "next_turn")) {
+        const grants: SandboxPermissionGrant[] = [];
+        const results = new Map<string, SandboxPermissionItemResult>();
+        let changed = false;
+        for (const grant of stored.grants) {
+          if (grant.outcome !== "next_turn") {
+            grants.push(grant);
+            continue;
+          }
           const { item, requestId } = grant;
           const reply = yield* helper({ operation: "status", threadId, requestId, item });
-          if (reply.status !== "ok" && reply.status !== "error") continue;
-          const replacement: SandboxPermissionItemResult =
-            reply.status === "error"
-              ? { itemId: item.itemId, outcome: "failed", code: reply.code }
-              : {
-                  itemId: item.itemId,
-                  outcome: "applied",
-                  ...(reply.deliveryPath === undefined ? {} : { deliveryPath: reply.deliveryPath }),
-                };
-          updated = {
-            ...updated,
-            grants: updated.grants.flatMap<SandboxPermissionGrant>((candidate) =>
-              candidate !== grant
-                ? [candidate]
-                : reply.status === "error"
-                  ? []
-                  : [
-                      {
-                        ...candidate,
-                        outcome: "applied",
-                        ...(reply.deliveryPath === undefined
-                          ? {}
-                          : { deliveryPath: reply.deliveryPath }),
-                      },
-                    ],
-            ),
-            lastResult:
-              updated.lastResult?.requestId === requestId
-                ? {
-                    ...updated.lastResult,
-                    results: updated.lastResult.results.map((result) =>
-                      result.itemId === item.itemId ? replacement : result,
-                    ),
-                  }
-                : updated.lastResult,
-          };
+          if (reply.status !== "ok" && reply.status !== "error") {
+            grants.push(grant);
+            continue;
+          }
+          changed = true;
+          const itemId = item.itemId;
+          if (reply.status === "ok") {
+            const delivery =
+              reply.deliveryPath === undefined ? {} : { deliveryPath: reply.deliveryPath };
+            grants.push({ ...grant, outcome: "applied", ...delivery });
+            if (stored.lastResult?.requestId === requestId) {
+              results.set(itemId, { itemId, outcome: "applied", ...delivery });
+            }
+          } else if (stored.lastResult?.requestId === requestId) {
+            results.set(itemId, { itemId, outcome: "failed", code: reply.code });
+          }
         }
-        if (updated === stored) return;
-        yield* save(threadId, updated);
+        if (!changed) return;
+        yield* save(threadId, {
+          ...stored,
+          grants,
+          lastResult:
+            stored.lastResult === null
+              ? null
+              : {
+                  ...stored.lastResult,
+                  results: stored.lastResult.results.map(
+                    (result) => results.get(result.itemId) ?? result,
+                  ),
+                },
+        });
         yield* notify(threadId);
       }),
     );

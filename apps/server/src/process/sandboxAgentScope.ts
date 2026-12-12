@@ -29,6 +29,7 @@ const forwardedEnvironment = [
 ] as const;
 
 const sandboxUnit = /^openshell:(t3-[0-9a-f]{16}):([0-9a-f-]{36})$/;
+const isSandboxProviderLaunchError = Schema.is(SandboxProviderLaunchError);
 
 class OpenShellControlError extends Schema.TaggedError<OpenShellControlError>()(
   "OpenShellControlError",
@@ -112,7 +113,7 @@ export const make = (
                 return lease;
               },
               catch: (error) =>
-                Schema.is(SandboxProviderLaunchError)(error)
+                isSandboxProviderLaunchError(error)
                   ? error
                   : new SandboxProviderLaunchError({
                       message: "Could not start the OpenShell OpenCode wrapper.",

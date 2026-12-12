@@ -289,7 +289,6 @@ const makePublishProof = Effect.fn("makePublishProof")(function* (input: {
     state: input.state,
   } satisfies RelayAgentActivityPublishProofPayload;
   const signingKey = yield* EnvironmentSigningKey;
-  const sandboxPermissions = Option.getOrUndefined(yield* Effect.serviceOption(SandboxPermissions));
   return yield* signingKey.sign({ typ: RELAY_ACTIVITY_PUBLISH_TYP, payload });
 });
 

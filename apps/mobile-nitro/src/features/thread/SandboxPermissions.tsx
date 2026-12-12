@@ -43,8 +43,8 @@ function ItemDetails({ spec }: { spec: SandboxPermissionSpec }) {
         </Text>
       ) : null}
       {details.access ? <RequestNote>{details.access}</RequestNote> : null}
-      {details.rules.map((rule, index) => (
-        <RequestNote key={index}>{rule}</RequestNote>
+      {details.rules.map((rule) => (
+        <RequestNote key={rule}>{rule}</RequestNote>
       ))}
       <RequestNote>{details.reason}</RequestNote>
     </View>

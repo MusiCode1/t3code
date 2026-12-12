@@ -31,8 +31,8 @@ function ItemDetails({ spec }: { spec: SandboxPermissionSpec }) {
       <bdi>{details.target}</bdi>
       {details.credential ? <bdi>{details.credential}</bdi> : null}
       {details.access ? <span>{details.access}</span> : null}
-      {details.rules.map((rule, index) => (
-        <bdi key={index} className="font-mono">
+      {details.rules.map((rule) => (
+        <bdi key={rule} className="font-mono">
           {rule}
         </bdi>
       ))}

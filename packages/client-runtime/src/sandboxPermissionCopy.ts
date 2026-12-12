@@ -74,7 +74,7 @@ export function sandboxPermissionDetails(spec: SandboxPermissionSpec, m: M = mFa
         : null,
     rules:
       "httpRules" in spec
-        ? (spec.httpRules ?? []).map(({ method, path }) => `${method} ${path}`)
+        ? Array.from(new Set((spec.httpRules ?? []).map(({ method, path }) => `${method} ${path}`)))
         : [],
     reason: spec.reason,
   };

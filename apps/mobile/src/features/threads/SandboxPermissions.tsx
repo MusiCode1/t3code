@@ -37,8 +37,8 @@ function ItemDetails({ spec }: { spec: SandboxPermissionSpec }) {
       {details.access ? (
         <AppText className="text-sm text-foreground">{details.access}</AppText>
       ) : null}
-      {details.rules.map((rule, index) => (
-        <ContentText className="text-xs text-foreground" key={index}>
+      {details.rules.map((rule) => (
+        <ContentText className="text-xs text-foreground" key={rule}>
           {rule}
         </ContentText>
       ))}
