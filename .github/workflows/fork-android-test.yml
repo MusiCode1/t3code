@@ -1,0 +1,40 @@
+name: Build signed Android test APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact source commit to build
+        required: true
+        type: string
+      architecture:
+        description: Android processor architecture
+        required: true
+        type: choice
+        options:
+          - x86_64
+          - arm64-v8a
+      version:
+        description: Android version name
+        required: true
+        type: string
+      version_code:
+        description: Android version code
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/fork-android.yml
+    with:
+      ref: ${{ inputs.source_sha }}
+      architecture: ${{ inputs.architecture }}
+      version: ${{ inputs.version }}
+      version_code: ${{ inputs.version_code }}
+      publish_release: false
+    secrets:
+      T3CODE_ANDROID_KEYSTORE_BASE64: ${{ secrets.T3CODE_ANDROID_KEYSTORE_BASE64 }}
+      T3CODE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.T3CODE_ANDROID_KEYSTORE_PASSWORD }}
