@@ -53,6 +53,7 @@ import Animated, {
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
 import { PaneContext } from "../../components/ui/Pane";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
+import { useUiLanguage } from "../../i18n";
 import {
   constrainAuxiliaryPaneWidth,
   deriveFileInspectorPaneLayout,
@@ -282,6 +283,8 @@ function AdaptiveWorkspaceLayoutContent(
   },
 ) {
   const gt = useGT();
+  const { direction } = useUiLanguage();
+  const androidRtl = Platform.OS === "android" && direction === "rtl";
   const floatingTabsEnabled = useAndroidFloatingTabs();
   const projectGroupingMode = props.projectGroupingMode;
   const nativeWorkspace = use(NativeWorkspaceModeContext);
@@ -371,7 +374,7 @@ function AdaptiveWorkspaceLayoutContent(
   const layout = useMemo(() => {
     const aligned = alignListPaneToHinge({
       layout: baseLayout,
-      hinge,
+      hinge: androidRtl && hinge ? { ...hinge, x: viewportWidth - hinge.x - hinge.width } : hinge,
       viewportWidth,
       leadingWidth: navigationRailWidth,
     });
@@ -386,6 +389,7 @@ function AdaptiveWorkspaceLayoutContent(
       return aligned;
     return { ...aligned, listPaneWidth: floatingTabs.row };
   }, [
+    androidRtl,
     baseLayout,
     hinge,
     navigationRailWidth,
@@ -844,9 +848,10 @@ function AdaptiveWorkspaceLayoutContent(
     workspacePage,
   ]);
   const railAnimatedStyle = useAnimatedStyle(() => ({ width: renderedRailWidth.value }));
-  const floatingSidebarAnimatedStyle = useAnimatedStyle(() => ({
-    left: sidebarFloats ? renderedRailWidth.value : 0,
-  }));
+  const floatingSidebarAnimatedStyle = useAnimatedStyle(() => {
+    const inset = sidebarFloats ? renderedRailWidth.value : 0;
+    return Platform.OS === "android" ? { start: inset } : { left: inset };
+  });
   const floatingSidebarOpen = sidebarFloats && panes.primarySidebarVisible;
   // Its own value, so a sidebar that was beside a list doesn't dim the page as it leaves.
   const scrimOpacity = useSharedValue(0);
@@ -881,9 +886,9 @@ function AdaptiveWorkspaceLayoutContent(
       ),
     ),
   }));
-  // How far the strip has slid: 0 with the sidebar shown, minus its width with it gone.
+  // The strip slides toward the leading edge when the sidebar is hidden.
   const stripOffset = useDerivedValue(() =>
-    stripSidebar ? renderedSidebarWidth.value - sidebarSlotWidth : 0,
+    stripSidebar ? (renderedSidebarWidth.value - sidebarSlotWidth) * (androidRtl ? -1 : 1) : 0,
   );
   const sidebarAnimatedStyle = useAnimatedStyle(() => ({
     // Fading a UIKit glass ancestor can leave remounted header effects missing.
@@ -914,7 +919,7 @@ function AdaptiveWorkspaceLayoutContent(
   // Reanimated keeps a key a branch drops, so a fold mid-slide would leave the column shifted.
   const androidContentSlotStyle = useAnimatedStyle(() =>
     !androidSplit
-      ? { width: "100%" as const, marginRight: 0, transform: [{ translateX: 0 }] }
+      ? { width: "100%" as const, marginEnd: 0, transform: [{ translateX: 0 }] }
       : stripSidebar
         ? {
             // Wide enough for the pane at either width; the margin gives the sidebar's share
@@ -923,10 +928,10 @@ function AdaptiveWorkspaceLayoutContent(
               0,
               viewportWidth - renderedRailWidth.value - renderedInspectorWidth.value,
             ),
-            marginRight: -sidebarSlotWidth,
+            marginEnd: -sidebarSlotWidth,
             transform: [{ translateX: stripOffset.value }],
           }
-        : { width: renderedContentWidth.value, marginRight: 0, transform: [{ translateX: 0 }] },
+        : { width: renderedContentWidth.value, marginEnd: 0, transform: [{ translateX: 0 }] },
   );
   // While the sidebar animates, clip the settled navigator instead of reflowing its text every frame.
   // In the strip it lifts entirely: the content outgrows its column, and a cap that follows
@@ -1041,7 +1046,7 @@ function AdaptiveWorkspaceLayoutContent(
           // lists never lay out at zero size and are ready, unchanged, on the way back. The
           // content pane, laid out after it, covers it, in the same mount as the page.
           style={[
-            workspacePage ? { position: "absolute", top: 0, bottom: 0, left: 0 } : null,
+            workspacePage ? { position: "absolute", top: 0, bottom: 0, start: 0 } : null,
             sidebarFloats
               ? { position: "absolute", top: 0, bottom: 0, zIndex: 2, elevation: 8 }
               : null,
@@ -1095,7 +1100,7 @@ function AdaptiveWorkspaceLayoutContent(
                   width: contentTargetWidth,
                   // The strip's column is wider than the pane; the pane sits at its start.
                   alignSelf: contentAnchor.end && !stripSidebar ? "flex-end" : "flex-start",
-                  marginRight: contentAnchor.end && !stripSidebar ? contentEndGap : 0,
+                  marginEnd: contentAnchor.end && !stripSidebar ? contentEndGap : 0,
                 }
               : { flex: 1 },
             Platform.OS === "android" ? androidNavigatorLimit : undefined,
@@ -1174,11 +1179,12 @@ function AdaptiveWorkspaceLayoutContent(
       {shouldRenderNavigationRail && navigationRailWidth > 0 ? (
         // Its trailing inset clips the old rail as soon as Android fits the workspace to a cover display.
         <View
-          className="absolute inset-y-0 left-0 overflow-hidden"
+          className="absolute inset-y-0 overflow-hidden"
           style={[
+            { start: 0 },
             railOverlay
-              ? { right: 0 }
-              : { right: viewportWidth - navigationRailWidth, maxWidth: navigationRailWidth },
+              ? { end: 0 }
+              : { end: viewportWidth - navigationRailWidth, maxWidth: navigationRailWidth },
             sidebarFloats ? { zIndex: 3, elevation: 8 } : null,
           ]}
         >
