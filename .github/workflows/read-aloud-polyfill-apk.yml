@@ -26,6 +26,7 @@ jobs:
       BEFORE_SHA: e54c283507f0456c4ed112a96f0a18b198437c7a
       AFTER_SHA: 52e205efed0354e2be2e849a5bb0b5f83be28548
       SDK_PLATFORM: "37"
+      SDK_PACKAGE: "37.0"
       TARGET_SDK: "36"
       BUILD_TOOLS: "37.0.0"
     steps:
@@ -45,6 +46,13 @@ jobs:
           distribution: temurin
           java-version: "17.0.17+10"
       - uses: gradle/actions/setup-gradle@v5
+      - name: Use an isolated Android SDK
+        shell: bash
+        run: |
+          sdk_root="$RUNNER_TEMP/segmenter-android-sdk"
+          mkdir -p "$sdk_root"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
       - uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: "15859902"
@@ -54,7 +62,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "platforms;android-${SDK_PLATFORM}" "build-tools;${BUILD_TOOLS}" "ndk;27.1.12297006" "cmake;3.22.1"
+          sdkmanager "platforms;android-${SDK_PACKAGE}" "build-tools;${BUILD_TOOLS}" "ndk;27.1.12297006" "cmake;3.22.1"
       - name: Build and measure both signed APKs
         env:
           T3CODE_ANDROID_KEYSTORE_BASE64: ${{ secrets.T3CODE_ANDROID_KEYSTORE_BASE64 }}
@@ -122,9 +130,9 @@ jobs:
               abi='arm64-v8a', variant='production', build_type='release', hermes=True,
               version_name=os.environ['T3CODE_MOBILE_VERSION'], version_code=os.environ['T3CODE_ANDROID_VERSION_CODE'],
               node=command('node','--version'), vp=command('vp','--version'), java=command('java','-version'),
-              gradle=(root / f'{side}-gradle.txt').read_text(), sdk_platform=os.environ['SDK_PLATFORM'], build_tools=os.environ['BUILD_TOOLS'], target_sdk=os.environ['TARGET_SDK'],
+              gradle=(root / f'{side}-gradle.txt').read_text(), sdk_platform=os.environ['SDK_PLATFORM'], sdk_package=os.environ['SDK_PACKAGE'], build_tools=os.environ['BUILD_TOOLS'], target_sdk=os.environ['TARGET_SDK'],
               cmdline_tools='15859902', ndk='27.1.12297006', cmake='3.22.1', runner_image=os.environ.get('ImageVersion'),
-              sdk_properties=(pathlib.Path(os.environ['ANDROID_HOME']) / 'platforms/android-37/source.properties').read_text(),
+              sdk_properties=(pathlib.Path(os.environ['ANDROID_HOME']) / 'platforms/android-37.0/source.properties').read_text(),
               build_tools_properties=(pathlib.Path(os.environ['ANDROID_HOME']) / 'build-tools/37.0.0/source.properties').read_text(),
               ndk_properties=(pathlib.Path(os.environ['ANDROID_HOME']) / 'ndk/27.1.12297006/source.properties').read_text(),
               flags=[':app:assembleRelease','-PreactNativeArchitectures=arm64-v8a','-PhermesEnabled=true',
