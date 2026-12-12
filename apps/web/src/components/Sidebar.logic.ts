@@ -1,5 +1,10 @@
+import { environmentScopedKey } from "@t3tools/client-runtime/state/environment-grouping";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
-import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  parseScopedThreadKey,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
 import {
   resolveThreadConnectionStatus,
   resolveThreadWorkingStartedAt,
@@ -217,16 +222,21 @@ export type SidebarListMarker =
   | "snoozed-header"
   | "settled-header";
 
-export function sidebarMarkerId(marker: SidebarListMarker): string {
-  return `${SIDEBAR_MARKER_PREFIX}${marker}`;
+export function sidebarMarkerId(marker: SidebarListMarker, environmentId?: EnvironmentId): string {
+  const id = `${SIDEBAR_MARKER_PREFIX}${marker}`;
+  return environmentId === undefined ? id : environmentScopedKey(environmentId, id);
 }
 
 export type SidebarListItem =
   | { readonly kind: "thread"; readonly key: string; readonly section: SidebarSection }
-  | { readonly kind: "marker"; readonly marker: SidebarListMarker };
+  | {
+      readonly kind: "marker";
+      readonly marker: SidebarListMarker;
+      readonly environmentId?: EnvironmentId;
+    };
 
 export function sidebarListItemId(item: SidebarListItem): string {
-  return item.kind === "thread" ? item.key : sidebarMarkerId(item.marker);
+  return item.kind === "thread" ? item.key : sidebarMarkerId(item.marker, item.environmentId);
 }
 
 function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number): SidebarSection {
@@ -276,6 +286,34 @@ export function resolveSidebarDropTarget(
     else activeOrder.push(item.key);
   }
   return { section, pinnedOrder, activeOrder };
+}
+
+// A project filter hides rows from the drop slots, but their persisted order remains meaningful.
+export function insertSidebarDropIntoFullOrder(
+  fullOrder: readonly string[],
+  visibleOrder: readonly string[],
+  movedKey: string,
+): readonly string[] {
+  const movedIndex = visibleOrder.indexOf(movedKey);
+  if (movedIndex === -1) return fullOrder;
+  const visible = new Set(visibleOrder);
+  const previousVisible = fullOrder.filter((key) => visible.has(key));
+  if (
+    previousVisible.length === visibleOrder.length &&
+    previousVisible.every((key, index) => key === visibleOrder[index])
+  )
+    return fullOrder;
+  const order = fullOrder.filter((key) => key !== movedKey);
+  const next = visibleOrder[movedIndex + 1];
+  const previous = visibleOrder[movedIndex - 1];
+  const index =
+    next === undefined
+      ? previous === undefined
+        ? order.length
+        : order.indexOf(previous) + 1
+      : order.indexOf(next);
+  order.splice(index < 0 ? order.length : index, 0, movedKey);
+  return order;
 }
 
 type SidebarThreadDropPlan =
@@ -378,6 +416,7 @@ export function planSidebarThreadDrop(input: {
   readonly activeKeysById: ReadonlyMap<string, string | null | undefined>;
   readonly activeReorderableKeys?: ReadonlySet<string>;
   readonly activeTimeOrdered?: boolean;
+  readonly environmentId?: EnvironmentId;
 }): SidebarThreadDropPlan {
   const {
     activeKey,
@@ -393,6 +432,20 @@ export function planSidebarThreadDrop(input: {
     activeReorderableKeys,
   } = input;
   if (activeSection === "working") return { kind: "none" };
+  if (reorderableKeys !== undefined && !reorderableKeys.has(activeKey)) return { kind: "none" };
+  if (input.environmentId !== undefined) {
+    const environmentId = input.environmentId;
+    if (
+      [
+        activeKey,
+        ...target.pinnedOrder,
+        ...target.activeOrder,
+        ...pinnedOrder,
+        ...activeOrder,
+      ].some((key) => parseScopedThreadKey(key)?.environmentId !== environmentId)
+    )
+      return { kind: "none" };
+  }
   if (input.supportsSettlement === false && (target.section === "settled" || activeSettled)) {
     return { kind: "none" };
   }

@@ -1,7 +1,8 @@
-import type {
-  EnvironmentId,
-  ScopedProjectRef,
-  SidebarProjectGroupingMode,
+import {
+  repositoryGroupingKeyOf,
+  type EnvironmentId,
+  type ScopedProjectRef,
+  type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
 import {
   buildProjectGroups,
@@ -65,6 +66,21 @@ export function projectGroupsSpanEnvironments(
     }
   }
   return false;
+}
+
+export function repositoriesInMultipleEnvironments(
+  projects: ReadonlyArray<Pick<Project, "environmentId" | "repositoryIdentity">>,
+): ReadonlySet<string> {
+  const firstEnvironmentByRepository = new Map<string, EnvironmentId>();
+  const sharedRepositories = new Set<string>();
+  for (const { repositoryIdentity, environmentId } of projects) {
+    if (!repositoryIdentity) continue;
+    const key = repositoryGroupingKeyOf(repositoryIdentity);
+    const firstEnvironmentId = firstEnvironmentByRepository.get(key);
+    if (firstEnvironmentId === undefined) firstEnvironmentByRepository.set(key, environmentId);
+    else if (firstEnvironmentId !== environmentId) sharedRepositories.add(key);
+  }
+  return sharedRepositories;
 }
 
 export interface SidebarProjectPickerEntry {

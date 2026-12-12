@@ -19,6 +19,7 @@ import {
   resolveThreadStatusPill,
   sortInboxThreadsByReturn,
   resolveSidebarDropTarget,
+  insertSidebarDropIntoFullOrder,
   planSidebarThreadDrop,
   resolveSidebarReorderableThreadKeys,
   sortPinnedThreadsForSidebar,
@@ -590,6 +591,40 @@ describe("Working shelf (beta)", () => {
         activeOrder: ["a1", "a2", "p1"],
       });
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
+    });
+
+    it("keeps hidden pins in the environment's order when dropping in a project filter", () => {
+      const full = ["first", "hidden", "second"];
+      expect(insertSidebarDropIntoFullOrder(full, ["first", "second"], "second")).toBe(full);
+      expect(insertSidebarDropIntoFullOrder(full, ["second", "first"], "first")).toEqual([
+        "hidden",
+        "second",
+        "first",
+      ]);
+    });
+
+    it("plans no writes if a grouped drop includes a thread from another environment", () => {
+      const home = EnvironmentId.make("home");
+      const away = EnvironmentId.make("away");
+      const id = ThreadId.make("same-thread");
+      const source = scopedThreadKey(scopeThreadRef(home, id));
+      const foreign = scopedThreadKey(scopeThreadRef(away, id));
+      expect(
+        planSidebarThreadDrop({
+          environmentId: home,
+          activeKey: source,
+          activeSection: "pinned",
+          target: { section: "pinned", pinnedOrder: [foreign, source], activeOrder: [] },
+          pinnedOrder: [source],
+          pinnedKeysById: new Map([
+            [source, "a"],
+            [foreign, "b"],
+          ]),
+          reorderableKeys: new Set([source, foreign]),
+          activeOrder: [],
+          activeKeysById: new Map(),
+        }),
+      ).toEqual({ kind: "none" });
     });
 
     describe("reordering with cached offline configuration", () => {

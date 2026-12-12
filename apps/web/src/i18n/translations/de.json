@@ -22833,5 +22833,17 @@
   "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
   "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
   "3c0251c48f1b09b1": "Leitfaden öffnen",
-  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden"
+  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
+  "683481e4701bc676": "Group threads by environment",
+  "28b023db9b521509": "Reset environment grouping to default",
+  "73813039b9b395cd": "Show separate sections when the sidebar is set to all environments.",
+  "c6594d7ca18d2c33": [["project"], " · ", ["environment"]],
+  "144c36399c2bc6d0": "Filter by environment",
+  "bbad7f57f042c81d": "Reset environment order to default",
+  "69d29b613fd01405": "Add another environment to change the order.",
+  "a02e254f7b5cd03e": ["Move ", ["environment"], " up"],
+  "ea7fd0b938609f98": ["Move ", ["environment"], " down"],
+  "32ab4226dfd6ccf7": "environment sections sidebar grouping",
+  "fb00ef44350fa8e0": "Environment order",
+  "50c014ad51b99a4a": "environment section order move sort sidebar"
 }

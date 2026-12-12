@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { type CollisionDetection } from "@dnd-kit/core";
 import type { SortingStrategy } from "@dnd-kit/sortable";
+import { EnvironmentId } from "@t3tools/contracts";
 import {
   createSidebarCollisionDetection,
   createSidebarSortingStrategy,
@@ -69,6 +70,14 @@ function preview(
 }
 
 describe("sidebar collision detection", () => {
+  it("does not fall back to a source-environment slot over a foreign row", () => {
+    const detect = createSidebarCollisionDetection(() => true, {
+      items: [thread("source", "active")],
+      environmentId: EnvironmentId.make("source-env"),
+    });
+    expect(detect(collisionArgs())).toEqual([]);
+  });
+
   function collisionArgs(blockedAboveSource = false) {
     const rows = [thread("source", "active"), thread("blocked", "active")];
     const items = [
