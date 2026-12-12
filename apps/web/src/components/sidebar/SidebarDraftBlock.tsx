@@ -115,7 +115,7 @@ export function useDraftTerminalLabels(): ReadonlyMap<string, string> {
   return useTerminalLabelsByThreadKey(environmentIds, wantedThreadKeys);
 }
 
-export function draftTerminalLabel(
+function draftTerminalLabel(
   session: DraftSessionState,
   terminalLabels: ReadonlyMap<string, string>,
 ): string | null {
