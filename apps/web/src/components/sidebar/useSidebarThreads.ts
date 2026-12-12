@@ -77,7 +77,7 @@ interface SidebarThreadPartitionInput {
 }
 
 const NO_DRAGGED_ORDER: readonly string[] = [];
-export const NO_DRAGGED_ORDERS: {
+const NO_DRAGGED_ORDERS: {
   readonly settledOrder: readonly string[];
   readonly activeOrder: readonly string[] | undefined;
 } = { settledOrder: NO_DRAGGED_ORDER, activeOrder: undefined };

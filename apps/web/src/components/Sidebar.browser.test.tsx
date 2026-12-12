@@ -295,11 +295,21 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
       remoteUrl: "https://github.com/example/shared.git",
     },
   };
-  const north = { ...project("Shared"), repositoryIdentity };
+  const north: Project = {
+    id: ProjectId.make("Shared"),
+    environmentId: EnvironmentId.make("grouping-north"),
+    title: "Shared",
+    workspaceRoot: "/projects/shared",
+    repositoryIdentity,
+    defaultModelSelection: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    scripts: [],
+  };
   const south = {
     ...north,
     title: "Southern checkout",
-    environmentId: EnvironmentId.make("south"),
+    environmentId: EnvironmentId.make("grouping-south"),
   };
   const projects = [north, south];
   const threads = projects.map(({ environmentId, id }, index) =>
@@ -347,8 +357,8 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
   );
   await using screen = await render(view("first"));
   const headings = screen.getByTestId("sidebar-environment-toggle");
-  await expect.element(headings.first()).toHaveTextContent(/South/);
-  await expect.element(headings.last()).toHaveTextContent(/Not connected/);
+  await expect.element(headings.first().getByText("South", { exact: true })).toBeVisible();
+  await expect.element(headings.last().getByText("Not connected", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Shared north thread", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Shared south thread", { exact: true })).toBeVisible();
   await screen.getByRole("combobox", { name: /^Projects/ }).click();
@@ -416,7 +426,9 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
   await screen.getByRole("button", { name: "Filter by environment" }).click();
   await page.getByRole("menuitemradio", { name: "South" }).click();
   await expect.element(results.getByRole("option")).toHaveLength(1);
-  await expect.element(results.getByRole("option")).toHaveTextContent("Shared south thread");
+  await expect
+    .element(results.getByRole("option").getByText("Shared south thread", { exact: true }))
+    .toBeVisible();
 });
 
 describe("sidebar render isolation", () => {
