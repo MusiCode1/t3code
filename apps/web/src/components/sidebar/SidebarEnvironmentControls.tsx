@@ -77,9 +77,11 @@ export function SidebarEnvironmentSelector(props: {
             )
           }
         >
-          <MenuRadioItem value="">{all}</MenuRadioItem>
+          <MenuRadioItem value="" closeOnClick>
+            {all}
+          </MenuRadioItem>
           {props.environments.map(({ environmentId, label }) => (
-            <MenuRadioItem key={environmentId} value={environmentId}>
+            <MenuRadioItem key={environmentId} value={environmentId} closeOnClick>
               <bdi className="truncate">{label}</bdi>
             </MenuRadioItem>
           ))}
