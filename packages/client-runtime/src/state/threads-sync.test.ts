@@ -1,4 +1,3 @@
-import { onThreadApplication, type ThreadApplication } from "./threadApplications.ts";
 import {
   EnvironmentAuthorizationError,
   CommandId,
@@ -62,6 +61,8 @@ import * as ThreadHistoryController from "./threadHistoryController.ts";
 import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
   makeEnvironmentThreadState,
+  onThreadApplication,
+  type ThreadApplication,
   type EnvironmentThreadState,
   type ThreadSnapshotLoadResult,
 } from "./threads.ts";
