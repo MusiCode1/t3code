@@ -296,7 +296,11 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
     },
   };
   const north = { ...project("Shared"), repositoryIdentity };
-  const south = { ...north, environmentId: EnvironmentId.make("south") };
+  const south = {
+    ...north,
+    title: "Southern checkout",
+    environmentId: EnvironmentId.make("south"),
+  };
   const projects = [north, south];
   const threads = projects.map(({ environmentId, id }, index) =>
     makeThreadFixture({
@@ -348,8 +352,10 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
   await expect.element(screen.getByText("Shared north thread", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Shared south thread", { exact: true })).toBeVisible();
   await screen.getByRole("button", { name: /^Projects/ }).click();
-  await expect.element(page.getByRole("option", { name: "Shared · North" })).toBeVisible();
-  await expect.element(page.getByRole("option", { name: "Shared · South" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: /Shared.*North/ })).toBeVisible();
+  await expect
+    .element(page.getByRole("option", { name: /Southern checkout.*South/ }))
+    .toBeVisible();
   await userEvent.keyboard("{Escape}");
   using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
   await userEvent.keyboard("{Control>}1{/Control}");
@@ -365,6 +371,17 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
     .element(screen.getByText("Shared south thread", { exact: true }))
     .not.toBeInTheDocument();
 
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    ...Array.from({ length: 51 }, (_, index) =>
+      makeThreadFixture({
+        environmentId: south.environmentId,
+        projectId: south.id,
+        id: ThreadId.make(`matching-${index}`),
+        title: "Shared",
+      }),
+    ),
+    ...threads,
+  ]);
   const search = screen.getByRole("combobox", { name: "Search threads" });
   await userEvent.fill(search, "shared");
   const results = screen.getByRole("listbox", { name: "Thread search results" });
@@ -377,6 +394,7 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
     expect(screen.router!.state.location.pathname).toBe(`/${north.environmentId}/shared-thread`),
   );
 
+  await userEvent.fill(search, "shared south thread");
   await screen.getByRole("button", { name: "Filter by environment" }).click();
   await page.getByRole("menuitemradio", { name: "South" }).click();
   await expect.element(results.getByRole("option")).toHaveLength(1);

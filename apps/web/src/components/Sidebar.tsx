@@ -528,6 +528,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const sidebarEnvironments = useSidebarEnvironments();
   const environmentGrouping = sidebarEnvironments.groupThreads([]);
   const groupedByEnvironment = environmentGrouping.kind === "grouped";
+  const searchableEnvironmentIds =
+    environmentGrouping.kind === "grouped"
+      ? new Set(
+          environmentGrouping.sections
+            .filter((section) => !section.collapsed)
+            .map(({ environment }) => environment.environmentId),
+        )
+      : null;
   const selectedEnvironmentId = sidebarEnvironments.selectedEnvironmentId;
   const persistedProjectScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
   const useScopedGroups = groupedByEnvironment || selectedEnvironmentId !== null;
@@ -866,20 +874,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const stayOnRouteThread = (threadKey: string) =>
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = !useScopedGroups && projectGroupsSpanEnvironments(projectGroups);
-  const scopeLabelCounts = new Map<string, number>();
-  for (const project of pickerGroups) {
-    scopeLabelCounts.set(project.displayName, (scopeLabelCounts.get(project.displayName) ?? 0) + 1);
-  }
+  const sharedProjectRefs = new Set(
+    useScopedGroups
+      ? mixedProjectGroups.flatMap(({ memberProjectRefs }) =>
+          new Set(memberProjectRefs.map(({ environmentId }) => environmentId)).size > 1
+            ? memberProjectRefs.map(
+                ({ environmentId, projectId }) => `${environmentId}:${projectId}`,
+              )
+            : [],
+        )
+      : [],
+  );
   const lookupProjectScopeItems = [
     { value: ADD_PROJECT_SCOPE_ITEM_VALUE, label: gt`Add project` },
     { value: "all", label: gt`All projects` },
     ...pickerGroups.map((project) => {
       const environment = environmentLabelById.get(project.environmentId);
+      const shared = project.memberProjectRefs.some(({ environmentId, projectId }) =>
+        sharedProjectRefs.has(`${environmentId}:${projectId}`),
+      );
+      const projectLabel = `\u2068${project.displayName}\u2069`;
       return {
         value: project.projectKey,
         label:
-          useScopedGroups && environment && (scopeLabelCounts.get(project.displayName) ?? 0) > 1
-            ? gt`${{ project: project.displayName }} · ${{ environment }}`
+          shared && environment
+            ? gt`${{ project: projectLabel }} · ${{ environment: `\u2068${environment}\u2069` }}`
             : project.displayName,
       };
     }),
@@ -916,8 +935,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const searchEnvironments = connectedEnvironmentIds.filter((id) =>
     selectedEnvironmentId !== null
       ? selectedEnvironmentId === id
-      : !groupedByEnvironment ||
-        sidebarEnvironments.orderedEnvironments.some(({ environmentId }) => environmentId === id),
+      : (searchableEnvironmentIds?.has(id) ?? true),
   );
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
@@ -1081,7 +1099,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // environment's list does not sit above another's better matches; rows
   // lock in place once multi-environment responses settle or the user navigates.
   const searchCandidates = isSearchingThreads
-    ? filterSearchableThreads(searchableThreads)
+    ? filterSearchableThreads(
+        searchableEnvironmentIds === null
+          ? searchableThreads
+          : searchableThreads.filter(({ environmentId }) =>
+              searchableEnvironmentIds.has(environmentId),
+            ),
+      )
     : searchableThreads;
   const searchProjectTitleOf = (thread: EnvironmentThreadShell) => {
     const project = projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
@@ -3303,7 +3327,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               </ul>
             </DndContext>
           ) : null}
-          {isSearchingThreads && rankedSearchResults.length === 0 ? (
+          {isSearchingThreads && threadSearchResults.length === 0 ? (
             <p
               role="status"
               className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"

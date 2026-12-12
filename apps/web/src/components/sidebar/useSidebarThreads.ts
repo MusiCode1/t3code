@@ -251,7 +251,8 @@ export function useSidebarThreads(input: {
   const olderShelves = useOlderSettledShelves(
     sectionInputs.map((section) => ({
       ...section,
-      expanded: !input.searching && !section.collapsed && section.settled.expanded,
+      expanded: !section.collapsed && (input.searching || section.settled.expanded),
+      canFetch: !input.searching && !section.collapsed && section.settled.expanded,
     })),
   );
   const listedCounts = new Map<EnvironmentId | null, number>();
