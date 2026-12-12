@@ -1,3 +1,4 @@
+import { DispatchOrigin, dispatchProvenance } from "./dispatchProvenance.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFS from "node:fs";
@@ -255,5 +256,40 @@ it.effect("a queued /logout edit without provider management must keep an attach
     ]);
     expect(captured[1]).not.toHaveProperty("attachments");
     expect(captured[2]).not.toHaveProperty("attachments");
+  }).pipe(Effect.provide(layerIntakeTest)),
+);
+
+it.effect("binds fresh dispatch proof at intake instead of accepting a wire claim", () =>
+  Effect.gen(function* () {
+    const command: Extract<OrchestrationV2Command, { type: "message.dispatch" }> = {
+      type: "message.dispatch",
+      commandId: CommandId.make("intake:origin"),
+      threadId: ThreadId.make("intake:origin"),
+      messageId: MessageId.make("intake:origin"),
+      text: "New work from another client",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "web",
+    };
+    let classified: ReturnType<typeof dispatchProvenance> | undefined;
+    yield* dispatchCommand(command).pipe(
+      Effect.provide(
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          dispatch: (received) =>
+            Effect.gen(function* () {
+              if (received.type === "message.dispatch")
+                classified = dispatchProvenance(received, yield* DispatchOrigin);
+              return { sequence: 1, storedEvents: [] };
+            }),
+        }),
+      ),
+    );
+    expect(classified).toEqual({
+      commandId: command.commandId,
+      messageId: command.messageId,
+      kind: "fresh",
+    });
+    expect(yield* DispatchOrigin).toBeUndefined();
   }).pipe(Effect.provide(layerIntakeTest)),
 );

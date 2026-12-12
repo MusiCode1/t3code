@@ -1,3 +1,4 @@
+import { withDispatchOrigin } from "./dispatchProvenance.ts";
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
 import { appendUserInputAttachmentPaths } from "../provider/userInputAttachments.ts";
 import {
@@ -264,6 +265,9 @@ export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(
         : {}),
     })
     .pipe(
+      command.type === "message.dispatch"
+        ? withDispatchOrigin(command, "fresh")
+        : (effect) => effect,
       Effect.tap((result) =>
         releaseUnusedClaims(
           claimed.claimedPaths,

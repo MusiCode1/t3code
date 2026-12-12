@@ -1046,6 +1046,9 @@ function preserveRunRecordedFields(
       : {}),
     // Only a submission sets the output; a lifecycle write carries it as it was when read.
     ...(current.output !== undefined ? { output: current.output } : {}),
+    ...(current.dispatchProvenance === undefined
+      ? {}
+      : { dispatchProvenance: current.dispatchProvenance }),
   };
 }
 
@@ -2525,13 +2528,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       END
     `;
     // Only a submission sets the output; a lifecycle write carries it as it was when read.
-    const keepRecordedRunOutput = (payload: Statement.Fragment) => sql`
+    const keepRecordedRunValue = (payload: Statement.Fragment, path: string) => sql`
       CASE
-        WHEN json_type(orchestration_v2_projection_runs.payload_json, '$.output') IS NOT NULL
+        WHEN json_type(orchestration_v2_projection_runs.payload_json, ${path}) IS NOT NULL
         THEN json_set(
           ${payload},
-          '$.output',
-          json_extract(orchestration_v2_projection_runs.payload_json, '$.output')
+          ${path},
+          json_extract(orchestration_v2_projection_runs.payload_json, ${path})
         )
         ELSE ${payload}
       END
@@ -2769,14 +2772,18 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 status = excluded.status,
                 requested_at = excluded.requested_at,
                 completed_at = excluded.completed_at,
-                payload_json = ${keepRecordedRunOutput(
-                  keepRecordedRunField(
+                payload_json = ${keepRecordedRunValue(
+                  keepRecordedRunValue(
                     keepRecordedRunField(
-                      keepRecordedRunField(sql`excluded.payload_json`, "$.delegatedCompletion"),
-                      "$.restartCancelledBackgroundWork",
+                      keepRecordedRunField(
+                        keepRecordedRunField(sql`excluded.payload_json`, "$.delegatedCompletion"),
+                        "$.restartCancelledBackgroundWork",
+                      ),
+                      "$.explicitQueue",
                     ),
-                    "$.explicitQueue",
+                    "$.output",
                   ),
+                  "$.dispatchProvenance",
                 )}
             `;
               break;

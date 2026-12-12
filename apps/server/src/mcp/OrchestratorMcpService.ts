@@ -1,3 +1,4 @@
+import { withDispatchOrigin } from "../orchestration-v2/dispatchProvenance.ts";
 import {
   CommandId,
   ProviderDriverKind,
@@ -3630,6 +3631,19 @@ const make = Effect.gen(function* () {
                     dispatchMode: { type: "start_immediately" },
                   })
                   .pipe(
+                    withDispatchOrigin(
+                      {
+                        commandId: stableCommandId({
+                          scope,
+                          requestKey: key,
+                          operation: "dispatch-thread",
+                          index,
+                        }),
+                        threadId,
+                        messageId: initialMessage.messageId,
+                      },
+                      "fresh",
+                    ),
                     Effect.provideService(DispatchModeLimit, {
                       runtimeMode: currentParent.runtimeMode,
                       interactionMode: currentParent.interactionMode,

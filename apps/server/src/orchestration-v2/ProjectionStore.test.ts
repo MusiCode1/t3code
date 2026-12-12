@@ -2,6 +2,7 @@ import * as NodeSqlite from "node:sqlite";
 
 import { assert, it, vi } from "@effect/vitest";
 import {
+  OrchestrationV2RunJson,
   EnvironmentId,
   EventId,
   CommandId,
@@ -7438,7 +7439,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         lastVisitedAt: null,
         deletedAt: null,
       };
+      const provenance = {
+        commandId: CommandId.make("dispatch:projection"),
+        messageId: MessageId.make("message:projection-delegated-completion"),
+        kind: "continuation" as const,
+      };
       const run = {
+        dispatchProvenance: provenance,
         id: runId,
         threadId,
         ordinal: 1,
@@ -7529,7 +7536,11 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       });
 
       // Lifecycle writers hold the run as it was when the turn started.
-      const { delegatedCompletion: _delegatedCompletion, ...staleRun } = run;
+      const {
+        delegatedCompletion: _delegatedCompletion,
+        dispatchProvenance: _dispatchProvenance,
+        ...staleRun
+      } = run;
       const { completionDelivery: _completionDelivery, ...staleTask } = task;
       yield* projectionStore.apply({
         id: EventId.make("event:projection-delegated-completion:stale-run"),
@@ -7567,6 +7578,26 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const projection = yield* projectionStore.getThreadProjection(threadId);
       assert.deepEqual(projection.runs[0]?.delegatedCompletion, run.delegatedCompletion);
       assert.deepEqual(projection.runs[0]?.output, output);
+      assert.deepEqual(projection.runs[0]?.dispatchProvenance, provenance);
+      const codec = Schema.fromJsonString(OrchestrationV2RunJson);
+      const encode = Schema.encodeEffect(codec);
+      const decode = Schema.decodeUnknownEffect(codec);
+      const recordedJson = yield* encode(projection.runs[0]!);
+      assert.deepEqual((yield* decode(recordedJson)).dispatchProvenance, provenance);
+      const legacyJson = yield* encode(staleRun);
+      assert.isUndefined((yield* decode(legacyJson)).dispatchProvenance);
+      const replayed = ProjectionStore.applyToProjection(
+        { ...projection, runs: [run] },
+        {
+          id: EventId.make("event:stale-provenance"),
+          type: "run.updated",
+          threadId,
+          occurredAt: later,
+          payload: { ...staleRun, dispatchProvenance: { ...provenance, kind: "fresh" } },
+        },
+      );
+      assert.deepEqual(replayed?.runs[0]?.dispatchProvenance, provenance);
+
       assert.deepEqual(projection.subagents[0]?.completionDelivery, task.completionDelivery);
       assert.deepEqual(
         (yield* projectionStore.getThreadRecords(threadId, ["subagents"], {

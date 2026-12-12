@@ -1,3 +1,4 @@
+import { withDispatchOrigin } from "./dispatchProvenance.ts";
 import {
   CommandId,
   EventId,
@@ -259,6 +260,14 @@ const make = Effect.gen(function* () {
             creationSource: "mcp",
           })
           .pipe(
+            withDispatchOrigin(
+              {
+                commandId: CommandId.make(`command:thread-import:${threadId}:continue`),
+                threadId,
+                messageId: threadMoveMessageId(threadId),
+              },
+              "import",
+            ),
             // The user there may have raised the thread's modes since it was imported.
             Effect.provideService(DispatchModeLimit, {
               runtimeMode: input.runtimeMode,

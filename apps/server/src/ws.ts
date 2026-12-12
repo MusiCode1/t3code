@@ -2076,6 +2076,7 @@ export const layerWsRpc = (
           shellOlderSettled: true,
           threadResumeCompletionMarker: true,
           threadSnapshotPagination: true,
+          runDispatchProvenance: true,
           threadFind: true,
           threadFindProgressive: true,
           secretProviderSettings: true,

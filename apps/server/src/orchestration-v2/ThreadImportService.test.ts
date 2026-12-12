@@ -1,3 +1,4 @@
+import { DispatchOrigin, dispatchProvenance } from "./dispatchProvenance.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
@@ -68,7 +69,12 @@ const layerFor = (dispatched: Ref.Ref<ReadonlyArray<CommandId>>, rejectContinuat
           return Layer.mock(ThreadManagement.ThreadManagementService)({
             getThreadShell: (threadId) => projections.getThreadShell(threadId).pipe(Effect.orDie),
             dispatch: (command) =>
-              Ref.update(dispatched, (seen) => [...seen, command.commandId]).pipe(
+              Effect.gen(function* () {
+                if (command.type === "message.dispatch") {
+                  assert.equal(dispatchProvenance(command, yield* DispatchOrigin).kind, "import");
+                }
+                return yield* Ref.update(dispatched, (seen) => [...seen, command.commandId]);
+              }).pipe(
                 Effect.andThen(
                   rejectContinuation
                     ? Effect.fail(
