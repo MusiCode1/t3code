@@ -1,3 +1,4 @@
+import { withDispatchOrigin } from "./dispatchProvenance.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
@@ -1682,6 +1683,10 @@ const make = Effect.gen(function* () {
                 creationSource: input.creationSource,
               })
               .pipe(
+                withDispatchOrigin(
+                  { commandId: messageCommandId, threadId, messageId: initialMessage.messageId },
+                  input.importedNativeThread === undefined ? "fresh" : "import",
+                ),
                 // An agent's launch can land on a thread that a replay, or a concurrent
                 // launch with the same key, created with broader modes. The orchestrator
                 // refuses the message under the thread's lock; the user's own clients

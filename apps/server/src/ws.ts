@@ -1093,9 +1093,9 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
           ),
         );
 
-    const completionMarker =
+    const completionMarker = (sequence: number) =>
       input.requestCompletionMarker === true
-        ? Stream.make({ kind: "synchronized" as const })
+        ? Stream.make({ kind: "synchronized" as const, sequence })
         : Stream.empty;
 
     const snapshotThenLive = Effect.fn("ws.orchestrationV2.threadSnapshotThenLive")(function* () {
@@ -1135,7 +1135,7 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
             };
           })();
       return rpcInitialItems([snapshotItem]).pipe(
-        Stream.concat(completionMarker),
+        Stream.concat(completionMarker(snapshotSequence)),
         Stream.concat(eventStreamFrom(snapshotSequence)),
         withLiveDedupe,
       );
@@ -1241,7 +1241,7 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
         return yield* snapshotThenLive();
       }
       return rpcInitialItems(replay).pipe(
-        Stream.concat(completionMarker),
+        Stream.concat(completionMarker(highWater)),
         Stream.concat(eventStreamFrom(highWater)),
         withLiveDedupe,
       );
@@ -2085,6 +2085,7 @@ export const layerWsRpc = (
           shellOlderSettled: true,
           threadResumeCompletionMarker: true,
           threadSnapshotPagination: true,
+          runDispatchProvenance: true,
           threadFind: true,
           threadFindProgressive: true,
           secretProviderSettings: true,

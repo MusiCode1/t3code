@@ -35,6 +35,11 @@ export {
 } from "./environment.ts";
 export { openSpeechStream } from "./stream.ts";
 export {
+  getCloudTtsConfiguration,
+  synthesizeCloudTts,
+  updateCloudTtsConfiguration,
+} from "./cloudTts.ts";
+export {
   VoiceTranscriptionError,
   throwIfVoiceTranscriptionAborted,
   type PreparedVoiceTranscription,

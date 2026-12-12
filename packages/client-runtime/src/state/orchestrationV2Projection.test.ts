@@ -6,6 +6,7 @@ import {
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
+  CommandId,
   MessageId,
   ProjectId,
   ProviderInstanceId,
@@ -355,8 +356,13 @@ describe("applyOrchestrationV2ProjectionEvent", () => {
         runItem("item-steer-user", steerRunId, 3_000_001),
         runItem("item-steer-reply", steerRunId, 3_000_002),
       ];
+      const dispatchProvenance = {
+        commandId: CommandId.make("queued-dispatch"),
+        messageId: queuedRun.userMessageId,
+        kind: "continuation" as const,
+      };
       let projection: OrchestrationV2ThreadProjection | null = windowOf(
-        [run, queuedRun, steerRun],
+        [run, { ...queuedRun, dispatchProvenance }, steerRun],
         steerItems,
       );
       let latestLocalTurnOrdinal = 3_000_002;
@@ -383,6 +389,9 @@ describe("applyOrchestrationV2ProjectionEvent", () => {
         ...steerItems.map((item) => item.id),
       ]);
       expect(projection?.turnItems.map((item) => item.id)).toContain(queuedReply.id);
+      expect(projection?.runs.find((run) => run.id === queuedRunId)?.dispatchProvenance).toEqual(
+        dispatchProvenance,
+      );
     });
 
     it("keeps a running run's item when the window starts after its earlier items", () => {

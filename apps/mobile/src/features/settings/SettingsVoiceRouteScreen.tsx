@@ -39,6 +39,7 @@ import {
 } from "../voice-input/voiceDestination";
 import { LocalModelChoice } from "./VoiceModelSection";
 import { CloudVoiceChoice } from "./CloudVoiceSection";
+import { CloudTtsSection } from "./CloudTtsSection";
 import type { VoiceGrant } from "../voice-input/voiceGrantStorage";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -341,6 +342,9 @@ export function SettingsVoiceRouteScreen() {
         ) : null}
         {!grant && transcriber === null ? (
           <Text className="px-2 text-sm text-foreground-muted">{m(UNAVAILABLE_EXPLANATION)}</Text>
+        ) : null}
+        {Platform.OS === "android" ? (
+          <CloudTtsSection environments={environments} isReady={isReady} />
         ) : null}
         {permission === "ask" || permission === "denied" ? (
           <>

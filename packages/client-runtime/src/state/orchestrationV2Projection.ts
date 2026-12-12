@@ -361,7 +361,11 @@ export function applyOrchestrationV2ProjectionEvent(
         event.payload.output === undefined && known?.output !== undefined
           ? { ...event.payload, output: known.output }
           : event.payload;
-      const next = { ...base, runs: upsertEntity(base.runs, run) };
+      const recordedRun =
+        known?.dispatchProvenance === undefined
+          ? run
+          : { ...run, dispatchProvenance: known.dispatchProvenance };
+      const next = { ...base, runs: upsertEntity(base.runs, recordedRun) };
       const visible = { ...next, visibleTurnItems: activeVisibleTurnItems(next) };
       const wasQueued = known?.status === "queued";
       return wasQueued && event.payload.status !== "queued"

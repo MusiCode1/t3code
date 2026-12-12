@@ -1,3 +1,10 @@
+import {
+  makeThreadApplicationPublisher,
+  eventApplicationFacts,
+  snapshotApplicationFacts,
+  turnItemApplicationFact,
+  type ThreadApplicationFact,
+} from "./threadApplications.ts";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import {
@@ -313,6 +320,22 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
   const canLoadHistory = Option.isSome(httpClient) && Option.isSome(historyController);
   const acceptsBoundedSocketSnapshots = yield* Ref.make(canLoadHistory);
   const lastSequence = yield* SubscriptionRef.make(initialSequence);
+  const applications = makeThreadApplicationPublisher({ environmentId, threadId }, initialSequence);
+  yield* Effect.addFinalizer(() => Effect.sync(() => applications.close()));
+  let applicationSynchronized = false;
+  const publishProgress = Effect.gen(function* () {
+    const current = yield* SubscriptionRef.get(state);
+    applications.progress(
+      yield* SubscriptionRef.get(lastSequence),
+      applicationSynchronized,
+      Option.isSome(current.data) && current.status !== "deleted" && Option.isNone(current.error),
+    );
+  });
+  const stopApplicationSync = Effect.gen(function* () {
+    applicationSynchronized = false;
+    yield* publishProgress;
+  });
+
   let committed: ThreadResumeSnapshot = {
     state: initialState,
     sequence: initialSequence,
@@ -432,7 +455,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           status: "synchronizing" as const,
           error: Option.none(),
         },
-  );
+  ).pipe(Effect.andThen(stopApplicationSync));
   const setReady = SubscriptionRef.update(state, (current) =>
     current.status === "live" || current.status === "deleted" || Option.isSome(current.error)
       ? current
@@ -443,6 +466,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
         },
   );
   const setDisconnected = Effect.gen(function* () {
+    yield* stopApplicationSync;
     yield* Ref.set(awaitingCompletion, false);
     yield* SubscriptionRef.update(state, (current) => ({
       ...current,
@@ -451,6 +475,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
   });
   const setStreamError = (message: string) =>
     Ref.set(awaitingCompletion, false).pipe(
+      Effect.andThen(stopApplicationSync),
       Effect.andThen(
         SubscriptionRef.update(state, (current) => ({
           ...current,
@@ -459,6 +484,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           error: Option.some(message),
         })),
       ),
+      Effect.andThen(publishProgress),
     );
 
   const setThread = Effect.fn("EnvironmentThreadState.setThread")(function* (
@@ -526,6 +552,8 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
       history: EMPTY_THREAD_HISTORY_META,
       sequence: yield* SubscriptionRef.get(lastSequence),
     });
+    applicationSynchronized = false;
+    yield* publishProgress;
     yield* remember;
     if (resumeCache !== undefined && resumeCache.owner !== owner) return;
     yield* cache.removeThread(environmentId, threadId).pipe(
@@ -572,8 +600,11 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
       );
     }
     if (sequence === appliedSequence) return;
-    yield* SubscriptionRef.set(lastSequence, sequence);
-    if (fresh.length === 0) return;
+    if (fresh.length === 0) {
+      yield* SubscriptionRef.set(lastSequence, sequence);
+      yield* publishProgress;
+      return;
+    }
 
     if (live) {
       const receivedAtMs = yield* Clock.currentTimeMillis;
@@ -650,6 +681,9 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
       return [{ _tag: "applied", projection: next, history: updated.history }, updated];
     };
 
+    const appliedFacts: Array<{ sequence: number; facts: ReadonlyArray<ThreadApplicationFact> }> =
+      [];
+    const observed = applications.observed;
     const result = yield* SubscriptionRef.modify(
       state,
       (current): readonly [EventApplyResult, EnvironmentThreadState] => {
@@ -657,6 +691,12 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
         for (const item of fresh) {
           const [applied, next] = applyEvent(current, item);
           current = next;
+          if (observed && applied._tag === "applied") {
+            appliedFacts.push({
+              sequence: item.sequence,
+              facts: eventApplicationFacts(item.event, applied.projection),
+            });
+          }
           if (applied._tag !== "noop") result = applied;
           if (applied._tag === "delete") break;
         }
@@ -665,11 +705,16 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
       },
     );
 
+    yield* SubscriptionRef.set(lastSequence, sequence);
     if (result._tag === "delete") {
       httpMisses = 0;
       yield* setDeleted();
       return;
     }
+    for (const application of appliedFacts) {
+      applications.applied(live ? "live" : "catch-up", application.sequence, application.facts);
+    }
+    yield* publishProgress;
     if (result._tag === "applied" && shouldPersistThread(result.projection, result.history)) {
       const snapshotSequence = yield* SubscriptionRef.get(lastSequence);
       yield* queuePersist(
@@ -687,6 +732,13 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     item: OrchestrationV2ThreadStreamItem,
   ) {
     if (item.kind === "synchronized") {
+      const throughSequence = item.sequence;
+      if (throughSequence !== undefined) {
+        yield* SubscriptionRef.update(lastSequence, (sequence) =>
+          Math.max(sequence, throughSequence),
+        );
+      }
+      applicationSynchronized = true;
       yield* Ref.set(awaitingCompletion, false);
       yield* SubscriptionRef.updateSome(state, (current) =>
         Option.isSome(current.data) &&
@@ -696,6 +748,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           ? Option.some({ ...current, status: "live" as const })
           : Option.none(),
       );
+      yield* publishProgress;
       return;
     }
 
@@ -713,6 +766,13 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           ? { history: historyMetaFromSnapshot({ ...item, projection }) }
           : { resetHistory: true },
       );
+      if (applications.observed)
+        applications.applied(
+          "socket-snapshot",
+          item.snapshotSequence,
+          snapshotApplicationFacts(projection),
+        );
+      yield* publishProgress;
       return;
     }
 
@@ -725,9 +785,10 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
   let attempt: unknown;
   let catchUp: OrchestrationV2ThreadStreamItem[] = [];
   const startAttempt = applyLock.withPermits(1)(
-    Effect.sync(() => {
+    Effect.gen(function* () {
       attempt = undefined;
       catchUp = [];
+      yield* stopApplicationSync;
     }),
   );
   // Keep this per-batch streaming path untraced for the same reason as applyEventsLocked.
@@ -909,6 +970,10 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           continue;
         }
         const pages = held.splice(0);
+        const pageApplications: Array<{
+          sequence: number;
+          facts: ReadonlyArray<ThreadApplicationFact>;
+        }> = [];
         const waiting = yield* Ref.get(awaitingCompletion);
         const result = yield* applyLock.withPermits(1)(
           SubscriptionRef.modify(
@@ -952,6 +1017,17 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
                   ),
                   entry.subagents,
                 );
+                if (applications.observed) {
+                  const facts = entry.items.flatMap((incoming) => {
+                    const row = projection.visibleTurnItems.find(
+                      (row) =>
+                        row.sourceThreadId === incoming.sourceThreadId &&
+                        row.sourceItemId === incoming.sourceItemId,
+                    );
+                    return row === undefined ? [] : [turnItemApplicationFact(row)];
+                  });
+                  pageApplications.push({ sequence: entry.snapshotSequence, facts });
+                }
                 pageCursor = entry.nextCursor ?? pageCursor;
               }
               return [
@@ -964,6 +1040,14 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
                 },
               ];
             },
+          ).pipe(
+            Effect.tap((result) =>
+              Effect.sync(() => {
+                if (result._tag !== "loaded") return;
+                for (const application of pageApplications)
+                  applications.applied("page", application.sequence, application.facts);
+              }),
+            ),
           ),
         );
         if (result._tag !== "loaded") return result;
@@ -1189,6 +1273,13 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
                       ? historyMetaFromSnapshot({ ...httpResult.snapshot, ...httpResult.history })
                       : EMPTY_THREAD_HISTORY_META;
                   yield* setThread(httpResult.snapshot.projection, { history });
+                  if (applications.observed)
+                    applications.applied(
+                      "http-snapshot",
+                      httpResult.snapshot.snapshotSequence,
+                      snapshotApplicationFacts(httpResult.snapshot.projection),
+                    );
+                  yield* publishProgress;
                   yield* remember;
                 }),
               );
@@ -1383,3 +1474,10 @@ export * from "./olderSettledThreads.ts";
 export * from "./threadShell.ts";
 export * from "./threadState.ts";
 export * from "./threadTagFilter.ts";
+
+export {
+  onThreadApplication,
+  type ThreadApplication,
+  type ThreadApplicationFact,
+  type ThreadApplicationSource,
+} from "./threadApplications.ts";

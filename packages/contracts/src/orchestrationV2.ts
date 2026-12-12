@@ -892,6 +892,13 @@ export const OrchestrationV2RunOutput = Schema.Struct({
 });
 export type OrchestrationV2RunOutput = typeof OrchestrationV2RunOutput.Type;
 
+export const OrchestrationV2DispatchProvenance = Schema.Struct({
+  commandId: CommandId,
+  messageId: MessageId,
+  kind: Schema.Literals(["fresh", "continuation", "import", "restore", "unknown"]),
+});
+export type OrchestrationV2DispatchProvenance = typeof OrchestrationV2DispatchProvenance.Type;
+
 export const OrchestrationV2Run = Schema.Struct({
   id: RunId,
   threadId: ThreadId,
@@ -900,6 +907,8 @@ export const OrchestrationV2Run = Schema.Struct({
   modelSelection: ModelSelection,
   providerThreadId: Schema.NullOr(ProviderThreadId),
   userMessageId: MessageId,
+  /** Server-owned dispatch origin, fixed at creation. Legacy runs have no proof. */
+  dispatchProvenance: Schema.optional(OrchestrationV2DispatchProvenance),
   rootNodeId: Schema.NullOr(NodeId),
   activeAttemptId: Schema.NullOr(RunAttemptId),
   status: OrchestrationV2RunStatus,
@@ -4657,6 +4666,8 @@ export const OrchestrationV2ThreadStreamItem = withRecordIdTable(
   Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("synchronized"),
+      /** Replay covered this boundary even if the server skipped unknown stored event types. */
+      sequence: Schema.optionalKey(NonNegativeInt),
     }),
     Schema.Struct({
       kind: Schema.Literal("snapshot"),

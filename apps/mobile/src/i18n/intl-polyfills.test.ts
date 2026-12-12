@@ -10,11 +10,12 @@ const native = {
   toLocaleTimeString: Date.prototype.toLocaleTimeString,
   displayNames: Object.getOwnPropertyDescriptor(Intl, "DisplayNames"),
   pluralRules: Object.getOwnPropertyDescriptor(Intl, "PluralRules"),
+  segmenter: Object.getOwnPropertyDescriptor(Intl, "Segmenter"),
 };
 const timeZone = process.env.TZ;
 
 function restoreIntlProperty(
-  key: "DisplayNames" | "PluralRules",
+  key: "DisplayNames" | "PluralRules" | "Segmenter",
   descriptor: PropertyDescriptor | undefined,
 ) {
   if (descriptor) Object.defineProperty(Intl, key, descriptor);
@@ -32,6 +33,8 @@ describe("intl-polyfills", () => {
     Date.prototype.toLocaleTimeString = native.toLocaleTimeString;
     restoreIntlProperty("DisplayNames", native.displayNames);
     restoreIntlProperty("PluralRules", native.pluralRules);
+    restoreIntlProperty("Segmenter", native.segmenter);
+    vi.resetModules();
     if (timeZone === undefined) delete process.env.TZ;
     else process.env.TZ = timeZone;
   });
@@ -48,6 +51,69 @@ describe("intl-polyfills", () => {
     expect((Intl.PluralRules as { polyfilled?: boolean }).polyfilled).toBe(true);
     expect(new Intl.DisplayNames(["en"], { type: "language" }).of("fr")).toBe("French");
     expect(new Intl.PluralRules("pl").select(2)).toBe("few");
+  });
+
+  it("preserves native Segmenter without evaluating the fallback", () => {
+    const require = NodeModule.createRequire(import.meta.url);
+    expect(Intl.Segmenter).toBe(native.segmenter?.value);
+    expect(require.cache[require.resolve("@formatjs/intl-segmenter/polyfill.js")]).toBeUndefined();
+  });
+
+  it("can read Hebrew immediately after bootstrapping without Segmenter and flushes once", async () => {
+    const require = NodeModule.createRequire(import.meta.url);
+    const polyfillPath = require.resolve("@formatjs/intl-segmenter/polyfill.js");
+    const cached = require.cache[polyfillPath];
+    const descriptor = Object.getOwnPropertyDescriptor(Intl, "Segmenter");
+    try {
+      Reflect.deleteProperty(Intl, "Segmenter");
+      delete require.cache[polyfillPath];
+      vi.resetModules();
+      await import("./intl-polyfills");
+      expect(typeof Intl.Segmenter).toBe("function");
+      expect(require.cache[polyfillPath]).toBeDefined();
+      const { createReadAloudTextProcessor } = await import("../features/read-aloud/readAloudText");
+      const processor = createReadAloudTextProcessor({
+        locale: "he",
+        labels: {
+          codeBlock: "קוד",
+          codeBlockWithLang: (lang: string) => `קוד ${lang}`,
+          image: "תמונה",
+          link: "קישור",
+        },
+      });
+      const text =
+        "שָׁלוֹם עוֹלָם. הוא אמר ״שלום״ וגם ד״ר לוי הגיע. המחיר 3.14 שקלים! \u200fעברית ו-English ביחד 👨‍👩‍👧‍👦. סוף בלי נקודה";
+      const emitted: string[] = [];
+      let previousEnd = 0;
+      let segmentIndex = 0;
+      const update = (prefix: string, completed: boolean) => {
+        const result = processor.update({ itemId: "hebrew", text: prefix, completed });
+        if (result.kind !== "segments") throw new Error("Expected segments");
+        for (const segment of result.segments) {
+          expect(segment.range.start).toBe(previousEnd);
+          expect(segment.order.segmentIndex).toBe(segmentIndex++);
+          previousEnd = segment.range.end;
+          emitted.push(segment.text);
+        }
+        return result.segments;
+      };
+      let prefix = "";
+      for (const token of text.split(/(?<= )/)) {
+        prefix += token;
+        update(prefix, false);
+      }
+      expect(update(text, true).length).toBeGreaterThan(0);
+      expect(update(text, true)).toEqual([]);
+      const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
+      expect(normalize(emitted.join(" "))).toBe(normalize(text.replace(/\u200f/g, "")));
+      expect(emitted.join(" ")).toContain("3.14");
+      expect(emitted.join(" ")).toContain("👨‍👩‍👧‍👦");
+    } finally {
+      restoreIntlProperty("Segmenter", descriptor);
+      if (cached) require.cache[polyfillPath] = cached;
+      else delete require.cache[polyfillPath];
+      vi.resetModules();
+    }
   });
 
   it("follows a device time zone change", () => {

@@ -24,6 +24,10 @@ import "@formatjs/intl-pluralrules/locale-data/ar";
 import "@formatjs/intl-pluralrules/locale-data/fa";
 import { Platform } from "react-native";
 
+if (typeof Intl.Segmenter === "undefined") {
+  require("@formatjs/intl-segmenter/polyfill.js");
+}
+
 // The plural polyfill runs decimal arithmetic on every select: the markdown view asks for 101
 // counts per message it mounts (~100 ms opening a long thread) and plural messages ask per render.
 // A category depends only on the rules' resolved options and the number.

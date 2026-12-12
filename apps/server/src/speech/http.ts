@@ -9,7 +9,6 @@ import {
   type EnvironmentSpeechModels,
   EnvironmentVoiceBodyLimit,
   requiredScopesForServerSettingsPatch,
-  SPEECH_MAX_OPTIONS_BYTES,
   TextGenerationError,
 } from "@t3tools/contracts";
 import * as ByteSize from "effect/ByteSize";
@@ -30,20 +29,20 @@ import {
 import * as SpeechPostProcessing from "./postProcessing.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as SpeechService from "./SpeechService.ts";
+import { MAX_VOICE_HTTP_BODY_BYTES } from "./bodyLimit.ts";
 
-const MAX_TRANSCRIBE_BODY_BYTES = SpeechService.MAX_SPEECH_BYTES + SPEECH_MAX_OPTIONS_BYTES + 4;
 const parseAudio = Option.liftThrowable(decodeSpeechPcmRequest);
 const isTextGenerationError = Schema.is(TextGenerationError);
 
 const bodyLimit = Layer.succeed(EnvironmentVoiceBodyLimit, (effect) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    if (Number(request.headers["content-length"]) > MAX_TRANSCRIBE_BODY_BYTES)
+    if (Number(request.headers["content-length"]) > MAX_VOICE_HTTP_BODY_BYTES)
       return yield* failEnvironmentInvalidRequest("invalid_audio");
     return yield* effect.pipe(
       Effect.provideService(
         HttpServerRequest.MaxBodySize,
-        ByteSize.bytes(MAX_TRANSCRIBE_BODY_BYTES),
+        ByteSize.bytes(MAX_VOICE_HTTP_BODY_BYTES),
       ),
     );
   }),

@@ -135,10 +135,12 @@
         "src/features/browser/preview-stream.browser.ts!",
       ],
       // Fonts are configured as asset paths; Expo autolinks the native packages.
+      // Voice-kit is linked before the read-aloud consumer lands.
       "ignoreDependencies": [
         "@expo-google-fonts/dm-sans",
         "@t3tools/mobile-review-diff-native",
         "@t3tools/mobile-terminal-native",
+        "@t3tools/voice-kit",
       ],
     },
     "apps/mobile/modules/t3-highlights": {
@@ -169,6 +171,10 @@
     "packages/*": {
       // These workspace packages are private to this monorepo.
       "includeEntryExports": true,
+    },
+    "packages/voice-kit": {
+      "entry": ["src/**/*.ts"],
+      "includeEntryExports": false,
     },
     "packages/effect-acp": {
       "includeEntryExports": true,

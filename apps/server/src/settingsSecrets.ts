@@ -2,6 +2,7 @@ import {
   AntigravitySettings,
   ClaudeSettings,
   CloudSpeechCredentials,
+  CloudTtsSettings,
   CodexSettings,
   EasDeviceHostConfig,
   type ProviderInstanceConfig,
@@ -43,6 +44,7 @@ const providerSecretFields = new Map([
 const usageLimitSecretFields = secretSettingsFields(UsageLimitSourceConfig);
 const textGeneratorSecretFields = secretSettingsFields(TextGeneratorConfig);
 const voiceSecretFields = secretSettingsFields(CloudSpeechCredentials);
+const ttsSecretFields = secretSettingsFields(CloudTtsSettings);
 const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
 const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
@@ -248,6 +250,11 @@ function mapSecretFieldGroups(
       voiceSecretFields,
       (provider) => `voice-cloud-${provider}`,
     ) as ServerSettings["cloudSpeechCredentials"],
+    cloudTts: mapFields(
+      settings.cloudTts,
+      ttsSecretFields,
+      () => "voice-cloud-tts-elevenlabs",
+    ) as ServerSettings["cloudTts"],
     providerInstances,
     sourceControlHosts,
     usageLimitSources,

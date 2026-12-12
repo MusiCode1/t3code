@@ -26,14 +26,15 @@ import { VoiceTranscriptionError } from "./transcription.ts";
 
 const INFERENCE_OR_DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
 const isCloudSpeechError = Schema.is(CloudSpeechError);
-type EnvironmentApiClient<G extends "voice" | "auth"> = Effect.Success<
+type VoiceEnvironmentGroup = "voice" | "auth" | "cloudTts";
+type EnvironmentApiClient<G extends VoiceEnvironmentGroup> = Effect.Success<
   ReturnType<typeof makeEnvironmentHttpApiGroupClient<G>>
 >;
 
 const request = Effect.fn("clientRuntime.voiceInput.environmentRequest")(function* <
   A,
   E,
-  G extends "voice" | "auth",
+  G extends VoiceEnvironmentGroup,
 >(input: {
   readonly group: G;
   readonly prepared: PreparedConnection;
@@ -62,6 +63,8 @@ const request = Effect.fn("clientRuntime.voiceInput.environmentRequest")(functio
       Effect.suspend(() => (input.canSend?.() === false ? Effect.interrupt : input.run(args))),
   });
 });
+
+export { request as requestVoiceEnvironment };
 
 export const getEnvironmentSpeechStatus = (prepared: PreparedConnection) =>
   request({

@@ -1,5 +1,6 @@
 import * as VoiceHandoffAdoption from "./VoiceHandoffAdoption.ts";
 import { nextRunOrdinal } from "./runOrdinal.ts";
+import { DispatchOrigin, dispatchProvenance } from "./dispatchProvenance.ts";
 import type {
   OrchestrationV2ThreadLinkMetadata,
   GuestShareId,
@@ -7715,7 +7716,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+    originKind?: NonNullable<OrchestrationV2Run["dispatchProvenance"]>["kind"],
   ) {
+    const origin = yield* DispatchOrigin;
     yield* ensureWithinTurnInputLimit(command, command.text);
     const keepRunIds = [
       command.manualContinuationOfRunId,
@@ -7745,6 +7748,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               : {}),
           }
         : undefined,
+    );
+    const provenance = dispatchProvenance(
+      command,
+      originKind === undefined ? origin : { ...command, kind: originKind },
+      projection.messages.some((message) => message.id === command.messageId),
     );
     if (command.steerFollowUpOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.steerFollowUpOfRunId);
@@ -8726,6 +8734,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ) + 1;
       }
       const run: OrchestrationV2Run = {
+        dispatchProvenance: provenance,
         id: runId,
         threadId: command.threadId,
         ordinal,
@@ -9173,6 +9182,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 mapDispatchError(command),
               );
       const run: OrchestrationV2Run = {
+        dispatchProvenance: provenance,
         id: runId,
         threadId: command.threadId,
         ordinal,
@@ -10025,6 +10035,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
       );
     const run: OrchestrationV2Run = {
+      dispatchProvenance: provenance,
       id: runId,
       threadId: command.threadId,
       ordinal,
@@ -10775,7 +10786,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ? { type: "start_immediately" }
             : { type: "defer_start", workspaceStrategy: command.workspaceStrategy },
       } satisfies Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>;
-      yield* dispatchMessage(childMessageCommand, events, effects);
+      yield* dispatchMessage(childMessageCommand, events, effects, "fresh");
 
       const childProjection = yield* getProjectionWithPendingEvents(childThreadId, events);
       const childRun = childProjection.runs[0];
@@ -12713,7 +12724,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           creationSource: "server" as const,
           dispatchMode,
         };
-        yield* dispatchMessage(answer, events, effects);
+        yield* dispatchMessage(answer, events, effects, "continuation");
         return yield* recordSubagentFollowup(answer, events).pipe(mapDispatchError(answer));
       }
       if (providerSessionId === null) return;
@@ -17048,6 +17059,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             withoutGuestAttribution(initialMessage),
             events,
             effects,
+            command.importedNativeThread === undefined ? "fresh" : "import",
           );
         }
         break;
@@ -17242,7 +17254,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         yield* dispatchThreadMutation(command, events, effects);
         if (continuation !== undefined) {
-          cancelUnsettledEffects = yield* dispatchMessage(continuation, events, effects);
+          cancelUnsettledEffects = yield* dispatchMessage(
+            continuation,
+            events,
+            effects,
+            "continuation",
+          );
           yield* recordSubagentFollowup(continuation, events).pipe(mapDispatchError(command));
         }
         break;
@@ -18643,8 +18660,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   return OrchestratorV2.of({
     adoptVoiceHandoff: Effect.fn("OrchestratorV2.adoptVoiceHandoff")(
       adoptVoiceHandoff,
-      Effect.mapError(({ commandId, cause }) =>
-        new OrchestratorDispatchError({ commandId, commandType: "voice.handoff.adopt", cause }),
+      Effect.mapError(
+        ({ commandId, cause }) =>
+          new OrchestratorDispatchError({ commandId, commandType: "voice.handoff.adopt", cause }),
       ),
     ),
     resumeQueuedRuns,

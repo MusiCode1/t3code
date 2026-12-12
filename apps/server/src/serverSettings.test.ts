@@ -2,6 +2,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   DEFAULT_SERVER_SETTINGS,
+  AuthProvidersManageScope,
+  AuthSettingsWriteScope,
   type ManagedPolicyDocument,
   ModelSelection,
   ProjectId,
@@ -15,6 +17,7 @@ import {
   UsageLimitSourceId,
   type SettingsSecretValue,
   type SimlockDeviceHostConfig,
+  requiredScopesForServerSettingsPatch,
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import { assert, it } from "@effect/vitest";
@@ -112,6 +115,70 @@ function strictSecretReferencePaths(
 }
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings", (it) => {
+  it.effect(
+    "persists read-aloud settings and keeps the ElevenLabs key in its own secret slot",
+    () =>
+      Effect.gen(function* () {
+        const settings = yield* ServerSettingsModule.ServerSettingsService;
+        const config = yield* ServerConfig.ServerConfig;
+        const fs = yield* FileSystem.FileSystem;
+        const store = yield* ServerSecretStore.ServerSecretStore;
+        const secretName = "voice-cloud-tts-elevenlabs";
+        const reload = ServerSettingsModule.ServerSettingsService.pipe(
+          Effect.flatMap((fresh) => fresh.getSettings),
+          Effect.provide(
+            Layer.fresh(ServerSettingsModule.layer).pipe(
+              Layer.provide(Layer.merge(ServerSecretStore.layer, ManagedPolicy.layerTest())),
+            ),
+          ),
+        );
+
+        assert.deepEqual((yield* decodeServerSettings({})).cloudTts, {
+          provider: "elevenlabs",
+          voiceId: null,
+          key: "",
+        });
+        const first = yield* settings.updateSettings({
+          cloudTts: { voiceId: "FirstVoice", key: "fake-elevenlabs-one" },
+          cloudSpeechCredentials: { openai: "fake-dictation-key" },
+        });
+        for (const secretReferences of [false, true]) {
+          const client = ServerSettingsModule.redactServerSettingsForClient(first, {
+            secretReferences,
+          });
+          assert.equal(client.cloudTts.key, SECRET_REDACTED);
+          assert.notInclude(JSON.stringify(client), "fake-elevenlabs-one");
+        }
+        const edited = yield* settings.updateSettings({ cloudTts: { voiceId: "SecondVoice" } });
+        assert.equal(edited.cloudTts.key, "fake-elevenlabs-one");
+        assert.isTrue(Option.isSome(yield* store.get(secretName)));
+        const updated = yield* settings.updateSettings({
+          cloudTts: { key: "fake-elevenlabs-two" },
+        });
+        assert.equal(updated.cloudTts.voiceId, "SecondVoice");
+        const disk = yield* fs.readFileString(config.settingsPath);
+        assert.include(disk, "SecondVoice");
+        assert.notInclude(disk, "fake-elevenlabs-one");
+        assert.notInclude(disk, "fake-elevenlabs-two");
+        const restarted = yield* reload;
+        assert.deepEqual(restarted.cloudTts, updated.cloudTts);
+        assert.equal(restarted.cloudSpeechCredentials.openai, "fake-dictation-key");
+        yield* settings.updateSettings({ cloudTts: { key: "" } });
+        assert.isTrue(Option.isNone(yield* store.get(secretName)));
+        assert.equal((yield* reload).cloudTts.key, "");
+        assert.sameMembers(
+          [
+            ...requiredScopesForServerSettingsPatch({
+              cloudTts: {
+                key: { provider: SecretProviderId.make("fixture"), reference: "fixture" },
+              },
+            }),
+          ],
+          [AuthSettingsWriteScope, AuthProvidersManageScope],
+        );
+      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+
   it.effect("persists and broadcasts model preferences to other connected clients", () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -960,6 +1027,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         const router = ProviderInstanceId.make("openrouter");
         const withUsage = yield* serverSettings.updateSettings({
           cloudSpeechCredentials: { openai: usageReference, xai: "literal-fixture" },
+          cloudTts: { key: usageReference },
           textGenerators: {
             [router]: {
               kind: "openaiCompatible",
@@ -1024,6 +1092,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           xai: SECRET_REDACTED,
           openrouter: "",
         });
+        assert.equal(legacy.cloudTts.key, SECRET_REDACTED);
         assert.equal(legacy.sourceControlHosts.bitbucket?.accessToken, SECRET_REDACTED);
         assert.equal(legacy.usageLimitSources[hub]?.managementKey, SECRET_REDACTED);
         assert.deepEqual(
@@ -1048,6 +1117,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.equal(configOf(legacy, openCode)?.serverPassword, SECRET_REDACTED);
         const echoed = yield* serverSettings.updateSettings({
           cloudSpeechCredentials: legacy.cloudSpeechCredentials,
+          cloudTts: legacy.cloudTts,
           sourceControlHosts: legacy.sourceControlHosts,
           usageLimitSources: legacy.usageLimitSources,
           textGenerators: legacy.textGenerators,
@@ -1068,6 +1138,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           xai: "literal-fixture",
           openrouter: "",
         });
+        assert.deepEqual(echoed.cloudTts.key, usageReference);
         assert.deepEqual(echoed.easDeviceHosts[0]?.accessToken, easReference);
         assert.deepEqual(echoed.simlockDeviceHosts[0]?.agentToken, simlockReference);
         assert.deepEqual(configOf(echoed, antigravity)?.apiKey, antigravityReference);
@@ -1315,6 +1386,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         "cloudSpeechCredentials.openai",
         "cloudSpeechCredentials.xai",
         "cloudSpeechCredentials.openrouter",
+        "cloudTts.key",
         "easDeviceHosts.[].accessToken",
         "simlockDeviceHosts.[].agentToken",
         "usageLimitSources.*.managementKey",
