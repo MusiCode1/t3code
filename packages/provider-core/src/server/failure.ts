@@ -41,6 +41,7 @@ export class ContextHandoffBackgroundWorkError extends Schema.TaggedError<Contex
 
 export const MAX_PROVIDER_FAILURE_MESSAGE_LENGTH = 4_096;
 const MAX_PROVIDER_FAILURE_CODE_LENGTH = 128;
+const isSandboxProviderLaunchError = Schema.is(SandboxProviderLaunchError);
 
 const DEFAULT_PROVIDER_FAILURE_MESSAGE = "Provider turn failed.";
 
@@ -127,7 +128,7 @@ function curatedCauseMessages(cause: unknown): {
         continue;
       }
       if (typeof cause !== "object") break;
-      if (cause instanceof SandboxProviderLaunchError) {
+      if (isSandboxProviderLaunchError(cause)) {
         return { known: cause.message, category: categoryMessage() };
       }
       const tag = (cause as Record<string, unknown>)._tag;
