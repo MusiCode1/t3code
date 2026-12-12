@@ -347,8 +347,8 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
   );
   await using screen = await render(view("first"));
   const headings = screen.getByTestId("sidebar-environment-toggle");
-  await expect.element(headings.first()).toHaveTextContent("South");
-  await expect.element(headings.last()).toHaveTextContent("Not connected");
+  await expect.element(headings.first()).toHaveTextContent(/South/);
+  await expect.element(headings.last()).toHaveTextContent(/Not connected/);
   await expect.element(screen.getByText("Shared north thread", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Shared south thread", { exact: true })).toBeVisible();
   await screen.getByRole("button", { name: /^Projects/ }).click();
