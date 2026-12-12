@@ -125,11 +125,12 @@ export function useGroupedThreadListV2(input: {
         settledShelfExpanded,
       });
       for (const item of sectionItems) {
-        items.push({
-          ...item,
-          key: environmentScopedKey(environmentId, item.key),
-          environmentId,
-        });
+        const key = environmentScopedKey(environmentId, item.key);
+        if (item.type === "v2-thread" || item.type === "v2-pending") {
+          items.push({ ...item, key });
+        } else {
+          items.push({ ...item, key, environmentId });
+        }
       }
       for (const key of sectionLayout.contentOnlyThreadKeys) contentOnlyThreadKeys.add(key);
       listedCounts.set(environmentId, sectionLayout.listedSettledThreads.length);
