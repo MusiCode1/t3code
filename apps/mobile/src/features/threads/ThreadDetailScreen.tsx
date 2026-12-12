@@ -23,6 +23,7 @@ import { parseThreadKey } from "@t3tools/client-runtime/state/entities";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { formatModelSelectionEffort } from "@t3tools/client-runtime/state/thread-execution";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
+import { SandboxPermissions } from "./SandboxPermissions";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useSidebarWorkspaceTabs } from "../layout/workspace/useSystemWorkspaceTabBar";
@@ -1816,6 +1817,12 @@ function ThreadDetailBody(
                       thread={props.selectedThread}
                       environmentId={props.environmentId}
                     />
+                    {props.selectedThreadDetailRef ? (
+                      <SandboxPermissions
+                        key={selectedThreadKey}
+                        threadRef={props.selectedThreadDetailRef}
+                      />
+                    ) : null}
                     <ChildThreadApprovals
                       threadRef={props.selectedThreadDetailRef}
                       maxHeight={pendingUserInputMaxHeight}

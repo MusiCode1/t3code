@@ -1,21 +1,77 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+
+export class SandboxProviderLaunchError extends Schema.TaggedError<SandboxProviderLaunchError>()(
+  "SandboxProviderLaunchError",
+  { message: Schema.String },
+) {}
+
+type SandboxProvider = "claude" | "codex" | "acp" | "cursor";
+
+export interface AgentScopeLaunchInput {
+  readonly command: string;
+  readonly args: ReadonlyArray<string>;
+  readonly name: string;
+  readonly threadId?: string | undefined;
+  readonly terminalThreadId?: string | undefined;
+  readonly cwd?: string | undefined;
+  readonly env?: NodeJS.ProcessEnv | undefined;
+  /** Terminals may survive restarts; agents must remain eligible for orphan cleanup. */
+  readonly survivesRestart?: boolean | undefined;
+  /**
+   * Keep a shared process running after a tool OOM when supported.
+   * Falls back to ordinary scope behavior on older systemd.
+   */
+  readonly shared?: boolean | undefined;
+}
+
+type SandboxProviderLaunchInput = AgentScopeLaunchInput & { readonly provider: SandboxProvider };
+
+export interface SandboxOpenCodeLaunchInput {
+  readonly threadId: string;
+  readonly launchId: string;
+  readonly cwd: string;
+  readonly binaryPath: string;
+  /** One launch only. Deliver over a private pipe, then set the version-specific in-box auth env. */
+  readonly password: Redacted.Redacted;
+}
+
+export interface SandboxOpenCodeLease {
+  /**
+   * Resolves after the pinned binary and its exclusive IPv4 loopback forward are ready.
+   * Keep the published port reserved until revocation, even if the inner forward exits.
+   */
+  readonly ready: Effect.Effect<
+    { readonly localPort: number; readonly version: string },
+    SandboxProviderLaunchError
+  >;
+  /** Resolves when either the forward or the server is lost. The helper revokes both. */
+  readonly lost: Effect.Effect<void>;
+  /** Idempotent. Revokes the forward first and confirms that the entire launch stopped. */
+  readonly close: Effect.Effect<void, SandboxProviderLaunchError>;
+}
+
+export interface SandboxOpenCodeLauncher {
+  /** Passive allowlist lookup for a provisioned, compatible native binary. */
+  readonly pinnedVersion: (binaryPath: string) => string | undefined;
+  /** Reserves one launch per thread through confirmed cleanup. Await startup via the lease. */
+  readonly launch: (
+    input: SandboxOpenCodeLaunchInput,
+  ) => Effect.Effect<SandboxOpenCodeLease, SandboxProviderLaunchError>;
+}
 
 export interface AgentScopeShape {
-  readonly wrap: (input: {
-    readonly command: string;
-    readonly args: ReadonlyArray<string>;
-    readonly name: string;
-    readonly threadId?: string | undefined;
-    readonly env?: NodeJS.ProcessEnv | undefined;
-    /** Terminals may survive restarts; agents must remain eligible for orphan cleanup. */
-    readonly survivesRestart?: boolean | undefined;
-    /**
-     * Keep a shared process running after a tool OOM when supported.
-     * Falls back to ordinary scope behavior on older systemd.
-     */
-    readonly shared?: boolean | undefined;
-  }) => Effect.Effect<AgentScopeCommand>;
+  readonly sandboxActive?: boolean;
+  readonly sandboxClaudeConfigDir?: (threadId: string) => string;
+  readonly sandboxProviderLaunch?: (
+    input: SandboxProviderLaunchInput,
+  ) => Effect.Effect<AgentScopeCommand, SandboxProviderLaunchError>;
+  readonly sandboxOpenCode?: SandboxOpenCodeLauncher;
+  /** Absolute path to the operator-pinned executable for the fixed Cursor SDK worker entrypoint. */
+  readonly sandboxCursorWorker?: string;
+  readonly wrap: (input: AgentScopeLaunchInput) => Effect.Effect<AgentScopeCommand>;
   readonly oomKilled: (threadId: string) => Effect.Effect<boolean>;
   /**
    * Reaps processes left after the owning agent exits, including setsid
@@ -39,6 +95,8 @@ export interface AgentScopeShape {
    * it, even when the next session runs without one (Cursor, OpenCode).
    */
   readonly clear: (threadId: string) => Effect.Effect<void>;
+  /** Deletes an isolated environment after a durable thread deletion. */
+  readonly deleteThreadSandbox?: (threadId: string) => Effect.Effect<void, Error>;
 }
 
 export interface AgentControlGroups {
@@ -77,6 +135,22 @@ export const AgentScopeThreadId = Context.Reference<string | undefined>(
   "@t3tools/shared/AgentScope/ThreadId",
   { defaultValue: () => undefined },
 );
+
+export function wrapProviderAgent(
+  scope: AgentScopeShape,
+  input: SandboxProviderLaunchInput,
+): Effect.Effect<AgentScopeCommand, SandboxProviderLaunchError> {
+  if (scope.sandboxActive !== true) {
+    const { provider: _provider, ...launch } = input;
+    return scope.wrap(launch);
+  }
+  return (
+    scope.sandboxProviderLaunch?.(input) ??
+    Effect.fail(
+      new SandboxProviderLaunchError({ message: "OpenShell provider launch is unavailable." }),
+    )
+  );
+}
 
 // Above the user manager's default (200) so agents die before the session, but close
 // to it: jobs agents detach with `systemd-run --user` get that default, so a detached

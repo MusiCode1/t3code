@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
+import { AgentScope } from "@t3tools/shared/AgentScope";
 import { fallbackTextGenerationModelSelection } from "@t3tools/shared/serverSettings";
 import * as ServerSettings from "../serverSettings.ts";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
@@ -72,6 +73,7 @@ const INVESTIGATING_DRIVERS = new Set(["codex", "claudeAgent"]);
 
 /** @public */
 export const make = Effect.gen(function* () {
+  const agentScope = yield* AgentScope;
   const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
   const sourceControl = yield* SourceControlProviderRegistry.SourceControlProviderRegistry;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -86,6 +88,12 @@ export const make = Effect.gen(function* () {
       modelSelection: ModelSelection,
     ) => Effect.Effect<A, TextGenerationError>,
   ) {
+    if (agentScope.sandboxActive === true) {
+      return yield* new TextGenerationError({
+        operation,
+        detail: "OpenShell requires a thread sandbox for provider text generation.",
+      });
+    }
     const textGenerator = yield* textGenerators.runner(selection.instanceId);
     // A review guide reaches a text generator only through a fallback; it needs an agent instead.
     const textGeneratorId = selection.instanceId;

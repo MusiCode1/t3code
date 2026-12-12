@@ -1,4 +1,4 @@
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
@@ -752,21 +752,26 @@ export const layerWithOptions = (
               threadId,
               Effect.gen(function* () {
                 // Live providers build MCP clients once; reuse credentials across workspace handoffs.
+                const sandboxReadOnly = agentScope.sandboxActive === true;
                 const {
                   browser: browserToolsAvailable,
                   device: deviceToolsAvailable,
                   tools,
-                } = yield* agentAccessSettings(threadId);
+                } = sandboxReadOnly
+                  ? { browser: false, device: false, tools: EMPTY_MCP_PROVIDER_SESSION_TOOLS }
+                  : yield* agentAccessSettings(threadId);
                 const capabilities = new Set<
                   import("../mcp/McpInvocationContext.ts").McpCapability
                 >(["orchestration", "worktree", "pull-requests", "issues"]);
                 if (browserToolsAvailable) capabilities.add("preview");
                 if (deviceToolsAvailable) capabilities.add("device");
-                const backgroundWait = yield* registry.get(providerInstanceId).pipe(
-                  Effect.flatMap((adapter) => adapter.getCapabilities()),
-                  Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
-                  Effect.option,
-                );
+                const backgroundWait = sandboxReadOnly
+                  ? Option.some(false)
+                  : yield* registry.get(providerInstanceId).pipe(
+                      Effect.flatMap((adapter) => adapter.getCapabilities()),
+                      Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
+                      Effect.option,
+                    );
                 if (Option.getOrElse(backgroundWait, () => false)) {
                   capabilities.add("background-wait");
                 }
@@ -793,6 +798,7 @@ export const layerWithOptions = (
                     resolved !== undefined &&
                     resolved.thread.threadId === threadId &&
                     resolved.thread.providerInstanceId === providerInstanceId &&
+                    (resolved.sandboxReadOnly === true) === sandboxReadOnly &&
                     resolved.capabilities.has("preview") === browserToolsAvailable &&
                     resolved.capabilities.has("device") === deviceToolsAvailable &&
                     // A failed capability read cannot tell that the live credential is wrong.
@@ -2026,18 +2032,39 @@ export const layerWithOptions = (
       }) =>
         withActivityError(
           input.providerSessionId,
-          Ref.modify(sessions, (current) => {
-            const entry = current.get(sessionKey(input.providerSessionId));
-            if (entry === undefined || entry.attachedThreadIds.has(input.threadId)) {
-              return [undefined, current] as const;
-            }
-            const updated = new Map(current);
-            updated.set(sessionKey(input.providerSessionId), {
-              ...entry,
-              attachedThreadIds: new Set([...entry.attachedThreadIds, input.threadId]),
-            });
-            return [entry.runtime, updated] as const;
-          }),
+          Ref.modify(
+            sessions,
+            (
+              current,
+            ): readonly [
+              Effect.Effect<
+                ProviderAdapter.ProviderAdapterV2SessionRuntime | undefined,
+                SandboxProviderLaunchError
+              >,
+              Map<string, LiveSessionEntry>,
+            ] => {
+              const entry = current.get(sessionKey(input.providerSessionId));
+              if (entry === undefined || entry.attachedThreadIds.has(input.threadId)) {
+                return [Effect.undefined, current];
+              }
+              if (agentScope.sandboxActive === true) {
+                return [
+                  Effect.fail(
+                    new SandboxProviderLaunchError({
+                      message: "An OpenShell provider session cannot attach to a different thread.",
+                    }),
+                  ),
+                  current,
+                ];
+              }
+              const updated = new Map(current);
+              updated.set(sessionKey(input.providerSessionId), {
+                ...entry,
+                attachedThreadIds: new Set([...entry.attachedThreadIds, input.threadId]),
+              });
+              return [Effect.succeed(entry.runtime), updated];
+            },
+          ).pipe(Effect.flatten),
         );
 
       const removeThreadAttachment = (input: {
@@ -3679,6 +3706,20 @@ export const layerWithOptions = (
                 instanceId: input.modelSelection.instanceId,
                 expectedDriver: input.expectedDriver,
               };
+              if (
+                agentScope.sandboxActive === true &&
+                (cwd === null ||
+                  (existing !== undefined && !existing.attachedThreadIds.has(input.threadId)))
+              ) {
+                return yield* new ProviderSessionOpenError({
+                  instanceId: target.instanceId,
+                  providerSessionId: target.providerSessionId,
+                  cause: new SandboxProviderLaunchError({
+                    message:
+                      "OpenShell requires a workspace and provider session dedicated to this thread.",
+                  }),
+                });
+              }
               if (existing !== undefined) {
                 yield* checkDriver(target, existing.runtime.driver);
                 const attached = existing.attachedThreadIds.has(input.threadId);

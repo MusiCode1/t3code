@@ -1,4 +1,5 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
+import { AgentScope } from "@t3tools/shared/AgentScope";
 // One OpenCode 2 process serves all directories; share it across instance threads.
 import type { OpenCodeClient } from "@opencode/client/effect";
 import * as Context from "effect/Context";
@@ -12,6 +13,7 @@ import * as Stream from "effect/Stream";
 import * as HttpClientError from "effect/http/HttpClientError";
 
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
+import * as OpenCodeSandbox from "../OpenCodeSandbox.ts";
 import * as OpenCodeServerOwner from "../OpenCodeServerOwner.ts";
 import * as OpenCode2Client from "./OpenCode2Client.ts";
 
@@ -118,6 +120,21 @@ const verifyServer = (client: OpenCodeClient, environment?: NodeJS.ProcessEnv) =
     Effect.map((info) => info.version),
   );
 
+export const connectSandbox = Effect.fn("OpenCode2Server.connectSandbox")(function* (
+  sandbox: OpenCodeSandbox.OpenCodeSandboxConnection,
+  opencode: OpenCode2Client.OpenCode2Client["Service"],
+) {
+  const api = yield* opencode.connect({ baseUrl: sandbox.url, fetch: sandbox.fetch });
+  const version = yield* OpenCodeSandbox.verifyVersion(sandbox, verifyServer(api.client));
+  return {
+    ...api,
+    url: sandbox.url,
+    version,
+    external: false,
+    processExit: sandbox.lost,
+  } satisfies OpenCode2Connection;
+});
+
 export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
   readonly binaryPath: string;
   readonly serverUrl: string;
@@ -126,11 +143,18 @@ export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
   readonly environment: NodeJS.ProcessEnv;
 }) {
   const opencode = yield* OpenCode2Client.OpenCode2Client;
+  const agentScope = yield* AgentScope;
   const connectTo = Effect.fn("OpenCode2Server.connectTo")(function* (
     url: string,
     password: Redacted.Redacted,
     external: boolean,
   ) {
+    if (agentScope.sandboxActive === true) {
+      return yield* new OpenCodeRuntime.OpenCodeRuntimeError({
+        operation: "connectToOpenCodeServer",
+        detail: OpenCodeRuntime.OPEN_CODE_SANDBOX_UNAVAILABLE,
+      });
+    }
     const api = yield* opencode.connect({ baseUrl: url, password });
     const version = yield* verifyServer(api.client, input.environment);
     return { ...api, url, version, external } satisfies OpenCode2Connection;

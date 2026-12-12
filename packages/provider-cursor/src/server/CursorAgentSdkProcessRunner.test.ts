@@ -32,6 +32,13 @@ rl.on("line", (line) => {
   if (!line.trim()) return;
   const req = JSON.parse(line);
   if (req.type === "open") {
+    if (req.sandbox) {
+      if (req.options.apiKey !== undefined || process.env.CURSOR_API_KEY || process.env.GROK_BUILD_API_KEY) {
+        throw new Error("Sandbox worker received a host credential");
+      }
+      send({ type: "response", id: req.id, ok: true, result: { agentId: "agent-worker-" + process.pid } });
+      return;
+    }
     if (mode === "config-error") {
       send({
         type: "response",
@@ -253,6 +260,70 @@ describe("CursorAgentSdkProcessRunner", () => {
     yield* fs.writeFileString(scriptPath, FAKE_WORKER_SCRIPT);
     return scriptPath;
   });
+
+  it.live("isolates each sandbox thread and keeps host credentials off the worker pipe", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scriptPath = yield* writeFakeWorker;
+        const executable = yield* HostProcess.ExecutablePath;
+        const defaultScope = yield* AgentScope;
+        const hostEnvironment = yield* HostProcess.Environment;
+        const pinnedCommand = "/provider-runtime/cursor-worker";
+        const stoppedThreads: Array<string> = [];
+        const runner = yield* CursorAgentSdkProcessRunner.makeCursorAgentSdkProcessRunner({
+          resolveLaunch: Effect.die("Sandbox sessions must never resolve the host worker"),
+          protocolLoggerFor: () => undefined,
+        }).pipe(
+          Effect.provideService(AgentScope, {
+            ...defaultScope,
+            sandboxActive: true,
+            sandboxCursorWorker: pinnedCommand,
+            wrap: () => Effect.die("Sandbox sessions must never wrap the host worker"),
+            sandboxProviderLaunch: (launch) =>
+              Effect.sync(() => {
+                assert.equal(launch.provider, "cursor");
+                assert.equal(launch.command, pinnedCommand);
+                assert.deepEqual(launch.args, ["__cursor-sdk-worker"]);
+                assert.equal(launch.cwd, "/workspace");
+                assert.notEqual(launch.shared, true);
+                assert.deepEqual(launch.env, { T3CODE_THREAD_ID: launch.threadId });
+                return { command: executable, args: [scriptPath], unit: launch.threadId };
+              }),
+            stop: (threadId) =>
+              Effect.sync(() => {
+                stoppedThreads.push(threadId);
+              }),
+          }),
+          Effect.provideService(HostProcess.Environment, {
+            ...hostEnvironment,
+            CURSOR_API_KEY: "host-env-fixture",
+            GROK_BUILD_API_KEY: "host-env-fixture",
+          }),
+        );
+        const request = {
+          ...openInput,
+          options: {
+            ...openInput.options,
+            apiKey: "host-frame-fixture",
+            local: { cwd: "/workspace" },
+          },
+        };
+        const first = yield* runner.open(request);
+        const duplicate = yield* Effect.flip(runner.open(request));
+        assert.equal(duplicate.method, "worker.launch");
+        const second = yield* runner.open({
+          ...request,
+          threadId: ThreadId.make("sandbox-worker-second"),
+          providerSessionId: ProviderSessionId.make("sandbox-worker-session-second"),
+        });
+        assert.notEqual(first.agentId, second.agentId);
+        yield* first.close;
+        assert.isTrue(second.isAlive?.());
+        yield* second.close;
+        assert.deepEqual(stoppedThreads, [request.threadId, "sandbox-worker-second"]);
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   it.live(
     "runs a full session out of process with ordered deltas, scope hooks, and clean shutdown",

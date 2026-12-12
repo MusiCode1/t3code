@@ -24,17 +24,42 @@ const fakeEnvironment = ServerEnvironment.ServerEnvironment.of({
 });
 
 // Without `now`, the registry reads the Effect Clock (TestClock in these tests).
-const makeRegistry = (now: (() => number) | undefined, httpServer = fakeHttpServer) =>
+const makeRegistry = (
+  now: (() => number) | undefined,
+  httpServer = fakeHttpServer,
+  options?: McpSessionRegistry.McpSessionRegistryOptions,
+) =>
   McpSessionRegistry.__testing
     .make({
       ...(now ? { now } : {}),
       livenessWindowMs: 100,
+      ...options,
     })
     .pipe(
       Effect.provideService(HttpServer.HttpServer, httpServer),
       Effect.provideService(ServerEnvironment.ServerEnvironment, fakeEnvironment),
       Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     );
+
+it.effect("publishes the configured address and restricts a sandbox credential", () =>
+  Effect.gen(function* () {
+    const endpoint = "http://sandbox-gateway.example.invalid:3774/mcp";
+    const registry = yield* makeRegistry(undefined, fakeHttpServer, {
+      publishedEndpoint: McpSessionRegistry.publishedEndpoint(endpoint),
+      sandboxReadOnly: true,
+    });
+    const { config } = yield* registry.issue({
+      threadId: ThreadId.make("sandboxed"),
+      providerInstanceId: ProviderInstanceId.make("claude"),
+      capabilities: new Set(["preview", "device"]),
+    });
+    expect(config.endpoint).toBe(endpoint);
+    expect(config.browserToolsAvailable).toBe(false);
+    const scope = yield* registry.resolve(config.authorizationHeader.slice("Bearer ".length));
+    expect(scope?.sandboxReadOnly).toBe(true);
+    expect(scope?.capabilities).toEqual(new Set(["orchestration"]));
+  }),
+);
 
 it.effect("stores only a token hash, resolves the bearer token, and revokes by thread", () =>
   Effect.gen(function* () {

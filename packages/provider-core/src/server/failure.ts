@@ -15,6 +15,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
+import { SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 
 import * as IdAllocator from "./IdAllocator.ts";
 import type { ProviderAdapterFailureReason } from "./ProviderAdapter.ts";
@@ -40,6 +41,7 @@ export class ContextHandoffBackgroundWorkError extends Schema.TaggedError<Contex
 
 export const MAX_PROVIDER_FAILURE_MESSAGE_LENGTH = 4_096;
 const MAX_PROVIDER_FAILURE_CODE_LENGTH = 128;
+const isSandboxProviderLaunchError = Schema.is(SandboxProviderLaunchError);
 
 const DEFAULT_PROVIDER_FAILURE_MESSAGE = "Provider turn failed.";
 
@@ -126,6 +128,9 @@ function curatedCauseMessages(cause: unknown): {
         continue;
       }
       if (typeof cause !== "object") break;
+      if (isSandboxProviderLaunchError(cause)) {
+        return { known: cause.message, category: categoryMessage() };
+      }
       const tag = (cause as Record<string, unknown>)._tag;
       switch (tag) {
         case "ContextHandoffBudgetError":

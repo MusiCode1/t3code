@@ -50,6 +50,9 @@ import { resolveSpawnCommand } from "@t3tools/shared/shell";
 const encodeUnknownJsonStringExit = Schema.encodeUnknownExit(Schema.fromJsonString(Schema.Unknown));
 const OPENCODE_EMPTY_CONFIG_CONTENT = "{}";
 
+export const OPEN_CODE_SANDBOX_UNAVAILABLE =
+  "OpenShell requires a dedicated connection to an OpenCode server in this thread's sandbox.";
+
 const OPENCODE_HEALTH_TIMEOUT_MS = 5_000;
 
 const OpenCodeHealthSchema = Schema.Struct({
@@ -169,7 +172,7 @@ export const runOpenCodeSdk = <A>(
       new OpenCodeRuntimeError({ operation, detail: openCodeRuntimeErrorDetail(cause), cause }),
   }).pipe(Effect.withSpan(`opencode.${operation}`));
 
-const verifyOpenCodeServerVersion = Effect.fn("verifyOpenCodeServerVersion")(function* (
+export const verifyOpenCodeServerVersion = Effect.fn("verifyOpenCodeServerVersion")(function* (
   client: OpencodeClient,
   environment?: NodeJS.ProcessEnv,
 ) {
@@ -363,6 +366,7 @@ export class OpenCodeRuntime extends Context.Service<
       readonly baseUrl: string;
       readonly directory: string;
       readonly serverPassword?: string;
+      readonly fetch?: typeof globalThis.fetch;
     }) => OpencodeClient;
     readonly loadOpenCodeInventory: (
       client: OpencodeClient,
@@ -543,6 +547,12 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
     "OpenCodeRuntime.runOpenCodeCommand",
   )(
     function* (input) {
+      if (agentScope.sandboxActive === true) {
+        return yield* new OpenCodeRuntimeError({
+          operation: "runOpenCodeCommand",
+          detail: OPEN_CODE_SANDBOX_UNAVAILABLE,
+        });
+      }
       const spawnCommand = yield* resolveCommand(input.binaryPath, input.args, input.environment);
       const child = yield* spawner.spawn(
         ChildProcess.make(spawnCommand.command, spawnCommand.args, {
@@ -595,6 +605,7 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
     createOpencodeClient({
       baseUrl: input.baseUrl,
       directory: input.directory,
+      ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
       ...(input.serverPassword
         ? {
             headers: {
@@ -821,6 +832,12 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
 
   const startOpenCodeServerProcess: OpenCodeRuntime["Service"]["startOpenCodeServerProcess"] =
     Effect.fn("OpenCodeRuntime.startOpenCodeServerProcess")(function* (input) {
+      if (agentScope.sandboxActive === true) {
+        return yield* new OpenCodeRuntimeError({
+          operation: "startOpenCodeServerProcess",
+          detail: OPEN_CODE_SANDBOX_UNAVAILABLE,
+        });
+      }
       const ownerScope = yield* Scope.Scope;
       const attempt = Effect.gen(function* () {
         const attemptScope = yield* Scope.fork(ownerScope);
@@ -844,6 +861,14 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
   const connectToOpenCodeServer: OpenCodeRuntime["Service"]["connectToOpenCodeServer"] = (
     input,
   ) => {
+    if (agentScope.sandboxActive === true) {
+      return Effect.fail(
+        new OpenCodeRuntimeError({
+          operation: "connectToOpenCodeServer",
+          detail: OPEN_CODE_SANDBOX_UNAVAILABLE,
+        }),
+      );
+    }
     const serverUrl = input.serverUrl?.trim();
     if (serverUrl) {
       const serverPassword = resolveOpenCodeServerPassword({

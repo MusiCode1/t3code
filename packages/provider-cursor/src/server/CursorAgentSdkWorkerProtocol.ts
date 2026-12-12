@@ -69,6 +69,7 @@ export type CursorWorkerRequest =
   | {
       readonly id: number;
       readonly type: "open";
+      readonly sandbox?: true;
       readonly operation: CursorAgentSdkOpenInput["operation"];
       readonly agentId?: string;
       readonly storeCwd?: string;
