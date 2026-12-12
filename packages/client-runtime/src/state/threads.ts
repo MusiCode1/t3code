@@ -732,6 +732,12 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     item: OrchestrationV2ThreadStreamItem,
   ) {
     if (item.kind === "synchronized") {
+      const throughSequence = item.sequence;
+      if (throughSequence !== undefined) {
+        yield* SubscriptionRef.update(lastSequence, (sequence) =>
+          Math.max(sequence, throughSequence),
+        );
+      }
       applicationSynchronized = true;
       yield* Ref.set(awaitingCompletion, false);
       yield* SubscriptionRef.updateSome(state, (current) =>

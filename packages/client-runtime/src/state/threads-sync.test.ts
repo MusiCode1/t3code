@@ -2569,3 +2569,23 @@ it.effect("advances past dropped updates without treating omitted bodies as text
     });
   }),
 );
+
+it.effect("acknowledges replay's boundary when the server omitted unknown stored event types", () =>
+  Effect.gen(function* () {
+    const { applications, progress } = yield* observeApplications();
+    const harness = yield* makeHarness({
+      cached: BASE_PROJECTION,
+      completionMarker: true,
+      streamFor: () =>
+        Stream.concat(Stream.make({ kind: "synchronized" as const, sequence: 11 }), Stream.never),
+    });
+    yield* Queue.take(progress).pipe(
+      Effect.repeat({ until: (event) => event.cursor === 11 && event.synchronized }),
+    );
+    expect((yield* SubscriptionRef.get(harness.threadState)).sequence).toBe(7);
+    expect(applications.filter((event) => event.kind === "applied")).toEqual([]);
+    yield* harness.replaceSession;
+    yield* awaitSubscriptionCount(harness, 2);
+    expect(yield* Ref.get(harness.lastSubscribeAfterSequence)).toBe(11);
+  }),
+);

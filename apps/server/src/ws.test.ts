@@ -308,7 +308,9 @@ const resumeSkipsUnknownTypes = (scope: "thread" | "shell") =>
     );
     assert.deepEqual(
       items.flatMap((item) => (item.sequence === undefined ? [] : [item.sequence])),
-      [after!.sequence, liveSequence],
+      scope === "thread"
+        ? [after!.sequence, highWater!.sequence, liveSequence]
+        : [after!.sequence, liveSequence],
     );
   }).pipe(Effect.scoped, Effect.provide(ReplayTestLayer));
 

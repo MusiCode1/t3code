@@ -4660,6 +4660,8 @@ export const OrchestrationV2ThreadStreamItem = withRecordIdTable(
   Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("synchronized"),
+      /** Replay covered this boundary even if the server skipped unknown stored event types. */
+      sequence: Schema.optionalKey(NonNegativeInt),
     }),
     Schema.Struct({
       kind: Schema.Literal("snapshot"),
