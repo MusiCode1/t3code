@@ -41,6 +41,7 @@ const FOLDER_PREVIEW_COUNT = 6;
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
+const expandedShelfKeys = Schema.Array(Schema.String);
 const inboxReturns = createInboxReturnTracker();
 
 export function threadShellKey(thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) {
@@ -170,7 +171,7 @@ export function useSidebarThreads(input: {
   const [expandedShelves, setExpandedShelves] = useLocalStorage(
     "t3code:sidebar:environment-shelves",
     [],
-    Schema.Array(Schema.String),
+    expandedShelfKeys,
   );
   const shelfToggle = (id: EnvironmentId | null, shelf: "working" | "snoozed" | "settled") => {
     if (id === null && input.selectedEnvironmentId === null) {
