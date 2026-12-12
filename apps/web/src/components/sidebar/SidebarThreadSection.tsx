@@ -1,5 +1,6 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { SortableContext, type SortingStrategy } from "@dnd-kit/sortable";
+import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/thread-list";
@@ -56,6 +57,12 @@ export function SidebarThreadSection({
   handleProjectFolderContextMenu: Parameters<typeof SidebarProjectFolderHeader>[0]["onContextMenu"];
 }) {
   const gt = useGT();
+  const nextSortableIds = section.items.map(sidebarListItemId);
+  const [sortableIds, setSortableIds] = useState(nextSortableIds);
+  // SortableContext invalidates every row when the items array changes identity.
+  if (!arrayElementsEqual(sortableIds, nextSortableIds)) {
+    setSortableIds(nextSortableIds);
+  }
   const {
     projectFolders,
     activeThreads,
@@ -322,7 +329,7 @@ export function SidebarThreadSection({
   return (
     <Fragment key={section.id ?? "mixed"}>
       {header}
-      <SortableContext items={section.items.map(sidebarListItemId)} strategy={sortingStrategy}>
+      <SortableContext items={sortableIds} strategy={sortingStrategy}>
         {items}
       </SortableContext>
     </Fragment>

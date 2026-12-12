@@ -6,7 +6,6 @@ import {
   sidebarEnvironmentRowId,
 } from "./sidebar/SidebarEnvironmentControls";
 import {
-  NO_DRAGGED_ORDERS,
   resolveDraggedOrders,
   threadShellKey,
   useSidebarThreads,
@@ -334,6 +333,8 @@ export const sidebarProviderEntriesAtom = Atom.make((get) => {
   }
   return !changed && previous !== null ? previous : next;
 }).pipe(Atom.withLabel("sidebar-provider-entries"));
+
+const inactiveSortingStrategy = () => null;
 
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
@@ -1953,16 +1954,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         },
   );
   const sortingStrategyFor = (section: (typeof sections)[number]) => {
-    const { settledOrder, activeOrder } =
-      dragState === null || section.id !== draggedSection?.id
-        ? NO_DRAGGED_ORDERS
-        : resolveDraggedOrders({
-            drag: dragState,
-            threadByKey,
-            settledThreads: section.settledThreads,
-            activeThreads: section.activeThreads,
-            workingShelfEnabled,
-          });
+    if (dragState === null || section.id !== draggedSection?.id) return inactiveSortingStrategy;
+    const { settledOrder, activeOrder } = resolveDraggedOrders({
+      drag: dragState,
+      threadByKey,
+      settledThreads: section.settledThreads,
+      activeThreads: section.activeThreads,
+      workingShelfEnabled,
+    });
     return createSidebarSortingStrategy({
       items: section.items,
       enabled: !isContextDrag,
