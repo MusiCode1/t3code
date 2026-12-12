@@ -104,6 +104,65 @@ export const traceMaxFilesConfig = Config.Int("T3CODE_TRACE_MAX_FILES").pipe(
 );
 
 const EnvServerConfig = Config.all({
+  remoteBrowserDevHost: Config.String("T3CODE_CDP_DEV_HOST").pipe(
+    Config.mapEffect((host) => {
+      const url = URL.parse(`http://${host}`);
+      return url && host === url.hostname && !url.port
+        ? Effect.succeed(host)
+        : Effect.fail(
+            new Config.ConfigError(
+              new Schema.SchemaError(
+                new SchemaIssue.InvalidValue({
+                  message: "T3CODE_CDP_DEV_HOST requires a hostname or IP address.",
+                }),
+              ),
+            ),
+          );
+    }),
+    Config.option,
+    Config.map(Option.getOrUndefined),
+  ),
+  remoteBrowserTabOrigins: Config.String("T3CODE_CDP_TAB_ORIGINS").pipe(
+    Config.withDefault(""),
+    Config.mapEffect((value) => {
+      const origins = value
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean);
+      return origins.every((origin) => {
+        const url = URL.parse(origin);
+        return url && ["http:", "https:"].includes(url.protocol) && origin === url.origin;
+      })
+        ? Effect.succeed(origins)
+        : Effect.fail(
+            new Config.ConfigError(
+              new Schema.SchemaError(
+                new SchemaIssue.InvalidValue({
+                  message: "T3CODE_CDP_TAB_ORIGINS requires comma-separated exact HTTP(S) origins.",
+                }),
+              ),
+            ),
+          );
+    }),
+  ),
+  remoteBrowserEndpoint: Config.Redacted("T3CODE_CDP_WS_ENDPOINT").pipe(
+    Config.mapEffect((endpoint) => {
+      const url = URL.parse(Redacted.value(endpoint));
+      return url && ["http:", "https:", "ws:", "wss:"].includes(url.protocol)
+        ? Effect.succeed(endpoint)
+        : Effect.fail(
+            new Config.ConfigError(
+              new Schema.SchemaError(
+                new SchemaIssue.InvalidValue({
+                  message: "T3CODE_CDP_WS_ENDPOINT requires an HTTP or WebSocket URL.",
+                }),
+              ),
+            ),
+          );
+    }),
+    Config.option,
+    Config.map(Option.getOrUndefined),
+  ),
   logLevel: Config.LogLevel("T3CODE_LOG_LEVEL").pipe(Config.withDefault("Info")),
   traceMinLevel: Config.LogLevel("T3CODE_TRACE_MIN_LEVEL").pipe(Config.withDefault("Info")),
   traceTimingEnabled: Config.Boolean("T3CODE_TRACE_TIMING_ENABLED").pipe(Config.withDefault(true)),
@@ -515,6 +574,11 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
 
   const config: ServerConfig.ServerConfig["Service"] = {
     logLevel,
+    ...(env.remoteBrowserEndpoint && {
+      remoteBrowserEndpoint: env.remoteBrowserEndpoint,
+      remoteBrowserDevHost: env.remoteBrowserDevHost,
+      remoteBrowserTabOrigins: env.remoteBrowserTabOrigins,
+    }),
     traceMinLevel: env.traceMinLevel,
     traceTimingEnabled: env.traceTimingEnabled,
     traceBatchWindowMs: env.traceBatchWindowMs,

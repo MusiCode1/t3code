@@ -10,7 +10,11 @@ export const mergeProviderInstanceEnvironment = Effect.fn(function* (
   baseEnv: NodeJS.ProcessEnv = process.env,
 ) {
   // Commands the agent runs inherit this env; the AppImage mount's libraries would shadow the system's.
-  const hostEnv = stripAppImageRuntimeEnv(baseEnv);
+  const hostEnv = { ...stripAppImageRuntimeEnv(baseEnv) };
+  // The debugger endpoint can contain a bearer token. It belongs to the preview service.
+  for (const key of Object.keys(hostEnv)) {
+    if (key.toUpperCase() === "T3CODE_CDP_WS_ENDPOINT") delete hostEnv[key];
+  }
   if (!environment || environment.length === 0) {
     return hostEnv;
   }

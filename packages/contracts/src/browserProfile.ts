@@ -28,6 +28,13 @@ export type BrowserProfile = typeof BrowserProfile.Type;
 export const DEFAULT_BROWSER_PROFILE_ID: BrowserProfileId = "default";
 export const INCOGNITO_BROWSER_PROFILE_ID: BrowserProfileId = "incognito";
 
+/** An environment-owned profile; its CDP address never crosses the client protocol. */
+export const REMOTE_BROWSER_PROFILE = {
+  id: "t3:remote-cdp",
+  name: "Remote Chrome",
+  kind: "persistent",
+} as const satisfies BrowserProfile;
+
 export const BUILT_IN_BROWSER_PROFILES: ReadonlyArray<BrowserProfile> = [
   { id: DEFAULT_BROWSER_PROFILE_ID, name: "Default", kind: "persistent" },
   { id: INCOGNITO_BROWSER_PROFILE_ID, name: "Incognito", kind: "incognito" },

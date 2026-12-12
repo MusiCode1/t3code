@@ -62,12 +62,18 @@ const PreviewAutomationTabTargetFields = {
 export const PreviewAutomationTabTargetInput = Schema.Struct(PreviewAutomationTabTargetFields);
 export type PreviewAutomationTabTargetInput = typeof PreviewAutomationTabTargetInput.Type;
 
+export const PreviewAutomationStatusInput = Schema.Struct({
+  ...PreviewAutomationTabTargetFields,
+  discoverRemoteTabs: Schema.optional(Schema.Boolean),
+});
+
 export const PreviewAutomationTabOwner = Schema.Literals(["agent", "human", "unclaimed"]);
 
 export const PreviewAutomationProfile = Schema.Struct({
   id: BrowserProfileId,
   name: Schema.String,
   incognito: Schema.optional(Schema.Boolean),
+  connection: Schema.optional(Schema.Literals(["idle", "connected", "unavailable"])),
 });
 export type PreviewAutomationProfile = typeof PreviewAutomationProfile.Type;
 
@@ -140,6 +146,14 @@ export const PreviewAutomationStatus = Schema.Struct({
     ),
   ),
   profiles: Schema.optional(Schema.Array(PreviewAutomationProfile)),
+  remoteTabs: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        ref: Schema.String,
+        title: Schema.String,
+      }),
+    ),
+  ),
   defaultProfileId: Schema.optional(BrowserProfileId),
 });
 export type PreviewAutomationStatus = typeof PreviewAutomationStatus.Type;
@@ -153,6 +167,10 @@ export const PreviewAutomationDialogInput = Schema.Struct({
 export type PreviewAutomationDialogInput = typeof PreviewAutomationDialogInput.Type;
 
 export const PreviewAutomationOpenInput = Schema.Struct({
+  remoteTabRef: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(64))).annotate({
+    description:
+      "Attach to an available tab listed by discoverRemoteTabs, keeping its current document.",
+  }),
   ...PreviewAutomationTabTargetFields,
   url: Schema.optional(BoundedUrl).annotate({
     description: `First page URL. ${URL_GUIDANCE} Omit to open a blank tab.`,
@@ -176,6 +194,12 @@ export const PreviewAutomationOpenInput = Schema.Struct({
     description: PROFILE_GUIDANCE,
   }),
 }).check(
+  Schema.makeFilter(
+    (input) =>
+      input.remoteTabRef === undefined ||
+      (input.tabId === undefined && input.url === undefined && input.profileId === undefined) ||
+      "remoteTabRef cannot be combined with tabId, url or profileId.",
+  ),
   Schema.makeFilter(
     (input) =>
       !(input.tabId !== undefined && input.reuseExistingTab === false) ||

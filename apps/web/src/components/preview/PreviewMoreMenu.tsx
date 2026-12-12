@@ -35,8 +35,8 @@ export interface PreviewMoreMenuActions {
   readonly zoomIn: () => void;
   readonly zoomOut: () => void;
   readonly resetZoom: () => void;
-  readonly clearCookies: () => void;
-  readonly clearCache: () => void;
+  readonly clearCookies?: () => void;
+  readonly clearCache?: () => void;
   readonly openDevTools?: () => void;
   readonly toggleNativePictureInPicture?: () => void;
   readonly find?: () => void;
@@ -196,12 +196,16 @@ export function PreviewMoreMenu({
               </span>
             </MenuGroupLabel>
           ) : null}
-          <MenuItem onClick={actions.clearCookies}>
-            <T>Clear cookies</T>
-          </MenuItem>
-          <MenuItem onClick={actions.clearCache}>
-            <T>Clear cache</T>
-          </MenuItem>
+          {actions.clearCookies && (
+            <MenuItem onClick={actions.clearCookies}>
+              <T>Clear cookies</T>
+            </MenuItem>
+          )}
+          {actions.clearCache && (
+            <MenuItem onClick={actions.clearCache}>
+              <T>Clear cache</T>
+            </MenuItem>
+          )}
         </MenuGroup>
       </MenuPopup>
     </Menu>

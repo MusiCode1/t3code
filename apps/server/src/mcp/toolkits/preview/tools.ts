@@ -18,6 +18,7 @@ import {
   PreviewAutomationSnapshot,
   PreviewAutomationSnapshotMetadata,
   PreviewAutomationStatus,
+  PreviewAutomationStatusInput,
   PreviewAutomationTabTargetInput,
   PreviewAutomationWaitForInput,
 } from "@t3tools/contracts";
@@ -59,8 +60,8 @@ const readonlyBrowserTool = <T extends Tool.Any>(tool: T): T =>
 
 const PreviewStatusTool = Tool.make("preview_status", {
   description:
-    "Report tab state: owner, dialog, URL, title, loading and viewport. No tab (`tabId:null`): try `preview_open`. `tabs`: thread tabs; `profiles`: logins. Read any tab; act on yours or unclaimed tabs without human control.",
-  parameters: PreviewAutomationTabTargetInput,
+    "Report tab state: owner, dialog, URL, title, loading and viewport. No tab (`tabId:null`): try `preview_open`. `tabs`: thread tabs; `profiles`: logins. Set discoverRemoteTabs=true to list available tabs from the configured remote browser. Read any tab; act on yours or unclaimed tabs without human control.",
+  parameters: PreviewAutomationStatusInput,
   success: PreviewAutomationStatus,
   failure: PreviewToolFailure,
   dependencies,
@@ -81,6 +82,13 @@ const PreviewOpenTool = browserTool(
     parameters: PreviewAutomationOpenInput.mapFields(
       (fields) => ({ ...fields, target: Schema.optional(EnvironmentPortTarget) }),
       { unsafePreserveChecks: true },
+    ).check(
+      Schema.makeFilter(
+        (input) =>
+          input.remoteTabRef === undefined ||
+          input.target === undefined ||
+          "remoteTabRef cannot be combined with target.",
+      ),
     ),
     success: PreviewAutomationStatus,
     failure: PreviewToolFailure,

@@ -74,6 +74,13 @@ const liveProcess = Effect.acquireRelease(
 );
 
 it.layer(NodeServices.layer)("cli config resolution", (it) => {
+  const defaultDescriptorConfig = {
+    desktopTelemetryFd: undefined,
+    desktopTelemetryControlFd: undefined,
+    desktopBrowserFd: undefined,
+    desktopBrowserControlFd: undefined,
+    resourceMonitorPath: undefined,
+  };
   const defaultObservabilityConfig = {
     traceMinLevel: "Info",
     traceTimingEnabled: true,
@@ -231,6 +238,33 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       }),
   );
 
+  it.effect(
+    "keeps a configured CDP endpoint redacted and limits external tab discovery by origin",
+    () =>
+      Effect.gen(function* () {
+        const flags = minimalWebFlags("/tmp/t3-cli-cdp-test");
+        const resolved = yield* resolveServerConfig(flags, Option.none()).pipe(
+          Effect.provide(
+            Layer.merge(
+              NetService.layer,
+              ConfigProvider.layer(
+                ConfigProvider.fromEnv({
+                  env: {
+                    T3CODE_CDP_WS_ENDPOINT: "wss://chrome.invalid/debug?key=example",
+                    T3CODE_CDP_TAB_ORIGINS: "https://preview.example",
+                    T3CODE_CDP_DEV_HOST: "dev.internal",
+                  },
+                }),
+              ),
+            ),
+          ),
+        );
+        expect(String(resolved.remoteBrowserEndpoint)).not.toContain("example");
+        expect(resolved.remoteBrowserTabOrigins).toEqual(["https://preview.example"]);
+        expect(resolved.remoteBrowserDevHost).toBe("dev.internal");
+      }),
+  );
+
   it.effect("does not expose an invalid reusable auth token", () =>
     Effect.gen(function* () {
       const secret = "short-secret";
@@ -336,6 +370,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       expect(resolved).toEqual({
         logLevel: "Debug",
         ...defaultObservabilityConfig,
+        ...defaultDescriptorConfig,
         mode: "web",
         port: 8788,
         cwd: process.cwd(),
@@ -400,6 +435,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       expect(resolved).toEqual({
         logLevel: "Info",
         ...defaultObservabilityConfig,
+        ...defaultDescriptorConfig,
         mode: "web",
         port: 3773,
         cwd: process.cwd(),

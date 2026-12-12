@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   DEFAULT_PREVIEW_ZOOM_FACTOR,
+  REMOTE_BROWSER_PROFILE,
   type EnvironmentId,
   FILL_PREVIEW_VIEWPORT,
   PREVIEW_ZOOM_LEVELS,
@@ -131,8 +132,12 @@ export function BrowserTabMenu(props: {
             on: option.id === viewportId,
           }),
         ),
-        item(siteDataGroup, "clear:cookies", m(msg("Clear cookies")), { destructive: true }),
-        item(siteDataGroup, "clear:cache", m(msg("Clear cache")), { destructive: true }),
+        ...(tab.profileId === REMOTE_BROWSER_PROFILE.id
+          ? []
+          : [
+              item(siteDataGroup, "clear:cookies", m(msg("Clear cookies")), { destructive: true }),
+              item(siteDataGroup, "clear:cache", m(msg("Clear cache")), { destructive: true }),
+            ]),
       ]
     : [...openOnDevice, close];
 

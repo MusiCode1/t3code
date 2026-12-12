@@ -7,6 +7,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import type { Browser, BrowserContext, CDPSession } from "playwright-core";
 
+import { RemoteBrowser } from "./RemoteBrowser.ts";
 import { sandboxDisabled } from "./PreviewBrowserHost.ts";
 
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
@@ -298,6 +299,18 @@ export class ServerBrowserContexts {
       await context.close().catch(constVoid);
       throw cause;
     }
+  }
+
+  connectRemote(endpoint: string, origins: ReadonlyArray<string>) {
+    return new RemoteBrowser(
+      () =>
+        loadPlaywright().chromium.connectOverCDP(endpoint, {
+          noDefaults: true,
+          isLocal: false,
+          timeout: 15_000,
+        }),
+      new Set(origins),
+    );
   }
 
   async connectDesktopPage(endpoint: string) {
