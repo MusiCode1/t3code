@@ -399,6 +399,7 @@ export interface ThreadListV2Item {
 export interface ThreadListV2Layout {
   readonly items: ThreadListV2Item[];
   readonly hiddenSettledCount: number;
+  readonly nonSettledCount: number;
   /** The settled rows the shelf may list, before its visible limit. */
   readonly listedSettledThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly workingCount: number;
@@ -437,7 +438,8 @@ export interface ThreadListV2PendingListItem {
 
 export interface ThreadListV2WorkingShelfListItem {
   readonly type: "v2-working-shelf";
-  readonly key: "v2-working-shelf";
+  readonly key: string;
+  readonly environmentId?: EnvironmentId;
   readonly count: number;
   readonly expanded: boolean;
   readonly disabled: boolean;
@@ -445,7 +447,8 @@ export interface ThreadListV2WorkingShelfListItem {
 
 export interface ThreadListV2SnoozedShelfListItem {
   readonly type: "v2-snoozed-shelf";
-  readonly key: "v2-snoozed-shelf";
+  readonly key: string;
+  readonly environmentId?: EnvironmentId;
   readonly count: number;
   readonly expanded: boolean;
   /** Include disabled state in item equality; recycled cells ignore render-closure updates. */
@@ -454,10 +457,29 @@ export interface ThreadListV2SnoozedShelfListItem {
 
 export interface ThreadListV2SettledShelfListItem {
   readonly type: "v2-settled-shelf";
-  readonly key: "v2-settled-shelf";
+  readonly key: string;
+  readonly environmentId?: EnvironmentId;
   readonly count: number;
   readonly expanded: boolean;
   readonly disabled: boolean;
+}
+
+interface ThreadListV2EnvironmentHeaderItem {
+  readonly type: "v2-environment-header";
+  readonly key: string;
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly connected: boolean;
+  readonly expanded: boolean;
+  readonly count: number;
+}
+
+interface ThreadListV2ShowMoreItem {
+  readonly type: "v2-show-more";
+  readonly key: string;
+  readonly environmentId?: EnvironmentId;
+  readonly hiddenCount: number;
+  readonly state?: "loading" | "failed";
 }
 
 export type ThreadListV2ListItem =
@@ -467,17 +489,10 @@ export type ThreadListV2ListItem =
   | ThreadListV2SnoozedShelfListItem
   | ThreadListV2SettledShelfListItem;
 
-export function isThreadListV2ListItem(value: {
-  readonly type: string;
-}): value is ThreadListV2ListItem {
-  return (
-    value.type === "v2-thread" ||
-    value.type === "v2-pending" ||
-    value.type === "v2-working-shelf" ||
-    value.type === "v2-snoozed-shelf" ||
-    value.type === "v2-settled-shelf"
-  );
-}
+export type GroupedThreadListV2ListItem =
+  | ThreadListV2ListItem
+  | ThreadListV2EnvironmentHeaderItem
+  | ThreadListV2ShowMoreItem;
 
 export function partitionWorkingShelf(
   items: ReadonlyArray<ThreadListV2ListItem>,
@@ -513,14 +528,28 @@ export function partitionWorkingShelf(
 
 /** Compare rebuilt items by content so minute ticks and partition runs do not re-render every mounted row. */
 export function threadListV2ListItemsAreEqual(
-  previous: ThreadListV2ListItem,
-  item: ThreadListV2ListItem,
+  previous: GroupedThreadListV2ListItem,
+  item: GroupedThreadListV2ListItem,
 ): boolean {
+  if (previous.key !== item.key) return false;
   switch (item.type) {
+    case "v2-environment-header":
+      return (
+        previous.type === item.type &&
+        previous.expanded === item.expanded &&
+        previous.connected === item.connected &&
+        previous.label === item.label &&
+        previous.count === item.count
+      );
+    case "v2-show-more":
+      return (
+        previous.type === item.type &&
+        previous.hiddenCount === item.hiddenCount &&
+        previous.state === item.state
+      );
     case "v2-thread":
       return (
         previous.type === "v2-thread" &&
-        previous.key === item.key &&
         previous.item.thread === item.item.thread &&
         previous.item.variant === item.item.variant &&
         previous.item.snoozed === item.item.snoozed &&
@@ -537,7 +566,6 @@ export function threadListV2ListItemsAreEqual(
     case "v2-pending":
       return (
         previous.type === "v2-pending" &&
-        previous.key === item.key &&
         previous.pendingTask === item.pendingTask &&
         previous.showPendingDivider === item.showPendingDivider &&
         previous.showTrailingDivider === item.showTrailingDivider
@@ -763,6 +791,12 @@ export function buildThreadListV2Items(input: {
     sortSettled: sortSettledThreadsReusingLast,
   });
 
+  const nonSettledCount =
+    partition.pinnedThreads.length +
+    partition.activeThreads.length +
+    partition.workingThreads.length +
+    partition.snoozedThreads.length;
+
   if (foldSearchQuery(input.searchQuery).length > 0) {
     // Searching lists every match by rank across shelves, as the palette and
     // the web sidebar do, then threads listed for their messages in the
@@ -806,6 +840,7 @@ export function buildThreadListV2Items(input: {
         isLast: index === results.length - 1,
       })),
       hiddenSettledCount: 0,
+      nonSettledCount,
       listedSettledThreads: [],
       workingCount: 0,
       workingShelfHeaderIndex: null,
@@ -898,6 +933,7 @@ export function buildThreadListV2Items(input: {
   return {
     items,
     hiddenSettledCount: shelves.hiddenSettledCount,
+    nonSettledCount,
     listedSettledThreads: shelves.listedSettledThreads,
     workingCount: shelves.workingCount,
     workingShelfHeaderIndex,
