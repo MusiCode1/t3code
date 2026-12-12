@@ -23,6 +23,7 @@ const NO_PAGES: ReadonlyMap<EnvironmentId, number> = new Map();
 type PageRequest = {
   readonly scope: OlderSettledScope;
   readonly pages: number;
+  readonly expanded: boolean;
   readonly canFetch: boolean;
 };
 type ShelfInput = {
@@ -96,12 +97,18 @@ export function useOlderSettledShelves(inputs: readonly ShelfInput[]) {
     shelf.scopes.map((scope) => ({
       scope,
       pages: shelf.expanded ? (shelf.pages.get(scope.environmentId) ?? 0) : 0,
+      expanded: shelf.expanded,
       canFetch: shelf.canFetch,
     })),
   );
   const shelfAtom = shelfAtomFor(JSON.stringify(requests));
   const data = useAtomValue(shelfAtom);
-  const mountedKey = JSON.stringify(requests.filter(({ pages }) => pages > 0));
+  const mountedKey = JSON.stringify(
+    requests.filter(
+      ({ scope, pages, expanded }) =>
+        expanded && (pages > 0 || (data.get(scope.environmentId)?.reads.length ?? 0) > 0),
+    ),
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- leases page rows in the thread registry for open shelves
   useEffect(() => {
     const releases = (JSON.parse(mountedKey) as PageRequest[]).map((request) =>

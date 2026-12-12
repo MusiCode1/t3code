@@ -14,11 +14,15 @@ import {
 } from "./sidebar/useSidebarThreads";
 import { useStickyWorkingShelf } from "../hooks/useStickyWorkingShelf";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, part, plural, T, useGT, useMessages } from "gt-react";
 import { m } from "../i18n/messages";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 import { attachSidebarTree } from "../lib/sidebarTree";
-import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
+import {
+  repositoryGroupingKeyOf,
+  type EnvironmentId,
+  type ScopedProjectRef,
+} from "@t3tools/contracts";
 import {
   dropThreadContext,
   endThreadContextDrag,
@@ -119,6 +123,7 @@ import {
 import {
   buildSidebarProjectPickerEntries,
   projectGroupsSpanEnvironments,
+  repositoriesInMultipleEnvironments,
   resolveSidebarProjectScopeKeys,
   getSidebarProjectSettingsKey,
   type SidebarProjectSnapshot,
@@ -874,24 +879,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const stayOnRouteThread = (threadKey: string) =>
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = !useScopedGroups && projectGroupsSpanEnvironments(projectGroups);
-  const sharedProjectRefs = new Set(
-    useScopedGroups
-      ? mixedProjectGroups.flatMap(({ memberProjectRefs }) =>
-          new Set(memberProjectRefs.map(({ environmentId }) => environmentId)).size > 1
-            ? memberProjectRefs.map(
-                ({ environmentId, projectId }) => `${environmentId}:${projectId}`,
-              )
-            : [],
-        )
-      : [],
-  );
+  const sharedRepositories = useScopedGroups ? repositoriesInMultipleEnvironments(projects) : null;
   const lookupProjectScopeItems = [
     { value: ADD_PROJECT_SCOPE_ITEM_VALUE, label: gt`Add project` },
     { value: "all", label: gt`All projects` },
     ...pickerGroups.map((project) => {
       const environment = environmentLabelById.get(project.environmentId);
-      const shared = project.memberProjectRefs.some(({ environmentId, projectId }) =>
-        sharedProjectRefs.has(`${environmentId}:${projectId}`),
+      const shared = project.memberProjects.some(
+        ({ repositoryIdentity }) =>
+          repositoryIdentity != null &&
+          sharedRepositories?.has(repositoryGroupingKeyOf(repositoryIdentity)),
       );
       const projectLabel = `\u2068${project.displayName}\u2069`;
       return {
@@ -1863,7 +1860,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const shelvesUnchanged = previousShelfExpansionKeyRef.current === shelfExpansionKey;
     previousShelfExpansionKeyRef.current = shelfExpansionKey;
     listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
-  }, [listMotionPass, shelfExpansionKey]);
+  }, [
+    listMotionPass,
+    listMotionRef,
+    previousShelfExpansionKeyRef,
+    shelfExpansionKey,
+    shiftGuardRef,
+  ]);
 
   const dropSectionOf = (activeKey: string) => {
     const source = threadByKey.get(activeKey);
@@ -2557,7 +2560,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 threadProjectGroup && !threadProjectGroup.archived
                   ? {
                       label: threadProjectGroup.displayName,
-                      isActive: projectScopeKeys.includes(threadProjectGroup.projectKey),
+                      isActive: isProjectScopeSelected(threadProjectGroup),
                     }
                   : null,
               isPinned,
@@ -2616,9 +2619,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "filter-by-project":
             if (threadProjectGroup) {
               setProjectScopeKeys(
-                projectScopeKeys.includes(threadProjectGroup.projectKey)
-                  ? []
-                  : [threadProjectGroup.projectKey],
+                isProjectScopeSelected(threadProjectGroup) ? [] : [threadProjectGroup.projectKey],
               );
             }
             return;

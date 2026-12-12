@@ -10,11 +10,20 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { environmentCatalog } from "../../connection/catalog";
 import { useConnectedEnvironmentIds } from "../../state/environments";
 
+const environmentIdList = Schema.Array(EnvironmentId);
+const optionalEnvironmentId = Schema.NullOr(EnvironmentId);
+
 export function useSidebarEnvironmentOrder() {
   const { entries } = useAtomValue(environmentCatalog.catalogValueAtom);
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const connected = new Set(connectedEnvironmentIds);
-  const environments = [...entries].map(([environmentId, entry]) => ({
+  // The host connection registers after saved environments on reload.
+  const catalogEntries = [...entries].sort(
+    ([, left], [, right]) =>
+      Number(right.target._tag === "PrimaryConnectionTarget") -
+      Number(left.target._tag === "PrimaryConnectionTarget"),
+  );
+  const environments = catalogEntries.map(([environmentId, entry]) => ({
     environmentId,
     label: entry.target.label,
     enabled: entry.enabled,
@@ -26,7 +35,7 @@ export function useSidebarEnvironmentOrder() {
   const [environmentOrder, setEnvironmentOrder] = useLocalStorage(
     "t3code:sidebar:environment-order",
     [],
-    Schema.Array(EnvironmentId),
+    environmentIdList,
   );
   return {
     environments,
@@ -43,12 +52,12 @@ export function useSidebarEnvironments() {
   const [storedEnvironmentId, selectEnvironment] = useLocalStorage(
     "t3code:sidebar:environment",
     null,
-    Schema.NullOr(EnvironmentId),
+    optionalEnvironmentId,
   );
   const [collapsed, setCollapsed] = useLocalStorage(
     "t3code:sidebar:collapsed-environments",
     [],
-    Schema.Array(EnvironmentId),
+    environmentIdList,
   );
   const selectedEnvironmentId = order.orderedEnvironments.some(
     ({ environmentId }) => environmentId === storedEnvironmentId,

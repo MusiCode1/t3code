@@ -357,6 +357,24 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
     .element(page.getByRole("option", { name: /Southern checkout.*South/ }))
     .toBeVisible();
   await userEvent.keyboard("{Escape}");
+  await act(() =>
+    __setClientSettingsForTests({
+      ...getClientSettings(),
+      sidebarProjectGroupingMode: "separate",
+    }),
+  );
+  await screen.getByRole("button", { name: /^Projects/ }).click();
+  await expect.element(page.getByRole("option", { name: /Shared.*North/ })).toBeVisible();
+  await expect
+    .element(page.getByRole("option", { name: /Southern checkout.*South/ }))
+    .toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await act(() =>
+    __setClientSettingsForTests({
+      ...getClientSettings(),
+      sidebarProjectGroupingMode: "repository",
+    }),
+  );
   using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
   await userEvent.keyboard("{Control>}1{/Control}");
   await vi.waitFor(() =>
