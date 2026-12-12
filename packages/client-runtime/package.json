@@ -503,6 +503,10 @@
       "types": "./src/state/homeProjectScopes.ts",
       "default": "./src/state/homeProjectScopes.ts"
     },
+    "./state/environment-grouping": {
+      "types": "./src/state/environmentGrouping.ts",
+      "default": "./src/state/environmentGrouping.ts"
+    },
     "./state/thread-order-hold": {
       "types": "./src/state/threadOrderHold.ts",
       "default": "./src/state/threadOrderHold.ts"

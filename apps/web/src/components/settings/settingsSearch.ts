@@ -528,6 +528,18 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/appearance",
   },
   {
+    id: "environment-grouping",
+    title: msg("Group threads by environment"),
+    to: "/settings/general",
+    searchTerms: [msg("environment sections sidebar grouping")],
+  },
+  {
+    id: "environment-section-order",
+    title: msg("Environment order"),
+    to: "/settings/general",
+    searchTerms: [msg("environment section order move sort sidebar")],
+  },
+  {
     id: "project-grouping",
     title: msg("Project grouping"),
     to: "/settings/general",

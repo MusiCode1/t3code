@@ -23,6 +23,7 @@ import {
 
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
 const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
+const encodeClientSettingsPatch = Schema.encodeSync(ClientSettingsPatch);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
 const decodeServerSettings = Schema.decodeUnknownSync(ServerSettings);
 const encodeProviderInstanceEnvironment = Schema.encodeSync(ProviderInstanceEnvironment);
@@ -318,6 +319,26 @@ describe("server model preferences", () => {
     const input = { favorites: [], providerModelPreferences: {} };
     expect(encodeServerSettings(decodeServerSettings(input))).toMatchObject(input);
     expect(decodeServerSettingsPatch(input)).toEqual(input);
+  });
+});
+
+describe("ClientSettings environment grouping", () => {
+  it("enables grouping for existing settings and leaves empty patches empty", () => {
+    expect(decodeClientSettings({ sidebarWorkingShelfEnabled: false })).toMatchObject({
+      sidebarEnvironmentGroupingEnabled: true,
+      sidebarWorkingShelfEnabled: false,
+    });
+    expect(encodeClientSettingsPatch(decodeClientSettingsPatch({}))).toEqual({});
+  });
+
+  it("preserves an explicit opt-out through settings and patch round trips", () => {
+    const patch = { sidebarEnvironmentGroupingEnabled: false };
+    expect(decodeClientSettings(encodeClientSettings(decodeClientSettings(patch)))).toMatchObject(
+      patch,
+    );
+    expect(
+      decodeClientSettingsPatch(encodeClientSettingsPatch(decodeClientSettingsPatch(patch))),
+    ).toEqual(patch);
   });
 });
 

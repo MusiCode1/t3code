@@ -2192,6 +2192,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   scrollIntoView: boolean;
   isRouteActive: boolean;
   resultId: string;
+  jumpLabel?: string | undefined;
   searchMatch: EnvironmentThreadSearchMatch | null;
   searchQuery: string;
   /** The query `searchMatch` was found for, which lags `searchQuery` while a search runs. */
@@ -2384,9 +2385,13 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
                 settled={props.isSettled}
               />
             </span>
-            <span className="min-w-8 shrink-0 text-right text-xs text-muted-foreground/55 tabular-nums">
-              <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
-            </span>
+            {props.jumpLabel ? (
+              <JumpHintBadge label={props.jumpLabel} />
+            ) : (
+              <span className="min-w-8 shrink-0 text-end text-xs text-muted-foreground/55 tabular-nums">
+                <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
+              </span>
+            )}
           </span>
           {props.searchMatch ? (
             <ThreadSearchMatchExcerpt

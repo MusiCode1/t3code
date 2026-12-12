@@ -2,6 +2,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
+import { SidebarEnvironmentOrderSettings } from "./SidebarEnvironmentOrderSettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
@@ -554,6 +555,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
       ? [gt`In-app notifications`]
       : []),
+    ...(settings.sidebarEnvironmentGroupingEnabled !==
+    DEFAULT_UNIFIED_SETTINGS.sidebarEnvironmentGroupingEnabled
+      ? [gt`Group threads by environment`]
+      : []),
     ...(settings.sidebarProjectGroupingMode !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode
       ? [gt`Project Grouping`]
       : []),
@@ -759,6 +764,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
       glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity,
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
+      sidebarEnvironmentGroupingEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarEnvironmentGroupingEnabled,
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
@@ -909,6 +915,35 @@ export function GeneralSettingsPanel() {
 
       <SettingsSection id="sidebar" title={gt`Sidebar`}>
         <SidebarNavigationSettings />
+        <SettingsRow
+          {...setting("environment-grouping")}
+          devicePreference
+          description={<T>Show separate sections when the sidebar is set to all environments.</T>}
+          resetAction={
+            settings.sidebarEnvironmentGroupingEnabled !==
+            DEFAULT_UNIFIED_SETTINGS.sidebarEnvironmentGroupingEnabled ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset environment grouping to default`}
+                onClick={() =>
+                  updateSettings({
+                    sidebarEnvironmentGroupingEnabled:
+                      DEFAULT_UNIFIED_SETTINGS.sidebarEnvironmentGroupingEnabled,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.sidebarEnvironmentGroupingEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ sidebarEnvironmentGroupingEnabled: checked })
+              }
+              aria-label={gt`Group threads by environment`}
+            />
+          }
+        />
+        <SidebarEnvironmentOrderSettings />
         <SettingsRow
           {...setting("project-grouping")}
           description={<T>Combine matching repositories across environments.</T>}

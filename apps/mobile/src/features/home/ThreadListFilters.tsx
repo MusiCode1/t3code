@@ -1,6 +1,7 @@
 import { type EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
-import { Pressable, ScrollView } from "react-native";
+import { Platform, Pressable, ScrollView } from "react-native";
+import { useUiLanguage } from "../../i18n";
 import { SymbolView } from "../../components/ui/AppSymbol";
 
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
@@ -20,6 +21,7 @@ export function ThreadListFilters(props: {
   readonly gutter: number;
 }) {
   const gt = useGT();
+  const { direction } = useUiLanguage();
   const selectedEnvironment = props.environments.find(
     (environment) => environment.environmentId === props.selectedEnvironmentId,
   );
@@ -30,7 +32,12 @@ export function ThreadListFilters(props: {
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={{ marginHorizontal: -props.gutter, overflow: "visible" }}
+      style={{
+        marginHorizontal: -props.gutter,
+        overflow: "visible",
+        ...(Platform.OS === "android" ? { direction, flexGrow: 0 } : {}),
+      }}
+      {...(Platform.OS === "android" ? ({ keyboardShouldPersistTaps: "handled" } as const) : {})}
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 2, paddingBottom: 10, gap: 8 }}
     >
       <ListFilterMenu

@@ -6,7 +6,7 @@ import type {
 import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildHomeProjectScopes } from "./homeThreadList";
+import { buildHomeProjectFilterModel, buildHomeProjectScopes } from "./homeThreadList";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { buildThreadListV2Items } from "../threads/threadListV2";
 
@@ -167,4 +167,55 @@ describe("home project scopes", () => {
       }),
     ).toHaveLength(2);
   });
+});
+
+it("keeps a legacy cross-environment project filter until a scoped project is picked", () => {
+  const environments = ["A", "B"].map((label) => ({
+    environmentId: EnvironmentId.make(label),
+    label,
+  }));
+  const projects = environments.map(({ environmentId }) =>
+    makeProject({
+      environmentId,
+      id: ProjectId.make("shared"),
+      title: "demo",
+      repositoryIdentity: {
+        canonicalKey: "github.com/example/demo",
+        locator: {
+          source: "git-remote",
+          remoteName: "origin",
+          remoteUrl: "git@github.com:example/demo.git",
+        },
+      },
+    }),
+  );
+  const input = {
+    environments,
+    projects,
+    threads: [],
+    environmentId: null,
+    projectGroupingMode: "repository",
+    grouped: false,
+    selectedProjectKey: null,
+  } as const;
+  const legacyKey = buildHomeProjectFilterModel(input).options[0]!.key;
+  const grouped = buildHomeProjectFilterModel({
+    ...input,
+    grouped: true,
+    selectedProjectKey: legacyKey,
+  });
+  expect(grouped.selected?.projectRefs).toHaveLength(2);
+  expect(grouped.scopes.map((scope) => scope.title.replace(/[\u2068\u2069]/g, ""))).toEqual([
+    "demo · A",
+    "demo · B",
+  ]);
+  const scopedKey = grouped.scopes[1]!.key;
+  const picked = buildHomeProjectFilterModel({
+    ...input,
+    grouped: true,
+    selectedProjectKey: scopedKey,
+  });
+  expect(picked.selected?.projectRefs).toEqual([{ environmentId: "B", projectId: "shared" }]);
+  const ungrouped = buildHomeProjectFilterModel({ ...input, selectedProjectKey: scopedKey });
+  expect(ungrouped.selected?.projectRefs).toEqual(picked.selected?.projectRefs);
 });
