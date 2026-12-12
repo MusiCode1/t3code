@@ -1,7 +1,7 @@
-import { execFile } from "node:child_process";
+import * as NodeChildProcess from "node:child_process";
 import * as NodeModule from "node:module";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import * as NodeURL from "node:url";
+import * as NodeUtil from "node:util";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
@@ -16,7 +16,7 @@ const native = {
   segmenter: Object.getOwnPropertyDescriptor(Intl, "Segmenter"),
 };
 const timeZone = process.env.TZ;
-const execFileAsync = promisify(execFile);
+const execFileAsync = NodeUtil.promisify(NodeChildProcess.execFile);
 
 function restoreIntlProperty(
   key: "DisplayNames" | "PluralRules" | "Segmenter",
@@ -75,12 +75,12 @@ describe("intl-polyfills", () => {
           "run",
           "--project",
           "unit",
-          fileURLToPath(import.meta.url),
+          NodeURL.fileURLToPath(import.meta.url),
           "-t",
           `^${testName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
         ],
         {
-          cwd: fileURLToPath(new URL("../../", import.meta.url)),
+          cwd: NodeURL.fileURLToPath(new URL("../../", import.meta.url)),
           env: { ...process.env, T3_SEGMENTER_TEST_CASE: testName },
         },
       );
