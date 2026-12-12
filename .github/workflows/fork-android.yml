@@ -15,6 +15,9 @@ on:
       tag:
         required: false
         type: string
+      architecture:
+        type: string
+        default: arm64-v8a
       publish_release:
         type: boolean
         default: true
@@ -26,10 +29,11 @@ on:
 
 jobs:
   build:
-    name: Android arm64 APK
+    name: Android ${{ inputs.architecture }} APK
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
+      ANDROID_ARCHITECTURE: ${{ inputs.architecture }}
       APP_VARIANT: production
       T3CODE_ANDROID_FORK_BUILD: "1"
       T3CODE_ANDROID_VERSION_CODE: ${{ inputs.version_code }}
@@ -72,6 +76,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          case "$ANDROID_ARCHITECTURE" in
+            x86_64|arm64-v8a) ;;
+            *) echo "Unsupported Android architecture." >&2; exit 1 ;;
+          esac
           if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]; then
             echo "Invalid Android release version." >&2
             exit 1
@@ -95,7 +103,7 @@ jobs:
         timeout-minutes: 45
         run: >-
           ./gradlew :app:assembleRelease
-          -PreactNativeArchitectures=arm64-v8a
+          -PreactNativeArchitectures="$ANDROID_ARCHITECTURE"
           --no-daemon --max-workers=2 --stacktrace
           "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
 
@@ -116,13 +124,14 @@ jobs:
           printf '%s' "$T3CODE_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/t3-rtl.p12"
           tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           mkdir -p release-android
-          apk="release-android/T3-Code-RTL-${RELEASE_VERSION}-android-arm64-v8a.apk"
+          apk="release-android/T3-Code-RTL-${RELEASE_VERSION}-android-${ANDROID_ARCHITECTURE}.apk"
           "$tools/zipalign" -P 16 -f 4 apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" sign --ks "$RUNNER_TEMP/t3-rtl.p12" --ks-type PKCS12 \
             --ks-key-alias T3CodeRTL --ks-pass env:T3CODE_ANDROID_KEYSTORE_PASSWORD \
             --key-pass env:T3CODE_ANDROID_KEYSTORE_PASSWORD --out "$apk" "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" verify --verbose --print-certs "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fq "native-code: '${ANDROID_ARCHITECTURE}'" "$RUNNER_TEMP/apk-badging.txt"
           grep -q "^package: name='com.ttv20.t3code.rtl' versionCode='${T3CODE_ANDROID_VERSION_CODE}' versionName='${T3CODE_MOBILE_VERSION}'" "$RUNNER_TEMP/apk-badging.txt"
           if grep -q '^application-debuggable' "$RUNNER_TEMP/apk-badging.txt"; then
             echo 'Release APK must not be debuggable.' >&2
@@ -135,7 +144,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: android-arm64-apk
+          name: android-${{ inputs.architecture }}-apk
           retention-days: 3
           path: release-android/*
           if-no-files-found: error
