@@ -1,10 +1,6 @@
 import { CloudTtsText } from "@t3tools/contracts";
 import { splitIntoSentences } from "@t3tools/voice-kit/sentence-boundary";
-import {
-  splitStreamable,
-  toSpeakable,
-  type SpeakableLabels,
-} from "@t3tools/voice-kit/speakable";
+import { splitStreamable, toSpeakable, type SpeakableLabels } from "@t3tools/voice-kit/speakable";
 import { OrderAllocator, type OrderKey } from "@t3tools/voice-kit/tts-queue";
 import * as Schema from "effect/Schema";
 
