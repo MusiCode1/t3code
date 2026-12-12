@@ -86,8 +86,7 @@ it.effect("reopens environment grouping with legacy filters and independent shel
       }),
     );
     const loadStore = MobilePreferences.MobilePreferencesStore.pipe(
-      Effect.provide(MobilePreferences.layer),
-      Effect.provide(dependencies),
+      Effect.provide(MobilePreferences.layer.pipe(Layer.provide(dependencies))),
     );
     const store = yield* loadStore;
     expect(yield* store.load).toMatchObject({ threadListFilters: filters });

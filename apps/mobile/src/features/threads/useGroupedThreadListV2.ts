@@ -109,7 +109,8 @@ export function useGroupedThreadListV2(input: {
         expanded: !collapsed,
         count: sectionLayout.nonSettledCount,
       });
-      hasMatches ||=
+      hasMatches =
+        hasMatches ||
         pendingTasks.length > 0 ||
         (searching
           ? sectionLayout.items.length > 0
