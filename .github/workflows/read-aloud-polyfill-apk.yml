@@ -45,6 +45,11 @@ jobs:
           distribution: temurin
           java-version: "17.0.17+10"
       - uses: gradle/actions/setup-gradle@v5
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: "15859902"
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - name: Pin Android SDK
         shell: bash
         run: |
@@ -118,7 +123,7 @@ jobs:
               version_name=os.environ['T3CODE_MOBILE_VERSION'], version_code=os.environ['T3CODE_ANDROID_VERSION_CODE'],
               node=command('node','--version'), vp=command('vp','--version'), java=command('java','-version'),
               gradle=(root / f'{side}-gradle.txt').read_text(), sdk_platform=os.environ['SDK_PLATFORM'], build_tools=os.environ['BUILD_TOOLS'], target_sdk=os.environ['TARGET_SDK'],
-              ndk='27.1.12297006', cmake='3.22.1', runner_image=os.environ.get('ImageVersion'),
+              cmdline_tools='15859902', ndk='27.1.12297006', cmake='3.22.1', runner_image=os.environ.get('ImageVersion'),
               sdk_properties=(pathlib.Path(os.environ['ANDROID_HOME']) / 'platforms/android-37/source.properties').read_text(),
               build_tools_properties=(pathlib.Path(os.environ['ANDROID_HOME']) / 'build-tools/37.0.0/source.properties').read_text(),
               ndk_properties=(pathlib.Path(os.environ['ANDROID_HOME']) / 'ndk/27.1.12297006/source.properties').read_text(),
