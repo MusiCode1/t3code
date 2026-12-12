@@ -64,12 +64,17 @@ describe("read-aloud text processing", () => {
   it("holds an indented code fence through the newline after its closing fence", () => {
     const { segments } = setup();
     const prefix = "A complete sentence.\n";
-    expect(segments(prefix + "  ``").map((segment) => segment.text)).toEqual(["A complete sentence."]);
+    expect(segments(prefix + "  ``").map((segment) => segment.text)).toEqual([
+      "A complete sentence.",
+    ]);
     const fence = prefix + "  ```ts\nsecret();\n";
     expect(segments(fence)).toEqual([]);
     expect(segments(fence + "  ```")).toEqual([]);
-    expect(segments(fence + "  ```\nThe explanation continues", true).map((segment) => segment.text))
-      .toEqual(["Code block in ts The explanation continues"]);
+    const closedFence = fence + "  ```\nThe explanation continues";
+    expect(segments(closedFence).map((segment) => segment.text)).toEqual(["Code block in ts"]);
+    expect(segments(closedFence, true).map((segment) => segment.text)).toEqual([
+      "The explanation continues",
+    ]);
   });
 
   it("preserves Markdown across split delimiters and flushes once after filtering", () => {
@@ -78,9 +83,11 @@ describe("read-aloud text processing", () => {
     expect(segments(prefix + "See [the guide").map((segment) => segment.text)).toEqual([]);
     expect(segments(prefix + "See [the guide]")).toEqual([]);
     const reply = prefix + "See [the guide](https://example.test/a.b).";
-    expect(segments(reply, true).map((segment) => segment.text).join(" ")).toBe(
-      "One finished sentence. See the guide.",
-    );
+    expect(
+      segments(reply, true)
+        .map((segment) => segment.text)
+        .join(" "),
+    ).toBe("One finished sentence. See the guide.");
     expect(segments(reply, true)).toEqual([]);
     expect(segments("> ", true, "empty")).toEqual([]);
   });
