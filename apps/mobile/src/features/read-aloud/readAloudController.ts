@@ -15,7 +15,13 @@ import type { SpeakableLabels } from "@t3tools/voice-kit/speakable";
 
 import { createReadAloudTextProcessor, type ReadAloudSegment } from "./readAloudText";
 
-type UnavailableReason = "connection" | "scope" | "capability" | "configuration" | "identity";
+type UnavailableReason =
+  | "connection"
+  | "thread"
+  | "scope"
+  | "capability"
+  | "configuration"
+  | "identity";
 export type ReadAloudState =
   | { readonly kind: "off" }
   | {
@@ -246,6 +252,10 @@ export function createReadAloudController(ports: ReadAloudPorts) {
       }
       owner = application.owner;
       if (application.kind === "progress") {
+        if (available && !application.available) {
+          stop({ kind: "unavailable", reason: "thread" });
+          return;
+        }
         if (application.cursor < cursor) {
           stop({ kind: "unavailable", reason: "identity" });
           return;

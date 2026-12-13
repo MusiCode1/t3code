@@ -546,6 +546,30 @@ describe("read-aloud causal controller", () => {
     }
   });
 
+  it("waits for initial availability and cancels queued speech when the thread disappears", async () => {
+    const h = setup();
+    try {
+      h.progress(0, false, false);
+      h.controller.enable(h.thread);
+      h.apply("live", 11, [{ type: "run.created", run: run(h.thread) }, item(h.thread)]);
+      await h.boundary();
+      expect(h.controller.state.kind).toBe("pending");
+      expect(h.segments()).toEqual([]);
+      h.progress(11);
+      expect(h.controller.state.kind).toBe("active");
+      expect(h.segments()).toHaveLength(1);
+      h.progress(11, false, false);
+      expect(h.controller.state).toEqual({ kind: "unavailable", reason: "thread" });
+      expect(h.outputs.at(-1)?.kind).toBe("cancel-generation");
+      expect(h.observed).toBe(false);
+      expect(h.mounted).toBe(0);
+      h.apply("live", 12, [item(h.thread)]);
+      expect(h.segments()).toHaveLength(1);
+    } finally {
+      h.close();
+    }
+  });
+
   it.each([
     "owner",
     "cursor",
