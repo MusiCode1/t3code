@@ -17,6 +17,7 @@ export type ReadAloudNative = {
   select(index: number): void;
   remove(index: number): Promise<void>;
   requestPlay(requested: boolean, revision: number): void;
+  continueRequested(): void;
   listen(listener: (event: ReadAloudNativeEvent) => void): () => void;
   detach(): Promise<void>;
 };
@@ -124,7 +125,7 @@ export function createReadAloudPlayback(ports: {
         selected = current;
         ports.native.select(attached.indexOf(current));
         if (!owns() || selected !== current || entries[cursor] !== current) return;
-        ports.native.requestPlay(requested, ++revision);
+        ports.native.continueRequested();
       }
     }
     if (!owns()) return;

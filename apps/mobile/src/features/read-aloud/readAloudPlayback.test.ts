@@ -46,6 +46,7 @@ function fixture(options: { delayedWrite?: boolean; delayedDetach?: boolean } = 
   let listener: ((event: ReadAloudNativeEvent) => void) | undefined;
   let owner = true;
   let nativeRevision = 0;
+  let nativeRequested = false;
   const playback = createReadAloudPlayback({
     generation: "generation",
     ref: { environmentId: EnvironmentId.make("one"), threadId: ThreadId.make("thread") },
@@ -64,7 +65,11 @@ function fixture(options: { delayedWrite?: boolean; delayedDetach?: boolean } = 
       },
       requestPlay(requested, revision) {
         nativeRevision = revision;
+        nativeRequested = requested;
         events.push(`intent:${requested}:${revision}`);
+      },
+      continueRequested() {
+        events.push(`continue:${nativeRequested}`);
       },
       listen(next) {
         listener = next;
@@ -127,7 +132,14 @@ function fixture(options: { delayedWrite?: boolean; delayedDetach?: boolean } = 
       event:
         | Extract<ReadAloudNativeEvent, { kind: "intent" }>
         | Omit<Extract<ReadAloudNativeEvent, { kind: "state" }>, "revision">,
-    ) => listener?.({ revision: nativeRevision, ...event }),
+    ) => {
+      if (event.kind === "intent" && event.revision >= nativeRevision) nativeRequested = event.requested;
+      listener?.({ revision: nativeRevision, ...event });
+    },
+    captureIntent(requested: boolean) {
+      nativeRequested = requested;
+      return { kind: "intent" as const, requested, revision: nativeRevision };
+    },
     revoke() {
       owner = false;
     },
@@ -139,6 +151,28 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("read-aloud HTTP/file/native playlist", () => {
+  it.each(["first-ready", "late-next", "navigate"] as const)(
+    "preserves native Pause before its delayed event across %s", async (phase) => {
+      const h = fixture();
+      try {
+        for (const segment of h.segments("item", "First complete sentence. Second complete sentence.")) h.accept(segment);
+        if (phase !== "first-ready") { h.requests[0]!.resolve(mp3); await flush(); }
+        if (phase === "navigate") { h.requests[1]!.resolve(mp3); await flush(); }
+        const pause = h.captureIntent(false);
+        const before = h.events.length;
+        if (phase === "first-ready") h.requests[0]!.resolve(mp3);
+        else if (phase === "late-next") {
+          h.event({ kind: "state", uri: "file://0.mp3", ended: true, failed: false });
+          h.requests[1]!.resolve(mp3);
+        } else h.playback.navigate(1);
+        await flush();
+        expect(h.events.slice(before).some((event) => event.startsWith("intent:true:") || event === "continue:true")).toBe(false);
+        h.event(pause);
+        expect(h.states.at(-1)?.requested).toBe(false);
+      } finally { await h.playback.dispose(); }
+    },
+  );
+
   it("admits current then next only after complete MP3, and attaches in reservation order", async () => {
     const h = fixture({ delayedWrite: true });
     for (const segment of h.segments(
@@ -191,7 +225,7 @@ describe("read-aloud HTTP/file/native playlist", () => {
     h.event({ kind: "intent", requested: true, revision: 0 });
     expect(h.states.at(-1)?.requested).toBe(false);
     h.playback.setRequested(true);
-    expect(h.events.at(-1)).toMatch(/^intent:true:/);
+    expect(h.events.at(-1)).toBe("continue:true");
     await h.playback.dispose();
   });
 
@@ -205,7 +239,7 @@ describe("read-aloud HTTP/file/native playlist", () => {
     h.event({ kind: "state", uri: "file://0.mp3", ended: true, failed: false });
     h.requests[1]!.resolve(mp3);
     await flush();
-    expect(h.events.at(-1)).toMatch(/^intent:false:/);
+    expect(h.events.at(-1)).toBe("continue:false");
     h.playback.setRequested(true);
     h.event({ kind: "state", uri: "file://1.mp3", ended: true, failed: false });
     for (const segment of h.segments("next-item", "A late third sentence.")) h.accept(segment);

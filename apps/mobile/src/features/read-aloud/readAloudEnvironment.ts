@@ -136,6 +136,7 @@ export function createEnvironmentReadAloudSession(options: {
         select: (index) => playlist.skipTo(index),
         remove: (index) => playlist.removeReadAloudSource(index),
         requestPlay: (requested, revision) => playlist.setReadAloudPlayback(requested, revision),
+        continueRequested: () => playlist.continueReadAloudPlayback(),
         listen: (listener) => {
           const subscription = playlist.addListener("readAloudStatus", listener);
           return () => subscription.remove();

@@ -51,15 +51,18 @@ export function createReadAloudSession(
   let state: ReadAloudSessionState = { controller: { kind: "off" }, failure: null, playback: null };
   let current: ReturnType<typeof generation> | undefined;
   let disposed = false;
+  let revision = 0;
   const publish = (next: ReadAloudSessionState) => {
     state = next;
     ports.changed();
   };
   const stop = (failure: ReadAloudSessionState["failure"] = null) => {
+    const operation = ++revision;
     const previous = current;
     current = undefined;
     previous?.close();
-    publish({ controller: { kind: "off" }, playback: null, failure });
+    if (revision === operation) publish({ controller: { kind: "off" }, playback: null, failure });
+    return operation;
   };
   function generation() {
     const abort = new AbortController();
@@ -126,7 +129,7 @@ export function createReadAloudSession(
     };
     const preparePlayback = (generation: string) => {
       if (playback || !native || !owns()) return;
-      playback = createReadAloudPlayback({
+      const next = createReadAloudPlayback({
         ...ports,
         native: native!,
         generation: generation,
@@ -157,6 +160,11 @@ export function createReadAloudSession(
         },
         failed,
       });
+      if (!owns()) {
+        void next.dispose().catch(() => {});
+        return;
+      }
+      playback = next;
     };
     const active = {
       close() {
@@ -189,8 +197,9 @@ export function createReadAloudSession(
                       ? "configuration"
                       : null;
         if (reason !== null) {
-          stop();
-          publish({ controller: { kind: "unavailable", reason }, failure: null, playback: null });
+          const operation = stop();
+          if (revision === operation)
+            publish({ controller: { kind: "unavailable", reason }, failure: null, playback: null });
           return;
         }
         token = ports.acquire(() => {
@@ -198,9 +207,10 @@ export function createReadAloudSession(
         });
         if (!owns()) {
           if (current === active) stop("recording");
+          else void token.release().catch(() => {});
           return;
         }
-        unwatch = ports.watchAccess(ports.ref, () => {
+        const removeWatch = ports.watchAccess(ports.ref, () => {
           if (!owns()) return;
           if (
             configurationIdentity !== undefined &&
@@ -217,6 +227,11 @@ export function createReadAloudSession(
             stop(access.kind === "ready" && access.permitted ? "configuration" : "authorization");
           }
         });
+        if (!owns()) {
+          removeWatch();
+          return;
+        }
+        unwatch = removeWatch;
         try {
           if (!canSend()) {
             stop("authorization");
@@ -264,10 +279,9 @@ export function createReadAloudSession(
                 if (!owns()) return;
               }
               publish({ ...state, controller: next });
-              if (next.kind === "unavailable" || next.kind === "error") {
-                const previous = current;
+              if (owns() && (next.kind === "unavailable" || next.kind === "error")) {
                 current = undefined;
-                previous?.close();
+                active.close();
               }
             },
           });
