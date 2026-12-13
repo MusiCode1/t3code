@@ -245,6 +245,8 @@ describe("read-aloud HTTP/file/native playlist", () => {
     await flush();
     h.revoke();
     const disposed = h.playback.dispose();
+    expect(h.events.at(-1)).toMatch(/^intent:false:/);
+    expect(h.events).not.toContain("detached");
     await flush();
     expect(h.events).not.toContain("delete:file://0.mp3");
     h.writes[1]!.resolve();

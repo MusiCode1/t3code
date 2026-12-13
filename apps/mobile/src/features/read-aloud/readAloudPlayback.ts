@@ -281,6 +281,10 @@ export function createReadAloudPlayback(ports: {
       for (const entry of entries) entry.abort.abort();
       queue.cancelAll();
       unlisten();
+      // A recorder can activate before asynchronous source detachment finishes.
+      try {
+        ports.native.requestPlay(false, ++revision);
+      } catch {}
       disposed = mutation
         .then(() => ports.native.detach())
         .then(() => {
