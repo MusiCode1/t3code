@@ -1,0 +1,286 @@
+import type { CloudTtsConfiguration, ScopedThreadRef } from "@t3tools/contracts";
+import {
+  createReadAloudController,
+  type ReadAloudPorts,
+  type ReadAloudState,
+} from "./readAloudController";
+import {
+  ReadAloudFailure,
+  type ReadAloudFailureReason,
+  readAloudFailure,
+} from "./readAloudFailure";
+import {
+  createReadAloudPlayback,
+  type ReadAloudFile,
+  type ReadAloudNative,
+  type ReadAloudPlaybackState,
+} from "./readAloudPlayback";
+import type { SchedulePlaybackTask } from "@t3tools/voice-kit/tts-request-queue";
+
+export type ReadAloudSessionState = {
+  readonly controller: ReadAloudState | { readonly kind: "starting" };
+  readonly failure: ReadAloudFailureReason | "recording" | "rate-limited" | null;
+  readonly playback: ReadAloudPlaybackState | null;
+};
+
+export function createReadAloudSession(
+  ports: Omit<ReadAloudPorts, "output" | "stateChanged"> & {
+    readonly ref: ScopedThreadRef;
+    readonly configurationIdentity: () => string;
+    readonly configuration: (
+      signal: AbortSignal,
+      canSend: () => boolean,
+    ) => Promise<CloudTtsConfiguration>;
+    readonly acquire: (cancel: () => void) => {
+      owns(): boolean;
+      activate(): Promise<boolean>;
+      release(): Promise<void>;
+    };
+    readonly native: () => ReadAloudNative;
+    readonly synthesize: (
+      text: string,
+      signal: AbortSignal,
+      canSend: () => boolean,
+    ) => Promise<Uint8Array>;
+    readonly write: (bytes: Uint8Array) => Promise<ReadAloudFile>;
+    readonly now: () => number;
+    readonly schedule: SchedulePlaybackTask;
+    readonly changed: () => void;
+  },
+) {
+  let state: ReadAloudSessionState = { controller: { kind: "off" }, failure: null, playback: null };
+  let current: ReturnType<typeof generation> | undefined;
+  let disposed = false;
+  const publish = (next: ReadAloudSessionState) => {
+    state = next;
+    ports.changed();
+  };
+  const stop = (failure: ReadAloudSessionState["failure"] = null) => {
+    const previous = current;
+    current = undefined;
+    previous?.close();
+    publish({ controller: { kind: "off" }, playback: null, failure });
+  };
+  function generation() {
+    const abort = new AbortController();
+    let playback: ReturnType<typeof createReadAloudPlayback> | undefined;
+    let controller: ReturnType<typeof createReadAloudController> | undefined;
+    let token: ReturnType<typeof ports.acquire> | undefined;
+    let unwatch: (() => void) | undefined;
+    let configured: CloudTtsConfiguration | undefined;
+    let configurationIdentity: string | undefined;
+    let native: ReadAloudNative | undefined;
+    const owns = () =>
+      !disposed && current === active && !abort.signal.aborted && token?.owns() === true;
+    const canSend = () => {
+      if (!owns()) return false;
+      const access = ports.access(ports.ref);
+      return (
+        owns() &&
+        (configurationIdentity === undefined ||
+          configurationIdentity === ports.configurationIdentity()) &&
+        access.kind === "ready" &&
+        access.permitted &&
+        access.runDispatchProvenance === true &&
+        access.environment.capabilities.cloudVoiceSynthesis === true &&
+        access.configured
+      );
+    };
+    const failed = (error: unknown) => {
+      if (!owns()) return;
+      const failure = readAloudFailure(error);
+      stop(
+        failure instanceof ReadAloudFailure
+          ? failure.detail
+          : failure.reason === "rate-limited"
+            ? "rate-limited"
+            : "failed",
+      );
+    };
+    const preparePlayback = (generation: string) => {
+      if (playback || !native || !owns()) return;
+      playback = createReadAloudPlayback({
+        ...ports,
+        native: native!,
+        generation: generation,
+        provider: configured!.provider,
+        owns,
+        async synthesize(text, signal, allowed) {
+          const permitted = () => allowed() && canSend();
+          if (!permitted()) throw new ReadAloudFailure("authorization");
+          const fresh = await ports.configuration(signal, permitted);
+          if (!permitted()) throw new ReadAloudFailure("authorization");
+          if (
+            !fresh.configured ||
+            fresh.provider !== configured?.provider ||
+            fresh.voiceId !== configured?.voiceId
+          )
+            throw new ReadAloudFailure("configuration");
+          const bytes = await ports.synthesize(text, signal, permitted);
+          if (!permitted()) throw new ReadAloudFailure("authorization");
+          return bytes;
+        },
+        changed(playbackState) {
+          if (owns()) publish({ ...state, playback: playbackState });
+        },
+        failed,
+      });
+    };
+    const active = {
+      close() {
+        abort.abort();
+        unwatch?.();
+        controller?.disable();
+        const nativeCleanup = playback?.dispose() ?? native?.detach() ?? Promise.resolve();
+        // Detach is acknowledged before the token's orderly release and cache cleanup finish.
+        void nativeCleanup
+          .catch(() => {})
+          .then(() => token?.release())
+          .catch(() => {});
+      },
+      async start() {
+        const initial = ports.access(ports.ref);
+        if (disposed || current !== active) return;
+        const reason =
+          initial.kind === "unavailable"
+            ? initial.reason
+            : initial.kind === "reconnecting"
+              ? "connection"
+              : initial.environment.environmentId !== ports.ref.environmentId
+                ? "identity"
+                : !initial.permitted
+                  ? "scope"
+                  : initial.runDispatchProvenance !== true ||
+                      initial.environment.capabilities.cloudVoiceSynthesis !== true
+                    ? "capability"
+                    : !initial.configured
+                      ? "configuration"
+                      : null;
+        if (reason !== null) {
+          stop();
+          publish({ controller: { kind: "unavailable", reason }, failure: null, playback: null });
+          return;
+        }
+        token = ports.acquire(() => {
+          if (current === active) stop("recording");
+        });
+        if (!owns()) {
+          if (current === active) stop("recording");
+          return;
+        }
+        unwatch = ports.watchAccess(ports.ref, () => {
+          if (!owns()) return;
+          if (
+            configurationIdentity !== undefined &&
+            ports.configurationIdentity() !== configurationIdentity
+          ) {
+            stop("configuration");
+            return;
+          }
+          const access = ports.access(ports.ref);
+          if (
+            access.kind === "unavailable" ||
+            (access.kind === "ready" && (!access.permitted || !access.configured))
+          ) {
+            stop(access.kind === "ready" && access.permitted ? "configuration" : "authorization");
+          }
+        });
+        try {
+          if (!canSend()) {
+            stop("authorization");
+            return;
+          }
+          configurationIdentity = ports.configurationIdentity();
+          configured = await ports.configuration(abort.signal, canSend);
+          if (!owns()) return;
+          if (configurationIdentity !== ports.configurationIdentity()) {
+            stop("configuration");
+            return;
+          }
+          if (!configured.configured) {
+            stop("configuration");
+            return;
+          }
+          if (!canSend()) {
+            stop("authorization");
+            return;
+          }
+          if (!(await token.activate()) || !owns()) {
+            if (current === active) stop("recording");
+            return;
+          }
+          native = ports.native();
+          if (!owns()) {
+            await native.detach();
+            return;
+          }
+          controller = createReadAloudController({
+            ...ports,
+            output(output) {
+              if (output.kind === "cancel-generation") {
+                void playback?.dispose().catch(() => {});
+                return;
+              }
+              if (!owns()) return;
+              playback?.accept(output);
+            },
+            stateChanged(next) {
+              if (!owns()) return;
+              if (next.kind === "pending" || next.kind === "active")
+                preparePlayback(next.generation);
+              publish({ ...state, controller: next });
+              if (next.kind === "unavailable" || next.kind === "error") {
+                const previous = current;
+                current = undefined;
+                previous?.close();
+              }
+            },
+          });
+          controller.enable(ports.ref);
+        } catch (error) {
+          failed(error);
+        }
+      },
+      pause() {
+        playback?.setRequested(false);
+      },
+      play() {
+        playback?.setRequested(true);
+      },
+      navigate(direction: -1 | 1) {
+        playback?.navigate(direction);
+      },
+    };
+    return active;
+  }
+  return {
+    getSnapshot: () => state,
+    toggle() {
+      if (disposed) return;
+      if (current) {
+        stop();
+        return;
+      }
+      const next = generation();
+      current = next;
+      publish({ controller: { kind: "starting" }, failure: null, playback: null });
+      void next.start();
+    },
+    pause() {
+      current?.pause();
+    },
+    play() {
+      current?.play();
+    },
+    previous() {
+      current?.navigate(-1);
+    },
+    next() {
+      current?.navigate(1);
+    },
+    dispose() {
+      disposed = true;
+      stop();
+    },
+  };
+}

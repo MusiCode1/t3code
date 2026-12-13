@@ -11,6 +11,7 @@ Object.assign(process.env, repoEnv);
 process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
+const isReadAloudTest = repoEnv.T3CODE_ANDROID_READ_ALOUD_TEST === "1";
 const isAndroidForkBuild = repoEnv.T3CODE_ANDROID_FORK_BUILD === "1";
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
@@ -248,7 +249,8 @@ const config: ExpoConfig = {
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
   updates: {
-    enabled: !isAndroidForkBuild && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
+    enabled:
+      !isReadAloudTest && !isAndroidForkBuild && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
     url: "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454",
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
@@ -301,7 +303,11 @@ const config: ExpoConfig = {
   },
   android: {
     icon: variant.assets.appIcon,
-    package: isAndroidForkBuild ? "com.ttv20.t3code.rtl" : variant.androidPackage,
+    package: isReadAloudTest
+      ? "com.ttv20.t3code.rtl.readaloudtest"
+      : isAndroidForkBuild
+        ? "com.ttv20.t3code.rtl"
+        : variant.androidPackage,
     ...(isAndroidForkBuild
       ? { versionCode: Number(repoEnv.T3CODE_ANDROID_VERSION_CODE ?? "1") }
       : {}),
@@ -407,6 +413,7 @@ const config: ExpoConfig = {
         },
       },
     ],
+    "./plugins/withAndroidReadAloud.cjs",
     [
       "expo-audio",
       {

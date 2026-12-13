@@ -1,0 +1,146 @@
+name: Read aloud test APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - task/t3-read-aloud-2-audio-apk
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'MusiCode1/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      APP_VARIANT: preview
+      T3CODE_ANDROID_READ_ALOUD_TEST: "1"
+      T3CODE_MOBILE_UPDATES_ENABLED: "0"
+      MOBILE_VERSION_POLICY: appVersion
+      EXPO_NO_DOTENV: "1"
+      EXPO_NO_TELEMETRY: "1"
+      CI: "1"
+      T3CODE_MOBILE_VERSION: "2.5.0"
+      SDK_PLATFORM: "37"
+      SDK_PACKAGE: "37.0"
+      TARGET_SDK: "36"
+      BUILD_TOOLS: "37.0.0"
+      NODE_OPTIONS: --max-old-space-size=3072
+    steps:
+      - name: Fetch the public source at the event commit
+        shell: bash
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          git init -q
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git config submodule.recurse false
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git fetch --depth=1 --no-tags --filter=blob:none origin "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - uses: voidzero-dev/setup-vp@v1
+        with:
+          version: 1.8.0
+          node-version: 26.13.1
+          run-install: false
+      - name: Install frozen dependencies
+        run: vp install --frozen-lockfile --filter=@t3tools/mobile... --filter=@t3tools/scripts...
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17.0.17+10"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Use an isolated Android SDK
+        shell: bash
+        run: |
+          sdk_root="$RUNNER_TEMP/read-aloud-android-sdk"
+          mkdir -p "$sdk_root"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: "15859902"
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Pin Android SDK
+        run: sdkmanager "platforms;android-${SDK_PACKAGE}" "build-tools;${BUILD_TOOLS}" "ndk;27.1.12297006" "cmake;3.22.1"
+
+      - name: Generate the Android project
+        working-directory: apps/mobile
+        run: vp exec expo prebuild --clean --platform android --no-install
+
+      - name: Assemble arm64 APK with Expo's test key
+        working-directory: apps/mobile/android
+        run: >-
+          ./gradlew :app:assembleRelease
+          -PreactNativeArchitectures=arm64-v8a -PhermesEnabled=true
+          -Pandroid.compileSdkVersion=37 -Pandroid.targetSdkVersion=36
+          -Pandroid.buildToolsVersion=37.0.0 -Pandroid.ndkVersion=27.1.12297006
+          --no-daemon --max-workers=2
+          "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g"
+
+      - name: Verify the signed APK and record provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          build_tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          mkdir apk-artifact
+          apk=apk-artifact/T3-Read-Aloud-Test-arm64.apk
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$apk"
+          "$build_tools/apksigner" verify --verbose --print-certs "$apk" > apk-artifact/signature.txt
+          grep -q 'CN=Android Debug' apk-artifact/signature.txt
+          "$build_tools/aapt" dump badging "$apk" > apk-artifact/badging.txt
+          grep -q "^package: name='com.ttv20.t3code.rtl.readaloudtest'" apk-artifact/badging.txt
+          grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" apk-artifact/badging.txt
+          if grep -Eq "^application-debuggable" apk-artifact/badging.txt; then
+            exit 1
+          fi
+          "$build_tools/aapt" dump xmltree "$apk" AndroidManifest.xml > apk-artifact/manifest.txt
+          grep -A 2 'expo.modules.updates.ENABLED' apk-artifact/manifest.txt | grep 'android:value.*0x0$'
+          unzip -Z1 "$apk" > apk-artifact/entries.txt
+          grep -Fxq assets/index.android.bundle apk-artifact/entries.txt
+          grep -q 'expo.modules.audio.service.AudioControlsService' apk-artifact/manifest.txt
+          grep -q 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK' apk-artifact/manifest.txt
+          "$build_tools/zipalign" -c -P 16 4 "$apk"
+          python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); print(z.open("assets/index.android.bundle").read(8).hex(" "))' "$apk" > apk-artifact/hermes-magic.txt
+          grep -q 'c6 1f bc 03 c1 03 19 1f' apk-artifact/hermes-magic.txt
+          sha256sum pnpm-lock.yaml apps/mobile/app.config.ts apps/mobile/babel.config.js apps/mobile/metro.config.js patches/expo-audio@58.0.12.patch > apk-artifact/source-config.sha256
+          sha256sum apps/mobile/android/app/build.gradle apps/mobile/android/build.gradle apps/mobile/android/gradle.properties > apk-artifact/native-config.sha256
+          node --version > apk-artifact/node.txt
+          vp --version > apk-artifact/vp.txt
+          java -version > apk-artifact/java.txt 2>&1
+          (cd apps/mobile/android && ./gradlew --version) > apk-artifact/gradle.txt
+          cp "$ANDROID_HOME/platforms/android-37.0/source.properties" apk-artifact/sdk.properties
+          cp "$ANDROID_HOME/build-tools/$BUILD_TOOLS/source.properties" apk-artifact/build-tools.properties
+          cp "$ANDROID_HOME/ndk/27.1.12297006/source.properties" apk-artifact/ndk.properties
+          python3 - <<'PY_META'
+          import os, pathlib, hashlib, json
+          root=pathlib.Path('apk-artifact')
+          apk=root/'T3-Read-Aloud-Test-arm64.apk'
+          data=dict(source_sha=os.environ['GITHUB_SHA'], workflow_sha=os.environ['GITHUB_SHA'], workflow_ref=os.environ['GITHUB_WORKFLOW_REF'],
+              run_url=f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
+              bytes=apk.stat().st_size, sha256=hashlib.sha256(apk.read_bytes()).hexdigest(),
+              variant='preview', build_type='release', abi='arm64-v8a', hermes=True, ota=False,
+              application_id='com.ttv20.t3code.rtl.readaloudtest', signing='Expo test key',
+              sdk_platform='37', sdk_package='37.0', target_sdk='36', build_tools='37.0.0',
+              cmdline_tools='15859902', ndk='27.1.12297006', cmake='3.22.1',
+              runner_image=os.environ.get('ImageVersion'))
+          (root/'metadata.json').write_text(json.dumps(data,indent=2)+'\n')
+          PY_META
+          cd apk-artifact
+          sha256sum ./*.apk > SHA256SUMS
+          printf '%s\n' "$GITHUB_SHA" > source-commit.txt
+
+      - name: Upload test APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: read-aloud-test-${{ github.sha }}
+          retention-days: 7
+          path: apk-artifact/
+          if-no-files-found: error

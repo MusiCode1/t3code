@@ -1,0 +1,426 @@
+import {
+  CloudTtsError,
+  CloudTtsTimeoutError,
+  CloudTtsUnavailableError,
+  CommandId,
+  EnvironmentId,
+  MessageId,
+  ProviderInstanceId,
+  ProviderDriverKind,
+  RunId,
+  ThreadId,
+  TurnItemId,
+  type CloudTtsConfiguration,
+  type OrchestrationV2Run,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
+import type { ThreadApplicationFact } from "@t3tools/client-runtime/state/threads";
+import * as DateTime from "effect/DateTime";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { makeThreadApplicationPublisher } from "../../../../../packages/client-runtime/src/state/threadApplications";
+import { createReadAloudSession } from "./readAloudSession";
+import type { ReadAloudAccess } from "./readAloudController";
+import type { ReadAloudNativeEvent } from "./readAloudPlayback";
+const now = DateTime.makeUnsafe("2026-01-01T00:00:00Z");
+const provider = ProviderInstanceId.make("codex");
+const labels = { codeBlock: "Code", codeBlockWithLang: () => "Code", image: "Image", link: "Link" };
+function ref(environment = "one"): ScopedThreadRef {
+  return { environmentId: EnvironmentId.make(environment), threadId: ThreadId.make("thread") };
+}
+function run(
+  thread: ScopedThreadRef,
+  kind: NonNullable<OrchestrationV2Run["dispatchProvenance"]>["kind"] | undefined = "fresh",
+): OrchestrationV2Run {
+  return {
+    id: RunId.make("run"),
+    threadId: thread.threadId,
+    ordinal: 1,
+    providerInstanceId: provider,
+    modelSelection: { instanceId: provider, model: "test" },
+    providerThreadId: null,
+    userMessageId: MessageId.make("user"),
+    rootNodeId: null,
+    activeAttemptId: null,
+    status: "running",
+    requestedAt: now,
+    startedAt: now,
+    completedAt: null,
+    checkpointId: null,
+    contextHandoffId: null,
+    ...(kind === undefined
+      ? {}
+      : {
+          dispatchProvenance: {
+            kind,
+            commandId: CommandId.make("command"),
+            messageId: MessageId.make("user"),
+          },
+        }),
+  };
+}
+type ItemOptions = {
+  text?: string;
+  phase?: "partial_answer" | "final_answer" | "commentary" | undefined;
+  streaming?: boolean;
+  delivery?: "async";
+  visibility?: "local" | "inherited" | "synthetic";
+  sourceThreadId?: ThreadId;
+};
+function item(thread: ScopedThreadRef, options: ItemOptions = {}): ThreadApplicationFact {
+  const text = options.text ?? "A complete answer that is long enough.";
+  return {
+    type: "turn-item.updated",
+    text,
+    row: {
+      position: 0,
+      visibility: options.visibility ?? "local",
+      sourceThreadId: options.sourceThreadId ?? thread.threadId,
+      sourceItemId: TurnItemId.make("item"),
+      item: {
+        type: "assistant_message",
+        id: TurnItemId.make("item"),
+        threadId: thread.threadId,
+        runId: RunId.make("run"),
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 1,
+        status: options.streaming === true ? "running" : "completed",
+        title: null,
+        startedAt: now,
+        completedAt: now,
+        updatedAt: now,
+        messageId: MessageId.make("answer"),
+        text,
+        streaming: options.streaming ?? false,
+        ...(Object.hasOwn(options, "phase") ? { phase: options.phase } : { phase: "final_answer" }),
+        ...(options.delivery === undefined ? {} : { delivery: options.delivery }),
+      },
+    },
+  };
+}
+function deferred<A>() {
+  let resolve!: (value: A) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<A>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+const flush = () => vi.advanceTimersByTimeAsync(0);
+const mp3 = new Uint8Array([0xff, 0xfb, 0x90, 0x64, 0, 0, 0, 0]);
+function fixture(options: { configuration?: boolean; activation?: boolean } = {}) {
+  const thread = ref();
+  const publisher = makeThreadApplicationPublisher(thread, 0);
+  publisher.progress(0, true, true);
+  const marker = deferred<{ ref: ScopedThreadRef; snapshotSequence: number }>();
+  const configuration = deferred<CloudTtsConfiguration>();
+  const activation = deferred<boolean>();
+  const synth = deferred<Uint8Array>();
+  const events: string[] = [];
+  const signals: AbortSignal[] = [];
+  const listeners = new Set<() => void>();
+  let owner = true;
+  let settingsIdentity = "initial";
+  let preempt: (() => void) | undefined;
+  let nativeListener: ((event: ReadAloudNativeEvent) => void) | undefined;
+  let access: ReadAloudAccess = {
+    kind: "ready",
+    permitted: true,
+    configured: true,
+    runDispatchProvenance: true,
+    drivers: new Map([[provider, ProviderDriverKind.make("codex")]]),
+    environment: {
+      environmentId: thread.environmentId,
+      label: "test",
+      platform: { os: "linux", arch: "x64" },
+      serverVersion: "test",
+      capabilities: { repositoryIdentity: false, cloudVoiceSynthesis: true },
+    },
+  };
+  const session = createReadAloudSession({
+    ref: thread,
+    sessionId: "integration",
+    locale: "en",
+    labels,
+    access: () => access,
+    watchAccess: (_ref, listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    mountThread: () => {
+      events.push("mount");
+      return () => {
+        events.push("unmount");
+      };
+    },
+    requestBoundary: (_ref, signal) => {
+      signals.push(signal);
+      events.push("marker");
+      return marker.promise;
+    },
+    configurationIdentity: () => settingsIdentity,
+    configuration: async (signal, canSend) => {
+      signals.push(signal);
+      if (!canSend()) throw new Error("Unpermitted request");
+      events.push("configuration");
+      return options.configuration
+        ? configuration.promise
+        : { provider: "elevenlabs", configured: true, voiceId: "test" };
+    },
+    acquire(cancel) {
+      events.push("acquire");
+      preempt = cancel;
+      return {
+        owns: () => owner,
+        activate: async () => {
+          events.push("activate");
+          return options.activation ? activation.promise : true;
+        },
+        release: async () => {
+          events.push("release");
+        },
+      };
+    },
+    native: () => {
+      events.push("native");
+      return {
+        add: () => {
+          events.push("add");
+        },
+        select: () => {
+          events.push("select");
+        },
+        remove: async () => {},
+        requestPlay: (requested) => {
+          events.push(requested ? "play" : "pause");
+        },
+        listen: (listener) => {
+          nativeListener = listener;
+          return () => {
+            events.push("unlisten");
+            nativeListener = undefined;
+          };
+        },
+        detach: async () => {
+          events.push("detach");
+        },
+      };
+    },
+    synthesize: async (_text, signal, canSend) => {
+      signals.push(signal);
+      if (!canSend()) throw new Error("Unpermitted request");
+      events.push("synthesize");
+      return synth.promise;
+    },
+    write: async () => {
+      events.push("write");
+      return {
+        uri: "file://audio.mp3",
+        remove: () => {
+          events.push("delete");
+        },
+      };
+    },
+    now: Date.now,
+    schedule(callback, delay) {
+      const timer = setTimeout(callback, delay);
+      return () => clearTimeout(timer);
+    },
+    changed: () => {},
+  });
+  return {
+    session,
+    thread,
+    events,
+    marker,
+    signals,
+    configuration,
+    activation,
+    synth,
+    native: (event: ReadAloudNativeEvent) => nativeListener?.(event),
+    changeConfiguration() {
+      settingsIdentity = "changed";
+      for (const listener of listeners) listener();
+    },
+    revoke() {
+      owner = false;
+      preempt?.();
+    },
+    access(next: ReadAloudAccess) {
+      access = next;
+      for (const listener of listeners) listener();
+    },
+    ready() {
+      if (access.kind !== "ready") throw new Error("not ready");
+      return access;
+    },
+    apply(source: "live" | "http-snapshot", sequence: number, facts: ThreadApplicationFact[]) {
+      publisher.applied(source, sequence, facts);
+      publisher.progress(sequence, true, true);
+    },
+    async begin() {
+      session.toggle();
+      await flush();
+      marker.resolve({ ref: thread, snapshotSequence: 10 });
+      await flush();
+      publisher.progress(10, true, true);
+    },
+    close() {
+      session.dispose();
+      publisher.close();
+    },
+  };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("read-aloud session causal path", () => {
+  it("keeps history and pending silent, then carries a proven live item through HTTP, write and playlist", async () => {
+    const h = fixture();
+    h.session.toggle();
+    await flush();
+    h.apply("http-snapshot", 5, [runFact(h.thread), item(h.thread)]);
+    expect(h.events).not.toContain("synthesize");
+    h.marker.resolve({ ref: h.thread, snapshotSequence: 10 });
+    await flush();
+    h.apply("live", 11, [runFact(h.thread), item(h.thread)]);
+    expect(h.events).not.toContain("synthesize");
+    h.close();
+    const fresh = fixture();
+    await fresh.begin();
+    fresh.apply("live", 11, [runFact(fresh.thread), item(fresh.thread)]);
+    await flush();
+    expect(fresh.events).toContain("synthesize");
+    fresh.synth.resolve(mp3);
+    await flush();
+    expect(fresh.events.slice(-4)).toEqual(["write", "add", "select", "play"]);
+    fresh.close();
+    await flush();
+    expect(fresh.signals.slice(0, 2).every((signal) => signal.aborted)).toBe(true);
+    expect(fresh.events.indexOf("detach")).toBeLessThan(fresh.events.indexOf("delete"));
+  });
+
+  it.each(["configuration", "activation", "marker", "synthesis"] as const)(
+    "cannot revive a disposed route after late %s",
+    async (stage) => {
+      const h = fixture({
+        configuration: stage === "configuration",
+        activation: stage === "activation",
+      });
+      h.session.toggle();
+      await flush();
+      if (stage === "synthesis") {
+        h.marker.resolve({ ref: h.thread, snapshotSequence: 10 });
+        await flush();
+        h.apply("live", 11, [runFact(h.thread), item(h.thread)]);
+        await flush();
+      }
+      h.close();
+      h.configuration.resolve({ provider: "elevenlabs", voiceId: "test", configured: true });
+      h.activation.resolve(true);
+      h.marker.resolve({ ref: h.thread, snapshotSequence: 10 });
+      h.synth.resolve(mp3);
+      await flush();
+      expect(h.session.getSnapshot().controller.kind).toBe("off");
+      expect(h.events).not.toContain("write");
+      expect(h.events).not.toContain("add");
+      if (stage === "configuration" || stage === "activation")
+        expect(h.events).not.toContain("marker");
+    },
+  );
+
+  it("recording preemption aborts the generation without old cleanup changing the new owner", async () => {
+    const h = fixture();
+    await h.begin();
+    h.apply("live", 11, [runFact(h.thread), item(h.thread)]);
+    await flush();
+    const plays = h.events.filter((event) => event === "play").length;
+    h.revoke();
+    h.synth.resolve(mp3);
+    await flush();
+    expect(h.session.getSnapshot().failure).toBe("recording");
+    expect(h.events).not.toContain("write");
+    expect(h.events.filter((event) => event === "play")).toHaveLength(plays);
+    expect(h.events).toContain("detach");
+    expect(h.signals.every((signal) => signal.aborted)).toBe(true);
+    h.close();
+  });
+
+  it.each([
+    [{ _tag: "EnvironmentAuthInvalidError" }, "authorization"],
+    [{ _tag: "EnvironmentScopeRequiredError" }, "authorization"],
+    [new CloudTtsError({ reason: "rejected-key" }), "rejected-key"],
+    [new CloudTtsError({ reason: "missing-configuration" }), "configuration"],
+    [new CloudTtsUnavailableError({}), "failed"],
+    [new CloudTtsTimeoutError({}), "timeout"],
+  ] as const)("stops the live generation on terminal HTTP failure %s", async (cause, reason) => {
+    const h = fixture();
+    await h.begin();
+    h.apply("live", 11, [runFact(h.thread), item(h.thread)]);
+    await flush();
+    h.synth.reject({ _tag: "RemoteEnvironmentAuthFetchError", cause, message: "PRIVATE RESPONSE" });
+    await flush();
+    expect(h.session.getSnapshot().failure).toBe(reason);
+    expect(h.session.getSnapshot().controller.kind).toBe("off");
+    expect(h.events).not.toContain("write");
+    expect(h.events).toContain("detach");
+    expect(h.events).toContain("unmount");
+    await vi.advanceTimersByTimeAsync(65000);
+    expect(h.events.filter((event) => event === "synthesize")).toHaveLength(1);
+    h.close();
+  });
+
+  it("rejects a configuration change while arming and cancels synthesis after scope loss", async () => {
+    const pending = fixture({ configuration: true });
+    pending.session.toggle();
+    await flush();
+    pending.changeConfiguration();
+    pending.configuration.resolve({ provider: "elevenlabs", voiceId: "test", configured: true });
+    await flush();
+    expect(pending.session.getSnapshot().failure).toBe("configuration");
+    expect(pending.events).not.toContain("marker");
+    pending.close();
+    const active = fixture();
+    await active.begin();
+    active.apply("live", 11, [runFact(active.thread), item(active.thread)]);
+    await flush();
+    active.access({ ...active.ready(), permitted: false });
+    active.synth.resolve(mp3);
+    await flush();
+    expect(active.session.getSnapshot().failure).toBe("authorization");
+    expect(active.events).not.toContain("write");
+    active.close();
+  });
+
+  it.each(["scope", "capability", "configuration"] as const)(
+    "exposes unavailable %s and performs no marker or synthesis",
+    async (reason) => {
+      const h = fixture();
+      const ready = h.ready();
+      h.access(
+        reason === "scope"
+          ? { ...ready, permitted: false }
+          : reason === "configuration"
+            ? { ...ready, configured: false }
+            : { ...ready, runDispatchProvenance: undefined },
+      );
+      h.session.toggle();
+      await flush();
+      expect(h.session.getSnapshot().controller).toMatchObject({ kind: "unavailable", reason });
+      expect(h.events).not.toContain("marker");
+      expect(h.events).not.toContain("synthesize");
+      expect(h.events).not.toContain("acquire");
+      h.close();
+    },
+  );
+});
+function runFact(thread: ScopedThreadRef): ThreadApplicationFact {
+  return { type: "run.created", run: run(thread) };
+}

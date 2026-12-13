@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { AudioModule, setAudioModeAsync, setIsAudioActiveAsync } from "expo-audio";
 
 type AudioSessionToken = {
@@ -9,6 +10,7 @@ type AudioSessionToken = {
 
 let owner: AudioSessionToken | null = null;
 let pending = Promise.resolve();
+let backgroundPlayback = false;
 
 // Native session calls are async. Finish an old activation before releasing it
 // or configuring its successor, so it cannot reactivate a released session.
@@ -62,12 +64,24 @@ export function isAudioSessionOwner(token: AudioSessionToken): boolean {
 
 export function activateAudioSession(
   token: AudioSessionToken,
-  options: { readonly nativePlayback?: boolean; readonly allowBluetoothRecording?: boolean } = {},
+  options: {
+    readonly nativePlayback?: boolean;
+    readonly allowBluetoothRecording?: boolean;
+    readonly androidReadAloud?: boolean;
+  } = {},
 ): Promise<boolean> {
   return enqueue(async () => {
     if (!isAudioSessionOwner(token)) return false;
     // Video configures and activates its own native session, including moviePlayback on iOS.
-    if (options.nativePlayback) return true;
+    if (options.nativePlayback) {
+      if (backgroundPlayback) {
+        await setAudioModeAsync({ shouldPlayInBackground: false });
+        backgroundPlayback = false;
+      }
+      return isAudioSessionOwner(token);
+    }
+    const readAloud =
+      Platform.OS === "android" && token.kind === "playback" && options.androidReadAloud === true;
     await setAudioModeAsync({
       allowsRecording: token.kind === "recording",
       ...(token.kind === "recording" && options.allowBluetoothRecording === false
@@ -75,8 +89,9 @@ export function activateAudioSession(
         : {}),
       interruptionMode: "doNotMix",
       playsInSilentMode: true,
-      shouldPlayInBackground: false,
+      shouldPlayInBackground: readAloud,
     });
+    backgroundPlayback = readAloud;
     if (!isAudioSessionOwner(token)) return false;
     await setIsAudioActiveAsync(true);
     return isAudioSessionOwner(token);
@@ -88,6 +103,10 @@ export function releaseAudioSession(token: AudioSessionToken): Promise<void> {
   return enqueue(async () => {
     if (owner !== token) return;
     try {
+      if (backgroundPlayback) {
+        await setAudioModeAsync({ shouldPlayInBackground: false });
+        backgroundPlayback = false;
+      }
       if (token.kind === "recording") await setAudioModeAsync({ allowsRecording: false });
     } finally {
       if (owner === token) {

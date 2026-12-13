@@ -52,6 +52,7 @@ import {
   type RunId,
   ThreadId,
   type ProjectScript,
+  type ScopedThreadRef,
 } from "@t3tools/contracts";
 import {
   projectScriptCwd,
@@ -144,6 +145,7 @@ import {
   type ThreadUnavailableReason,
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
+import { ReadAloudThreadHeader } from "../read-aloud/ReadAloudThreadHeader";
 import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./ThreadScreenHost";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 
@@ -592,6 +594,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
 
 function ThreadRouteHeader(
   props: Omit<ComponentProps<typeof ThreadHeader>, "subtitle"> & {
+    readonly readAloudRef?: ScopedThreadRef;
     readonly project: EnvironmentProject | null;
     readonly statusLabel: string | null;
     readonly environmentLabel: string | null;
@@ -600,13 +603,14 @@ function ThreadRouteHeader(
 ) {
   const projects = useProjects();
   const projectGroupingSettings = useMobileProjectGroupingSettings();
-  const { project, statusLabel, environmentLabel, originLabel, ...headerProps } = props;
+  const { readAloudRef, project, statusLabel, environmentLabel, originLabel, ...headerProps } =
+    props;
   const projectTitle = project
     ? resolveProjectDisplayTitle(project, projects, projectGroupingSettings)
     : null;
   const subtitle =
     statusLabel ?? [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
-  return <ThreadHeader {...headerProps} subtitle={subtitle} />;
+  return <ReadAloudThreadHeader thread={readAloudRef} header={{ ...headerProps, subtitle }} />;
 }
 
 function ThreadRouteContent(
@@ -1361,6 +1365,14 @@ function ThreadRouteContent(
         header={
           props.inspectorPresentation ? null : (
             <ThreadRouteHeader
+              readAloudRef={
+                creationState === null &&
+                selectedThreadDetailRef !== null &&
+                selectedThreadDetailRef.environmentId === environmentId &&
+                selectedThreadDetailRef.threadId === threadId
+                  ? selectedThreadDetailRef
+                  : undefined
+              }
               title={selectedThread.title}
               project={selectedThreadProject}
               statusLabel={threadStatusLabel}
