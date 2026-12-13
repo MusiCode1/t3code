@@ -1,5 +1,6 @@
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import { getCloudTtsConfiguration, synthesizeCloudTts } from "@t3tools/client-runtime/voice-input";
+import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import { ThreadSnapshotLoader } from "@t3tools/client-runtime/state/threads";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -41,9 +42,10 @@ export function createEnvironmentReadAloudSession(options: {
     const presentation = appAtomRegistry.get(presentationAtom);
     const session = appAtomRegistry.get(sessionAtom);
     const config = appAtomRegistry.get(configAtom);
-    if (!sessionHasScope(session, AuthOrchestrationOperateScope))
+    if (sessionDeniesScope(session, AuthOrchestrationOperateScope))
       return { kind: "unavailable", reason: "scope" };
     if (
+      !sessionHasScope(session, AuthOrchestrationOperateScope) ||
       presentation?.connection.phase !== "connected" ||
       Option.isNone(appAtomRegistry.get(preparedAtom))
     )
