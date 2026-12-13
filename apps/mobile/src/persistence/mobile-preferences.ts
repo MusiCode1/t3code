@@ -71,6 +71,8 @@ const ThreadListFilters = Schema.Struct({
 });
 export type ThreadListFilters = typeof ThreadListFilters.Type;
 
+const isThreadListActiveCollapsedScopes = Schema.is(Schema.Array(Schema.NullOr(EnvironmentId)));
+
 const ThreadListEnvironmentGrouping = Schema.Struct({
   order: Schema.optional(Schema.Array(EnvironmentId)),
   collapsed: Schema.optional(Schema.Array(EnvironmentId)),
@@ -216,6 +218,7 @@ export interface Preferences {
   readonly threadListSettledShelfExpanded?: boolean;
   readonly threadListSnoozedShelfExpanded?: boolean;
   readonly threadListWorkingShelfExpanded?: boolean;
+  readonly threadListActiveCollapsedScopes?: ReadonlyArray<EnvironmentId | null>;
   readonly threadListCollapsedProjectFolders?: readonly string[];
   readonly threadListFilters?: ThreadListFilters;
   readonly sidebarEnvironmentGroupingEnabled?: boolean;
@@ -336,6 +339,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListSettledShelfExpanded?: boolean;
     threadListSnoozedShelfExpanded?: boolean;
     threadListWorkingShelfExpanded?: boolean;
+    threadListActiveCollapsedScopes?: ReadonlyArray<EnvironmentId | null>;
     threadListCollapsedProjectFolders?: readonly string[];
     threadListFilters?: ThreadListFilters;
     sidebarEnvironmentGroupingEnabled?: boolean;
@@ -571,6 +575,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (typeof parsed.threadListWorkingShelfExpanded === "boolean") {
     preferences.threadListWorkingShelfExpanded = parsed.threadListWorkingShelfExpanded;
+  }
+  if (isThreadListActiveCollapsedScopes(parsed.threadListActiveCollapsedScopes)) {
+    preferences.threadListActiveCollapsedScopes = parsed.threadListActiveCollapsedScopes;
   }
   if (typeof parsed.sidebarEnvironmentGroupingEnabled === "boolean") {
     preferences.sidebarEnvironmentGroupingEnabled = parsed.sidebarEnvironmentGroupingEnabled;

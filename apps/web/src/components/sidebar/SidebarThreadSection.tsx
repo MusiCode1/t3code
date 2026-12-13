@@ -74,6 +74,7 @@ export function SidebarThreadSection({
   const {
     projectFolders,
     activeThreads,
+    active,
     workingThreads,
     snoozedThreads,
     settledCount,
@@ -137,7 +138,11 @@ export function SidebarThreadSection({
           <SidebarProjectFolderHeader
             key={`project-folder:${folder.group.projectKey}`}
             group={folder.group}
-            navigationParent={navigationParent}
+            navigationParent={
+              activeThreads.length > 0
+                ? sidebarShelfRowId("active", environmentId)
+                : navigationParent
+            }
             collapsed={folder.collapsed}
             hiddenThreads={folder.hiddenThreads}
             onToggle={toggleProjectFolder}
@@ -200,6 +205,19 @@ export function SidebarThreadSection({
             label={gt({ context: "sidebar section" })`Active`}
             visible={from !== null}
             isDropTarget={targetSection === "active"}
+          />,
+        );
+        break;
+      case "active-header":
+        items.push(
+          <SidebarSectionHeader
+            key="active-shelf-header"
+            environmentId={environmentId}
+            marker="active-header"
+            navigationParent={navigationParent}
+            label={gt({ context: "sidebar section" })`Active`}
+            count={activeThreads.length}
+            toggle={active}
           />,
         );
         break;

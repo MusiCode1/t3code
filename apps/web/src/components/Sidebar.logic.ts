@@ -218,6 +218,7 @@ const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 
 export type SidebarListMarker =
   | "pinned-header"
+  | "active-header"
   | "active-placeholder"
   | "settled-placeholder"
   | "pinned-divider"

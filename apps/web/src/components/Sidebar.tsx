@@ -1048,7 +1048,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ? []
           : [
               ["pinned", section.pinnedThreads],
-              ["active", section.projectFolders === null ? section.activeThreads : []],
+              [
+                "active",
+                section.projectFolders === null && section.active.expanded
+                  ? section.activeThreads
+                  : [],
+              ],
               ["working", section.visibleWorkingThreads],
               ["snoozed", section.visibleSnoozedThreads],
               ["settled", section.renderedSettledThreads],
@@ -2051,6 +2056,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ...sections.map((section) =>
       [
         section.id,
+        section.active.expanded,
         section.working.expanded,
         section.snoozed.expanded,
         section.settled.expanded,
@@ -2102,9 +2108,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const draggedSection = draggedKey === undefined ? undefined : dropSectionOf(draggedKey);
   const targetFor = (activeKey: string, overId: string) => {
     const section = dropSectionOf(activeKey);
-    return section === undefined
-      ? null
-      : resolveSidebarDropTarget(section.items, activeKey, overId);
+    if (section === undefined) return null;
+    const target = resolveSidebarDropTarget(section.items, activeKey, overId);
+    return target?.section === "active" && !section.active.expanded ? null : target;
   };
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
   const planDrop = (activeKey: string, overId: string) => {
@@ -3497,7 +3503,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         navigationParent={
                           outline?.id ??
                           folderRow ??
-                          (section === "working" || section === "snoozed" || section === "settled"
+                          (section === "active" ||
+                          section === "working" ||
+                          section === "snoozed" ||
+                          section === "settled"
                             ? sidebarShelfRowId(section, environmentId)
                             : environmentId === undefined
                               ? undefined
@@ -3593,12 +3602,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         key={outline.id}
                         outline={outline}
                         navigationParent={
-                          environmentId === undefined
-                            ? undefined
-                            : item.section === "working" ||
-                                item.section === "snoozed" ||
-                                item.section === "settled"
-                              ? sidebarShelfRowId(item.section, environmentId)
+                          item.section !== "pinned"
+                            ? sidebarShelfRowId(item.section, environmentId)
+                            : environmentId === undefined
+                              ? undefined
                               : sidebarEnvironmentRowId(environmentId)
                         }
                         canEdit={canOperateThreads(outline.members)}

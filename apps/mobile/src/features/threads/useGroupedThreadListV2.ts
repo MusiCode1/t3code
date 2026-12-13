@@ -24,6 +24,7 @@ import {
 
 export function useGroupedThreadListV2(input: {
   readonly grouping: HomeEnvironmentGroupingInput | null;
+  readonly activeCollapsedScopes?: ReadonlyArray<EnvironmentId | null> | undefined;
   readonly layout: Parameters<typeof buildThreadListV2Items>[0];
   readonly rows: Omit<Parameters<typeof buildThreadListV2ListItems>[0], "items">;
   readonly pinReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
@@ -32,6 +33,7 @@ export function useGroupedThreadListV2(input: {
 }) {
   const {
     grouping,
+    activeCollapsedScopes,
     layout,
     rows,
     pinReorderEnvironmentIds,
@@ -102,6 +104,10 @@ export function useGroupedThreadListV2(input: {
         ...layout,
         threads,
         environmentId,
+        activeShelfExpanded:
+          activeCollapsedScopes === undefined
+            ? undefined
+            : !activeCollapsedScopes.includes(environmentId),
         workingShelfExpanded: !collapsed && workingShelfExpanded,
         snoozedShelfExpanded: !collapsed && snoozedShelfExpanded,
         settledShelfExpanded: !collapsed && settledShelfExpanded,
@@ -141,6 +147,7 @@ export function useGroupedThreadListV2(input: {
       for (const item of sectionItems) {
         const key = environmentScopedKey(environmentId, item.key);
         if (
+          item.type === "v2-active-shelf" ||
           item.type === "v2-working-shelf" ||
           item.type === "v2-snoozed-shelf" ||
           item.type === "v2-settled-shelf"
@@ -190,6 +197,7 @@ export function useGroupedThreadListV2(input: {
   }, [
     sections,
     grouping,
+    activeCollapsedScopes,
     layout,
     rows,
     pinReorderEnvironmentIds,

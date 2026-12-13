@@ -8,6 +8,7 @@ import {
   sortInboxThreadsByReturn,
 } from "@t3tools/client-runtime/state/thread-inbox";
 import {
+  activeThreadsWhenCollapsed,
   deriveThreadListShelves,
   partitionThreadList,
   PROJECT_FOLDER_PREVIEW_COUNT,
@@ -43,6 +44,7 @@ const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
 const expandedShelfKeys = Schema.Array(Schema.String);
+const activeShelfScopes = Schema.Array(Schema.NullOr(Schema.String));
 const inboxReturns = createInboxReturnTracker();
 
 export function threadShellKey(thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) {
@@ -175,6 +177,11 @@ export function useSidebarThreads(input: {
     [],
     expandedShelfKeys,
   );
+  const [collapsedActiveScopes, setCollapsedActiveScopes] = useLocalStorage(
+    "t3code:sidebar:active-collapsed-scopes",
+    [],
+    activeShelfScopes,
+  );
   const shelfToggle = (id: EnvironmentId | null, shelf: "working" | "snoozed" | "settled") => {
     if (id === null && input.selectedEnvironmentId === null) {
       const [expanded, setExpanded] =
@@ -225,6 +232,7 @@ export function useSidebarThreads(input: {
     grouped ? grouping.sections : [{ environment: null, collapsed: false }]
   ).map(({ environment, collapsed }) => {
     const id = environment?.environmentId ?? null;
+    const activeScope = id ?? input.selectedEnvironmentId;
     const settled = shelfToggle(id, "settled");
     const scoped = id === null ? scopes : scopes.filter((scope) => scope.environmentId === id);
     const tailKey = JSON.stringify([
@@ -236,6 +244,15 @@ export function useSidebarThreads(input: {
       id,
       environment,
       collapsed,
+      active: {
+        expanded: !collapsedActiveScopes.includes(activeScope),
+        onToggle: () =>
+          setCollapsedActiveScopes((current) =>
+            current.includes(activeScope)
+              ? current.filter((value) => value !== activeScope)
+              : [...current, activeScope],
+          ),
+      },
       settled,
       snoozed: shelfToggle(id, "snoozed"),
       working: shelfToggle(id, "working"),
@@ -302,8 +319,12 @@ export function useSidebarThreads(input: {
       unloadedSettledCount: olderSettledShelf.unloadedCount(match(partition.visibleThreads)),
     });
     listedCounts.set(id, shelves.listedSettledThreads.length);
+    const activeExpanded = section.active.expanded;
+    const visibleActiveThreads = activeExpanded
+      ? activeThreads
+      : activeThreadsWhenCollapsed(activeThreads, routeRowThreadKey);
     const projectFolders =
-      folderGroups === null
+      folderGroups === null || (!activeExpanded && activeThreads.length > 0)
         ? null
         : groupSidebarThreadsByProject(
             id === null ? folderGroups : folderGroups.filter((group) => group.environmentId === id),
@@ -338,6 +359,7 @@ export function useSidebarThreads(input: {
       olderSettledShelf,
       pinnedThreads,
       activeThreads,
+      visibleActiveThreads,
       workingThreads,
       snoozedThreads,
       settledThreads,
@@ -398,6 +420,7 @@ function listItems(
     settledCount: number;
     pinnedThreads: readonly EnvironmentThreadShell[];
     activeThreads: readonly EnvironmentThreadShell[];
+    visibleActiveThreads: readonly EnvironmentThreadShell[];
     workingThreads: readonly EnvironmentThreadShell[];
     snoozedThreads: readonly EnvironmentThreadShell[];
     visibleWorkingThreads: readonly EnvironmentThreadShell[];
@@ -424,9 +447,10 @@ function listItems(
     marker("pinned-header"),
     ...rows(section.pinnedThreads, "pinned"),
     marker("pinned-divider"),
+    ...(section.activeThreads.length > 0 ? [marker("active-header")] : []),
     marker("active-placeholder"),
     ...rows(
-      section.projectFolders?.flatMap((folder) => folder.threads) ?? section.activeThreads,
+      section.projectFolders?.flatMap((folder) => folder.threads) ?? section.visibleActiveThreads,
       "active",
     ),
     ...(!sticky && section.workingThreads.length > 0 ? working : []),

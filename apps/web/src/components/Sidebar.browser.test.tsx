@@ -277,6 +277,7 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
     "t3code:sidebar:environment",
     "t3code:sidebar:environment-order",
     "t3code:sidebar:collapsed-environments",
+    "t3code:sidebar:active-collapsed-scopes",
   ];
   for (const key of storageKeys) {
     const previous = localStorage.getItem(key);
@@ -363,6 +364,33 @@ it("keeps duplicate repository choices and constrains search and shortcuts to vi
   await expect.element(headings.first().getByText("South", { exact: true })).toBeVisible();
   await expect.element(headings.last().getByText("Not connected", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Shared north thread", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Shared south thread", { exact: true })).toBeVisible();
+  const activeShelves = screen.getByTestId("sidebar-active-shelf-toggle");
+  await activeShelves.first().click();
+  await expect.element(activeShelves.first()).toHaveAttribute("aria-expanded", "false");
+  await expect
+    .element(screen.getByText("Shared south thread", { exact: true }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByText("Shared north thread", { exact: true })).toBeVisible();
+  await screen.rerender(view("active-shelf-remounted"));
+  await expect.element(activeShelves.first()).toHaveAttribute("aria-expanded", "false");
+  await expect.element(activeShelves.last()).toHaveAttribute("aria-expanded", "true");
+  vi.mocked(useQuietThreadShells).mockReturnValue(
+    threads.map((thread) =>
+      thread.environmentId === south.environmentId
+        ? { ...thread, hasPendingApprovals: true }
+        : thread,
+    ),
+  );
+  await screen.rerender(view("active-shelf-remounted"));
+  await expect.element(screen.getByText("Shared south thread", { exact: true })).toBeVisible();
+  await expect.element(activeShelves.first()).toHaveAttribute("aria-expanded", "false");
+  vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+  await screen.rerender(view("active-shelf-remounted"));
+  await expect
+    .element(screen.getByText("Shared south thread", { exact: true }))
+    .not.toBeInTheDocument();
+  await activeShelves.first().click();
   await expect.element(screen.getByText("Shared south thread", { exact: true })).toBeVisible();
   await screen.getByRole("combobox", { name: /^Projects/ }).click();
   await expect.element(page.getByRole("option", { name: /Shared.*North/ })).toBeVisible();

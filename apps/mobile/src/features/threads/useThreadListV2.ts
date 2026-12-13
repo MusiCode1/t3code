@@ -186,6 +186,7 @@ export function useThreadListV2(input: {
   readonly now: string;
   readonly pendingOrder: LayoutInput["pendingOrder"];
   readonly shelfPreferencesLoaded: boolean;
+  readonly activeCollapsedScopes?: ReadonlyArray<EnvironmentId | null> | undefined;
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
   readonly projectFolders?: ThreadListV2ProjectFolders | null;
@@ -324,6 +325,10 @@ export function useThreadListV2(input: {
       now: layoutTime,
       workingShelfEnabled,
       workingShelfExpanded: input.workingShelfExpanded,
+      activeShelfExpanded:
+        input.activeCollapsedScopes === undefined
+          ? undefined
+          : !input.activeCollapsedScopes.includes(input.environmentId),
       inboxReturnAt: inbox.returnedAt,
       isWorking: inbox.isWorking,
       snoozedShelfExpanded: input.snoozedShelfExpanded,
@@ -347,6 +352,7 @@ export function useThreadListV2(input: {
       layoutTime,
       workingShelfEnabled,
       input.workingShelfExpanded,
+      input.activeCollapsedScopes,
       projectFolders,
       inbox.returnedAt,
       inbox.isWorking,
@@ -422,6 +428,7 @@ export function useThreadListV2(input: {
   );
   const groupedList = useGroupedThreadListV2({
     grouping: input.environmentGrouping ?? null,
+    activeCollapsedScopes: input.activeCollapsedScopes,
     layout: layoutInput,
     rows: rowInput,
     pinReorderEnvironmentIds: input.pinReorderEnvironmentIds,

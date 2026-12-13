@@ -425,6 +425,7 @@ type ThreadListV2ShelfHeaderProps = {
 
 const TRIAGE_MENU_ACTION_IDS = new Set(["select", "settle", "snooze", "unsettle", "unsnooze"]);
 
+const ACTIVE_SHELF_LABEL = msg({ context: "thread list section" })`Active`;
 const SHELF_COPY = {
   working: {
     label: msg({ context: "thread list section" })`Working`,
@@ -468,16 +469,18 @@ const SHELF_COPY = {
 } as const;
 
 function ThreadListV2ShelfHeader(
-  props: ThreadListV2ShelfHeaderProps & { readonly kind: keyof typeof SHELF_COPY },
+  props: ThreadListV2ShelfHeaderProps & { readonly kind: "active" | keyof typeof SHELF_COPY },
 ) {
   const m = useMessages();
-  const copy = SHELF_COPY[props.kind];
+  const copy = props.kind === "active" ? undefined : SHELF_COPY[props.kind];
+  const label = m(copy?.label ?? ACTIVE_SHELF_LABEL);
   const sidebarPane = props.pane === "sidebar";
   const textToneClassName = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
   return (
     <Pressable
-      accessibilityHint={m(props.expanded ? copy.collapse : copy.expand)}
-      accessibilityLabel={m(copy.count({ count: props.count }))}
+      accessibilityHint={copy && m(props.expanded ? copy.collapse : copy.expand)}
+      accessibilityLabel={copy ? m(copy.count({ count: props.count })) : label}
+      accessibilityValue={copy ? undefined : { text: String(props.count) }}
       accessibilityRole="button"
       accessibilityState={{
         disabled: props.disabled,
@@ -492,7 +495,7 @@ function ThreadListV2ShelfHeader(
         className={cn("min-w-0 flex-1 text-xs font-t3-medium", textToneClassName)}
         numberOfLines={1}
       >
-        {m(copy.label)}
+        {label}
       </Text>
       <Text className={cn("shrink-0 text-xs tabular-nums", textToneClassName)}>{props.count}</Text>
       <SymbolView
@@ -507,6 +510,12 @@ function ThreadListV2ShelfHeader(
     </Pressable>
   );
 }
+
+export const ThreadListV2ActiveShelfHeader = memo(function ThreadListV2ActiveShelfHeader(
+  props: ThreadListV2ShelfHeaderProps,
+) {
+  return <ThreadListV2ShelfHeader {...props} kind="active" />;
+});
 
 export const ThreadListV2WorkingShelfHeader = memo(function ThreadListV2WorkingShelfHeader(
   props: ThreadListV2ShelfHeaderProps,

@@ -74,6 +74,44 @@ function makeThread(
 
 const NOW = "2026-06-02T00:00:00.000Z";
 
+it("keeps the open thread, approvals and questions visible in a collapsed Active shelf", () => {
+  const pendingApproval = makeThread({
+    id: ThreadId.make("approval"),
+    title: "Approval",
+    hasPendingApprovals: true,
+  });
+  const childQuestion = makeThread({
+    id: ThreadId.make("question"),
+    title: "Question from subagent",
+    pendingSubagentRequest: "user_input",
+  });
+  const open = makeThread({ id: ThreadId.make("open"), title: "Open thread" });
+  const idle = makeThread({ id: ThreadId.make("idle"), title: "Idle thread" });
+  const pinned = makeThread({ id: ThreadId.make("pinned"), title: "Pinned", pinnedAt: NOW });
+  const input = {
+    threads: [idle, pendingApproval, childQuestion, open, pinned],
+    environmentId,
+    searchQuery: "",
+    activeShelfExpanded: false,
+    selectedThreadKey: `${environmentId}:${open.id}`,
+    now: NOW,
+  };
+  const layout = buildThreadListV2Items(input);
+  expect(new Set(layout.items.map(({ thread }) => thread.id))).toEqual(
+    new Set([open.id, pendingApproval.id, childQuestion.id, pinned.id]),
+  );
+  const rows = buildThreadListV2ListItems({ ...layout, pendingTasks: [] });
+  expect(rows[1]).toMatchObject({
+    type: "v2-active-shelf",
+    count: 4,
+    expanded: false,
+    environmentId,
+  });
+  expect(buildThreadListV2Items({ ...input, searchQuery: "Idle thread" }).items[0]?.thread.id).toBe(
+    idle.id,
+  );
+});
+
 describe("layoutThreadListV2RowMenuActions", () => {
   const actions = (...ids: string[]): MenuAction[] => ids.map((id) => ({ id, title: id }));
   const leafIds = (items: readonly MenuAction[]): string[] =>

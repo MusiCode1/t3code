@@ -30,6 +30,7 @@ import { filterSearchableThreads } from "@t3tools/client-runtime/state/thread-se
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 
 import {
+  activeThreadsWhenCollapsed,
   buildProjectFolderSections,
   createMemoizedSettledThreadSorter,
   deriveThreadListShelves,
@@ -383,6 +384,12 @@ export interface ThreadListV2Item {
 
 export interface ThreadListV2Layout {
   readonly items: ThreadListV2Item[];
+  readonly activeShelf?: {
+    readonly headerIndex: number;
+    readonly count: number;
+    readonly expanded: boolean;
+    readonly environmentId?: EnvironmentId;
+  };
   readonly projectFolders?: ReadonlyArray<ThreadListV2ProjectFolder> | null;
   readonly hiddenSettledCount: number;
   readonly nonSettledCount: number;
@@ -432,6 +439,10 @@ export interface ThreadListV2WorkingShelfListItem {
   readonly disabled: boolean;
 }
 
+type ThreadListV2ActiveShelfListItem = Omit<ThreadListV2WorkingShelfListItem, "type"> & {
+  readonly type: "v2-active-shelf";
+};
+
 export interface ThreadListV2SnoozedShelfListItem {
   readonly type: "v2-snoozed-shelf";
   readonly key: string;
@@ -474,6 +485,7 @@ export type ThreadListV2ListItem =
   | ThreadListV2PendingListItem
   | ThreadListV2ProjectFolderListItem
   | ThreadListV2ProjectFolderMoreListItem
+  | ThreadListV2ActiveShelfListItem
   | ThreadListV2WorkingShelfListItem
   | ThreadListV2SnoozedShelfListItem
   | ThreadListV2SettledShelfListItem;
@@ -490,6 +502,7 @@ export function isThreadListV2ListItem(value: {
     value.type === "v2-pending" ||
     value.type === "v2-project-folder" ||
     value.type === "v2-project-folder-more" ||
+    value.type === "v2-active-shelf" ||
     value.type === "v2-working-shelf" ||
     value.type === "v2-snoozed-shelf" ||
     value.type === "v2-settled-shelf"
@@ -577,9 +590,11 @@ export function threadListV2ListItemsAreEqual(
     case "v2-project-folder":
     case "v2-project-folder-more":
       return projectFolderListItemsAreEqual(previous, item);
+    case "v2-active-shelf":
     case "v2-working-shelf":
       return (
-        previous.type === "v2-working-shelf" &&
+        previous.type === item.type &&
+        previous.environmentId === item.environmentId &&
         previous.count === item.count &&
         previous.expanded === item.expanded &&
         previous.disabled === item.disabled
@@ -628,6 +643,7 @@ export function buildThreadListV2ListItems(input: {
   readonly items: ReadonlyArray<ThreadListV2Item>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly projectFolders?: ThreadListV2Layout["projectFolders"];
+  readonly activeShelf?: ThreadListV2Layout["activeShelf"];
   readonly workingCount?: number;
   readonly workingShelfExpanded?: boolean;
   readonly workingShelfHeaderIndex?: number | null;
@@ -710,6 +726,18 @@ export function buildThreadListV2ListItems(input: {
       ? spliceProjectFolderListItems(threadItems, activeEnd, input.projectFolders, shelfDisabled)
       : threadItems.slice(0, activeEnd)),
   ];
+  if (input.activeShelf) {
+    result.splice(pendingItems.length + input.activeShelf.headerIndex, 0, {
+      type: "v2-active-shelf",
+      key: "v2-active-shelf",
+      count: input.activeShelf.count,
+      expanded: input.activeShelf.expanded,
+      disabled: shelfDisabled,
+      ...(input.activeShelf.environmentId === undefined
+        ? {}
+        : { environmentId: input.activeShelf.environmentId }),
+    });
+  }
   if (workingShelfHeaderIndex !== null && workingCount > 0) {
     result.push({
       type: "v2-working-shelf",
@@ -772,6 +800,7 @@ export function buildThreadListV2Items(input: {
   readonly now: string;
   readonly workingShelfEnabled?: boolean;
   readonly workingShelfExpanded?: boolean;
+  readonly activeShelfExpanded?: boolean | undefined;
   readonly projectFolders?: ThreadListV2ProjectFolders | null;
   readonly isWorking?: (thread: EnvironmentThreadShell) => boolean;
   readonly inboxReturnAt?: (thread: EnvironmentThreadShell) => number | undefined;
@@ -918,8 +947,21 @@ export function buildThreadListV2Items(input: {
       isLast: false,
     });
   }
+  const activeShelf =
+    input.activeShelfExpanded === undefined || orderedActive.length === 0
+      ? undefined
+      : {
+          headerIndex: items.length,
+          count: orderedActive.length,
+          expanded: input.activeShelfExpanded,
+          ...(input.environmentId == null ? {} : { environmentId: input.environmentId }),
+        };
+  const activeCollapsed = activeShelf?.expanded === false;
+  const visibleActive = activeCollapsed
+    ? activeThreadsWhenCollapsed(orderedActive, selectedThreadKey)
+    : orderedActive;
   const builtFolders =
-    projectFolders === null
+    projectFolders === null || activeCollapsed
       ? null
       : buildProjectFolderSections({
           projectFolders,
@@ -927,8 +969,9 @@ export function buildThreadListV2Items(input: {
           startIndex: items.length,
           selectedThreadKey,
         });
-  const orderedActiveGroups = builtFolders ? null : threadGroupRows(orderedActive);
-  for (const thread of builtFolders ? builtFolders.visibleThreads : orderedActive) {
+  const orderedActiveGroups =
+    builtFolders || activeCollapsed ? null : threadGroupRows(visibleActive);
+  for (const thread of builtFolders ? builtFolders.visibleThreads : visibleActive) {
     items.push({
       thread,
       outline: orderedActiveGroups?.get(thread),
@@ -987,6 +1030,7 @@ export function buildThreadListV2Items(input: {
   }
   return {
     items,
+    ...(activeShelf === undefined ? {} : { activeShelf }),
     projectFolders: builtFolders?.folders ?? null,
     hiddenSettledCount: shelves.hiddenSettledCount,
     nonSettledCount,

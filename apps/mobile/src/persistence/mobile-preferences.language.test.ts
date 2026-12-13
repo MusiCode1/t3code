@@ -89,19 +89,23 @@ it.effect("reopens environment grouping with legacy filters and independent shel
       Effect.provide(MobilePreferences.layer.pipe(Layer.provide(dependencies))),
     );
     const store = yield* loadStore;
-    expect(yield* store.load).toMatchObject({ threadListFilters: filters });
+    const initial = yield* store.load;
+    expect(initial).toMatchObject({ threadListFilters: filters });
+    expect(initial.threadListActiveCollapsedScopes).toBeUndefined();
     const a = EnvironmentId.make("a");
     const b = EnvironmentId.make("b");
     const grouping = { order: [b, a], collapsed: [b], snoozedExpanded: [b], settledExpanded: [a] };
     yield* store.savePatch({
       sidebarEnvironmentGroupingEnabled: false,
       threadListEnvironmentGrouping: grouping,
+      threadListActiveCollapsedScopes: [null, a],
     });
     const reopened = yield* loadStore;
     expect(yield* reopened.load).toMatchObject({
       threadListFilters: filters,
       sidebarEnvironmentGroupingEnabled: false,
       threadListEnvironmentGrouping: grouping,
+      threadListActiveCollapsedScopes: [null, a],
     });
   }),
 );

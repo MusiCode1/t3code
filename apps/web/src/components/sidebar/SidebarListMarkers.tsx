@@ -123,7 +123,7 @@ export function SidebarDragBoundary(props: {
 }
 
 export function sidebarShelfRowId(
-  shelf: "working" | "snoozed" | "settled",
+  shelf: "active" | "working" | "snoozed" | "settled",
   environmentId?: EnvironmentId,
 ) {
   return environmentId === undefined
@@ -134,7 +134,7 @@ export function sidebarShelfRowId(
 export function SidebarSectionHeader(props: {
   environmentId?: EnvironmentId | undefined;
   navigationParent?: string | undefined;
-  marker: "working-header" | "snoozed-header" | "settled-header";
+  marker: "active-header" | "working-header" | "snoozed-header" | "settled-header";
   label: string;
   /** A muted trailing count. */
   count: number;
@@ -145,12 +145,12 @@ export function SidebarSectionHeader(props: {
 }) {
   const { t: uiT } = useUiLanguage();
 
-  const shelf =
-    props.marker === "working-header"
-      ? "working"
-      : props.marker === "snoozed-header"
-        ? "snoozed"
-        : "settled";
+  const shelf = {
+    "active-header": "active",
+    "working-header": "working",
+    "snoozed-header": "snoozed",
+    "settled-header": "settled",
+  } as const;
   return (
     <SortableSidebarMarker
       marker={props.marker}
@@ -159,12 +159,12 @@ export function SidebarSectionHeader(props: {
       className={cn("relative mx-0.5 h-8", props.className)}
     >
       <CollapsibleSectionHeader
-        data-sidebar-row={sidebarShelfRowId(shelf, props.environmentId)}
+        data-sidebar-row={sidebarShelfRowId(shelf[props.marker], props.environmentId)}
         data-sidebar-parent={props.navigationParent}
         onClick={props.toggle.onToggle}
         expanded={props.toggle.expanded}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={`sidebar-${shelf}-shelf-toggle`}
+        data-testid={`sidebar-${shelf[props.marker]}-shelf-toggle`}
         accessory={<span className="font-normal tabular-nums">{props.count}</span>}
       >
         {uiT(props.label)}

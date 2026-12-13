@@ -18,6 +18,7 @@ import {
 import { adjacentGroupMembers, placePinnedGroups } from "./threadGroups.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import { isShownUnderParent, movedThreadCopyKeys } from "./threadShell.ts";
+import { resolveThreadListStatus, type ThreadListStatusInput } from "./threadStatus.ts";
 import {
   sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
@@ -343,6 +344,26 @@ function routeThreadOnly<T extends Pick<EnvironmentThreadShell, "environmentId" 
     (thread) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)) === routeThreadKey,
   );
   return routeThread === undefined ? EMPTY_THREADS : [routeThread];
+}
+
+export function activeThreadsWhenCollapsed<
+  T extends Pick<
+    EnvironmentThreadShell,
+    "environmentId" | "id" | "hasActionableProposedPlan" | "interactionMode"
+  > &
+    ThreadListStatusInput,
+>(threads: readonly T[], selectedThreadKey: string | null): readonly T[] {
+  return threads.filter((thread) => {
+    if (scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)) === selectedThreadKey) {
+      return true;
+    }
+    const status = resolveThreadListStatus(thread);
+    return (
+      status === "approval" ||
+      status === "input" ||
+      (thread.interactionMode === "plan" && thread.hasActionableProposedPlan === true)
+    );
+  });
 }
 
 export interface DeriveThreadListShelvesInput<
