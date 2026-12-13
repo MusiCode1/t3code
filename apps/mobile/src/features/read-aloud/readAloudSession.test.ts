@@ -134,6 +134,7 @@ function fixture(
   let settingsIdentity = "initial";
   let preempt: (() => void) | undefined;
   let nativeListener: ((event: ReadAloudNativeEvent) => void) | undefined;
+  let nativeRequested = false;
   let access: ReadAloudAccess = {
     kind: "ready",
     permitted: true,
@@ -205,10 +206,11 @@ function fixture(
         },
         remove: async () => {},
         requestPlay: (requested) => {
+          nativeRequested = requested;
           events.push(requested ? "play" : "pause");
         },
         continueRequested: () => {
-          events.push("continue");
+          events.push(nativeRequested ? "play" : "pause");
         },
         listen: (listener) => {
           nativeListener = listener;
@@ -254,7 +256,10 @@ function fixture(
     configuration,
     activation,
     synth,
-    native: (event: ReadAloudNativeEvent) => nativeListener?.(event),
+    native: (event: ReadAloudNativeEvent) => {
+      if (event.kind === "intent") nativeRequested = event.requested;
+      nativeListener?.(event);
+    },
     changeConfiguration() {
       settingsIdentity = "changed";
       for (const listener of listeners) listener();
