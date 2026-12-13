@@ -121,12 +121,9 @@ export function createEnvironmentReadAloudSession(options: {
       };
     },
     native() {
+      if (AppState.currentState !== "active") throw new ReadAloudFailure("audio");
       const playlist = createAudioPlaylist({ sources: [], loop: "none" });
       let detached: Promise<void> | undefined;
-      if (AppState.currentState !== "active") {
-        playlist.release();
-        throw new ReadAloudFailure("audio");
-      }
       playlist.setActiveForLockScreen(
         true,
         { title: "T3 Code" },
