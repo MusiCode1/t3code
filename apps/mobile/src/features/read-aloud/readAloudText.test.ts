@@ -30,14 +30,16 @@ function setup() {
 describe("read-aloud text processing", () => {
   it("uses the known raw prefix to emit only new content after replay and completion", () => {
     const { segments } = setup();
-    expect(segments("The first sentence")).toEqual([]);
-    const [first] = segments("The first sentence.");
-    expect(first?.text).toBe("The first sentence.");
-    expect(segments("The first sentence.")).toEqual([]);
+    expect(segments("The very first complete sentence")).toEqual([]);
+    expect(segments("The very first complete sentence.")).toEqual([]);
+    const [first] = segments("The very first complete sentence. More");
+    expect(first?.text).toBe("The very first complete sentence.");
+    expect(segments("The very first complete sentence. More")).toEqual([]);
 
-    const replay = "The first sentence. A second sentence arrived. A final fragment";
+    const replay =
+      "The very first complete sentence. More of the second sentence arrived. A final fragment";
     const [second] = segments(replay);
-    expect(second?.text).toBe("A second sentence arrived.");
+    expect(second?.text).toBe("More of the second sentence arrived.");
     expect(second?.range.start).toBe(first?.range.end);
     expect(second?.id).not.toBe(first?.id);
     expect(second?.order).toEqual({ seq: first?.order.seq, segmentIndex: 1 });
@@ -50,9 +52,9 @@ describe("read-aloud text processing", () => {
     "cancels the item on a non-prefix snapshot %s and keeps it cancelled",
     (replacement) => {
       const { segments, update, processor } = setup();
-      expect(segments("The first sentence.")).toHaveLength(1);
+      expect(segments("The very first complete sentence.", true)).toHaveLength(1);
       expect(update(replacement)).toEqual({ kind: "cancel-item", itemId: "answer" });
-      expect(segments("The first sentence. Late continuation.", true)).toEqual([]);
+      expect(segments("The very first complete sentence. Late continuation.", true)).toEqual([]);
       expect(segments("Another answer.", true, "other")).toHaveLength(1);
       processor.forgetItem("answer");
       expect(segments(replacement, true)).toHaveLength(1);
@@ -100,6 +102,52 @@ describe("read-aloud text processing", () => {
     expect(chunks.map((chunk) => Array.from(chunk).length)).toEqual([5_000, 1 + suffix.length]);
     expect(chunks.every(Schema.is(CloudTtsText))).toBe(true);
     expect(chunks.join("")).toBe(toSpeakable(reply, labels));
+  });
+
+  it.each([
+    "המחיר 3.14 שקלים. זה משפט נוסף ללא סיום",
+    "A real sentence ends here. Another sentence follows! A tail",
+    "Dr. Smith visits https://example.test/a.b. שלום 😀 וסוף",
+    "שלום בעברית. עוד משפט בעברית! זנב ללא פיסוק",
+    "An introductory sentence ends here. See [the full guide](https://example.test/a.b). A tail",
+    "An introductory sentence ends here. A **strong multiword phrase**. A tail",
+    "An introductory sentence ends here.\n```ts\nsecret();\n```\nA final tail",
+  ])("preserves text and ranges under every two-part and character split: %s", (reply) => {
+    const partitions = [
+      Array.from({ length: reply.length }, (_, index) => reply.slice(0, index + 1)),
+      ...Array.from({ length: reply.length + 1 }, (_, index) => [reply.slice(0, index), reply]),
+    ];
+    for (const prefixes of partitions) {
+      const { segments } = setup();
+      const emitted = prefixes.flatMap((prefix) => segments(prefix));
+      emitted.push(...segments(reply, true));
+      expect(
+        emitted
+          .map((segment) => segment.text)
+          .join(" ")
+          .replace(/\s+/g, " "),
+      ).toBe(toSpeakable(reply, labels).replace(/\s+/g, " ").trim());
+      expect(new Set(emitted.map((segment) => segment.id)).size).toBe(emitted.length);
+      let offset = 0;
+      for (const segment of emitted) {
+        expect(segment.range).toEqual({ start: offset, end: offset + segment.text.length });
+        offset = segment.range.end;
+      }
+      expect(segments(reply, true)).toEqual([]);
+    }
+  });
+
+  it("keeps the decimal tail until continuation proves a boundary and flushes once", () => {
+    const { segments } = setup();
+    expect(segments("המחיר 3.")).toEqual([]);
+    expect(segments("המחיר 3.14 שקלים.")).toEqual([]);
+    const reply = "המחיר 3.14 שקלים.\nמשפט נוסף ללא פיסוק";
+    const emitted = [...segments(reply)];
+    emitted.push(...segments(reply, true));
+    expect(emitted.map((segment) => segment.text).join(" ")).toBe(
+      "המחיר 3.14 שקלים. משפט נוסף ללא פיסוק",
+    );
+    expect(segments(reply, true)).toEqual([]);
   });
 
   it("prefers a word boundary and preserves the separator when splitting for the schema", () => {
