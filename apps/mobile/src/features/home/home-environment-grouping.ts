@@ -72,24 +72,19 @@ export interface HomeEnvironmentGroupingInput {
 export function useHomeThreadListFilters(
   input: Pick<Parameters<typeof buildHomeProjectFilterModel>[0], "projects" | "threads"> & {
     readonly workspaceEnvironments: ReadonlyArray<WorkspaceEnvironment>;
+    readonly machines: Parameters<typeof homeListFilterEnvironments>[1];
   },
   resolve: MessageResolver,
 ) {
-  const { projects, threads, workspaceEnvironments } = input;
+  const { projects, threads, workspaceEnvironments, machines } = input;
   const { environments: catalog, enabled, grouping, updateGrouping } = useHomeEnvironmentGrouping();
   const orderedEnvironments = useMemo(
     () => orderEnvironmentsForGrouping(catalog, grouping.order ?? []),
     [catalog, grouping.order],
   );
   const environments = useMemo(
-    () =>
-      Platform.OS === "android"
-        ? orderedEnvironments
-        : homeListFilterEnvironments(workspaceEnvironments).map((environment) => ({
-            ...environment,
-            isConnected: environment.connectionState === "connected",
-          })),
-    [orderedEnvironments, workspaceEnvironments],
+    () => homeListFilterEnvironments(workspaceEnvironments, machines),
+    [workspaceEnvironments, machines],
   );
   const availableEnvironmentIds = useMemo(
     () => new Set(environments.map((environment) => environment.environmentId)),
@@ -156,7 +151,7 @@ export function useHomeThreadListFilters(
     searchEnvironmentIds: environments
       .filter(
         (environment) =>
-          environment.isConnected &&
+          environment.connectionState === "connected" &&
           (selectedEnvironmentId === null || selectedEnvironmentId === environment.environmentId) &&
           !environmentGrouping?.collapsed.has(environment.environmentId),
       )

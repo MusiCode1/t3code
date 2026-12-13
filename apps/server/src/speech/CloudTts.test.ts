@@ -13,7 +13,13 @@ import { CloudTts, layer } from "./CloudTts.ts";
 const fakeService = layer.pipe(
   Layer.provide(FetchHttpClient.layer),
   Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
-  Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+  Layer.provide(
+    Layer.succeed(SecretResolver.SecretResolver, {
+      read: (references) => Effect.succeed(references.map(() => undefined)),
+      invalidate: () => Effect.void,
+      label: (id) => Effect.succeed(id),
+    }),
+  ),
 );
 const audio = new Uint8Array([0xff, 0xfb, 0x90, 0x44]);
 const mp3 = (

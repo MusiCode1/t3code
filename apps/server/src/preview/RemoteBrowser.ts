@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off -- Playwright attaches to an operator-configured Chrome.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- Playwright attaches to an operator-configured Chrome.
 import * as NodeCrypto from "node:crypto";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 

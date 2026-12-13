@@ -121,7 +121,7 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
           Effect.ensuring(Effect.sync(() => voiceSettings.delete(threadId))),
         );
     },
-    Effect.mapError(() => new VoiceOperationError({ reason: "runtime-policy" })),
+    Effect.mapError((cause) => VoiceOperationError.withCause("runtime-policy", cause)),
   );
 
   yield* client.handleServerNotification("thread/settings/updated", (payload) =>

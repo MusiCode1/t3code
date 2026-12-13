@@ -49,7 +49,6 @@ it.each([
   expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
 });
 
-
 it("preserves the signed fork package, pairing scheme and microphone permission", async () => {
   vi.stubEnv("T3CODE_ANDROID_FORK_BUILD", "1");
   vi.stubEnv("T3CODE_ANDROID_VERSION_CODE", "1006");

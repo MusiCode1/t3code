@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The lease keeps a private stdin pipe open for the wrapper's lifetime.
+// oxlint-disable effecttsgo/node-builtin-import -- The lease keeps stdin open over the wrapper's lifetime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
+import { DEFAULT_READ_ALOUD_SETTINGS } from "./readAloud.ts";
 import { type CommandId, ProjectId } from "./baseSchemas.ts";
 import {
   ProviderDriverKind,
@@ -341,6 +342,28 @@ describe("ClientSettings environment grouping", () => {
     ).toEqual(patch);
   });
 });
+
+it.each(["chatgpt", "openai"])(
+  "disables retired %s read aloud without resetting other preferences",
+  (provider) => {
+    const settings = decodeClientSettings({
+      speechCorrectionWord: "correct",
+      readAloud: {
+        ...DEFAULT_READ_ALOUD_SETTINGS,
+        provider,
+        speed: 1.25,
+        backgroundPlayback: false,
+      },
+    });
+    expect(settings.readAloud).toEqual({
+      ...DEFAULT_READ_ALOUD_SETTINGS,
+      provider: "off",
+      speed: 1.25,
+      backgroundPlayback: false,
+    });
+    expect(settings.speechCorrectionWord).toBe("correct");
+  },
+);
 
 describe("ClientSettings interface language and direction", () => {
   it("defaults to the system language and automatic direction when no choice is saved", () => {

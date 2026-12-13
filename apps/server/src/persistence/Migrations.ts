@@ -142,7 +142,11 @@ import Migration0128 from "./Migrations/128_RunRestartContinuationIndex.ts";
 import Migration0129 from "./Migrations/129_PendingSettleScripts.ts";
 import Migration0130 from "./Migrations/130_CleanMessageSearchIndex.ts";
 import Migration0131 from "./Migrations/131_WorkflowRunResultPreviews.ts";
-import Migration0132 from "./Migrations/132_SandboxPermissions.ts";
+import Migration0132 from "./Migrations/132_DropCommandReceiptSequenceIndex.ts";
+import Migration0133 from "./Migrations/133_StripStoredToolOutputImageBytes.ts";
+import Migration0134 from "./Migrations/134_RefreshLinkLabelSearchText.ts";
+import Migration0135 from "./Migrations/135_ScheduledTaskGateScript.ts";
+import Migration0136 from "./Migrations/136_SandboxPermissions.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -277,7 +281,11 @@ const migrationEntries = [
   [129, "PendingSettleScripts", Migration0129],
   [130, "CleanMessageSearchIndex", Migration0130],
   [131, "WorkflowRunResultPreviews", Migration0131],
-  [132, "SandboxPermissions", Migration0132],
+  [132, "DropCommandReceiptSequenceIndex", Migration0132],
+  [133, "StripStoredToolOutputImageBytes", Migration0133],
+  [134, "RefreshLinkLabelSearchText", Migration0134],
+  [135, "ScheduledTaskGateScript", Migration0135],
+  [136, "SandboxPermissions", Migration0136],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -307,7 +315,10 @@ export function skippedV2Migrations(
     )
       return [];
     const recordedName = recordedNames.get(id);
-    return recordedName === name ? [] : [`${id}_${name} (recorded: ${recordedName ?? "nothing"})`];
+    const reconcilesSandboxMigration = id === 132 && recordedName === "SandboxPermissions";
+    return recordedName === name || reconcilesSandboxMigration
+      ? []
+      : [`${id}_${name} (recorded: ${recordedName ?? "nothing"})`];
   });
 }
 
@@ -320,6 +331,23 @@ const assertV2MigrationsCanRun = Effect.fn("assertV2MigrationsCanRun")(function*
     SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
   `;
   if (tables.length === 0) return;
+  // Earlier fork builds used 132 for OpenShell before upstream assigned it to the receipt index.
+  if (
+    (throughId === undefined || throughId >= 132) &&
+    (yield* sql`
+    SELECT 1 FROM effect_sql_migrations WHERE migration_id = 132 AND name = 'SandboxPermissions'
+  `).length > 0
+  ) {
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        yield* Migration0132;
+        yield* sql`
+        UPDATE effect_sql_migrations SET name = 'DropCommandReceiptSequenceIndex'
+        WHERE migration_id = 132 AND name = 'SandboxPermissions'
+      `;
+      }),
+    );
+  }
   const recorded = yield* sql<{
     readonly migration_id: number;
     readonly name: string;

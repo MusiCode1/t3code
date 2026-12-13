@@ -5,10 +5,11 @@ import type {
 import {
   CommandId,
   type EnvironmentId,
+  isProviderNativeSubagentThread,
   isRuntimeModeAbove,
   OrchestratorMcpFailure,
+  orchestratorMcpReadOnlySubagentSend,
   type ProjectId,
-  type ProviderInstanceId,
   type ProviderInteractionMode,
   type RuntimeMode,
   ThreadId,
@@ -20,7 +21,6 @@ import {
   threadLinkCandidates,
   threadLinkRefs,
 } from "@t3tools/shared/threadLinks";
-import { hasPendingBackgroundSubagent } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 
@@ -139,15 +139,18 @@ export const dispatchFailure = (
   error._tag === "OrchestratorRuntimeModeAboveCeilingError" ||
   error._tag === "OrchestratorProviderSelectionBusyError"
     ? new OrchestratorMcpFailure({ code: "invalid_request", message: error.message })
-    : (error._tag === "OrchestratorDispatchError" ||
-          error._tag === "OrchestratorCommandRejectedError") &&
-        typeof error.cause === "string" &&
-        error.cause.length > 0
-      ? new OrchestratorMcpFailure({
-          code: "orchestration_error",
-          message: Array.from(error.cause).slice(0, 1000).join(""),
-        })
-      : unavailable();
+    : error._tag === "OrchestratorSteerBlockedByQuestionError" ||
+        error._tag === "OrchestratorSubagentThreadReadOnlyError"
+      ? new OrchestratorMcpFailure({ code: "thread_not_sendable", message: error.message })
+      : (error._tag === "OrchestratorDispatchError" ||
+            error._tag === "OrchestratorCommandRejectedError") &&
+          typeof error.cause === "string" &&
+          error.cause.length > 0
+        ? new OrchestratorMcpFailure({
+            code: "orchestration_error",
+            message: Array.from(error.cause).slice(0, 1000).join(""),
+          })
+        : unavailable();
 
 export interface CallerLimits {
   readonly runtimeMode: RuntimeMode;
@@ -200,9 +203,21 @@ export const loadCaller = Effect.fn("mcp.loadCaller")(function* () {
   } satisfies Caller;
 });
 
+// A peer link's approved access, not the caller's own modes, refused a target running above it.
+const refusedByLinkAccess = (
+  client: McpInvocationContext.McpClientCaller | undefined,
+  target: Pick<OrchestrationV2ThreadShell, "runtimeMode">,
+) =>
+  client?.linked === true &&
+  client.access !== "read-only" &&
+  isRuntimeModeAbove(target.runtimeMode, client.access) &&
+  (client.narrowedTo === undefined ||
+    isRuntimeModeAbove(client.narrowedTo.runtimeMode, client.access));
+
 export const assertTargetWithinLimits = (
   limits: CallerLimits,
   target: Pick<OrchestrationV2ThreadShell, "id" | "runtimeMode" | "interactionMode">,
+  client?: McpInvocationContext.McpClientCaller,
 ) =>
   resolveRuntimeMode(limits.runtimeMode, target.runtimeMode).pipe(
     Effect.andThen(resolveInteractionMode(limits.interactionMode, target.interactionMode)),
@@ -211,29 +226,35 @@ export const assertTargetWithinLimits = (
       (error) =>
         new OrchestratorMcpFailure({
           code: error.code,
-          message: `Thread "${target.id}" runs in ${target.runtimeMode}/${target.interactionMode}, above this caller's ${limits.runtimeMode}/${limits.interactionMode} limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.`,
+          message: refusedByLinkAccess(client, target)
+            ? `Thread "${target.id}" runs in ${target.runtimeMode}/${target.interactionMode}, above the environment link's approved ${limits.runtimeMode} access, not the caller's own mode. Link the environments again with broader access to allow this. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.`
+            : `Thread "${target.id}" runs in ${target.runtimeMode}/${target.interactionMode}, above this caller's ${limits.runtimeMode}/${limits.interactionMode} limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.`,
         }),
     ),
   );
 
-/** Background subagents retain credentials until provider exit; archived threads and other instances cannot act. */
-export const isLiveCallerShell = (
-  shell: Pick<
-    OrchestrationV2ThreadShell,
-    "archivedAt" | "activeRunId" | "providerInstanceId" | "pendingBackgroundTasks"
-  > | null,
-  providerInstanceId: ProviderInstanceId | undefined,
+/** Sends refuse provider-run subagents before any dispatch or claim, so the refusal can name the parent. */
+export const assertSendableThread = (
+  target: Pick<OrchestrationV2ThreadShell, "id" | "lineage" | "creationSource">,
+  callerId: ThreadId | undefined,
 ) =>
-  shell !== null &&
-  shell.archivedAt === null &&
-  shell.providerInstanceId === providerInstanceId &&
-  (shell.activeRunId !== null ||
-    hasPendingBackgroundSubagent(shell.pendingBackgroundTasks, providerInstanceId));
+  isProviderNativeSubagentThread(target)
+    ? Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "thread_not_sendable",
+          message: orchestratorMcpReadOnlySubagentSend({
+            threadId: target.id,
+            parentThreadId: target.lineage.parentThreadId,
+            callerIsParent: callerId === target.lineage.parentThreadId,
+          }),
+        }),
+      )
+    : Effect.void;
 
 /** Thread callers need a live run or its background subagent in an unarchived thread. OAuth clients rely on their session and ceiling. */
 export function assertLiveCaller({ caller, scope }: Caller) {
   if (caller === undefined) return Effect.void;
-  return isLiveCallerShell(caller, scope.thread?.providerInstanceId)
+  return McpInvocationContext.isLiveCallerShell(caller, scope.thread?.providerInstanceId)
     ? Effect.void
     : Effect.fail(
         new OrchestratorMcpFailure({
@@ -320,6 +341,33 @@ export const readThread = Effect.fn("mcp.readThread")(function* <
     );
   return { ...context, projection };
 });
+
+// Return recoverable handles before common MCP client timeouts and T3 Connect's ~100 s idle drop.
+export const DEFAULT_WAIT_TIMEOUT_MS = 30_000;
+export const MAX_WAIT_TIMEOUT_MS = 45_000;
+
+export const validateThreadWaitTimeoutMs = (
+  timeoutMs: number | undefined,
+): Effect.Effect<number, OrchestratorMcpFailure> => {
+  if (timeoutMs === undefined) return Effect.succeed(DEFAULT_WAIT_TIMEOUT_MS);
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1) {
+    return Effect.fail(
+      new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message: `timeoutMs (${timeoutMs}) must be between 1 and ${MAX_WAIT_TIMEOUT_MS} ms for t3_thread_wait (default ${DEFAULT_WAIT_TIMEOUT_MS}).`,
+      }),
+    );
+  }
+  if (timeoutMs > MAX_WAIT_TIMEOUT_MS) {
+    return Effect.fail(
+      new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message: `timeoutMs (${timeoutMs}) exceeds the ${MAX_WAIT_TIMEOUT_MS} ms maximum for t3_thread_wait. Pass timeoutMs <= ${MAX_WAIT_TIMEOUT_MS} (default ${DEFAULT_WAIT_TIMEOUT_MS}) and call again on timeout.`,
+      }),
+    );
+  }
+  return Effect.succeed(timeoutMs);
+};
 
 export const newCommandId = Effect.fn("mcp.newCommandId")(function* () {
   const random = yield* SecureRandom.SecureRandom;

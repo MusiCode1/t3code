@@ -147,6 +147,7 @@ export const layer = Layer.effect(
       function* (text: string) {
         if (!isText(text)) return yield* new CloudTtsInputError();
         const { voiceId, key: source } = yield* saved.pipe(
+          // oxlint-disable-next-line t3code/require-error-cause -- Settings failures can contain a saved credential.
           Effect.mapError(() => new CloudTtsUnavailableError()),
         );
         if (voiceId === null || !source) {
@@ -159,7 +160,10 @@ export const layer = Layer.effect(
         );
         if (!isApiKey(apiKey)) return yield* unreadable();
 
-        const current = yield* saved.pipe(Effect.mapError(() => new CloudTtsUnavailableError()));
+        const current = yield* saved.pipe(
+          // oxlint-disable-next-line t3code/require-error-cause -- Settings failures can contain a saved credential.
+          Effect.mapError(() => new CloudTtsUnavailableError()),
+        );
         if (current.voiceId !== voiceId || !sameCredential(current.key, source)) {
           return yield* new CloudTtsError({ reason: "configuration-changed" });
         }
@@ -178,6 +182,7 @@ export const layer = Layer.effect(
           Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
           Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
           Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+          // oxlint-disable-next-line t3code/require-error-cause -- The HTTP cause can contain the API key and text.
           Effect.mapError(() => new CloudTtsUnavailableError()),
         );
         if (response.status === 401 || response.status === 403) {

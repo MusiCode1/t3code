@@ -1,5 +1,7 @@
 import { AudioModule, createAudioPlayer, createAudioPlaylist, setAudioModeAsync } from "expo-audio";
 import type { AudioPlayer, AudioPlaylist } from "expo-audio";
+import { msg } from "gt-react-native";
+import { m } from "../i18n/messages";
 
 import {
   acquireAudioSession,
@@ -60,7 +62,7 @@ export async function createSpikeSession(
     if (mode === "lockscreen") {
       player.setActiveForLockScreen(
         true,
-        { title: "T3 Bluetooth Diagnostics" },
+        { title: m(msg("T3 Bluetooth Diagnostics")) },
         { showNextTrack: scenario === "playlist", showPreviousTrack: scenario === "playlist" },
       );
     }

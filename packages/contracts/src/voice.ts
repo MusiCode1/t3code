@@ -42,6 +42,13 @@ export class VoiceOperationError extends Schema.TaggedError<VoiceOperationError>
     ]),
   },
 ) {
+  static withCause(reason: VoiceOperationError["reason"], cause: unknown): VoiceOperationError {
+    const error = new VoiceOperationError({ reason });
+    // The RPC only encodes the reason; the server keeps the cause for diagnostics.
+    Object.defineProperty(error, "cause", { value: cause, configurable: true, writable: true });
+    return error;
+  }
+
   override get message(): string {
     switch (this.reason) {
       case "unavailable":

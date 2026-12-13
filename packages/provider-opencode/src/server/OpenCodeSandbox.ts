@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- A private Node HTTP agent pins the socket and revokes live streams.
+// oxlint-disable effecttsgo/node-builtin-import -- The private Node HTTP agent owns the socket and revokes live streams.
 import * as NodeHttp from "node:http";
 import * as NodeStream from "node:stream";
 

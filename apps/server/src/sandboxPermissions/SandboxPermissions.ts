@@ -26,8 +26,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as SqlClient from "effect/sql/SqlClient";
-import type { McpThreadCaller } from "../mcp/McpInvocationContext.ts";
-import { isLiveCallerShell } from "../mcp/threadAccess.ts";
+import { isLiveCallerShell, type McpThreadCaller } from "../mcp/McpInvocationContext.ts";
 import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import * as PermissionHelper from "./PermissionHelper.ts";
 

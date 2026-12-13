@@ -1,11 +1,19 @@
 # Local fork patches
 
-GitHub Actions publishes a self-contained Linux x64 nightly from `patched`.
-The release includes the self-contained Linux x64 CLI plus unsigned Linux x64
-and Windows x64 desktop clients. The archives and built-in updater use
-`ttv20/t3code` instead of the upstream release repository.
+GitHub Actions publishes a self-contained Linux x64 nightly from `patched` in
+`MusiCode1/t3code`. Desktop installers and Android APKs attach when their builds
+are enabled. The archives and built-in updater use this fork's GitHub releases.
 
-Each release also attaches `t3-<version>-linux-x64.tgz` for direct npm or Bun installation from its GitHub asset URL. It contains the same executable, web UI, and bundled native dependencies as the standalone archive, without depending on upstream's registry packages.
+Each release also attaches `t3-<version>-linux-x64.tgz` for direct npm or Bun installation from its GitHub asset URL. It contains the same executable, web UI, and bundled native dependencies as the standalone archive.
+
+## Release notes
+
+The fork's Hebrew highlights live in `.github/fork-release-notes.personal.md`. Set
+its `since` marker to the latest published tag before pushing a release.
+`.github/fork-release-notes.md` follows ttv20. The workflow uses highlights whose
+marker matches the comparison base and generates highlights from the commit list
+when no marker matches. The desktop updater reads the summary above GitHub's
+collapsed `Full changelog` block.
 
 ## Remote Chrome for browser previews
 

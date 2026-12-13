@@ -1,4 +1,5 @@
 import { SPEECH_MAX_OPTIONS_BYTES } from "@t3tools/contracts";
-import { MAX_SPEECH_BYTES } from "./SpeechService.ts";
+
+const MAX_SPEECH_BYTES = 16_000 * Float32Array.BYTES_PER_ELEMENT * 5 * 60;
 
 export const MAX_VOICE_HTTP_BODY_BYTES = MAX_SPEECH_BYTES + SPEECH_MAX_OPTIONS_BYTES + 4;

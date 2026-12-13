@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Node implements the server side of the native ECDH protocol.
+// oxlint-disable effecttsgo/node-builtin-import -- Node provides the server side of the native ECDH protocol.
 import * as NodeCrypto from "node:crypto";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Names and launch identities use the host's crypto.
+// oxlint-disable effecttsgo/node-builtin-import -- Sandbox names and launch identities use the host's crypto.
 import * as NodeCrypto from "node:crypto";
 import * as NodePath from "node:path";
 import {

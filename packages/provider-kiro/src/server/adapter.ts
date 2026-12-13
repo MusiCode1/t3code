@@ -46,6 +46,7 @@ import {
   KIRO_EFFORT_CONFIG_ID,
   KIRO_MODEL_CONFIG_ID,
   kiroApprovalOptions,
+  kiroApprovalPresentation,
   kiroAutopilotValue,
   kiroPermissionDisposition,
   makeKiroAcpRuntime,
@@ -552,6 +553,7 @@ function makeKiroAcpAdapterFlavor(options: KiroAdapterV2Options): AcpAdapterV2Fl
     runtimeHarness: "Kiro",
     capabilities: KiroProviderCapabilitiesV2,
     ...(options.makeRuntime === undefined ? { sandboxLaunch: true as const } : {}),
+    deferMcpTools: "proxy",
     // Kiro V3 loads the user's hooks only when the client opts in. `v2` makes
     // Kiro run them itself; `enabled` alone hands them to the client as
     // `_kiro/hooks/*` requests, which T3 does not answer.
@@ -581,6 +583,7 @@ function makeKiroAcpAdapterFlavor(options: KiroAdapterV2Options): AcpAdapterV2Fl
     cancelAfterPromptStarts: { isStart: isKiroPromptActivity, bound: KIRO_CANCEL_HOLD_BOUND },
     permissionDisposition: kiroPermissionDisposition,
     approvalOptions: kiroApprovalOptions,
+    approvalPresentation: kiroApprovalPresentation,
     compactSession: kiroCompactSession,
     steering: kiroSteering,
     forkFromTurn: kiroForkFromTurn,

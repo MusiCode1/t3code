@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Drives the attached browser's disconnect event.
 import * as NodeEvents from "node:events";
 import type { Browser, Page } from "playwright-core";
 import { describe, expect, it, vi } from "vite-plus/test";

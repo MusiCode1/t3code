@@ -52,6 +52,7 @@ function snapshot(gitDirectory, sha) {
     } catch (error) {
       throw new Error(
         `Cannot read source ${gitDirectory} at ${sha}: git ${args.join(" ")}\n${error.stderr ?? error.message}`,
+        { cause: error },
       );
     }
   }
@@ -202,7 +203,9 @@ function sync(gitDirectory, sha) {
         NodeFS.renameSync(NodePath.join(backup, path), NodePath.join(target, path));
     } catch (restoreError) {
       preserveBackup = true;
-      throw new AggregateError([error, restoreError], `Recovery files remain in ${staging}.`);
+      throw new AggregateError([error, restoreError], `Recovery files remain in ${staging}.`, {
+        cause: restoreError,
+      });
     }
     throw error;
   } finally {
@@ -223,6 +226,7 @@ function sourceGitDirectory(repository) {
   } catch (error) {
     throw new Error(
       `Cannot open source Git repository ${repository}: ${error.stderr ?? error.message}`,
+      { cause: error },
     );
   }
 }

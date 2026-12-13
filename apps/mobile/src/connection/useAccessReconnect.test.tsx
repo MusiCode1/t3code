@@ -19,6 +19,7 @@ const fixture = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The fixture replaces native sign-in and secure storage while exercising the gateway registry.
 vi.mock("../lib/gateway", async () => {
   const { createGatewayRegistry } = await import("./gateway/registry");
   return {

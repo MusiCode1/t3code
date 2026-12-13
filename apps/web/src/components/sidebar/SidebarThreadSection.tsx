@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { SortableContext, type SortingStrategy } from "@dnd-kit/sortable";
+import { SortableContext } from "@dnd-kit/sortable";
 import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -7,7 +7,7 @@ import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/th
 import { part, plural, useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
-import { sidebarListItemId, type SidebarSection } from "../Sidebar.logic";
+import { sidebarListItemId, type SidebarListItem, type SidebarSection } from "../Sidebar.logic";
 import { SidebarEnvironmentHeader, sidebarEnvironmentRowId } from "./SidebarEnvironmentControls";
 import {
   SidebarDragBoundary,
@@ -17,7 +17,8 @@ import {
 } from "./SidebarListMarkers";
 import { SidebarProjectFolderHeader, sidebarFolderRowId } from "./SidebarProjectFolderHeader";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
-import type { useSidebarThreads } from "./useSidebarThreads";
+import { createSidebarSortingStrategy } from "../Sidebar.drag";
+import type { resolveDraggedOrders, useSidebarThreads } from "./useSidebarThreads";
 
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-start text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
@@ -28,7 +29,9 @@ export function SidebarThreadSection({
   showStickyWorkingShelf,
   from,
   targetSection,
-  sortingStrategy,
+  sortDrag,
+  routeThreadKey,
+  renderGroupRow,
   threadByKey,
   renderThreadRow,
   toggleEnvironment,
@@ -42,7 +45,12 @@ export function SidebarThreadSection({
   showStickyWorkingShelf: boolean;
   from: SidebarSection | null;
   targetSection: SidebarSection | null;
-  sortingStrategy: SortingStrategy;
+  sortDrag: ReturnType<typeof resolveDraggedOrders> | null;
+  routeThreadKey: string | null;
+  renderGroupRow: (
+    item: Extract<SidebarListItem, { kind: "group" }>,
+    environmentId?: EnvironmentId,
+  ) => ReactNode;
   threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   renderThreadRow: (
     thread: EnvironmentThreadShell,
@@ -79,6 +87,17 @@ export function SidebarThreadSection({
     environment,
   } = section;
   const environmentId = environment?.environmentId;
+  const sortingStrategy = createSidebarSortingStrategy({
+    items: section.items,
+    enabled: sortDrag !== null,
+    ...(environmentId === undefined ? {} : { environmentId }),
+    settledOrder: sortDrag?.settledOrder ?? [],
+    ...(sortDrag?.activeOrder === undefined ? {} : { activeOrder: sortDrag.activeOrder }),
+    settledExpanded: settled.expanded,
+    settledVisibleCount: section.visibleCount,
+    routeThreadKey,
+    snoozedThreadCount: snoozedThreads.length,
+  });
   const navigationParent =
     environmentId === undefined ? undefined : sidebarEnvironmentRowId(environmentId);
   const header =
@@ -94,7 +113,14 @@ export function SidebarThreadSection({
   const items: ReactNode[] = [drafts];
   const workingItems: ReactNode[] = [];
   for (const item of section.items) {
+    if (item.kind === "group") {
+      (showStickyWorkingShelf && item.section === "working" ? workingItems : items).push(
+        renderGroupRow(item, environmentId),
+      );
+      continue;
+    }
     if (item.kind === "thread") {
+      if (item.hidden) continue;
       // Folders draw active rows in their own place below.
       if (projectFolders !== null && item.section === "active") continue;
       const target = showStickyWorkingShelf && item.section === "working" ? workingItems : items;

@@ -147,7 +147,7 @@ const make = Effect.gen(function* () {
       .getThreadRecords(threadId, ["providerThreads", "providerSessions", "runs"], {
         runStatuses: activeRunStatuses,
       })
-      .pipe(Effect.mapError(() => new VoiceOperationError({ reason: "unavailable" })));
+      .pipe(Effect.mapError((cause) => VoiceOperationError.withCause("unavailable", cause)));
     if (thread.archivedAt !== null || thread.deletedAt !== null) {
       return yield* new VoiceOperationError({ reason: "unavailable" });
     }
@@ -162,7 +162,7 @@ const make = Effect.gen(function* () {
     }
     const adapter = yield* adapters
       .get(providerThread.providerInstanceId)
-      .pipe(Effect.mapError(() => new VoiceOperationError({ reason: "unavailable" })));
+      .pipe(Effect.mapError((cause) => VoiceOperationError.withCause("unavailable", cause)));
     if (!adapter.supportsRealtimeVoice) {
       return yield* new VoiceOperationError({ reason: "unavailable" });
     }
@@ -181,7 +181,7 @@ const make = Effect.gen(function* () {
   const selectPolicy = Effect.fn("RealtimeVoice.selectPolicy")(function* ({ thread }: Selection) {
     const policy = yield* policies
       .resolve({ thread, modelSelection: thread.modelSelection })
-      .pipe(Effect.mapError(() => new VoiceOperationError({ reason: "runtime-policy" })));
+      .pipe(Effect.mapError((cause) => VoiceOperationError.withCause("runtime-policy", cause)));
     // Any thread mode is allowed; the adapter applies it to turns the voice starts.
     return policy;
   });
@@ -518,9 +518,7 @@ const make = Effect.gen(function* () {
                   );
               }).pipe(Effect.provideService(Scope.Scope, scope)),
             ).pipe(
-              Effect.onExit((exit) =>
-                Exit.isFailure(exit) ? finish(threadId, call, "error", exit) : Effect.void,
-              ),
+              Effect.onError((cause) => finish(threadId, call, "error", Exit.failCause(cause))),
             );
             call.answer = started.answer;
             yield* expireWhenUnobserved(threadId, call);

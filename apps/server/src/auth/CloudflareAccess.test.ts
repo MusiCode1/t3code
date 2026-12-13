@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Tests sign Access assertions with Node's RSA keys.
+// oxlint-disable effecttsgo/node-builtin-import -- Tests sign Access assertions with RSA keys.
 import * as NodeCrypto from "node:crypto";
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";

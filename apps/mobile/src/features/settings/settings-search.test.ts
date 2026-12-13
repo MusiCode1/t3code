@@ -16,6 +16,7 @@ const SECTIONS = [
     title: "Interface",
     rows: [
       { id: "SettingsAppearance", label: "Appearance" },
+      { id: "SettingsFollowUp", label: "Chat" },
       { id: "SettingsKeyboard", label: "Keyboard" },
       { id: "SettingsVoice", label: "Voice" },
       { id: "SettingsOrganization", label: "General" },
@@ -48,6 +49,9 @@ describe("filterSettingsSections", () => {
     },
     { query: "appear", expected: [["Interface", ["Appearance"]]] },
     { query: "dark mode", expected: [["Interface", ["Appearance"]]] },
+    { query: "vibration", expected: [["Interface", ["Chat"]]] },
+    { query: "haptics", expected: [["Interface", ["Chat"]]] },
+    { query: "read aloud", expected: [["Interface", ["Voice"]]] },
     {
       query: "server settings",
       expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],
@@ -56,7 +60,13 @@ describe("filterSettingsSections", () => {
       query: "accounts",
       expected: [["Server settings", ["Provider accounts"]]],
     },
-    { query: "usage", expected: [[null, ["Usage"]]] },
+    {
+      query: "usage",
+      expected: [
+        [null, ["Usage"]],
+        ["Interface", ["Appearance"]],
+      ],
+    },
     { query: "pin", expected: [["Code", ["Projects"]]] },
     { query: "pin project", expected: [["Code", ["Projects"]]] },
     { query: "pinned projects", expected: [["Code", ["Projects"]]] },
@@ -65,7 +75,7 @@ describe("filterSettingsSections", () => {
     {
       query: "ממשק",
       locale: "he" as const,
-      expected: [["Interface", ["Appearance", "Keyboard", "Voice", "General"]]],
+      expected: [["Interface", ["Appearance", "Chat", "Keyboard", "Voice", "General"]]],
     },
     { query: "גודל הגופן", locale: "he" as const, expected: [["Interface", ["Appearance"]]] },
     { query: "appearance", locale: "he" as const, expected: [["Interface", ["Appearance"]]] },

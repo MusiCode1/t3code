@@ -26,8 +26,18 @@ export function useGroupedThreadListV2(input: {
   readonly grouping: HomeEnvironmentGroupingInput | null;
   readonly layout: Parameters<typeof buildThreadListV2Items>[0];
   readonly rows: Omit<Parameters<typeof buildThreadListV2ListItems>[0], "items">;
+  readonly pinReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
+  readonly activeReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
+  readonly workingShelfEnabled: boolean;
 }) {
-  const { grouping, layout, rows } = input;
+  const {
+    grouping,
+    layout,
+    rows,
+    pinReorderEnvironmentIds,
+    activeReorderEnvironmentIds,
+    workingShelfEnabled,
+  } = input;
   const [limits, setLimits] = useState<ReadonlyMap<string, number>>(() => new Map());
   const sections = useMemo(() => {
     if (grouping === null) return [];
@@ -120,6 +130,9 @@ export function useGroupedThreadListV2(input: {
       const sectionItems = buildThreadListV2ListItems({
         ...rows,
         ...sectionLayout,
+        pinReorderEnvironmentIds,
+        activeReorderEnvironmentIds,
+        workingShelfEnabled,
         pendingTasks,
         workingShelfExpanded,
         snoozedShelfExpanded,
@@ -127,10 +140,14 @@ export function useGroupedThreadListV2(input: {
       });
       for (const item of sectionItems) {
         const key = environmentScopedKey(environmentId, item.key);
-        if (item.type === "v2-thread" || item.type === "v2-pending") {
-          items.push({ ...item, key });
-        } else {
+        if (
+          item.type === "v2-working-shelf" ||
+          item.type === "v2-snoozed-shelf" ||
+          item.type === "v2-settled-shelf"
+        ) {
           items.push({ ...item, key, environmentId });
+        } else {
+          items.push({ ...item, key });
         }
       }
       for (const key of sectionLayout.contentOnlyThreadKeys) contentOnlyThreadKeys.add(key);
@@ -175,6 +192,9 @@ export function useGroupedThreadListV2(input: {
     grouping,
     layout,
     rows,
+    pinReorderEnvironmentIds,
+    activeReorderEnvironmentIds,
+    workingShelfEnabled,
     shelfController.requests,
     shelfController.shelves,
     limits,

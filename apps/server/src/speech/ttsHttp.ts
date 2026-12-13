@@ -51,6 +51,7 @@ const readJson = Effect.fn("ttsHttp.readJson")(function* <A>(
     ),
   );
   return yield* Schema.decodeEffect(Schema.fromJsonString(schema))(body).pipe(
+    // oxlint-disable-next-line t3code/require-error-cause -- Parse failures can retain credentials or text.
     Effect.mapError(() => new CloudTtsInputError()),
   );
 });

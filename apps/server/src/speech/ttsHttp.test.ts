@@ -1,4 +1,4 @@
-// @effect-diagnostics globalFetch:off globalFetchInEffect:off nodeBuiltinImport:off - loopback HTTP streaming boundary.
+// oxlint-disable effecttsgo/global-fetch-in-effect, effecttsgo/node-builtin-import -- Tests use the HTTP streaming boundary on loopback.
 import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
@@ -87,7 +87,13 @@ it.effect(
         Layer.provide(
           CloudTts.layer.pipe(
             Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
-            Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+            Layer.provide(
+              Layer.succeed(SecretResolver.SecretResolver, {
+                read: (references) => Effect.succeed(references.map(() => undefined)),
+                invalidate: () => Effect.void,
+                label: (id) => Effect.succeed(id),
+              }),
+            ),
             Layer.provide(fakeHttp),
           ),
         ),

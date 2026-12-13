@@ -98,16 +98,14 @@ export const make = Effect.fn("CloudflareAccess.make")(function* (
   );
 
   const verifyWith = (keys: Jwks.KeySet, token: string) =>
-    Jwks.makeLocal(keys).pipe(
-      Effect.flatMap((jwks) =>
-        Jwt.verifyWithKeySet(AccessClaims, token, {
-          issuer,
-          audience: settings.audiences,
-          algorithms: ["RS256"],
-          clockTolerance: "5 seconds",
-          requiredClaims: ["exp"],
-        }).pipe(Effect.provideService(Jwks.Jwks, jwks)),
-      ),
+    Jwt.verifyWithKeySet(AccessClaims, token, {
+      issuer,
+      audience: settings.audiences,
+      algorithms: ["RS256"],
+      clockTolerance: "5 seconds",
+      requiredClaims: ["exp"],
+    }).pipe(
+      Effect.provideServiceEffect(Jwks.Jwks, Jwks.makeLocal(keys)),
       Effect.provideService(Signature.Signature, signature),
     );
 

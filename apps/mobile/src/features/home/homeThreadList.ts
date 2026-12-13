@@ -36,7 +36,9 @@ export function buildHomeProjectFilterModel(
   input: Parameters<typeof buildHomeProjectScopes>[0] & {
     readonly threads: ReadonlyArray<EnvironmentThreadShell>;
     readonly grouped: boolean;
-    readonly environments: ReadonlyArray<HomeListFilterMenuEnvironment>;
+    readonly environments: ReadonlyArray<
+      Pick<HomeListFilterMenuEnvironment, "environmentId" | "label">
+    >;
     readonly selectedProjectKey: string | null;
   },
   resolve: MessageResolver = m,
