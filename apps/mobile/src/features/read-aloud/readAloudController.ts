@@ -112,6 +112,7 @@ function unavailable(access: ReadAloudAccess, ref: ScopedThreadRef): Unavailable
 export function createReadAloudController(ports: ReadAloudPorts) {
   let state: ReadAloudState = { kind: "off" };
   let serial = 0;
+  let revision = 0;
   let current: ReturnType<typeof createGeneration> | undefined;
   const setState = (next: ReadAloudState) => {
     if (JSON.stringify(state) === JSON.stringify(next)) return;
@@ -119,10 +120,13 @@ export function createReadAloudController(ports: ReadAloudPorts) {
     ports.stateChanged(next);
   };
   const stop = (next: ReadAloudState) => {
+    const operation = ++revision;
     const generation = current;
     current = undefined;
     generation?.close();
-    setState(next);
+    // Cancellation callbacks can synchronously start a newer transition.
+    if (revision === operation) setState(next);
+    return operation;
   };
 
   function createGeneration(ref: ScopedThreadRef, identity: string) {
@@ -154,6 +158,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
     const reconcile = () => {
       if (!owns()) return;
       const access = ports.access(ref);
+      if (!owns()) return;
       const reason =
         access.kind === "ready" && readyIdentity(access) !== identity
           ? "identity"
@@ -212,7 +217,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
           if (update.kind === "cancel-item") cancelItem(candidate);
           else
             for (const segment of update.segments) {
-              if (!owns()) return;
+              if (!owns() || candidate.cancelled) return;
               ports.output({ kind: "segment", generation: id, segment });
             }
         } catch {
@@ -223,6 +228,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
     };
     const request = () => {
       if (!owns() || requested || owner === undefined || ports.access(ref).kind !== "ready") return;
+      if (!owns()) return;
       requested = true;
       const requestOwner = owner;
       void (async () => {
@@ -373,8 +379,10 @@ export function createReadAloudController(ports: ReadAloudPorts) {
       return state;
     },
     enable(ref: ScopedThreadRef) {
-      stop({ kind: "off" });
+      const operation = stop({ kind: "off" });
+      if (revision !== operation) return;
       const access = ports.access(ref);
+      if (revision !== operation) return;
       const reason =
         unavailable(access, ref) ?? (access.kind === "reconnecting" ? "connection" : null);
       if (reason !== null) {

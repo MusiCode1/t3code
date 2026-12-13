@@ -114,7 +114,7 @@ function deferred<A>() {
   });
   return { promise, resolve, reject };
 }
-function setup(thread = ref()) {
+function setup(thread = ref(), onOutput?: (output: ReadAloudOutput) => void) {
   let publisher = makeThreadApplicationPublisher(thread, 0);
   publisher.progress(0, true, true);
   const outputs: ReadAloudOutput[] = [];
@@ -164,7 +164,10 @@ function setup(thread = ref()) {
       markers.push(marker);
       return marker.promise;
     },
-    output: (output) => outputs.push(output),
+    output: (output) => {
+      outputs.push(output);
+      onOutput?.(output);
+    },
     stateChanged: (state) => states.push(state),
   });
   return {
@@ -218,6 +221,59 @@ function setup(thread = ref()) {
 
 // Causality gates prevent private history or unrelated output from reaching a speech port.
 describe("read-aloud causal controller", () => {
+  it.each(["enable", "disable"] as const)(
+    "preserves the newer activation from a cancellation callback during %s",
+    (transition) => {
+      let restart = false;
+      const h = setup(ref(), (output) => {
+        if (output.kind === "cancel-generation" && restart) {
+          restart = false;
+          h.controller.enable(h.thread);
+        }
+      });
+      try {
+        h.controller.enable(h.thread);
+        restart = true;
+        if (transition === "enable") h.controller.enable(h.thread);
+        else h.controller.disable();
+        expect(h.controller.state.kind).toBe("pending");
+        expect(h.mounted).toBe(1);
+        expect(h.markers.filter((marker) => !marker.signal.aborted)).toHaveLength(1);
+        h.controller.disable();
+        expect(h.controller.state.kind).toBe("off");
+        expect(h.mounted).toBe(0);
+        expect(h.observed).toBe(false);
+        expect(h.markers.every((marker) => marker.signal.aborted)).toBe(true);
+      } finally {
+        h.close();
+      }
+    },
+  );
+
+  it("stops remaining ranges when a segment callback cancels its item", async () => {
+    let replaced = false;
+    const h = setup(ref(), (output) => {
+      if (output.kind === "segment" && !replaced) {
+        replaced = true;
+        h.apply("live", 12, [item(h.thread, { text: "Replacement." })]);
+      }
+    });
+    try {
+      h.controller.enable(h.thread);
+      h.apply("live", 11, [
+        { type: "run.created", run: run(h.thread) },
+        item(h.thread, {
+          text: "The first sentence is complete and sufficiently long. The second sentence is also complete and sufficiently long.",
+        }),
+      ]);
+      h.progress(11);
+      await h.boundary();
+      expect(h.outputs.map((output) => output.kind)).toEqual(["segment", "cancel-item"]);
+    } finally {
+      h.close();
+    }
+  });
+
   it.each(["fresh", "continuation", "import", "restore", "unknown", undefined] as const)(
     "accepts only live fresh dispatch after the server boundary: %s",
     async (kind) => {
