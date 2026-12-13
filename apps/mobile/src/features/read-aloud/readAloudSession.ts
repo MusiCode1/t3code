@@ -310,6 +310,7 @@ export function createReadAloudSession(
         stop();
         return;
       }
+      revision++;
       const next = generation();
       current = next;
       publish({ controller: { kind: "starting" }, failure: null, playback: null });

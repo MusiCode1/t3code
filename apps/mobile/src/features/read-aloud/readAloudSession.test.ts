@@ -298,6 +298,30 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("read-aloud session causal path", () => {
+  it("preserves a new activation opened while rejecting the previous initial access", async () => {
+    let restarted = false;
+    const h = fixture({
+      changed() {
+        if (restarted || h.session.getSnapshot().controller.kind !== "off") return;
+        restarted = true;
+        h.access({ ...h.ready(), runDispatchProvenance: true });
+        h.session.toggle();
+      },
+    });
+    try {
+      h.access({ ...h.ready(), runDispatchProvenance: false });
+      h.session.toggle();
+      await flush();
+      h.marker.resolve({ ref: h.thread, snapshotSequence: 10 });
+      await flush();
+      h.apply("live", 10, []);
+      expect(h.session.getSnapshot().controller.kind).toBe("active");
+      expect(h.watchers()).toBeGreaterThan(0);
+    } finally {
+      h.close();
+    }
+  });
+
   it("keeps a replacement session alive when an unavailable callback restarts it", async () => {
     let restarted = false;
     const h = fixture({
