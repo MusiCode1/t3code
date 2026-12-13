@@ -40,6 +40,7 @@ export function createReadAloudPlayback(ports: {
   readonly provider: string;
   readonly native: ReadAloudNative;
   readonly owns: () => boolean;
+  readonly canRequest: () => boolean;
   readonly synthesize: (
     text: string,
     signal: AbortSignal,
@@ -89,7 +90,7 @@ export function createReadAloudPlayback(ports: {
   };
   const queue = new TtsRequestQueue(
     () =>
-      owns()
+      owns() && ports.canRequest()
         ? playlistRequestWindow(entries, cursor, "playing", (id) =>
             entries.some((entry) => entry.segmentId === id && entry.file !== undefined),
           )
@@ -260,6 +261,7 @@ export function createReadAloudPlayback(ports: {
         });
       drive();
     },
+    refresh: drive,
     setRequested(next: boolean) {
       if (!owns()) return;
       requested = next;

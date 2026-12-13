@@ -241,6 +241,7 @@ function fixture(options: { configuration?: boolean; activation?: boolean } = {}
   });
   return {
     session,
+    watchers: () => listeners.size,
     thread,
     events,
     marker,
@@ -356,6 +357,53 @@ describe("read-aloud session causal path", () => {
     expect(h.events).toContain("detach");
     expect(h.signals.every((signal) => signal.aborted)).toBe(true);
     h.close();
+  });
+
+  it.each(["configuration", "synthesis"] as const)(
+    "keeps the generation and Pause while session revalidation holds %s",
+    async (stage) => {
+      const h = fixture();
+      await h.begin();
+      const ready = h.ready();
+      const generation = h.session.getSnapshot().controller;
+      h.apply("live", 11, [runFact(h.thread), item(h.thread)]);
+      if (stage === "synthesis") await flush();
+      h.access({ kind: "reconnecting" });
+      h.session.pause();
+      if (stage === "synthesis") h.synth.resolve(mp3);
+      await flush();
+      expect(h.session.getSnapshot().failure).toBeNull();
+      expect(h.events).not.toContain("write");
+      if (stage === "configuration") expect(h.events).not.toContain("synthesize");
+      h.access(ready);
+      await flush();
+      if (stage === "configuration") {
+        h.synth.resolve(mp3);
+        await flush();
+      }
+      expect(h.session.getSnapshot().controller).toEqual(generation);
+      expect(h.events.filter((event) => event === "synthesize")).toHaveLength(1);
+      expect(h.events.slice(-4)).toEqual(["write", "add", "select", "pause"]);
+      h.close();
+      await flush();
+      expect(h.watchers()).toBe(0);
+    },
+  );
+
+  it("cancels a held authorization check on route exit without publishing audio", async () => {
+    const h = fixture();
+    await h.begin();
+    h.apply("live", 11, [runFact(h.thread), item(h.thread)]);
+    await flush();
+    const ready = h.ready();
+    h.access({ kind: "reconnecting" });
+    h.synth.resolve(mp3);
+    await flush();
+    h.close();
+    h.access(ready);
+    await flush();
+    expect(h.events).not.toContain("write");
+    expect(h.watchers()).toBe(0);
   });
 
   it.each([

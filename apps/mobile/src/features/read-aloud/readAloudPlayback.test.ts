@@ -51,6 +51,7 @@ function fixture(options: { delayedWrite?: boolean; delayedDetach?: boolean } = 
     ref: { environmentId: EnvironmentId.make("one"), threadId: ThreadId.make("thread") },
     provider: "elevenlabs",
     owns: () => owner,
+    canRequest: () => true,
     native: {
       add(uri) {
         events.push(`add:${uri}`);

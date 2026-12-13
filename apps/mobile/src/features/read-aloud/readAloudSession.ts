@@ -86,6 +86,33 @@ export function createReadAloudSession(
         access.configured
       );
     };
+    const waitForReady = (signal: AbortSignal): Promise<void> | undefined => {
+      signal.throwIfAborted();
+      if (!owns()) throw new ReadAloudFailure("failed");
+      if (ports.access(ports.ref).kind !== "reconnecting") {
+        if (!canSend()) throw new ReadAloudFailure("authorization");
+        return;
+      }
+      return new Promise<void>((resolve) => {
+        let remove = () => {};
+        let done = false;
+        const wake = () => {
+          if (
+            done ||
+            (!signal.aborted && owns() && ports.access(ports.ref).kind === "reconnecting")
+          )
+            return;
+          done = true;
+          remove();
+          signal.removeEventListener("abort", wake);
+          resolve();
+        };
+        signal.addEventListener("abort", wake, { once: true });
+        remove = ports.watchAccess(ports.ref, wake);
+        if (done) remove();
+        else wake();
+      });
+    };
     const failed = (error: unknown) => {
       if (!owns()) return;
       const failure = readAloudFailure(error);
@@ -105,10 +132,14 @@ export function createReadAloudSession(
         generation: generation,
         provider: configured!.provider,
         owns,
+        canRequest: canSend,
         async synthesize(text, signal, allowed) {
           const permitted = () => allowed() && canSend();
+          let waiting: Promise<void> | undefined;
+          while ((waiting = waitForReady(signal))) await waiting;
           if (!permitted()) throw new ReadAloudFailure("authorization");
           const fresh = await ports.configuration(signal, permitted);
+          while ((waiting = waitForReady(signal))) await waiting;
           if (!permitted()) throw new ReadAloudFailure("authorization");
           if (
             !fresh.configured ||
@@ -117,6 +148,7 @@ export function createReadAloudSession(
           )
             throw new ReadAloudFailure("configuration");
           const bytes = await ports.synthesize(text, signal, permitted);
+          while ((waiting = waitForReady(signal))) await waiting;
           if (!permitted()) throw new ReadAloudFailure("authorization");
           return bytes;
         },
@@ -226,8 +258,11 @@ export function createReadAloudSession(
             },
             stateChanged(next) {
               if (!owns()) return;
-              if (next.kind === "pending" || next.kind === "active")
+              if (next.kind === "pending" || next.kind === "active") {
                 preparePlayback(next.generation);
+                playback?.refresh();
+                if (!owns()) return;
+              }
               publish({ ...state, controller: next });
               if (next.kind === "unavailable" || next.kind === "error") {
                 const previous = current;
