@@ -1,4 +1,4 @@
-import { act, createContext, use, type ComponentProps } from "react";
+import { act, createContext, use, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
@@ -21,11 +21,15 @@ vi.mock("@react-navigation/native", () => ({
   useNavigation: () => navigation,
 }));
 vi.mock("react-native", () => ({
+  View: "div",
   Platform: {
     get OS() {
       return mocks.platform;
     },
   },
+}));
+vi.mock("../../components/ui/AppText", () => ({
+  AppText: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 vi.mock("./readAloudEnvironment", () => ({
   createEnvironmentReadAloudSession(options: {
@@ -57,7 +61,7 @@ vi.mock("./readAloudEnvironment", () => ({
 vi.mock("../threads/ThreadHeader", () => ({
   ThreadHeader: (props: ComponentProps<typeof ThreadHeader>) => (
     <div>
-      <span>{props.subtitle}</span>
+      <span>{props.title}</span>
       {props.readAloudActions?.map((action) => (
         <button key={action.accessibilityLabel} onClick={action.onPress}>
           {action.accessibilityLabel}

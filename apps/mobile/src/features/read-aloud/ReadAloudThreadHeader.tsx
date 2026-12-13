@@ -9,7 +9,8 @@ import {
   useSyncExternalStore,
   type ComponentProps,
 } from "react";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
+import { AppText } from "../../components/ui/AppText";
 import { ThreadHeader } from "../threads/ThreadHeader";
 import { createEnvironmentReadAloudSession } from "./readAloudEnvironment";
 import type { ReadAloudSessionState } from "./readAloudSession";
@@ -139,10 +140,9 @@ function AndroidReadAloudThreadHeader(props: {
       ]
     : [];
   const playback = state.playback;
-  return (
+  const header = (
     <ThreadHeader
       {...props.header}
-      subtitle={status ?? props.header.subtitle}
       readAloudActions={actions}
       readAloudMenu={
         enabled
@@ -183,5 +183,15 @@ function AndroidReadAloudThreadHeader(props: {
           : undefined
       }
     />
+  );
+  return (
+    <View>
+      {header}
+      {focused && status ? (
+        <AppText className="border-b border-border-subtle bg-header px-4 py-2 text-sm text-foreground-muted">
+          {status}
+        </AppText>
+      ) : null}
+    </View>
   );
 }
