@@ -133,7 +133,8 @@ function fixture(options: { delayedWrite?: boolean; delayedDetach?: boolean } = 
         | Extract<ReadAloudNativeEvent, { kind: "intent" }>
         | Omit<Extract<ReadAloudNativeEvent, { kind: "state" }>, "revision">,
     ) => {
-      if (event.kind === "intent" && event.revision >= nativeRevision) nativeRequested = event.requested;
+      if (event.kind === "intent" && event.revision >= nativeRevision)
+        nativeRequested = event.requested;
       listener?.({ revision: nativeRevision, ...event });
     },
     captureIntent(requested: boolean) {
@@ -152,12 +153,23 @@ afterEach(() => vi.useRealTimers());
 
 describe("read-aloud HTTP/file/native playlist", () => {
   it.each(["first-ready", "late-next", "navigate"] as const)(
-    "preserves native Pause before its delayed event across %s", async (phase) => {
+    "preserves native Pause before its delayed event across %s",
+    async (phase) => {
       const h = fixture();
       try {
-        for (const segment of h.segments("item", "First complete sentence. Second complete sentence.")) h.accept(segment);
-        if (phase !== "first-ready") { h.requests[0]!.resolve(mp3); await flush(); }
-        if (phase === "navigate") { h.requests[1]!.resolve(mp3); await flush(); }
+        for (const segment of h.segments(
+          "item",
+          "First complete sentence. Second complete sentence.",
+        ))
+          h.accept(segment);
+        if (phase !== "first-ready") {
+          h.requests[0]!.resolve(mp3);
+          await flush();
+        }
+        if (phase === "navigate") {
+          h.requests[1]!.resolve(mp3);
+          await flush();
+        }
         const pause = h.captureIntent(false);
         const before = h.events.length;
         if (phase === "first-ready") h.requests[0]!.resolve(mp3);
@@ -166,10 +178,16 @@ describe("read-aloud HTTP/file/native playlist", () => {
           h.requests[1]!.resolve(mp3);
         } else h.playback.navigate(1);
         await flush();
-        expect(h.events.slice(before).some((event) => event.startsWith("intent:true:") || event === "continue:true")).toBe(false);
+        expect(
+          h.events
+            .slice(before)
+            .some((event) => event.startsWith("intent:true:") || event === "continue:true"),
+        ).toBe(false);
         h.event(pause);
         expect(h.states.at(-1)?.requested).toBe(false);
-      } finally { await h.playback.dispose(); }
+      } finally {
+        await h.playback.dispose();
+      }
     },
   );
 

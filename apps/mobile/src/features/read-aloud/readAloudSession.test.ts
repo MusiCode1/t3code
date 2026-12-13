@@ -117,7 +117,9 @@ const mp3 = new Uint8Array(
     "base64",
   ),
 );
-function fixture(options: { configuration?: boolean; activation?: boolean; changed?: () => void } = {}) {
+function fixture(
+  options: { configuration?: boolean; activation?: boolean; changed?: () => void } = {},
+) {
   const thread = ref();
   const publisher = makeThreadApplicationPublisher(thread, 0);
   publisher.progress(0, true, true);
@@ -205,7 +207,9 @@ function fixture(options: { configuration?: boolean; activation?: boolean; chang
         requestPlay: (requested) => {
           events.push(requested ? "play" : "pause");
         },
-        continueRequested: () => { events.push("continue"); },
+        continueRequested: () => {
+          events.push("continue");
+        },
         listen: (listener) => {
           nativeListener = listener;
           return () => {
@@ -291,30 +295,36 @@ afterEach(() => vi.useRealTimers());
 describe("read-aloud session causal path", () => {
   it("keeps a replacement session alive when an unavailable callback restarts it", async () => {
     let restarted = false;
-    const h = fixture({ changed() {
-      if (restarted || h.session.getSnapshot().controller.kind !== "unavailable") return;
-      restarted = true;
-      h.access({ ...h.ready(), runDispatchProvenance: true });
-      h.session.toggle();
-      h.session.toggle();
-    } });
+    const h = fixture({
+      changed() {
+        if (restarted || h.session.getSnapshot().controller.kind !== "unavailable") return;
+        restarted = true;
+        h.access({ ...h.ready(), runDispatchProvenance: true });
+        h.session.toggle();
+        h.session.toggle();
+      },
+    });
     try {
       await h.begin();
       h.access({ ...h.ready(), runDispatchProvenance: false });
       await flush();
       expect(h.session.getSnapshot().controller.kind).toBe("active");
       expect(h.watchers()).toBeGreaterThan(0);
-    } finally { h.close(); }
+    } finally {
+      h.close();
+    }
   });
 
   it("disposes playback created during reentrant exit before retaining it", async () => {
     let exited = false;
-    const h = fixture({ changed() {
-      if (!exited && h.session.getSnapshot().playback !== null) {
-        exited = true;
-        h.session.dispose();
-      }
-    } });
+    const h = fixture({
+      changed() {
+        if (!exited && h.session.getSnapshot().playback !== null) {
+          exited = true;
+          h.session.dispose();
+        }
+      },
+    });
     try {
       h.session.toggle();
       await flush();
@@ -322,7 +332,9 @@ describe("read-aloud session causal path", () => {
       expect(h.events).toContain("unlisten");
       expect(h.events).toContain("detach");
       expect(h.watchers()).toBe(0);
-    } finally { h.close(); }
+    } finally {
+      h.close();
+    }
   });
 
   it("keeps history and pending silent, then carries a proven live item through HTTP, write and playlist", async () => {
