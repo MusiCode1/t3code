@@ -225,7 +225,7 @@ describe("read-aloud HTTP/file/native playlist", () => {
     h.event({ kind: "intent", requested: true, revision: 0 });
     expect(h.states.at(-1)?.requested).toBe(false);
     h.playback.setRequested(true);
-    expect(h.events.at(-1)).toBe("continue:true");
+    expect(h.events.at(-1)).toMatch(/^intent:true:/);
     await h.playback.dispose();
   });
 
@@ -245,7 +245,7 @@ describe("read-aloud HTTP/file/native playlist", () => {
     for (const segment of h.segments("next-item", "A late third sentence.")) h.accept(segment);
     h.requests[2]!.resolve(mp3);
     await flush();
-    expect(h.events.at(-1)).toMatch(/^intent:true:/);
+    expect(h.events.at(-1)).toBe("continue:true");
     await h.playback.dispose();
   });
 
