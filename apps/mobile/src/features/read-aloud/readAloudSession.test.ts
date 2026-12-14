@@ -376,9 +376,54 @@ describe("read-aloud session causal path", () => {
           if (mode === "on") {
             expect(lines.filter((line) => line.includes('"capture-start"'))).toHaveLength(1);
             expect(lines.filter((line) => line.includes('"end"'))).toHaveLength(1);
+            if (route === "startup-cancel") {
+              expect(lines.at(-1)).toContain('"reason":"startup-failed"');
+              expect(lines.some((line) => line.includes('"event":"generation"'))).toBe(false);
+            }
             expect(lines.some((line) => line.includes('"synthesize-entered"'))).toBe(
               route === "fresh",
             );
+            if (route === "fresh") {
+              const records = lines.map((line) => JSON.parse(line.slice("RA_DIAG ".length)));
+              expect(records).toContainEqual(
+                expect.objectContaining({ event: "boundary", result: "success", boundary: 10 }),
+              );
+              expect(records).toContainEqual(
+                expect.objectContaining({
+                  event: "progress",
+                  synchronized: true,
+                  available: true,
+                  cursor: 10,
+                }),
+              );
+              expect(records).toContainEqual(
+                expect.objectContaining({
+                  event: "run",
+                  factType: "run.created",
+                  source: "live",
+                  createdSequence: 12,
+                  provenanceKind: "fresh",
+                }),
+              );
+              expect(records).toContainEqual(
+                expect.objectContaining({
+                  event: "item",
+                  firstSeen: true,
+                  local: true,
+                  source: "live",
+                  phase: "final_answer",
+                  streaming: false,
+                }),
+              );
+              for (const event of [
+                "segment-output",
+                "playback-accepted",
+                "queue-run",
+                "synthesize-entered",
+              ]) {
+                expect(records.filter((record) => record.event === event)).toHaveLength(1);
+              }
+            }
           }
           if (mode === "off") expect(lines).toHaveLength(0);
           expect(lines.join("")).not.toContain("תשובה");

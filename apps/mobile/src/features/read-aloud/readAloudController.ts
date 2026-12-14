@@ -124,6 +124,10 @@ export function createReadAloudController(ports: ReadAloudPorts) {
   };
   const stop = (next: ReadAloudState) => {
     const operation = ++revision;
+    ports.capture?.record("state", {
+      state: next.kind,
+      rejectionReason: "reason" in next ? next.reason : undefined,
+    });
     const generation = current;
     current = undefined;
     generation?.close();
@@ -168,7 +172,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
           ? "identity"
           : unavailable(access, ref);
       if (reason !== null) {
-        ports.capture?.record("candidate", { rejectionReason: "access" });
+        ports.capture?.record("candidate", { rejectionReason: reason });
         stop({ kind: "unavailable", reason });
         return;
       }

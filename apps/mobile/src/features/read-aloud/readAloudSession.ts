@@ -93,17 +93,19 @@ export function createReadAloudSession(
               configurationIdentity === undefined ||
               configurationIdentity === ports.configurationIdentity()
             )
-          ? "access"
+          ? "configuration"
           : access.kind !== "ready"
-            ? "access"
+            ? access.kind === "reconnecting"
+              ? "reconnecting"
+              : "access"
             : !access.permitted
-              ? "access"
+              ? "scope"
               : access.runDispatchProvenance !== true
                 ? "provenance"
                 : access.environment.capabilities.cloudVoiceSynthesis !== true
-                  ? "access"
+                  ? "capability"
                   : !access.configured
-                    ? "access"
+                    ? "configuration"
                     : "none";
       capture?.record("can-request", { canRequest: rejectionReason === "none", rejectionReason });
       return rejectionReason === "none";
@@ -204,126 +206,134 @@ export function createReadAloudSession(
           .catch(() => {});
       },
       async start() {
-        const initial = ports.access(ports.ref);
-        if (disposed || current !== active) return;
-        const reason =
-          initial.kind === "unavailable"
-            ? initial.reason
-            : initial.kind === "reconnecting"
-              ? "connection"
-              : initial.environment.environmentId !== ports.ref.environmentId
-                ? "identity"
-                : !initial.permitted
-                  ? "scope"
-                  : initial.runDispatchProvenance !== true ||
-                      initial.environment.capabilities.cloudVoiceSynthesis !== true
-                    ? "capability"
-                    : !initial.configured
-                      ? "configuration"
-                      : null;
-        if (reason !== null) {
-          const operation = stop();
-          if (revision === operation)
-            publish({ controller: { kind: "unavailable", reason }, failure: null, playback: null });
-          return;
-        }
-        token = ports.acquire(() => {
-          if (current === active) stop("recording");
-        });
-        if (!owns()) {
-          if (current === active) stop("recording");
-          else void token.release().catch(() => {});
-          return;
-        }
-        const removeWatch = ports.watchAccess(ports.ref, () => {
-          if (!owns()) return;
-          if (
-            configurationIdentity !== undefined &&
-            ports.configurationIdentity() !== configurationIdentity
-          ) {
-            stop("configuration");
-            return;
-          }
-          const access = ports.access(ports.ref);
-          if (
-            access.kind === "unavailable" ||
-            (access.kind === "ready" && (!access.permitted || !access.configured))
-          ) {
-            stop(access.kind === "ready" && access.permitted ? "configuration" : "authorization");
-          }
-        });
-        if (!owns()) {
-          removeWatch();
-          return;
-        }
-        unwatch = removeWatch;
         try {
-          if (!canSend()) {
-            stop("authorization");
-            return;
-          }
-          configurationIdentity = ports.configurationIdentity();
-          capture?.record("configuration", { result: "start" });
-          configured = await ports.configuration(abort.signal, canSend);
-          capture?.record("configuration", {
-            result: "success",
-            configured: configured.configured,
-          });
-          if (!owns()) return;
-          if (configurationIdentity !== ports.configurationIdentity()) {
-            stop("configuration");
-            return;
-          }
-          if (!configured.configured) {
-            stop("configuration");
-            return;
-          }
-          if (!canSend()) {
-            stop("authorization");
-            return;
-          }
-          if (!(await token.activate()) || !owns()) {
-            if (current === active) stop("recording");
-            return;
-          }
-          native = ports.native();
-          if (!owns()) {
-            await native.detach();
-            return;
-          }
-          controller = createReadAloudController({
-            ...ports,
-            capture,
-            output(output) {
-              capture?.record("output", {
-                result: output.kind === "segment" ? "segments" : "cancel-item",
+          const initial = ports.access(ports.ref);
+          if (disposed || current !== active) return;
+          const reason =
+            initial.kind === "unavailable"
+              ? initial.reason
+              : initial.kind === "reconnecting"
+                ? "connection"
+                : initial.environment.environmentId !== ports.ref.environmentId
+                  ? "identity"
+                  : !initial.permitted
+                    ? "scope"
+                    : initial.runDispatchProvenance !== true ||
+                        initial.environment.capabilities.cloudVoiceSynthesis !== true
+                      ? "capability"
+                      : !initial.configured
+                        ? "configuration"
+                        : null;
+          if (reason !== null) {
+            const operation = stop();
+            if (revision === operation)
+              publish({
+                controller: { kind: "unavailable", reason },
+                failure: null,
+                playback: null,
               });
-              if (output.kind === "cancel-generation") {
-                void playback?.dispose().catch(() => {});
-                return;
-              }
-              const ownership = owns();
-              capture?.record("output", { ownership });
-              if (!ownership) return;
-              playback?.accept(output);
-            },
-            stateChanged(next) {
-              if (!owns()) return;
-              if (next.kind === "pending" || next.kind === "active") {
-                preparePlayback(next.generation);
-                playback?.refresh();
-                if (!owns()) return;
-              }
-              publish({ ...state, controller: next });
-              if (owns() && (next.kind === "unavailable" || next.kind === "error")) {
-                current = undefined;
-                active.close();
-              }
-            },
+            return;
+          }
+          token = ports.acquire(() => {
+            if (current === active) stop("recording");
           });
-          controller.enable(ports.ref);
-        } catch (error) {
-          failed(error);
+          if (!owns()) {
+            if (current === active) stop("recording");
+            else void token.release().catch(() => {});
+            return;
+          }
+          const removeWatch = ports.watchAccess(ports.ref, () => {
+            if (!owns()) return;
+            if (
+              configurationIdentity !== undefined &&
+              ports.configurationIdentity() !== configurationIdentity
+            ) {
+              stop("configuration");
+              return;
+            }
+            const access = ports.access(ports.ref);
+            if (
+              access.kind === "unavailable" ||
+              (access.kind === "ready" && (!access.permitted || !access.configured))
+            ) {
+              stop(access.kind === "ready" && access.permitted ? "configuration" : "authorization");
+            }
+          });
+          if (!owns()) {
+            removeWatch();
+            return;
+          }
+          unwatch = removeWatch;
+          try {
+            if (!canSend()) {
+              stop("authorization");
+              return;
+            }
+            configurationIdentity = ports.configurationIdentity();
+            capture?.record("configuration", { result: "start" });
+            configured = await ports.configuration(abort.signal, canSend);
+            capture?.record("configuration", {
+              result: "success",
+              configured: configured.configured,
+            });
+            if (!owns()) return;
+            if (configurationIdentity !== ports.configurationIdentity()) {
+              stop("configuration");
+              return;
+            }
+            if (!configured.configured) {
+              stop("configuration");
+              return;
+            }
+            if (!canSend()) {
+              stop("authorization");
+              return;
+            }
+            if (!(await token.activate()) || !owns()) {
+              if (current === active) stop("recording");
+              return;
+            }
+            native = ports.native();
+            if (!owns()) {
+              await native.detach();
+              return;
+            }
+            controller = createReadAloudController({
+              ...ports,
+              capture,
+              output(output) {
+                capture?.record("output", {
+                  result: output.kind === "segment" ? "segments" : "cancel-item",
+                });
+                if (output.kind === "cancel-generation") {
+                  void playback?.dispose().catch(() => {});
+                  return;
+                }
+                const ownership = owns();
+                capture?.record("output", { ownership });
+                if (!ownership) return;
+                playback?.accept(output);
+              },
+              stateChanged(next) {
+                if (!owns()) return;
+                if (next.kind === "pending" || next.kind === "active") {
+                  preparePlayback(next.generation);
+                  playback?.refresh();
+                  if (!owns()) return;
+                }
+                publish({ ...state, controller: next });
+                if (owns() && (next.kind === "unavailable" || next.kind === "error")) {
+                  current = undefined;
+                  active.close();
+                }
+              },
+            });
+            controller.enable(ports.ref);
+          } catch (error) {
+            failed(error);
+          }
+        } finally {
+          if (controller === undefined) capture?.end("startup-failed");
         }
       },
       pause() {
