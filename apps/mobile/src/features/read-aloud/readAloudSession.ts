@@ -357,10 +357,16 @@ export function createReadAloudSession(
         return;
       }
       revision++;
-      const next = generation(ports.diagnostic?.begin(ports.ref));
-      current = next;
-      publish({ controller: { kind: "starting" }, failure: null, playback: null });
-      void next.start();
+      const capture = ports.diagnostic?.begin(ports.ref);
+      try {
+        const next = generation(capture);
+        current = next;
+        publish({ controller: { kind: "starting" }, failure: null, playback: null });
+        void next.start();
+      } catch (error) {
+        capture?.end("startup-failed");
+        throw error;
+      }
     },
     pause() {
       current?.pause();

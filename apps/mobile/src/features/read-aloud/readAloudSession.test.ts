@@ -437,31 +437,57 @@ describe("read-aloud session causal path", () => {
     }
   });
 
-  it("captures only the first public activation across re-enable, remount and another ref", async () => {
-    vi.resetModules();
-    const { createReadAloudDiagnostic } = await import("./readAloudDiagnostic");
-    const lines: string[] = [];
-    const diagnostic = createReadAloudDiagnostic("1", (line) => lines.push(line))!;
-    const first = fixture({ diagnostic });
-    expect(lines).toHaveLength(0);
-    await first.begin();
-    first.session.toggle();
-    await first.begin();
-    first.close();
-    const count = lines.length;
-    const remount = fixture({
-      diagnostic: createReadAloudDiagnostic("1", (line) => lines.push(line)),
-    });
-    await remount.begin();
-    remount.close();
-    const other = fixture({ diagnostic, environment: "second" });
-    await other.begin();
-    other.close();
-    expect(diagnostic.begin(ref("third"))).toBeUndefined();
-    expect(lines).toHaveLength(count);
-    expect(lines.filter((line) => line.includes('"capture-start"'))).toHaveLength(1);
-    expect(lines.filter((line) => line.includes('"event":"generation"'))).toHaveLength(1);
-  });
+  it.each([false, true])(
+    "captures only the first public activation after a failed publish: %s",
+    async (failedPublish) => {
+      vi.resetModules();
+      const { createReadAloudDiagnostic } = await import("./readAloudDiagnostic");
+      const lines: string[] = [];
+      const diagnostic = createReadAloudDiagnostic("1", (line) => lines.push(line))!;
+      const failure = new Error("starting publication failed");
+      let rejectStarting = failedPublish;
+      const first = fixture({
+        diagnostic,
+        changed() {
+          if (rejectStarting) throw failure;
+        },
+      });
+      expect(lines).toHaveLength(0);
+      if (failedPublish) {
+        let thrown: unknown;
+        try {
+          first.session.toggle();
+        } catch (error) {
+          thrown = error;
+        }
+        expect(thrown).toBe(failure);
+        expect(first.session.getSnapshot().controller.kind).toBe("starting");
+        expect(first.checks.access).toBe(0);
+        expect(first.events).toEqual([]);
+        expect(lines.at(-1)).toContain('"reason":"startup-failed"');
+        expect(vi.getTimerCount()).toBe(0);
+        rejectStarting = false;
+      } else await first.begin();
+      first.session.toggle();
+      await first.begin();
+      first.close();
+      const count = lines.length;
+      const remount = fixture({
+        diagnostic: createReadAloudDiagnostic("1", (line) => lines.push(line)),
+      });
+      await remount.begin();
+      remount.close();
+      const other = fixture({ diagnostic, environment: "second" });
+      await other.begin();
+      other.close();
+      expect(diagnostic.begin(ref("third"))).toBeUndefined();
+      expect(lines).toHaveLength(count);
+      expect(lines.filter((line) => line.includes('"capture-start"'))).toHaveLength(1);
+      expect(lines.filter((line) => line.includes('"event":"generation"'))).toHaveLength(
+        failedPublish ? 0 : 1,
+      );
+    },
+  );
 
   it("preserves a new activation opened while rejecting the previous initial access", async () => {
     let restarted = false;
