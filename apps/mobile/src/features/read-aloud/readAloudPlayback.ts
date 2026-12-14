@@ -7,6 +7,7 @@ import type { PlaylistItem } from "@t3tools/voice-kit/audio-playlist-types";
 import { TtsRequestQueue, type SchedulePlaybackTask } from "@t3tools/voice-kit/tts-request-queue";
 import { ReadAloudFailure, readAloudFailure, validateReadAloudMp3 } from "./readAloudFailure";
 import type { ReadAloudOutput } from "./readAloudController";
+import type { ReadAloudCapture } from "./readAloudDiagnostic";
 import type { ReadAloudSegment } from "./readAloudText";
 
 export type ReadAloudNativeEvent =
@@ -37,6 +38,7 @@ type Entry = PlaylistItem & {
 
 export function createReadAloudPlayback(ports: {
   readonly generation: string;
+  readonly capture?: ReadAloudCapture;
   readonly ref: ScopedThreadRef;
   readonly provider: string;
   readonly native: ReadAloudNative;
@@ -90,12 +92,30 @@ export function createReadAloudPlayback(ports: {
     if (owns()) ports.failed(readAloudFailure(error));
   };
   const queue = new TtsRequestQueue(
-    () =>
-      owns() && ports.canRequest()
-        ? playlistRequestWindow(entries, cursor, "playing", (id) =>
-            entries.some((entry) => entry.segmentId === id && entry.file !== undefined),
-          )
-        : undefined,
+    () => {
+      const ownership = owns();
+      const canRequest = ownership ? ports.canRequest() : undefined;
+      const window =
+        ownership && canRequest
+          ? playlistRequestWindow(entries, cursor, "playing", (id) =>
+              entries.some((entry) => entry.segmentId === id && entry.file !== undefined),
+            )
+          : undefined;
+      ports.capture?.record("queue-window", {
+        ownership,
+        canRequest,
+        window: window !== undefined,
+        entryCount: entries.length,
+        rejectionReason: !ownership
+          ? "owner"
+          : !canRequest
+            ? "access"
+            : window === undefined
+              ? "window"
+              : "none",
+      });
+      return window;
+    },
     {
       now: ports.now,
       schedule: ports.schedule,
@@ -168,7 +188,13 @@ export function createReadAloudPlayback(ports: {
 
   const playback = {
     accept(output: ReadAloudOutput) {
-      if (output.generation !== ports.generation) return;
+      if (output.generation !== ports.generation) {
+        ports.capture?.record("playback-accepted", {
+          matches: false,
+          rejectionReason: "generation",
+        });
+        return;
+      }
       if (output.kind === "cancel-generation") {
         void playback.dispose();
         return;
@@ -202,7 +228,13 @@ export function createReadAloudPlayback(ports: {
         return;
       }
       const segment = output.segment;
-      if (entries.some((entry) => entry.segmentId === segment.id)) return;
+      if (entries.some((entry) => entry.segmentId === segment.id)) {
+        ports.capture?.record("playback-accepted", {
+          item: segment.itemId,
+          rejectionReason: "duplicate",
+        });
+        return;
+      }
       if (entries.length >= 1024) {
         fail(new ReadAloudFailure("cache"));
         return;
@@ -216,6 +248,12 @@ export function createReadAloudPlayback(ports: {
         abort: new AbortController(),
       };
       if (insertPlaylistItem(entries, entry, cursor)) cursor++;
+      ports.capture?.record("playback-accepted", {
+        item: segment.itemId,
+        matches: true,
+        entryCount: entries.length,
+        rejectionReason: "none",
+      });
       void queue
         .request({
           cycle,
@@ -228,6 +266,7 @@ export function createReadAloudPlayback(ports: {
             publish();
           },
           async run(attempt, onAudio) {
+            ports.capture?.record("queue-run", { item: segment.itemId });
             const canSend = () => usable(entry, attempt.signal);
             try {
               if (!canSend()) return;

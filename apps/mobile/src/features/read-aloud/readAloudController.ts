@@ -13,6 +13,7 @@ import type {
 } from "@t3tools/contracts";
 import type { SpeakableLabels } from "@t3tools/voice-kit/speakable";
 
+import type { ReadAloudCapture } from "./readAloudDiagnostic";
 import { createReadAloudTextProcessor, type ReadAloudSegment } from "./readAloudText";
 
 type UnavailableReason =
@@ -53,6 +54,7 @@ export type ReadAloudOutput =
 export type ReadAloudPorts = {
   /** One controller instance per session; this nonce also separates remounted controllers. */
   readonly sessionId: string;
+  readonly capture?: ReadAloudCapture;
   readonly locale: string;
   readonly labels: SpeakableLabels;
   readonly mountThread: (ref: ScopedThreadRef) => () => void;
@@ -117,6 +119,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
   const setState = (next: ReadAloudState) => {
     if (JSON.stringify(state) === JSON.stringify(next)) return;
     state = next;
+    ports.capture?.record("state", { state: next.kind });
     ports.stateChanged(next);
   };
   const stop = (next: ReadAloudState) => {
@@ -131,6 +134,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
 
   function createGeneration(ref: ScopedThreadRef, identity: string) {
     const id = JSON.stringify([ports.sessionId, ref.environmentId, ref.threadId, ++serial]);
+    ports.capture?.bind(id);
     const abort = new AbortController();
     const cleanups: Array<() => void> = [];
     const runs = new Map<string, RunEvidence>();
@@ -164,6 +168,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
           ? "identity"
           : unavailable(access, ref);
       if (reason !== null) {
+        ports.capture?.record("candidate", { rejectionReason: "access" });
         stop({ kind: "unavailable", reason });
         return;
       }
@@ -174,6 +179,20 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         !available ||
         access.kind !== "ready"
       ) {
+        ports.capture?.record("candidate", {
+          boundary,
+          cursor,
+          synchronized,
+          available,
+          rejectionReason:
+            boundary === undefined || cursor < boundary
+              ? "boundary"
+              : !synchronized
+                ? "synchronization"
+                : !available
+                  ? "availability"
+                  : "access",
+        });
         setState({ kind: "pending", generation: id, ref });
         return;
       }
@@ -181,21 +200,51 @@ export function createReadAloudController(ports: ReadAloudPorts) {
       for (const candidate of items.values()) {
         if (!owns()) return;
         const evidence = candidate.runId === null ? undefined : runs.get(candidate.runId);
-        if (
-          candidate.cancelled ||
-          candidate.sequence <= boundary ||
-          candidate.processed === candidate.latest ||
-          evidence === undefined ||
-          evidence.createdSequence === null ||
-          evidence.createdSequence <= boundary ||
-          candidate.sequence < evidence.createdSequence ||
-          evidence.run.dispatchProvenance?.kind !== "fresh"
-        )
-          continue;
+        const rejectionReason = candidate.cancelled
+          ? "cancelled"
+          : candidate.sequence <= boundary
+            ? "before-boundary"
+            : candidate.processed === candidate.latest
+              ? "processed"
+              : evidence === undefined
+                ? "run"
+                : evidence.createdSequence === null
+                  ? "created"
+                  : evidence.createdSequence <= boundary
+                    ? "before-boundary"
+                    : candidate.sequence < evidence.createdSequence
+                      ? "before-run"
+                      : evidence.run.dispatchProvenance?.kind !== "fresh"
+                        ? "provenance"
+                        : "none";
+        ports.capture?.record("candidate", {
+          item: candidate.id,
+          run: candidate.runId,
+          sequence: candidate.sequence,
+          boundary,
+          createdSequence: evidence?.createdSequence,
+          rejectionReason,
+        });
+        if (rejectionReason !== "none" || evidence === undefined) continue;
         const { row, text } = candidate.latest;
         const item = row.item;
+        ports.capture?.record("item", {
+          item: candidate.id,
+          phase: item.type === "assistant_message" ? item.phase : undefined,
+          delivery: item.type === "assistant_message" ? item.delivery : undefined,
+          streaming: item.type === "assistant_message" ? item.streaming : undefined,
+          status: item.status,
+          omitted: text === null,
+          textLength: text?.length,
+          rejectionReason:
+            item.type !== "assistant_message" ? "type" : text === null ? "body" : "none",
+        });
         if (item.type !== "assistant_message" || text === null) continue;
         if (item.phase === "commentary" || item.delivery === "async") {
+          ports.capture?.record("candidate", {
+            item: candidate.id,
+            rejectionReason: item.phase === "commentary" ? "commentary" : "async",
+          });
           cancelItem(candidate);
           continue;
         }
@@ -205,19 +254,31 @@ export function createReadAloudController(ports: ReadAloudPorts) {
           item.streaming &&
           (driver === undefined || driver === "codex")
         ) {
+          ports.capture?.record("candidate", { item: candidate.id, rejectionReason: "phase" });
           continue;
         }
         try {
+          ports.capture?.record("processor", {
+            item: candidate.id,
+            processorCalled: true,
+            completed: !item.streaming,
+          });
           const update = processor.update({
             itemId: candidate.id,
             text,
             completed: !item.streaming,
+          });
+          ports.capture?.record("processor", {
+            item: candidate.id,
+            result: update.kind,
+            segmentCount: update.kind === "segments" ? update.segments.length : 0,
           });
           candidate.processed = candidate.latest;
           if (update.kind === "cancel-item") cancelItem(candidate);
           else
             for (const segment of update.segments) {
               if (!owns() || candidate.cancelled) return;
+              ports.capture?.record("segment-output", { item: segment.itemId });
               ports.output({ kind: "segment", generation: id, segment });
             }
         } catch {
@@ -227,13 +288,29 @@ export function createReadAloudController(ports: ReadAloudPorts) {
       }
     };
     const request = () => {
-      if (!owns() || requested || owner === undefined || ports.access(ref).kind !== "ready") return;
+      const rejectionReason = !owns()
+        ? "closed"
+        : requested
+          ? "duplicate"
+          : owner === undefined
+            ? "owner"
+            : ports.access(ref).kind !== "ready"
+              ? "access"
+              : "none";
+      ports.capture?.record("boundary", { rejectionReason });
+      if (rejectionReason !== "none") return;
       if (!owns()) return;
       requested = true;
       const requestOwner = owner;
       void (async () => {
         try {
+          ports.capture?.record("boundary", { result: "start" });
           const marker = await ports.requestBoundary(ref, abort.signal);
+          ports.capture?.record("boundary", {
+            result: "success",
+            boundary: marker.snapshotSequence,
+            matches: sameRef(marker.ref, ref),
+          });
           if (!owns() || owner !== requestOwner) return;
           if (
             !sameRef(marker.ref, ref) ||
@@ -246,12 +323,19 @@ export function createReadAloudController(ports: ReadAloudPorts) {
           boundary = marker.snapshotSequence;
           reconcile();
         } catch {
+          ports.capture?.record("boundary", {
+            result: abort.signal.aborted ? "cancelled" : "failure",
+          });
           if (owns() && owner === requestOwner) stop({ kind: "error", reason: "marker" });
         }
       })();
     };
     const apply = (application: ThreadApplication) => {
       if (!owns() || !sameRef(application.ref, ref)) return;
+      ports.capture?.record("application", {
+        owner: application.owner,
+        rejectionReason: owner !== undefined && application.owner !== owner ? "owner" : "none",
+      });
       if (owner !== undefined && application.owner !== owner) {
         stop({ kind: "unavailable", reason: "identity" });
         return;
@@ -259,16 +343,19 @@ export function createReadAloudController(ports: ReadAloudPorts) {
       owner = application.owner;
       if (application.kind === "progress") {
         if (available && !application.available) {
+          ports.capture?.record("progress", { rejectionReason: "thread" });
           stop({ kind: "unavailable", reason: "thread" });
           return;
         }
         if (application.cursor < cursor) {
+          ports.capture?.record("progress", { rejectionReason: "cursor" });
           stop({ kind: "unavailable", reason: "identity" });
           return;
         }
         cursor = application.cursor;
         synchronized = application.synchronized;
         available = application.available;
+        ports.capture?.record("progress", { owner, cursor, synchronized, available, boundary });
       } else {
         for (const fact of application.facts) {
           if (!owns()) return;
@@ -286,6 +373,16 @@ export function createReadAloudController(ports: ReadAloudPorts) {
                   : previous.createdSequence,
               run: fact.run,
             });
+            ports.capture?.record("run", {
+              owner,
+              run: fact.run.id,
+              source: application.source,
+              sequence: application.sequence,
+              factType: fact.type,
+              provenanceKind: fact.run.dispatchProvenance?.kind,
+              createdSequence: runs.get(fact.run.id)?.createdSequence,
+              boundary,
+            });
           } else if (fact.type === "turn-item.updated") {
             const row = fact.row;
             const key = JSON.stringify([row.sourceThreadId, row.sourceItemId]);
@@ -298,13 +395,33 @@ export function createReadAloudController(ports: ReadAloudPorts) {
             seenItems.add(key);
             let item = items.get(key);
             if (item === undefined) {
-              if (
-                !firstSeen ||
-                !local ||
-                application.source !== "live" ||
-                row.item.type !== "assistant_message"
-              )
-                continue;
+              const rejectionReason = !firstSeen
+                ? "first-seen"
+                : !local
+                  ? "local"
+                  : application.source !== "live"
+                    ? "source"
+                    : row.item.type !== "assistant_message"
+                      ? "type"
+                      : "none";
+              ports.capture?.record("item", {
+                owner,
+                item: JSON.stringify([id, row.sourceThreadId, row.sourceItemId]),
+                run: row.item.runId,
+                source: application.source,
+                sequence: application.sequence,
+                factType: fact.type,
+                firstSeen,
+                local,
+                rejectionReason,
+                omitted: fact.text === null,
+                textLength: fact.text?.length,
+                phase: row.item.type === "assistant_message" ? row.item.phase : undefined,
+                delivery: row.item.type === "assistant_message" ? row.item.delivery : undefined,
+                streaming: row.item.type === "assistant_message" ? row.item.streaming : undefined,
+                status: row.item.status,
+              });
+              if (rejectionReason !== "none") continue;
               item = {
                 runId: row.item.runId,
                 sequence: application.sequence,
@@ -316,12 +433,31 @@ export function createReadAloudController(ports: ReadAloudPorts) {
               };
               items.set(key, item);
             } else if (!item.cancelled) {
-              if (
-                !local ||
-                row.item.runId !== item.runId ||
-                row.item.type !== "assistant_message" ||
-                (fact.text !== null && item.raw !== null && !fact.text.startsWith(item.raw))
-              ) {
+              const rejectionReason = !local
+                ? "local"
+                : row.item.runId !== item.runId
+                  ? "run-changed"
+                  : row.item.type !== "assistant_message"
+                    ? "type"
+                    : fact.text !== null && item.raw !== null && !fact.text.startsWith(item.raw)
+                      ? "prefix"
+                      : "none";
+              ports.capture?.record("item", {
+                item: item.id,
+                run: item.runId,
+                firstSeen,
+                local,
+                source: application.source,
+                sequence: application.sequence,
+                rejectionReason,
+                prefixMatches:
+                  rejectionReason === "prefix"
+                    ? false
+                    : rejectionReason === "none" && fact.text !== null && item.raw !== null
+                      ? true
+                      : undefined,
+              });
+              if (rejectionReason !== "none") {
                 cancelItem(item);
               } else {
                 if (fact.text !== null) item.raw = fact.text;
@@ -361,6 +497,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
       },
       close() {
         closed = true;
+        ports.capture?.end("closed");
         abort.abort();
         for (const cleanup of cleanups.splice(0).reverse()) cleanup();
         processor.clear();

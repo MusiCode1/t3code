@@ -2,6 +2,11 @@ name: Read aloud test APK
 
 on:
   workflow_dispatch:
+    inputs:
+      diagnostics:
+        description: Enable bounded local read-aloud diagnostics
+        type: boolean
+        default: false
   push:
     branches:
       - task/t3-read-aloud-2-audio-apk
@@ -19,6 +24,7 @@ jobs:
       T3CODE_ANDROID_READ_ALOUD_TEST: "1"
       T3CODE_MOBILE_UPDATES_ENABLED: "0"
       MOBILE_VERSION_POLICY: appVersion
+      EXPO_PUBLIC_T3_READ_ALOUD_DIAGNOSTICS: ${{ github.event_name == 'workflow_dispatch' && inputs.diagnostics == true && '1' || '0' }}
       EXPO_NO_DOTENV: "1"
       EXPO_NO_TELEMETRY: "1"
       CI: "1"
@@ -127,6 +133,9 @@ jobs:
               run_url=f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
               bytes=apk.stat().st_size, sha256=hashlib.sha256(apk.read_bytes()).hexdigest(),
               variant='preview', build_type='release', abi='arm64-v8a', hermes=True, ota=False,
+              event=os.environ['GITHUB_EVENT_NAME'],
+              diagnostics=os.environ['EXPO_PUBLIC_T3_READ_ALOUD_DIAGNOSTICS']=='1',
+              diagnostics_flag=os.environ['EXPO_PUBLIC_T3_READ_ALOUD_DIAGNOSTICS'],
               application_id='com.ttv20.t3code.rtl.readaloudtest', signing='Expo test key',
               sdk_platform='37', sdk_package='37.0', target_sdk='36', build_tools='37.0.0',
               cmdline_tools='15859902', ndk='27.1.12297006', cmake='3.22.1',

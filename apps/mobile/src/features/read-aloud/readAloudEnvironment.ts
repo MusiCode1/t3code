@@ -22,6 +22,7 @@ import { environmentSession, sessionHasScope } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
 import { environmentThreads } from "../../state/threads";
 import { runSpeech } from "../voice-input/voiceDestination";
+import { createReadAloudDiagnostic } from "./readAloudDiagnostic";
 import type { ReadAloudAccess } from "./readAloudController";
 import { ReadAloudFailure } from "./readAloudFailure";
 import { createReadAloudSession } from "./readAloudSession";
@@ -71,6 +72,7 @@ export function createEnvironmentReadAloudSession(options: {
   return createReadAloudSession({
     ...options,
     sessionId: uuidv4(),
+    diagnostic: createReadAloudDiagnostic(process.env.EXPO_PUBLIC_T3_READ_ALOUD_DIAGNOSTICS),
     access,
     mountThread: (thread) =>
       appAtomRegistry.mount(environmentThreads.stateAtom(thread.environmentId, thread.threadId)),

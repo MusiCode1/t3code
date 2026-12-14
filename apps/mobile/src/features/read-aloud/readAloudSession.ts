@@ -15,6 +15,7 @@ import {
   type ReadAloudNative,
   type ReadAloudPlaybackState,
 } from "./readAloudPlayback";
+import type { ReadAloudCapture, ReadAloudDiagnostic } from "./readAloudDiagnostic";
 import type { SchedulePlaybackTask } from "@t3tools/voice-kit/tts-request-queue";
 
 export type ReadAloudSessionState = {
@@ -24,7 +25,8 @@ export type ReadAloudSessionState = {
 };
 
 export function createReadAloudSession(
-  ports: Omit<ReadAloudPorts, "output" | "stateChanged"> & {
+  ports: Omit<ReadAloudPorts, "output" | "stateChanged" | "capture"> & {
+    readonly diagnostic?: ReadAloudDiagnostic;
     readonly ref: ScopedThreadRef;
     readonly configurationIdentity: () => string;
     readonly configuration: (
@@ -64,7 +66,7 @@ export function createReadAloudSession(
     if (revision === operation) publish({ controller: { kind: "off" }, playback: null, failure });
     return operation;
   };
-  function generation() {
+  function generation(capture?: ReadAloudCapture) {
     const abort = new AbortController();
     let playback: ReturnType<typeof createReadAloudPlayback> | undefined;
     let controller: ReturnType<typeof createReadAloudController> | undefined;
@@ -76,18 +78,35 @@ export function createReadAloudSession(
     const owns = () =>
       !disposed && current === active && !abort.signal.aborted && token?.owns() === true;
     const canSend = () => {
-      if (!owns()) return false;
+      if (!owns()) {
+        capture?.record("can-request", {
+          ownership: false,
+          canRequest: false,
+          rejectionReason: "closed",
+        });
+        return false;
+      }
       const access = ports.access(ports.ref);
-      return (
-        owns() &&
-        (configurationIdentity === undefined ||
-          configurationIdentity === ports.configurationIdentity()) &&
-        access.kind === "ready" &&
-        access.permitted &&
-        access.runDispatchProvenance === true &&
-        access.environment.capabilities.cloudVoiceSynthesis === true &&
-        access.configured
-      );
+      const rejectionReason = !owns()
+        ? "closed"
+        : !(
+              configurationIdentity === undefined ||
+              configurationIdentity === ports.configurationIdentity()
+            )
+          ? "access"
+          : access.kind !== "ready"
+            ? "access"
+            : !access.permitted
+              ? "access"
+              : access.runDispatchProvenance !== true
+                ? "provenance"
+                : access.environment.capabilities.cloudVoiceSynthesis !== true
+                  ? "access"
+                  : !access.configured
+                    ? "access"
+                    : "none";
+      capture?.record("can-request", { canRequest: rejectionReason === "none", rejectionReason });
+      return rejectionReason === "none";
     };
     const waitForReady = (signal: AbortSignal): Promise<void> | undefined => {
       signal.throwIfAborted();
@@ -118,6 +137,7 @@ export function createReadAloudSession(
     };
     const failed = (error: unknown) => {
       if (!owns()) return;
+      capture?.record("failure", { result: "failure" });
       const failure = readAloudFailure(error);
       stop(
         failure instanceof ReadAloudFailure
@@ -131,6 +151,7 @@ export function createReadAloudSession(
       if (playback || !native || !owns()) return;
       const next = createReadAloudPlayback({
         ...ports,
+        capture,
         native: native!,
         generation: generation,
         provider: configured!.provider,
@@ -141,7 +162,9 @@ export function createReadAloudSession(
           let waiting: Promise<void> | undefined;
           while ((waiting = waitForReady(signal))) await waiting;
           if (!permitted()) throw new ReadAloudFailure("authorization");
+          capture?.record("configuration", { result: "start" });
           const fresh = await ports.configuration(signal, permitted);
+          capture?.record("configuration", { result: "success", configured: fresh.configured });
           while ((waiting = waitForReady(signal))) await waiting;
           if (!permitted()) throw new ReadAloudFailure("authorization");
           if (
@@ -150,6 +173,7 @@ export function createReadAloudSession(
             fresh.voiceId !== configured?.voiceId
           )
             throw new ReadAloudFailure("configuration");
+          capture?.record("synthesize-entered");
           const bytes = await ports.synthesize(text, signal, permitted);
           while ((waiting = waitForReady(signal))) await waiting;
           if (!permitted()) throw new ReadAloudFailure("authorization");
@@ -168,6 +192,7 @@ export function createReadAloudSession(
     };
     const active = {
       close() {
+        capture?.end(controller ? "closed" : "startup-failed");
         abort.abort();
         unwatch?.();
         controller?.disable();
@@ -238,7 +263,12 @@ export function createReadAloudSession(
             return;
           }
           configurationIdentity = ports.configurationIdentity();
+          capture?.record("configuration", { result: "start" });
           configured = await ports.configuration(abort.signal, canSend);
+          capture?.record("configuration", {
+            result: "success",
+            configured: configured.configured,
+          });
           if (!owns()) return;
           if (configurationIdentity !== ports.configurationIdentity()) {
             stop("configuration");
@@ -263,12 +293,18 @@ export function createReadAloudSession(
           }
           controller = createReadAloudController({
             ...ports,
+            capture,
             output(output) {
+              capture?.record("output", {
+                result: output.kind === "segment" ? "segments" : "cancel-item",
+              });
               if (output.kind === "cancel-generation") {
                 void playback?.dispose().catch(() => {});
                 return;
               }
-              if (!owns()) return;
+              const ownership = owns();
+              capture?.record("output", { ownership });
+              if (!ownership) return;
               playback?.accept(output);
             },
             stateChanged(next) {
@@ -311,7 +347,7 @@ export function createReadAloudSession(
         return;
       }
       revision++;
-      const next = generation();
+      const next = generation(ports.diagnostic?.begin(ports.ref));
       current = next;
       publish({ controller: { kind: "starting" }, failure: null, playback: null });
       void next.start();

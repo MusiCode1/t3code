@@ -19,6 +19,7 @@ import * as DateTime from "effect/DateTime";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { makeThreadApplicationPublisher } from "../../../../../packages/client-runtime/src/state/threadApplications";
 import { createReadAloudSession } from "./readAloudSession";
+import type { ReadAloudDiagnostic } from "./readAloudDiagnostic";
 import type { ReadAloudAccess } from "./readAloudController";
 import type { ReadAloudNativeEvent } from "./readAloudPlayback";
 const now = DateTime.makeUnsafe("2026-01-01T00:00:00Z");
@@ -118,9 +119,15 @@ const mp3 = new Uint8Array(
   ),
 );
 function fixture(
-  options: { configuration?: boolean; activation?: boolean; changed?: () => void } = {},
+  options: {
+    configuration?: boolean;
+    activation?: boolean;
+    changed?: () => void;
+    diagnostic?: ReadAloudDiagnostic;
+    environment?: string;
+  } = {},
 ) {
-  const thread = ref();
+  const thread = ref(options.environment);
   const publisher = makeThreadApplicationPublisher(thread, 0);
   publisher.progress(0, true, true);
   const marker = deferred<{ ref: ScopedThreadRef; snapshotSequence: number }>();
@@ -128,6 +135,7 @@ function fixture(
   const activation = deferred<boolean>();
   const synth = deferred<Uint8Array>();
   const events: string[] = [];
+  const checks = { access: 0, owns: 0, configurationIdentity: 0 };
   const signals: AbortSignal[] = [];
   const listeners = new Set<() => void>();
   let owner = true;
@@ -151,10 +159,14 @@ function fixture(
   };
   const session = createReadAloudSession({
     ref: thread,
+    diagnostic: options.diagnostic,
     sessionId: "integration",
     locale: "en",
     labels,
-    access: () => access,
+    access: () => {
+      checks.access++;
+      return access;
+    },
     watchAccess: (_ref, listener) => {
       listeners.add(listener);
       return () => {
@@ -172,7 +184,10 @@ function fixture(
       events.push("marker");
       return marker.promise;
     },
-    configurationIdentity: () => settingsIdentity,
+    configurationIdentity: () => {
+      checks.configurationIdentity++;
+      return settingsIdentity;
+    },
     configuration: async (signal, canSend) => {
       signals.push(signal);
       if (!canSend()) throw new Error("Unpermitted request");
@@ -185,7 +200,10 @@ function fixture(
       events.push("acquire");
       preempt = cancel;
       return {
-        owns: () => owner,
+        owns: () => {
+          checks.owns++;
+          return owner;
+        },
         activate: async () => {
           events.push("activate");
           return options.activation ? activation.promise : true;
@@ -248,6 +266,7 @@ function fixture(
   });
   return {
     session,
+    checks,
     watchers: () => listeners.size,
     thread,
     events,
@@ -298,6 +317,107 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("read-aloud session causal path", () => {
+  it("keeps calls, outputs and cancellation identical with bounded diagnostics and a throwing writer", async () => {
+    for (const route of ["fresh", "snapshot-first", "startup-cancel", "reentrant-exit"] as const) {
+      const results: unknown[] = [];
+      for (const mode of ["off", "on", "throw"] as const) {
+        vi.resetModules();
+        const { createReadAloudDiagnostic } = await import("./readAloudDiagnostic");
+        const lines: string[] = [];
+        let exited = false;
+        const h = fixture({
+          configuration: route === "startup-cancel",
+          diagnostic: createReadAloudDiagnostic(mode === "off" ? "0" : "1", (line) => {
+            lines.push(line);
+            if (mode === "throw") throw new Error("PRIVATE_WRITER_FAILURE");
+          }),
+          changed() {
+            if (
+              route === "reentrant-exit" &&
+              !exited &&
+              h.session.getSnapshot().playback !== null
+            ) {
+              exited = true;
+              h.session.dispose();
+            }
+          },
+        });
+        try {
+          if (route === "startup-cancel") {
+            h.session.toggle();
+            await flush();
+            h.close();
+            h.configuration.resolve({ provider: "elevenlabs", configured: true, voiceId: "test" });
+          } else {
+            await h.begin();
+            if (route === "snapshot-first")
+              h.apply("http-snapshot", 11, [runFact(h.thread), item(h.thread)]);
+            h.apply("live", 12, [
+              runFact(h.thread),
+              item(h.thread, { text: "תשובה בעברית לבדיקה." }),
+            ]);
+          }
+          await flush();
+          expect(h.events.filter((event) => event === "synthesize")).toHaveLength(
+            route === "fresh" ? 1 : 0,
+          );
+          h.revoke();
+          h.synth.resolve(mp3);
+          await flush();
+          h.close();
+          await flush();
+          results.push({
+            events: h.events,
+            checks: h.checks,
+            aborted: h.signals.map((signal) => signal.aborted),
+            watchers: h.watchers(),
+            state: h.session.getSnapshot(),
+          });
+          if (mode === "on") {
+            expect(lines.filter((line) => line.includes('"capture-start"'))).toHaveLength(1);
+            expect(lines.filter((line) => line.includes('"end"'))).toHaveLength(1);
+            expect(lines.some((line) => line.includes('"synthesize-entered"'))).toBe(
+              route === "fresh",
+            );
+          }
+          if (mode === "off") expect(lines).toHaveLength(0);
+          expect(lines.join("")).not.toContain("תשובה");
+          expect(lines.join("")).not.toContain("PRIVATE_WRITER_FAILURE");
+        } finally {
+          h.close();
+        }
+      }
+      expect(results[1]).toEqual(results[0]);
+      expect(results[2]).toEqual(results[0]);
+    }
+  });
+
+  it("captures only the first public activation across re-enable, remount and another ref", async () => {
+    vi.resetModules();
+    const { createReadAloudDiagnostic } = await import("./readAloudDiagnostic");
+    const lines: string[] = [];
+    const diagnostic = createReadAloudDiagnostic("1", (line) => lines.push(line))!;
+    const first = fixture({ diagnostic });
+    expect(lines).toHaveLength(0);
+    await first.begin();
+    first.session.toggle();
+    await first.begin();
+    first.close();
+    const count = lines.length;
+    const remount = fixture({
+      diagnostic: createReadAloudDiagnostic("1", (line) => lines.push(line)),
+    });
+    await remount.begin();
+    remount.close();
+    const other = fixture({ diagnostic, environment: "second" });
+    await other.begin();
+    other.close();
+    expect(diagnostic.begin(ref("third"))).toBeUndefined();
+    expect(lines).toHaveLength(count);
+    expect(lines.filter((line) => line.includes('"capture-start"'))).toHaveLength(1);
+    expect(lines.filter((line) => line.includes('"event":"generation"'))).toHaveLength(1);
+  });
+
   it("preserves a new activation opened while rejecting the previous initial access", async () => {
     let restarted = false;
     const h = fixture({
