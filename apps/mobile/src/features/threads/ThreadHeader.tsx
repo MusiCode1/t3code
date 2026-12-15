@@ -27,7 +27,6 @@ import { ContentText } from "../../components/ui/AppText";
 
 export function ThreadHeader(props: {
   readonly readAloudActions?: ReadonlyArray<AppBarAction>;
-  readonly readAloudMenu?: AppBarMenu;
   readonly title: string;
   readonly subtitle: string;
   readonly gitControls: ThreadGitControlsProps;
@@ -83,9 +82,7 @@ export function ThreadHeader(props: {
       },
     });
   }
-  const menus = [props.readAloudMenu ?? null, gitMenu, terminalMenu].filter(
-    (menu): menu is AppBarMenu => menu !== null,
-  );
+  const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
 
   return (
     <AppBar

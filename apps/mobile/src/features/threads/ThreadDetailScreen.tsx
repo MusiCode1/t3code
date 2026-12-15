@@ -246,11 +246,14 @@ import {
 import { threadStreamHaptics } from "./threadStreamHaptics";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
+import { ReadAloudControlsBar } from "../read-aloud/ReadAloudControlsBar";
+import type { ReadAloudThreadControls } from "../read-aloud/readAloudThreadControls";
 
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 
 export interface ThreadDetailScreenProps {
+  readonly readAloudControls?: ReadAloudThreadControls;
   readonly draftMode?: {
     /** viewportHeight excludes the composer so draft chrome can resize it without feedback. */
     readonly content: (
@@ -1136,6 +1139,8 @@ function ThreadDetailBody(
   // view translates, so it gets the full height while the keyboard is closed and never crosses
   // the header while the keyboard moves.
   const { height: keyboardTranslation } = useReanimatedKeyboardAnimation();
+  const readAloudControlsHeight = useSharedValue(0);
+  const hasReadAloudControls = props.readAloudControls !== undefined;
   const pendingUserInputMaxHeight = useDerivedValue(() =>
     derivePendingUserInputMaxHeight({
       windowHeight: screenAreaHeight,
@@ -1144,6 +1149,7 @@ function ThreadDetailBody(
       // An in-flow question shares the room above it with the floating control.
       composerOverlapHeight:
         composerBottomInset +
+        (questionInFlow && hasReadAloudControls ? readAloudControlsHeight.value : 0) +
         (questionInFlow && showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0),
     }),
   );
@@ -1159,7 +1165,8 @@ function ThreadDetailBody(
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
       navigationHeaderHeight,
-      composerOverlapHeight,
+      composerOverlapHeight:
+        composerOverlapHeight + (hasReadAloudControls ? readAloudControlsHeight.value : 0),
     }),
     flexGrow: 0,
   }));
@@ -1780,6 +1787,16 @@ function ThreadDetailBody(
                       });
                     }}
                   />
+                  {props.readAloudControls && props.selectedThreadDetailRef ? (
+                    <ReadAloudControlsBar
+                      controls={props.readAloudControls}
+                      thread={props.selectedThreadDetailRef}
+                      canOperate={props.canOperateThread}
+                      onLayout={(event) =>
+                        readAloudControlsHeight.set(event.nativeEvent.layout.height)
+                      }
+                    />
+                  ) : null}
                   <ComposerPanels
                     className="w-full"
                     style={Platform.OS === "android" ? composerPanelsHeightStyle : undefined}

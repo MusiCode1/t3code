@@ -146,6 +146,10 @@ import {
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
 import { ReadAloudThreadHeader } from "../read-aloud/ReadAloudThreadHeader";
+import {
+  createReadAloudThreadControls,
+  type ReadAloudThreadControls,
+} from "../read-aloud/readAloudThreadControls";
 import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./ThreadScreenHost";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 
@@ -595,6 +599,8 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
 function ThreadRouteHeader(
   props: Omit<ComponentProps<typeof ThreadHeader>, "subtitle"> & {
     readonly readAloudRef?: ScopedThreadRef;
+    readonly readAloudControls: ReadAloudThreadControls;
+    readonly canOperateThread: boolean;
     readonly project: EnvironmentProject | null;
     readonly statusLabel: string | null;
     readonly environmentLabel: string | null;
@@ -603,14 +609,29 @@ function ThreadRouteHeader(
 ) {
   const projects = useProjects();
   const projectGroupingSettings = useMobileProjectGroupingSettings();
-  const { readAloudRef, project, statusLabel, environmentLabel, originLabel, ...headerProps } =
-    props;
+  const {
+    readAloudRef,
+    readAloudControls,
+    canOperateThread,
+    project,
+    statusLabel,
+    environmentLabel,
+    originLabel,
+    ...headerProps
+  } = props;
   const projectTitle = project
     ? resolveProjectDisplayTitle(project, projects, projectGroupingSettings)
     : null;
   const subtitle =
     statusLabel ?? [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
-  return <ReadAloudThreadHeader thread={readAloudRef} header={{ ...headerProps, subtitle }} />;
+  return (
+    <ReadAloudThreadHeader
+      thread={readAloudRef}
+      controls={readAloudControls}
+      canOperate={canOperateThread}
+      header={{ ...headerProps, subtitle }}
+    />
+  );
 }
 
 function ThreadRouteContent(
@@ -618,6 +639,7 @@ function ThreadRouteContent(
     readonly selectedThreadDetailState: ReturnType<typeof useSelectedThreadDetailState>;
   },
 ) {
+  const [readAloudControls] = useState(createReadAloudThreadControls);
   const gt = useGT();
   const m = useMessages();
   const { layout, showInspector, toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
@@ -1342,6 +1364,15 @@ function ThreadRouteContent(
     selectedThreadDetail.runs.findLast((run) => run.workspacePreparation !== undefined)
       ?.workspacePreparation?.type === "worktree";
   const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
+  const readAloudRef =
+    Platform.OS === "android" &&
+    !props.inspectorPresentation &&
+    creationState === null &&
+    selectedThreadDetailRef !== null &&
+    selectedThreadDetailRef.environmentId === environmentId &&
+    selectedThreadDetailRef.threadId === threadId
+      ? selectedThreadDetailRef
+      : undefined;
   return (
     <>
       {inspectorHeader}
@@ -1365,14 +1396,9 @@ function ThreadRouteContent(
         header={
           props.inspectorPresentation ? null : (
             <ThreadRouteHeader
-              readAloudRef={
-                creationState === null &&
-                selectedThreadDetailRef !== null &&
-                selectedThreadDetailRef.environmentId === environmentId &&
-                selectedThreadDetailRef.threadId === threadId
-                  ? selectedThreadDetailRef
-                  : undefined
-              }
+              readAloudRef={readAloudRef}
+              readAloudControls={readAloudControls}
+              canOperateThread={canOperateThread}
               title={selectedThread.title}
               project={selectedThreadProject}
               statusLabel={threadStatusLabel}
@@ -1387,6 +1413,7 @@ function ThreadRouteContent(
             />
           )
         }
+        readAloudControls={readAloudRef ? readAloudControls : undefined}
         canOperateThread={canOperateThread}
         selectedThread={selectedThreadWithDraftSettings ?? selectedThread}
         selectedThreadDetailRef={selectedThreadDetailRef}
