@@ -3824,6 +3824,7 @@ export const layerWithOptions = (
                 ),
             ).pipe(
               Effect.map(({ voice, runtime }): ProviderAdapter.ProviderAdapterV2RealtimeVoice => ({
+                ...voice,
                 start: (voiceInput) =>
                   voice.start({
                     ...voiceInput,

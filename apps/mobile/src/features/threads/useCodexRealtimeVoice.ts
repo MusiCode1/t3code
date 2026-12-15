@@ -4,13 +4,15 @@ import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcSubscriptionAtomFamily,
   runAtomCommand,
+  squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
   WS_METHODS,
   type EnvironmentId,
   type ThreadId,
-  type VoiceOperationError,
+  VoiceOperationError,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { MediaStream, RTCPeerConnection } from "react-native-webrtc";
@@ -31,6 +33,10 @@ import {
   type VoiceCaption,
 } from "./codexRealtimeVoiceEvents";
 
+const prepareVoice = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "voice:prepare",
+  tag: WS_METHODS.voicePrepare,
+});
 const startVoice = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "voice:start",
   tag: WS_METHODS.voiceStart,
@@ -46,12 +52,17 @@ const voiceEvents = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRun
   idleTtlMs: 0,
 });
 
-const signalingTimeoutMs = 35_000;
+// Leave time for the server to return its load error or finish transport teardown.
+const loadTimeoutMs = 55_000;
+const offerTimeoutMs = 15_000;
+// Start may still load the thread (45s) before asking Codex for its answer (35s).
+const startTimeoutMs = 100_000;
 const iceConnectionTimeoutMs = 15_000;
 
 type Phase =
   | "idle"
   | "microphone"
+  | "loading"
   | "signaling"
   | "connecting"
   | "connected"
@@ -64,7 +75,7 @@ interface Call {
   microphone?: MediaStream;
   audio?: ReturnType<typeof acquireAudioSession>;
   readonly callId: string;
-  startRequested?: true;
+  serverRequested?: true;
   deadline?: ReturnType<typeof setTimeout>;
   closed: boolean;
   captionSequence: number;
@@ -101,10 +112,17 @@ function waitForIceGathering(peer: RTCPeerConnection, signal: AbortSignal): Prom
   });
 }
 
-export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: ThreadId) {
+const isVoiceOperationError = Schema.is(VoiceOperationError);
+
+export function useCodexRealtimeVoice(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  supportsPrepare = false,
+) {
   const language = useLocale();
   const canStart = useAtomValue(startVoice.permissionAtom(environmentId));
   const options = { reportFailure: false, reportDefect: false };
+  const sendPrepare = useAtomCommand(prepareVoice, options);
   const sendStart = useAtomCommand(startVoice, options);
   const sendStop = useCallback(
     (callId: string) =>
@@ -152,7 +170,7 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       setCallId(null);
       setMuted(false);
       closeLocal(call);
-      if (call.startRequested && !(await sendStop(call.callId))) {
+      if (call.serverRequested && !(await sendStop(call.callId))) {
         reason = reason ?? "provider";
       }
       if (current.current === call) {
@@ -176,7 +194,7 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       current.current = null;
       if (call === null || call.closed) return;
       closeLocal(call);
-      if (call.startRequested) {
+      if (call.serverRequested) {
         void sendStop(call.callId);
       }
     };
@@ -217,9 +235,25 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
         return;
       }
       call.microphone = microphone;
+      const target = { threadId, callId: call.callId };
+      const requestOptions = { signal: call.controller.signal };
+      if (supportsPrepare) {
+        failAt = "not-loaded";
+        setPhase("loading");
+        call.serverRequested = true;
+        call.deadline = setTimeout(() => void stop("not-loaded"), loadTimeoutMs);
+        const result = await sendPrepare({ environmentId, input: target }, requestOptions);
+        if (call.closed) return;
+        clearTimeout(call.deadline);
+        if (result._tag === "Failure") {
+          const error = squashAtomCommandFailure(result);
+          await stop(isVoiceOperationError(error) ? error.reason : failAt);
+          return;
+        }
+      }
       failAt = "signaling";
       setPhase("signaling");
-      call.deadline = setTimeout(() => void stop("signaling"), signalingTimeoutMs);
+      call.deadline = setTimeout(() => void stop("signaling"), offerTimeoutMs);
       const peer = new webrtc.RTCPeerConnection();
       call.peer = peer;
       for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
@@ -261,18 +295,18 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
         await stop("signaling");
         return;
       }
-      call.startRequested = true;
+      call.serverRequested = true;
+      clearTimeout(call.deadline);
+      call.deadline = setTimeout(() => void stop("signaling"), startTimeoutMs);
       const result = await sendStart(
-        { environmentId, input: { threadId, callId: call.callId, offer, language } },
-        { signal: call.controller.signal },
+        { environmentId, input: { ...target, offer, language } },
+        requestOptions,
       );
       if (call.closed) return;
       clearTimeout(call.deadline);
       if (result._tag === "Failure") {
-        const cause = result.cause.reasons.find((reason) => reason._tag === "Fail");
-        const error = cause?.error;
-        if (error?._tag === "VoiceOperationError") failAt = error.reason;
-        await stop(failAt);
+        const error = squashAtomCommandFailure(result);
+        await stop(isVoiceOperationError(error) ? error.reason : failAt);
         return;
       }
       setCallId(call.callId);

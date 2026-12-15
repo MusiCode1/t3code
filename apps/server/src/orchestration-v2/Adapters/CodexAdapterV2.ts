@@ -9754,34 +9754,51 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             ? {}
             : {
                 realtimeVoice: {
+                  prepare: Effect.fn("CodexAdapterV2.realtimeVoice.prepare")(
+                    function* (voiceInput) {
+                      const nativeThreadId = yield* getNativeThreadId(
+                        voiceInput.providerThread,
+                      ).pipe(
+                        Effect.mapError((cause) =>
+                          VoiceOperationError.withCause("not-loaded", cause),
+                        ),
+                      );
+                      yield* ensureInitialized.pipe(
+                        Effect.mapError((cause) =>
+                          VoiceOperationError.withCause("not-loaded", cause),
+                        ),
+                      );
+                      if (yield* findActiveTurnByNativeThreadId(nativeThreadId)) {
+                        return yield* new VoiceOperationError({ reason: "not-idle" });
+                      }
+                      const execution = yield* codexTurnPermissions(voiceInput.runtimePolicy).pipe(
+                        Effect.mapError((cause) =>
+                          VoiceOperationError.withCause("runtime-policy", cause),
+                        ),
+                      );
+                      const defaults = codexRuntimeModeTurnDefaults(
+                        voiceInput.runtimePolicy.runtimeMode,
+                      );
+                      yield* voice.prepareVoicePolicy(
+                        nativeThreadId,
+                        client.raw.request("thread/resume", {
+                          threadId: nativeThreadId,
+                          excludeTurns: true,
+                        }),
+                        {
+                          approvalPolicy: execution.approvalPolicy ?? defaults.approvalPolicy,
+                          approvalsReviewer: execution.approvalsReviewer,
+                          sandboxPolicy: execution.sandboxPolicy ?? defaults.sandboxPolicy,
+                        },
+                      );
+                    },
+                  ),
                   start: Effect.fn("CodexAdapterV2.realtimeVoice.start")(function* (voiceInput) {
                     const nativeThreadId = yield* getNativeThreadId(voiceInput.providerThread);
-                    yield* ensureInitialized.pipe(
-                      Effect.mapError(() => toProtocolError("Codex voice initialization failed.")),
-                    );
-                    const execution = yield* codexTurnPermissions(voiceInput.runtimePolicy).pipe(
-                      Effect.mapError((cause) =>
-                        VoiceOperationError.withCause("runtime-policy", cause),
-                      ),
-                    );
-                    const defaults = codexRuntimeModeTurnDefaults(
-                      voiceInput.runtimePolicy.runtimeMode,
-                    );
-                    yield* voice.prepareVoicePolicy(
-                      nativeThreadId,
-                      client.raw
-                        .request("thread/resume", { threadId: nativeThreadId, excludeTurns: true })
-                        .pipe(withAppServerDeadline("thread/resume")),
-                      {
-                        approvalPolicy: execution.approvalPolicy ?? defaults.approvalPolicy,
-                        approvalsReviewer: execution.approvalsReviewer,
-                        sandboxPolicy: execution.sandboxPolicy ?? defaults.sandboxPolicy,
-                      },
-                    );
-                    sessionApprovals.delete(nativeThreadId);
                     if (yield* findActiveTurnByNativeThreadId(nativeThreadId)) {
                       return yield* new VoiceOperationError({ reason: "not-idle" });
                     }
+                    sessionApprovals.delete(nativeThreadId);
                     return yield* voice.start(nativeThreadId, voiceInput.offer, voiceInput);
                   }),
                 } satisfies ProviderAdapter.ProviderAdapterV2RealtimeVoice,
@@ -9955,9 +9972,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 restartLoads.set(nativeThreadId, restartLoad);
               }
               goalUpdatesHeld.add(nativeThreadId);
-              const response = yield* ensureInitialized.pipe(
+              const request = ensureInitialized.pipe(
                 Effect.andThen(appThreadId == null ? resume : reportingResume(appThreadId, resume)),
-                withAppServerDeadline("thread/resume"),
+              );
+              const response = yield* (
+                threadInput.prepareRealtimeVoice
+                  ? request
+                  : request.pipe(withAppServerDeadline("thread/resume"))
+              ).pipe(
                 Effect.flatMap(decodeCodexResumeMetadata),
                 // Stay registered: a lost or undecodable response may still have resumed the thread.
                 Effect.onError(() =>

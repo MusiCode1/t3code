@@ -36,6 +36,11 @@ interface CodexAppServerClientRaw {
   readonly respondError: CodexProtocol.CodexAppServerPatchedProtocol["respondError"];
 }
 
+type ServerNotificationObserver = (
+  notification: CodexProtocol.CodexAppServerIncomingNotification,
+  handled: boolean,
+) => Effect.Effect<void>;
+
 export class CodexAppServerClient extends Context.Service<
   CodexAppServerClient,
   {
@@ -63,6 +68,9 @@ export class CodexAppServerClient extends Context.Service<
       handler: (
         payload: CodexRpc.ServerNotificationParamsByMethod[M],
       ) => Effect.Effect<void, CodexError.CodexAppServerError>,
+    ) => Effect.Effect<void>;
+    readonly observeServerNotification: (
+      observer: ServerNotificationObserver,
     ) => Effect.Effect<void>;
     readonly handleUnknownServerRequest: (
       handler: (
@@ -108,6 +116,7 @@ export const make = Effect.fn("effect-codex-app-server/CodexAppServerClient.make
   let unknownRequestHandler:
     | ((method: string, params: unknown) => Effect.Effect<unknown, CodexError.CodexAppServerError>)
     | undefined;
+  let notificationObserver: ServerNotificationObserver | undefined;
   let unknownNotificationHandler:
     | ((method: string, params: unknown) => Effect.Effect<void, CodexError.CodexAppServerError>)
     | undefined;
@@ -229,7 +238,12 @@ export const make = Effect.fn("effect-codex-app-server/CodexAppServerClient.make
     ...(options.logIncoming !== undefined ? { logIncoming: options.logIncoming } : {}),
     ...(options.logOutgoing !== undefined ? { logOutgoing: options.logOutgoing } : {}),
     ...(options.logger ? { logger: options.logger } : {}),
-    onNotification: dispatchNotification,
+    onNotification: (notification) =>
+      notificationObserver === undefined
+        ? dispatchNotification(notification)
+        : notificationObserver(notification, notificationHandlers.has(notification.method)).pipe(
+            Effect.andThen(dispatchNotification(notification)),
+          ),
     onRequest: dispatchRequest,
     onTermination: (error) => Deferred.fail(termination, error).pipe(Effect.asVoid),
   });
@@ -286,6 +300,10 @@ export const make = Effect.fn("effect-codex-app-server/CodexAppServerClient.make
         });
       },
     ),
+    observeServerNotification: (observer) =>
+      Effect.sync(() => {
+        notificationObserver = observer;
+      }),
     handleUnknownServerRequest: Effect.fn("CodexAppServerClient.handleUnknownServerRequest")(
       function (handler) {
         return Effect.sync(() => {

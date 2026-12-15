@@ -1673,6 +1673,9 @@ function ThreadDetailBody(
           environmentId={props.environmentId}
           threadId={props.selectedThread.id}
           approvalPending={Boolean(props.activePendingApproval || props.activePendingUserInput)}
+          supportsPrepare={
+            props.serverConfig.environment.capabilities.codexRealtimeVoicePrepare === true
+          }
         />
       ) : null}
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}

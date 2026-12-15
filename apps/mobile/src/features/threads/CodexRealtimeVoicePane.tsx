@@ -33,13 +33,15 @@ export function CodexRealtimeVoicePane({
   environmentId,
   threadId,
   approvalPending,
+  supportsPrepare,
 }: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly approvalPending: boolean;
+  readonly supportsPrepare: boolean;
 }) {
   const gt = useGT();
-  const voice = useCodexRealtimeVoice(environmentId, threadId);
+  const voice = useCodexRealtimeVoice(environmentId, threadId, supportsPrepare);
   const [collapsed, setCollapsed] = useState(false);
   const captionsScroll = useRef<ScrollViewInstance>(null);
   const followCaptions = useRef(true);
@@ -48,6 +50,7 @@ export function CodexRealtimeVoicePane({
   const status = {
     idle: gt`Codex Live`,
     microphone: gt`Opening microphone`,
+    loading: gt`Loading conversation…`,
     signaling: gt`Waiting for Codex`,
     connecting: gt`Connecting voice audio`,
     connected: voice.muted ? gt`Microphone muted` : gt`Listening`,

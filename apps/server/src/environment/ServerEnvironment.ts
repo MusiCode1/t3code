@@ -298,7 +298,7 @@ export const make = Effect.gen(function* () {
       npmReleaseLookup: true,
       voiceTranscription: isSpeechPlatformSupported(hostPlatform, hostArchitecture, hostLibc),
       cloudVoiceTranscription: true,
-      ...(codexRealtimeVoice ? { codexRealtimeVoice: true } : {}),
+      ...(codexRealtimeVoice ? { codexRealtimeVoice: true, codexRealtimeVoicePrepare: true } : {}),
       cloudVoiceSynthesis: true,
       voicePcm16: true,
       ...(serverSelfUpdate === null ? {} : { serverSelfUpdate }),

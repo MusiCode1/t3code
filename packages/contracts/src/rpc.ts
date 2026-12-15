@@ -674,6 +674,7 @@ export const WS_METHODS = {
   serverUpdateSettings: "server.updateSettings",
   serverDiscoverSourceControl: "server.discoverSourceControl",
   serverCheckSecretSource: "server.checkSecretSource",
+  voicePrepare: "voice.prepare",
   voiceStart: "voice.start",
   voiceStop: "voice.stop",
   voiceSubscribe: "voice.subscribe",
@@ -1207,6 +1208,12 @@ const WsServerCheckSecretSourceRpc = Rpc.make(WS_METHODS.serverCheckSecretSource
 });
 
 const voiceError = Schema.Union([VoiceOperationError, EnvironmentAuthorizationError]);
+
+const WsVoicePrepareRpc = Rpc.make(WS_METHODS.voicePrepare, {
+  payload: VoiceCallInput,
+  success: Schema.Void,
+  error: voiceError,
+});
 
 const WsVoiceStartRpc = Rpc.make(WS_METHODS.voiceStart, {
   payload: VoiceStartInput,
@@ -2835,6 +2842,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksPairLinkRpc,
   WsServerDiscoverSourceControlRpc,
   WsServerCheckSecretSourceRpc,
+  WsVoicePrepareRpc,
   WsVoiceStartRpc,
   WsVoiceStopRpc,
   WsVoiceSubscribeRpc,

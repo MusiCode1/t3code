@@ -1,5 +1,5 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- The existing hook test supplies React Native, WebRTC and its transport in a DOM runtime.
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, WS_METHODS } from "@t3tools/contracts";
 import { act, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
@@ -8,6 +8,7 @@ import { useCodexRealtimeVoice } from "./useCodexRealtimeVoice";
 const native = vi.hoisted(() => ({
   getUserMedia: vi.fn(),
   createOffer: vi.fn(),
+  prepareRpc: vi.fn(),
   startRpc: vi.fn(),
   stopRpc: vi.fn(),
 }));
@@ -34,7 +35,10 @@ vi.mock("react-native-webrtc", () => ({
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => true }));
 vi.mock("@t3tools/client-runtime/state/runtime", () => ({
-  createEnvironmentRpcCommand: () => ({ permissionAtom: () => null }),
+  createEnvironmentRpcCommand: (_runtime: unknown, { tag }: { tag: string }) => ({
+    permissionAtom: () => null,
+    tag,
+  }),
   createEnvironmentRpcSubscriptionAtomFamily: () => () => null,
   runAtomCommand: native.stopRpc,
 }));
@@ -47,13 +51,20 @@ vi.mock("../../lib/audioSession", () => ({
 vi.mock("../../lib/uuid", () => ({ uuidv4: () => "call-id" }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: null }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null, error: null }) }));
-vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => native.startRpc }));
+vi.mock("../../state/use-atom-command", () => ({
+  useAtomCommand: ({ tag }: { tag: string }) =>
+    tag === WS_METHODS.voicePrepare ? native.prepareRpc : native.startRpc,
+}));
 
-function mountVoice() {
+function mountVoice(supportsPrepare?: boolean) {
   const root = createRoot(document.createElement("div"));
   let voice: ReturnType<typeof useCodexRealtimeVoice>;
   function Probe() {
-    const current = useCodexRealtimeVoice(EnvironmentId.make("env"), ThreadId.make("thread"));
+    const current = useCodexRealtimeVoice(
+      EnvironmentId.make("env"),
+      ThreadId.make("thread"),
+      supportsPrepare,
+    );
     useLayoutEffect(() => {
       voice = current;
     });
@@ -121,35 +132,101 @@ it.each(["pending permission", "attached to the peer"])(
   },
 );
 
-it("stops by the original call ID while the start reply is still missing", async () => {
-  const startRequested = Promise.withResolvers<void>();
+it.each([
+  { operation: "prepare", supportsPrepare: true },
+  { operation: "start on a legacy server", supportsPrepare: undefined },
+])("stops by the original call ID while waiting for $operation", async ({ supportsPrepare }) => {
+  native.prepareRpc.mockReset();
+  native.startRpc.mockReset();
+  const requestStarted = Promise.withResolvers<void>();
   const release = vi.fn();
   native.getUserMedia.mockResolvedValue({ release, getAudioTracks: () => [] });
   native.createOffer.mockResolvedValue({ sdp: "test-offer" });
-  native.startRpc.mockImplementation((_request: unknown, { signal }: { signal: AbortSignal }) => {
-    startRequested.resolve();
+  const pendingRpc = supportsPrepare ? native.prepareRpc : native.startRpc;
+  pendingRpc.mockImplementation((_request: unknown, { signal }: { signal: AbortSignal }) => {
+    requestStarted.resolve();
     return new Promise((resolve) =>
       signal.addEventListener("abort", () => resolve({ _tag: "Failure" }), { once: true }),
     );
   });
   native.stopRpc.mockResolvedValue({ _tag: "Success" });
 
-  const client = mountVoice();
+  const client = mountVoice(supportsPrepare);
   try {
     await client.mount();
     let started: Promise<void>;
     await act(async () => {
       started = client.voice.start();
-      await startRequested.promise;
+      await requestStarted.promise;
     });
     await act(async () => {
       await client.voice.stop();
       await started!;
     });
-    expect(native.startRpc.mock.lastCall?.[0].input.callId).toBe("call-id");
+    expect(supportsPrepare ? native.startRpc : native.prepareRpc).not.toHaveBeenCalled();
+    expect(pendingRpc.mock.lastCall?.[0].input.callId).toBe("call-id");
     expect(native.stopRpc.mock.lastCall?.[2].input.callId).toBe("call-id");
     expect(release).toHaveBeenCalledOnce();
   } finally {
     await client.unmount();
+  }
+});
+
+it("lets the server use its full load and start budgets before timing out", async () => {
+  const prepareRequested = Promise.withResolvers<void>();
+  const prepared = Promise.withResolvers<{ _tag: "Success" }>();
+  const startRequested = Promise.withResolvers<void>();
+  native.getUserMedia.mockResolvedValue({ release: vi.fn(), getAudioTracks: () => [] });
+  native.createOffer.mockResolvedValue({ sdp: "test-offer" });
+  native.prepareRpc.mockImplementation(() => {
+    prepareRequested.resolve();
+    return prepared.promise;
+  });
+  native.startRpc.mockImplementation((_request: unknown, { signal }: { signal: AbortSignal }) => {
+    startRequested.resolve();
+    return new Promise((resolve) =>
+      signal.addEventListener("abort", () => resolve({ _tag: "Failure" }), { once: true }),
+    );
+  });
+  native.stopRpc.mockReset().mockResolvedValue({ _tag: "Success" });
+
+  const client = mountVoice(true);
+  vi.useFakeTimers();
+  try {
+    await client.mount();
+    let started: Promise<void>;
+    await act(async () => {
+      started = client.voice.start();
+      await prepareRequested.promise;
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(45_000);
+    });
+    expect(client.voice.phase).toBe("loading");
+    expect(native.stopRpc).not.toHaveBeenCalled();
+
+    await act(async () => {
+      prepared.resolve({ _tag: "Success" });
+      await startRequested.promise;
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(80_000);
+    });
+    expect(client.voice.phase).toBe("signaling");
+    expect(native.stopRpc).not.toHaveBeenCalled();
+    expect(native.startRpc.mock.lastCall?.[0].input.callId).toBe(
+      native.prepareRpc.mock.lastCall?.[0].input.callId,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+      await started!;
+    });
+    expect(client.voice.phase).toBe("error");
+    expect(client.voice.failure).toBe("signaling");
+    expect(native.stopRpc).toHaveBeenCalledOnce();
+  } finally {
+    await client.unmount();
+    vi.useRealTimers();
   }
 });

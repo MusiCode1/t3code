@@ -3739,6 +3739,7 @@ export const layerWsRpc = (
           }),
         [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
         [WS_METHODS.serverCheckSecretSource]: (input) => secretCheck.check(input.source),
+        [WS_METHODS.voicePrepare]: voice.prepare,
         [WS_METHODS.voiceStart]: voice.start,
         [WS_METHODS.voiceStop]: voice.stop,
         [WS_METHODS.voiceSubscribe]: voice.subscribe,

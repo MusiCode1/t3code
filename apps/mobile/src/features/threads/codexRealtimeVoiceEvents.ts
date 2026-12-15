@@ -24,6 +24,7 @@ const observedEventTypes = new Set([
   "input_audio_buffer.speech_stopped",
 ]);
 
+const maxEventTypeLength = 96;
 const maxTextLength = 8_000;
 const maxFrameLength = 64_000;
 const maxCaptions = 40;
@@ -50,12 +51,20 @@ export function parseVoiceCaption(
   const item = record(event.item);
   const turn = record(event.turn);
   if (observeShape !== undefined) {
-    const type =
-      typeof event.type === "string" && observedEventTypes.has(event.type) ? event.type : "other";
+    const frameType = typeof event.type === "string" ? event.type : "";
+    const type = observedEventTypes.has(frameType) ? frameType : "other";
+    const rawType =
+      type === "other"
+        ? frameType
+            .slice(0, maxEventTypeLength)
+            .toLowerCase()
+            .replace(/[^a-z0-9._/-]/g, "")
+        : "";
     const role = turn?.role === "user" || turn?.role === "assistant" ? turn.role : "none";
     observeShape(
       JSON.stringify({
         type,
+        ...(rawType === "" ? {} : { rawType }),
         role,
         itemText: typeof item?.text === "string",
         turnTranscript: typeof turn?.transcript === "string",

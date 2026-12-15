@@ -30,7 +30,17 @@ interface RecentStop {
   awaitingClose: boolean;
 }
 
+const signalingBudget = "35 seconds";
 const lateNotificationWindowMs = 15_000;
+
+const realtimeNotification = Schema.is(
+  Schema.Struct({
+    threadId: Schema.String,
+    item: Schema.optionalKey(Schema.Unknown),
+  }),
+);
+const realtimeItem = Schema.is(Schema.Struct({ type: Schema.String }));
+const protocolLabel = (label: string) => label.slice(0, 96).replace(/[^a-zA-Z0-9._/-]/g, "");
 
 const protocolError = (detail: string) =>
   new ProviderAdapter.ProviderAdapterProtocolError({
@@ -64,6 +74,23 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
     calls.has(threadId)
       ? Effect.logInfo("codex.voice.handoff", { threadId, method, itemType })
       : Effect.void;
+  // Raw discriminators survive schema drift between T3 and the installed Codex.
+  yield* client.observeServerNotification(({ method, params }, handled) => {
+    if (!method.startsWith("thread/realtime/") || !realtimeNotification(params)) {
+      return Effect.void;
+    }
+    const call = calls.get(params.threadId);
+    if (call === undefined || call.stopping !== undefined) return Effect.void;
+    if (method === "thread/realtime/item/completed") {
+      const item = params.item;
+      if (realtimeItem(item) && item.type !== "transcriptSegment") {
+        return Effect.logInfo("codex.voice.realtime.item", { itemType: protocolLabel(item.type) });
+      }
+    } else if (!handled) {
+      return Effect.logInfo("codex.voice.realtime.notification", { method: protocolLabel(method) });
+    }
+    return Effect.void;
+  });
   yield* client.handleServerNotification("turn/started", ({ threadId }) =>
     logVoiceEvent(threadId, "turn/started"),
   );
@@ -117,7 +144,6 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
         })
         .pipe(
           Effect.andThen(Deferred.await(ready)),
-          Effect.timeout("4 seconds"),
           Effect.ensuring(Effect.sync(() => voiceSettings.delete(threadId))),
         );
     },
@@ -320,7 +346,7 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
         })
         .pipe(
           Effect.andThen(Deferred.await(call.answer)),
-          Effect.timeout("20 seconds"),
+          Effect.timeout(signalingBudget),
           Effect.mapError(() => protocolError("Codex did not complete voice signaling.")),
         ),
       termination.pipe(

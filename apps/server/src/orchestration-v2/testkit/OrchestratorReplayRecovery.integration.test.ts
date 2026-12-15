@@ -285,13 +285,14 @@ const runCursorRecovery = Effect.fn("runCursorRecovery")(function* (input: {
 
 describe("orchestrator replay recovery", () => {
   it.effect.each([
-    { kind: "approval", decision: "accept", stopWhileWaiting: false },
-    { kind: "approval", decision: "decline", stopWhileWaiting: true },
-    { kind: "question", decision: "accept", stopWhileWaiting: false },
-    { kind: "mcp", decision: "accept", stopWhileWaiting: false },
+    { kind: "approval", decision: "accept", stopWhileWaiting: false, startMode: "warm" },
+    { kind: "approval", decision: "decline", stopWhileWaiting: true, startMode: "cold" },
+    { kind: "approval", decision: "accept", stopWhileWaiting: false, startMode: "cancelled" },
+    { kind: "question", decision: "accept", stopWhileWaiting: false, startMode: "prepared" },
+    { kind: "mcp", decision: "accept", stopWhileWaiting: false, startMode: "warm" },
   ] as const)(
-    "projects an early native voice request ($kind/$decision) and keeps the run through call shutdown",
-    ({ kind, decision, stopWhileWaiting }) =>
+    "projects an early native voice request ($kind/$decision, $startMode) and keeps the run through call shutdown",
+    ({ kind, decision, stopWhileWaiting, startMode }) =>
       Effect.gen(function* () {
         const workspace = yield* checkpointWorkspace("codex-live-handoff");
         const recorded = yield* readCodexTranscript(workspace);
@@ -406,9 +407,10 @@ describe("orchestrator replay recovery", () => {
             turn: { ...nextTurn, status: "completed", completedAt: time + 2, durationMs: 1000 },
           }),
         ];
-        const cold = stopWhileWaiting;
+        const cold = startMode !== "warm";
+        const prepare = startMode === "prepared";
         const policyRequestId = cold ? 4 : 7;
-        const startRequestId = policyRequestId + 1;
+        const startRequestId = policyRequestId + (prepare ? 2 : 1);
         const stopRequestId = startRequestId + 1;
         const resumeFrame = recorded.entries.find(
           (entry) => entry.type === "expect_outbound" && entry.label === "thread/resume",
@@ -422,7 +424,11 @@ describe("orchestrator replay recovery", () => {
             approvalsReviewer: "user",
             sandbox: "read-only",
           }),
-          response(3, { thread: { id: nativeThread, updatedAt: time } }),
+          {
+            ...response(3, { thread: { id: nativeThread, updatedAt: time } }),
+            label: "cold-resume",
+            afterMs: 25_000,
+          },
         ];
         const requestId = 100;
         const stopFrames = [
@@ -468,20 +474,21 @@ describe("orchestrator replay recovery", () => {
             : kind === "mcp"
               ? { action: "accept", content: {} }
               : { decision };
+        const readVoicePolicy = (id: number) => [
+          expected(id, "thread/resume", { threadId: nativeThread, excludeTurns: true }),
+          response(id, {
+            approvalPolicy: "untrusted",
+            approvalsReviewer: "user",
+            sandbox: { type: "readOnly" },
+          }),
+        ];
         const transcript: CodexReplay.CodexAppServerReplayTranscript = {
           ...recorded,
           entries: [
             ...firstRun,
             ...(cold ? coldResume : []),
-            expected(policyRequestId, "thread/resume", {
-              threadId: nativeThread,
-              excludeTurns: true,
-            }),
-            response(policyRequestId, {
-              approvalPolicy: "untrusted",
-              approvalsReviewer: "user",
-              sandbox: { type: "readOnly" },
-            }),
+            ...readVoicePolicy(policyRequestId),
+            ...(prepare ? readVoicePolicy(policyRequestId + 1) : []),
             expected(startRequestId, "thread/realtime/start", {
               threadId: nativeThread,
               transport: { type: "webrtc", sdp: "test-offer" },
@@ -495,7 +502,10 @@ describe("orchestrator replay recovery", () => {
               delegationAckFiller: false,
             }),
             response(startRequestId, {}),
-            notification("thread/realtime/sdp", { sdp: "test-answer" }),
+            {
+              ...notification("thread/realtime/sdp", { sdp: "test-answer" }),
+              ...(cold ? { label: "voice-sdp", afterMs: 22_000 } : {}),
+            },
             notification("thread/realtime/transcript/done", {
               role: "user",
               text: "Can you hear me?",
@@ -554,7 +564,12 @@ describe("orchestrator replay recovery", () => {
         });
         const { phase1Commands, phase1Steps } = splitAfterFirstIdle(materialized);
         const threadId = materialized.projectionThreadIds[0]!;
-        const gate = makeProviderReplayGate(["first-voice-turn", "first-voice-item"]);
+        const gate = makeProviderReplayGate([
+          "cold-resume",
+          "voice-sdp",
+          "first-voice-turn",
+          "first-voice-item",
+        ]);
         yield* Effect.addFinalizer(() => Effect.sync(() => gate.releaseAll()));
         const driver = yield* CodexReplay.makeReplayDriver(transcript, {
           beforeEmitInbound: (entry) =>
@@ -589,6 +604,22 @@ describe("orchestrator replay recovery", () => {
             yield* sessions.release({ providerSessionId: sessionId, reason: "idle_timeout" });
             assert.isFalse(yield* sessions.isLive(sessionId));
           }
+          const voiceInput = {
+            threadId,
+            callId: "c69d7353-a934-4214-94ae-0a0a88f1efe4",
+            offer: "test-offer",
+            language: "es",
+          };
+          if (startMode === "cancelled") {
+            const preparing = yield* service
+              .prepare(voiceInput)
+              .pipe(Effect.flip, Effect.forkScoped);
+            assert.isTrue(yield* Effect.promise(() => gate.waitForReached("cold-resume")));
+            yield* service.stop(voiceInput);
+            assert.equal((yield* Fiber.join(preparing)).reason, "signaling");
+            assert.equal((yield* service.start(voiceInput).pipe(Effect.flip)).reason, "signaling");
+            return;
+          }
           const terminal = yield* orchestrator.streamStoredEventsFrom({ threadId }).pipe(
             Stream.filter(
               ({ event }) =>
@@ -608,16 +639,34 @@ describe("orchestrator replay recovery", () => {
             Stream.runHead,
             Effect.forkScoped,
           );
-          const voiceInput = {
-            threadId,
-            callId: "c69d7353-a934-4214-94ae-0a0a88f1efe4",
-            offer: "test-offer",
-            language: "es",
-          };
           const cancelled = { ...voiceInput, callId: "81c2f3df-a14e-4ab1-b940-d4eee073ce20" };
           yield* service.stop(cancelled);
           assert.equal((yield* service.start(cancelled).pipe(Effect.flip)).reason, "signaling");
-          const call = yield* service.start(voiceInput);
+          if (prepare) {
+            const preparing = yield* service.prepare(voiceInput).pipe(Effect.forkScoped);
+            assert.isTrue(yield* Effect.promise(() => gate.waitForReached("cold-resume")));
+            gate.release("cold-resume");
+            yield* TestClock.adjust("25 seconds");
+            yield* Fiber.join(preparing);
+            assert.deepEqual(
+              yield* Stream.runHead(service.subscribe(voiceInput)),
+              Option.some({
+                status: "closed",
+              }),
+            );
+          }
+          const starting = yield* service.start(voiceInput).pipe(Effect.forkScoped);
+          if (cold) {
+            if (!prepare) {
+              assert.isTrue(yield* Effect.promise(() => gate.waitForReached("cold-resume")));
+              gate.release("cold-resume");
+              yield* TestClock.adjust("25 seconds");
+            }
+            assert.isTrue(yield* Effect.promise(() => gate.waitForReached("voice-sdp")));
+            gate.release("voice-sdp");
+            yield* TestClock.adjust("22 seconds");
+          }
+          const call = yield* Fiber.join(starting);
           assert.equal(call.callId, voiceInput.callId);
           assert.equal(call.answer, "test-answer");
           assert.deepEqual(yield* service.start(voiceInput), call);

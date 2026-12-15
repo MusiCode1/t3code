@@ -3,6 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 import { CodexAppServerClient } from "effect-codex-app-server/client";
@@ -76,6 +77,50 @@ it.effect.each([
   }),
 );
 
+it.effect("observes unhandled realtime methods and new item types only during the call", () =>
+  Effect.gen(function* () {
+    const method = inbound({
+      method: "thread/realtime/future/started",
+      params: { threadId, input: "synthetic arguments" },
+    });
+    const newItem = inbound({
+      method: "thread/realtime/item/completed",
+      params: { threadId, item: { type: "turnInputAccepted", input: "synthetic content" } },
+    });
+    const logs: unknown[] = [];
+    const logger = Logger.make(({ message }) => {
+      if (
+        Array.isArray(message) &&
+        (message[0] === "codex.voice.realtime.notification" ||
+          message[0] === "codex.voice.realtime.item")
+      ) {
+        logs.push(message);
+      }
+    });
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const { voice } = yield* setup([
+          start,
+          ack,
+          method,
+          newItem,
+          sdp,
+          stop[0]!,
+          closed,
+          method,
+          newItem,
+          stop[2]!,
+        ]);
+        yield* Effect.scoped(voice.start(threadId, "test-offer"));
+      }),
+    ).pipe(Effect.provide(Logger.layer([logger])));
+    expect(logs).toEqual([
+      ["codex.voice.realtime.notification", { method: "thread/realtime/future/started" }],
+      ["codex.voice.realtime.item", { itemType: "turnInputAccepted" }],
+    ]);
+  }),
+);
+
 it.effect("releases a call after a terminal notification and does not send an extra stop", () =>
   Effect.gen(function* () {
     const { voice, driver } = yield* setup([start, ack, sdp, { ...closed, afterMs: 1 }]);
@@ -113,7 +158,7 @@ it.effect("stops when the provider acknowledges start but omits SDP", () =>
       Deferred.succeed(ready, undefined).pipe(Effect.andThen(voice.start(threadId, "test-offer"))),
     ).pipe(Effect.forkScoped);
     yield* Deferred.await(ready);
-    yield* TestClock.adjust("20 seconds");
+    yield* TestClock.adjust("35 seconds");
     const result = yield* Fiber.await(fiber);
     expect(result._tag).toBe("Failure");
     expect(voice.isActive(threadId)).toBe(false);

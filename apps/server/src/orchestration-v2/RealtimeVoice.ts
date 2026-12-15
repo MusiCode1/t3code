@@ -48,6 +48,7 @@ interface LiveCall {
 export class RealtimeVoice extends Context.Service<
   RealtimeVoice,
   {
+    readonly prepare: (input: VoiceCallInput) => Effect.Effect<void, VoiceOperationError>;
     readonly start: (
       input: VoiceStartInput,
     ) => Effect.Effect<VoiceStartResult, VoiceOperationError>;
@@ -59,6 +60,9 @@ export class RealtimeVoice extends Context.Service<
 >()("t3/orchestration-v2/RealtimeVoice") {}
 
 export const unavailable = RealtimeVoice.of({
+  prepare: Effect.fn("RealtimeVoice.unavailable.prepare")(() =>
+    Effect.fail(new VoiceOperationError({ reason: "unavailable" })),
+  ),
   start: Effect.fn("RealtimeVoice.unavailable.start")(() =>
     Effect.fail(new VoiceOperationError({ reason: "unavailable" })),
   ),
@@ -66,6 +70,7 @@ export const unavailable = RealtimeVoice.of({
   subscribe: () => Stream.succeed({ status: "closed" }),
 });
 
+const loadBudget = "45 seconds";
 const reconnectGrace = "45 seconds";
 const cancelledAttemptTtlMs = 120_000;
 const maxCancelledAttempts = 512;
@@ -83,6 +88,7 @@ const make = Effect.gen(function* () {
   const layerScope = yield* Effect.scope;
   const locks = yield* KeyedLock.make<ThreadId>();
   const calls = new Map<ThreadId, LiveCall>();
+  const pendingAttempts = new Map<string, Deferred.Deferred<void>>();
   const cancelledAttempts = new Map<string, number>();
   const attemptKey = ({ threadId, callId }: VoiceCallInput) => JSON.stringify([threadId, callId]);
 
@@ -420,9 +426,64 @@ const make = Effect.gen(function* () {
     return { adoptHandoff, persistTranscript, reconcileUserTranscript: transcript.reconcile };
   });
 
+  const prepareThread = Effect.fn("RealtimeVoice.prepareThread")(
+    function* (threadId: ThreadId) {
+      const selection = yield* selectThread(threadId);
+      const { thread, providerThread } = selection;
+      const policy = yield* selectPolicy(selection);
+      const sessionId =
+        providerThread.providerSessionId ??
+        ids.derive.providerSession({ providerInstanceId: thread.modelSelection.instanceId });
+      const { session, loaded } = yield* loadThread(selection, policy, sessionId);
+      const voice = session.realtimeVoice;
+      if (voice === undefined) return yield* new VoiceOperationError({ reason: "unavailable" });
+      yield* voice.prepare({ providerThread: loaded, runtimePolicy: policy });
+      yield* ensureStillIdle(threadId, providerThread.id);
+      return { thread, providerThread, policy, sessionId, session, loaded };
+    },
+    Effect.timeoutOrElse({ duration: loadBudget, orElse: () => Effect.fail(loadError()) }),
+  );
+
+  const withAttempt = <A, E, R>(input: VoiceCallInput, effect: Effect.Effect<A, E, R>) =>
+    locks.withLock(
+      input.threadId,
+      Effect.gen(function* () {
+        const key = attemptKey(input);
+        const cancelled = yield* Deferred.make<void>();
+        const cancellationError = new VoiceOperationError({ reason: "signaling" });
+        return yield* Effect.acquireUseRelease(
+          Effect.sync(() => pendingAttempts.set(key, cancelled)),
+          () =>
+            Effect.gen(function* () {
+              const expiry = cancelledAttempts.get(key);
+              if (expiry !== undefined && expiry > (yield* Clock.currentTimeMillis)) {
+                return yield* cancellationError;
+              }
+              return yield* Effect.raceFirst(
+                effect,
+                Deferred.await(cancelled).pipe(Effect.andThen(Effect.fail(cancellationError))),
+              );
+            }),
+          () => Effect.sync(() => pendingAttempts.delete(key)),
+        );
+      }),
+    );
+
+  const prepare = Effect.fn("RealtimeVoice.prepare")(
+    function* ({ threadId, callId }: VoiceCallInput) {
+      if (calls.has(threadId)) return yield* new VoiceOperationError({ reason: "already-started" });
+      yield* prepareThread(threadId).pipe(
+        Effect.tapError(({ reason }) =>
+          Effect.logWarning("voice.prepare.failed", { threadId, callId, reason }),
+        ),
+      );
+    },
+    (effect, input) => withAttempt(input, effect),
+  );
+
   const start = Effect.fn("RealtimeVoice.start")(
     function* ({ threadId, callId, offer, language }: VoiceStartInput) {
-      let phase = "selection";
+      let phase = "load";
       let providerSessionId: ProviderSessionId | undefined;
       const attempt = Effect.gen(function* () {
         const active = calls.get(threadId);
@@ -432,22 +493,10 @@ const make = Effect.gen(function* () {
           }
           return yield* new VoiceOperationError({ reason: "already-started" });
         }
-        const expiry = cancelledAttempts.get(attemptKey({ threadId, callId }));
-        if (expiry !== undefined && expiry > (yield* Clock.currentTimeMillis)) {
-          return yield* new VoiceOperationError({ reason: "signaling" });
-        }
-        const selection = yield* selectThread(threadId);
-        const { thread, providerThread } = selection;
-        phase = "policy";
-        const policy = yield* selectPolicy(selection);
-        phase = "load";
-        const sessionId =
-          providerThread.providerSessionId ??
-          ids.derive.providerSession({ providerInstanceId: thread.modelSelection.instanceId });
+        const { thread, providerThread, policy, sessionId, session, loaded } =
+          yield* prepareThread(threadId);
         providerSessionId = sessionId;
-        const { session, loaded } = yield* loadThread(selection, policy, sessionId);
         phase = "reservation";
-        yield* ensureStillIdle(threadId, providerThread.id);
 
         return yield* Effect.uninterruptibleMask((restore) =>
           Effect.gen(function* () {
@@ -504,7 +553,6 @@ const make = Effect.gen(function* () {
                   .start({
                     callId: call.callId,
                     providerThread: loaded,
-                    runtimePolicy: policy,
                     offer,
                     ...(language === undefined ? {} : { language }),
                     ...(yield* handlersFor({ thread, policy, session, loaded }, call)),
@@ -548,28 +596,24 @@ const make = Effect.gen(function* () {
         ),
       );
     },
-    (effect, { threadId }) =>
-      locks.withLock(
-        threadId,
-        effect.pipe(
-          Effect.timeoutOrElse({
-            duration: "30 seconds",
-            orElse: () => Effect.fail(new VoiceOperationError({ reason: "signaling" })),
-          }),
-        ),
-      ),
+    (effect, input) => withAttempt(input, effect),
   );
 
-  const stop = Effect.fn("RealtimeVoice.stop")(
-    function* (input: VoiceCallInput) {
-      const call = calls.get(input.threadId);
-      if (call?.callId === input.callId) yield* finish(input.threadId, call, "closed");
-      else yield* rememberCancellation(input);
-    },
-    (effect, { threadId }) => locks.withLock(threadId, effect),
-  );
+  const stop = Effect.fn("RealtimeVoice.stop")(function* (input: VoiceCallInput) {
+    yield* rememberCancellation(input);
+    const pending = pendingAttempts.get(attemptKey(input));
+    if (pending !== undefined) yield* Deferred.succeed(pending, undefined);
+    yield* locks.withLock(
+      input.threadId,
+      Effect.suspend(() => {
+        const call = calls.get(input.threadId);
+        return call?.callId === input.callId ? finish(input.threadId, call, "closed") : Effect.void;
+      }),
+    );
+  });
 
   return RealtimeVoice.of({
+    prepare,
     start,
     stop,
     subscribe: ({ threadId, callId }) =>

@@ -827,13 +827,16 @@ export interface VoiceTranscriptIdentity {
 }
 
 export interface ProviderAdapterV2RealtimeVoice {
+  readonly prepare: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
+  }) => Effect.Effect<void, VoiceOperationError>;
   /** The operation scope owns teardown of the native connection. */
   readonly start: (input: {
     readonly providerThread: OrchestrationV2ProviderThread;
     readonly offer: string;
     readonly language?: string;
     readonly callId: string;
-    readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
     readonly reconcileUserTranscript?: <A, E, R>(
       text: string,
       write: (existing: VoiceTranscriptIdentity | undefined) => Effect.Effect<A, E, R>,

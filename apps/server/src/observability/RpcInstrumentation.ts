@@ -104,6 +104,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverLogoutAcpRegistry]: "server",
   [WS_METHODS.serverDiscoverSourceControl]: "server",
   [WS_METHODS.serverCheckSecretSource]: "server",
+  [WS_METHODS.voicePrepare]: "orchestration",
   [WS_METHODS.voiceStart]: "orchestration",
   [WS_METHODS.voiceStop]: "orchestration",
   [WS_METHODS.voiceSubscribe]: "orchestration",

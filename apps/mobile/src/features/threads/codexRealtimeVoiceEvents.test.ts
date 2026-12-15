@@ -5,7 +5,7 @@ import {
   type VoiceCaption,
 } from "./codexRealtimeVoiceEvents";
 
-it("reports only known event types and the shape of the frame", () => {
+it("reports bounded event types and frame shapes without conversation content", () => {
   const shapes: string[] = [];
   const observeShape = (shape: string) => shapes.push(shape);
   parseVoiceCaption(
@@ -15,7 +15,14 @@ it("reports only known event types and the shape of the frame", () => {
     }),
     observeShape,
   );
-  parseVoiceCaption(JSON.stringify({ type: "unrecognized", delta: "payload" }), observeShape);
+  parseVoiceCaption(
+    JSON.stringify({
+      type: "Delegation:✨/Start_" + "A".repeat(100),
+      delta: "synthetic arguments",
+      item: { text: "synthetic.txt" },
+    }),
+    observeShape,
+  );
   expect(shapes.map((shape) => JSON.parse(shape))).toEqual([
     {
       type: "turn.done",
@@ -27,8 +34,9 @@ it("reports only known event types and the shape of the frame", () => {
     },
     {
       type: "other",
+      rawType: "delegation/start_" + "a".repeat(77),
       role: "none",
-      itemText: false,
+      itemText: true,
       turnTranscript: false,
       turnId: false,
       delta: true,
