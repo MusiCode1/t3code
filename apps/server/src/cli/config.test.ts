@@ -238,6 +238,29 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       }),
   );
 
+  it.effect("remote-only requires an endpoint and accepts an explicit wildcard", () =>
+    Effect.gen(function* () {
+      const resolve = (env: Record<string, string>) =>
+        resolveServerConfig(minimalWebFlags("/tmp/t3-cli-cdp-test"), Option.none()).pipe(
+          Effect.provide(
+            Layer.merge(
+              NetService.layer,
+              ConfigProvider.layer(
+                ConfigProvider.fromEnv({ env: { T3CODE_BROWSER_MODE: "remote-only", ...env } }),
+              ),
+            ),
+          ),
+        );
+      expect(yield* Effect.flip(resolve({}))).toBeDefined();
+      const resolved = yield* resolve({
+        T3CODE_CDP_WS_ENDPOINT: "http://chrome.invalid",
+        T3CODE_CDP_TAB_ORIGINS: "*",
+      });
+      expect(resolved.remoteBrowserOnly).toBe(true);
+      expect(resolved.remoteBrowserTabOrigins).toEqual(["*"]);
+    }),
+  );
+
   it.effect(
     "keeps a configured CDP endpoint redacted and limits external tab discovery by origin",
     () =>

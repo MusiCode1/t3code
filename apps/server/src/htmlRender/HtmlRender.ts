@@ -26,6 +26,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Redacted from "effect/Redacted";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -505,6 +506,10 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const config = yield* ServerConfig.ServerConfig;
   const isServerInternalPath = yield* makeIsServerInternalPath;
+  const remoteEndpoint =
+    config.remoteBrowserOnly && config.remoteBrowserEndpoint
+      ? Redacted.value(config.remoteBrowserEndpoint)
+      : undefined;
   const previewBrowser = yield* PreviewBrowser.PreviewBrowser;
   const threadViewers = yield* ThreadViewers.ThreadViewers;
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
@@ -521,17 +526,19 @@ const make = Effect.gen(function* () {
   ]);
 
   const launching = <A>(
-    executable: string,
-    run: (noSandbox: boolean) => Effect.Effect<A, HeadlessChrome.HtmlRenderBrowserError>,
+    target: HeadlessChrome.BrowserTarget,
+    run: (
+      target: HeadlessChrome.BrowserTarget,
+    ) => Effect.Effect<A, HeadlessChrome.HtmlRenderBrowserError>,
   ) =>
     browsers.withPermits(1)(
-      run(noSandbox).pipe(
+      run(target).pipe(
         Effect.catchTags({
           HtmlRenderBrowserError: (error) =>
-            error.output === undefined
+            !("executable" in target) || error.output === undefined
               ? Effect.fail(error)
               : PreviewBrowserHost.diagnoseLaunchFailure({
-                  executable,
+                  executable: target.executable,
                   setupCommand,
                   output: error.output,
                 }).pipe(
@@ -544,12 +551,13 @@ const make = Effect.gen(function* () {
 
   const measure = Effect.fn("HtmlRender.measure")(
     function* (html: string) {
-      const executable = yield* previewBrowser.installed;
-      if (Option.isNone(executable)) return undefined;
-      const heights = yield* launching(executable.value, (noSandbox) =>
+      const available: Option.Option<HeadlessChrome.BrowserTarget> = remoteEndpoint
+        ? Option.some({ remoteEndpoint })
+        : Option.map(yield* previewBrowser.installed, (executable) => ({ executable, noSandbox }));
+      if (Option.isNone(available)) return undefined;
+      const heights = yield* launching(available.value, (target) =>
         HeadlessChrome.measureHtmlHeights({
-          executable: executable.value,
-          noSandbox,
+          target,
           html,
           widths: HTML_RENDER_MEASURE_WIDTHS,
           urlFragment: MEASURE_FRAGMENT,
@@ -716,7 +724,9 @@ const make = Effect.gen(function* () {
     const source = yield* readSource(input);
     yield* rejectViewportHeight(source);
     const inlined = yield* inline(source, input.localImages);
-    const executable = yield* previewBrowser.executable;
+    const browser = remoteEndpoint
+      ? { remoteEndpoint }
+      : { executable: yield* previewBrowser.executable, noSandbox };
     const baseTheme = htmlRenderTheme(
       appearance === "light" ? T3_CODE_LIGHT_THEME_COLORS : T3_CODE_DARK_THEME_COLORS,
       appearance,
@@ -736,10 +746,9 @@ const make = Effect.gen(function* () {
             ),
           }
         : baseTheme;
-    const screenshot = yield* launching(executable, (noSandbox) =>
+    const screenshot = yield* launching(browser, (target) =>
       HeadlessChrome.captureHtmlScreenshot({
-        executable,
-        noSandbox,
+        target,
         html: inlined.html,
         width,
         urlFragment: htmlRenderThemeFragment(theme),

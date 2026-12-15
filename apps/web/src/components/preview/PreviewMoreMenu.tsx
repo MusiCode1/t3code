@@ -1,4 +1,5 @@
-import type { DesktopPreviewColorScheme } from "@t3tools/contracts";
+import { useState } from "react";
+import type { RemotePreviewTab, DesktopPreviewColorScheme } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { Minus, MoreVertical, Plus as PlusIcon, RotateCcw } from "lucide-react";
 
@@ -30,6 +31,10 @@ const COLOR_SCHEME_OPTIONS: ReadonlyArray<{
 ];
 
 export interface PreviewMoreMenuActions {
+  readonly remoteTabs?: {
+    list: () => Promise<ReadonlyArray<RemotePreviewTab> | null>;
+    attach: (ref: string) => void;
+  };
   readonly hardReload: () => void;
   readonly setColorScheme: (colorScheme: DesktopPreviewColorScheme) => void;
   readonly zoomIn: () => void;
@@ -92,11 +97,45 @@ export function PreviewMoreMenu({
   const gt = useGT();
   const m = useMessages();
   const zoomLabel = `${Math.round(zoomFactor * 100)}%`;
+  const [remoteTabs, setRemoteTabs] = useState<ReadonlyArray<RemotePreviewTab> | null | undefined>(
+    undefined,
+  );
   const disabled = !enabled;
   return (
     <Menu>
       <MenuTriggerButton />
       <MenuPopup align="end" sideOffset={6}>
+        {actions.remoteTabs ? (
+          <MenuSub
+            onOpenChange={(open) => {
+              if (open) {
+                setRemoteTabs(undefined);
+                void actions.remoteTabs?.list().then(setRemoteTabs);
+              }
+            }}
+          >
+            <MenuSubTrigger>
+              <T>Attach Chrome tab</T>
+            </MenuSubTrigger>
+            <MenuSubPopup className="max-w-80">
+              {remoteTabs?.length ? (
+                remoteTabs.map((tab) => (
+                  <MenuItem key={tab.ref} onClick={() => actions.remoteTabs?.attach(tab.ref)}>
+                    <span className="truncate">{tab.title || gt`Untitled`}</span>
+                  </MenuItem>
+                ))
+              ) : (
+                <MenuItem disabled>
+                  {remoteTabs === undefined
+                    ? gt`Loading…`
+                    : remoteTabs === null
+                      ? gt`Could not load tabs`
+                      : gt`No available tabs`}
+                </MenuItem>
+              )}
+            </MenuSubPopup>
+          </MenuSub>
+        ) : null}
         {actions.find ? (
           <MenuItem onClick={actions.find} disabled={disabled}>
             <T>Find on page</T>

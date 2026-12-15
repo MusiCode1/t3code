@@ -1,4 +1,4 @@
-import { REMOTE_BROWSER_PROFILE } from "@t3tools/contracts";
+import { BUILT_IN_BROWSER_PROFILES, REMOTE_BROWSER_PROFILE } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import {
@@ -1303,9 +1303,12 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const localProfiles = useBrowserDefaults().profiles.filter(
     (profile) => profile.id !== REMOTE_BROWSER_PROFILE.id,
   );
-  const browserProfiles =
-    props.environmentId &&
-    configs.get(props.environmentId)?.environment.capabilities.remoteBrowserProfile
+  const capabilities = props.environmentId
+    ? configs.get(props.environmentId)?.environment.capabilities
+    : undefined;
+  const browserProfiles = capabilities?.remoteBrowserOnly
+    ? BUILT_IN_BROWSER_PROFILES
+    : capabilities?.remoteBrowserProfile
       ? [...localProfiles, REMOTE_BROWSER_PROFILE]
       : localProfiles;
   const { resolvedTheme } = useTheme();

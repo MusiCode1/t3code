@@ -10,6 +10,7 @@ import * as Base64 from "effect/encoding/Base64";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Path from "effect/Path";
 import * as NodeDgram from "node:dgram";
 import * as NodeHttp from "node:http";
@@ -28,8 +29,18 @@ const layerHtmlRender = (
   installed: Effect.Effect<Option.Option<string>> = Effect.succeed(
     Option.fromUndefinedOr(executable),
   ),
+  remoteEndpoint?: string,
 ) =>
   HtmlRender.layer.pipe(
+    Layer.updateService(ServerConfig.ServerConfig, (config) =>
+      remoteEndpoint
+        ? {
+            ...config,
+            remoteBrowserOnly: true,
+            remoteBrowserEndpoint: Redacted.make(remoteEndpoint),
+          }
+        : config,
+    ),
     Layer.provideMerge(ThreadViewers.layer),
     Layer.provide(
       Layer.succeed(
@@ -455,6 +466,24 @@ describe("HtmlRender", () => {
 
       expect(error).toBeInstanceOf(HtmlRender.HtmlRenderFileError);
     }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.live("remote-only HTML uses an isolated context without a local executable", (ctx) =>
+    Effect.gen(function* () {
+      const endpoint = (yield* HostProcess.Environment).T3CODE_TEST_DEDICATED_CDP_ENDPOINT;
+      if (!endpoint) return ctx.skip("Set T3CODE_TEST_DEDICATED_CDP_ENDPOINT for remote Chrome.");
+      yield* Effect.gen(function* () {
+        const renderer = yield* HtmlRender.HtmlRender;
+        const preview = yield* renderer.preview({
+          localImages: false,
+          width: 420,
+          html: '<body style="margin:0;height:150px"><script>console.log("remote document")</script></body>',
+        });
+        expect(preview.width).toBe(420);
+        expect(preview.png.startsWith("iVBOR")).toBe(true);
+        expect(preview.consoleMessages.map((entry) => entry.text)).toContain("remote document");
+      }).pipe(Effect.provide(layerHtmlRender(undefined, Effect.succeedNone, endpoint)));
+    }),
   );
 
   it.live("keeps every local file but the page itself out of the browser", (ctx) =>

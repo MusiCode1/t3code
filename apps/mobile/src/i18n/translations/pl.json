@@ -15385,5 +15385,11 @@
   "1ab119761e56e578": "Ustawia zarówno jasny, jak i ciemny wygląd",
   "24acaf6376f08666": ["Motyw ", ["theme"]],
   "fc81bc22e1922b68": ["Wygląd ", ["mode"]],
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
+  "284945c067c61b4b": "Nowa karta incognito",
+  "f64e9b6b18d78689": "Dołącz kartę Chrome",
+  "91f187004984f8b0": "Nie udało się wczytać kart",
+  "4b38f6203eaec809": "Brak dostępnych kart",
+  "9c774c025c34022c": "Bez tytułu",
+  "55b31b732c2e116a": "Nie udało się otworzyć karty"
 }

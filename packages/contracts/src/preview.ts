@@ -196,7 +196,14 @@ export const PreviewSessionSnapshot = Schema.Struct({
 });
 export type PreviewSessionSnapshot = typeof PreviewSessionSnapshot.Type;
 
+export const RemotePreviewTab = Schema.Struct({
+  ref: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  title: Schema.String,
+});
+export type RemotePreviewTab = typeof RemotePreviewTab.Type;
+
 export const PreviewOpenInput = Schema.Struct({
+  remoteTabRef: Schema.optional(RemotePreviewTab.fields.ref),
   threadId: ThreadId,
   url: Schema.optional(Url),
   viewport: Schema.optional(PreviewViewportSetting),
@@ -439,7 +446,17 @@ export class PreviewClearProfileError extends Schema.TaggedError<PreviewClearPro
   }
 }
 
+export class PreviewRemoteUnavailableError extends Schema.TaggedError<PreviewRemoteUnavailableError>()(
+  "PreviewRemoteUnavailableError",
+  {},
+) {
+  override get message() {
+    return "Remote Chrome or the selected tab is unavailable. Refresh the tab list and try again.";
+  }
+}
+
 export const PreviewError = Schema.Union([
+  PreviewRemoteUnavailableError,
   PreviewSessionLookupError,
   PreviewInvalidUrlError,
   PreviewControlRequiredError,

@@ -14337,5 +14337,11 @@
   "1ab119761e56e578": "Définit les apparences claire et sombre",
   "24acaf6376f08666": ["Thème ", ["theme"]],
   "fc81bc22e1922b68": ["Apparence ", ["mode"]],
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+  "284945c067c61b4b": "Nouvel onglet de navigation privée",
+  "f64e9b6b18d78689": "Joindre un onglet Chrome",
+  "91f187004984f8b0": "Impossible de charger les onglets",
+  "4b38f6203eaec809": "Aucun onglet disponible",
+  "9c774c025c34022c": "Sans titre",
+  "55b31b732c2e116a": "Impossible d’ouvrir l’onglet"
 }

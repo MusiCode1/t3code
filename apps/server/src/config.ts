@@ -94,6 +94,7 @@ export class ServerConfig extends Context.Service<
     readonly baseDir: string;
     readonly staticDir: string | undefined;
     readonly devUrl: URL | undefined;
+    readonly remoteBrowserOnly?: boolean;
     readonly remoteBrowserDevHost?: string | undefined;
     readonly remoteBrowserTabOrigins?: ReadonlyArray<string>;
     readonly remoteBrowserEndpoint?: Redacted.Redacted<string> | undefined;

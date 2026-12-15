@@ -22334,5 +22334,10 @@
   "ea7fd0b938609f98": ["Move ", ["environment"], " down"],
   "32ab4226dfd6ccf7": "environment sections sidebar grouping",
   "fb00ef44350fa8e0": "Environment order",
-  "50c014ad51b99a4a": "environment section order move sort sidebar"
+  "50c014ad51b99a4a": "environment section order move sort sidebar",
+  "9c774c025c34022c": "제목 없음",
+  "91f187004984f8b0": "탭을 불러올 수 없습니다",
+  "4b38f6203eaec809": "사용 가능한 탭이 없습니다",
+  "e33fdca8aabc6875": "Chrome 탭 연결",
+  "aa1e66b2cf7d0bff": "탭을 연결할 수 없습니다"
 }

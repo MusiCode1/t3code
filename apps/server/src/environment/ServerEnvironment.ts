@@ -309,7 +309,14 @@ export const make = Effect.gen(function* () {
       ...(serverSelfUpdate === "boot-service" ? { serverUpdateStaging: true } : {}),
       ...(desktopAppUpdate ? { desktopAppUpdate: true, desktopAppChannelSwitch: true } : {}),
       serverBrowser: true,
-      ...(serverConfig.remoteBrowserEndpoint ? { remoteBrowserProfile: true } : {}),
+      ...(serverConfig.remoteBrowserEndpoint
+        ? {
+            ...(serverConfig.remoteBrowserOnly
+              ? { remoteBrowserOnly: true }
+              : { remoteBrowserProfile: true }),
+            ...(serverConfig.remoteBrowserTabOrigins?.length ? { remoteBrowserTabs: true } : {}),
+          }
+        : {}),
       peerLinks: true,
       threadGroups: true,
       mcpModeLimitHeader: true,

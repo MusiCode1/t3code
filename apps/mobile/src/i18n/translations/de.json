@@ -14333,5 +14333,11 @@
   "1ab119761e56e578": "Legt helle und dunkle Darstellung fest",
   "24acaf6376f08666": ["Design ", ["theme"]],
   "fc81bc22e1922b68": ["Darstellung ", ["mode"]],
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "284945c067c61b4b": "Neuer Inkognitotab",
+  "f64e9b6b18d78689": "Chrome-Tab anhängen",
+  "91f187004984f8b0": "Tabs konnten nicht geladen werden",
+  "4b38f6203eaec809": "Keine Tabs verfügbar",
+  "9c774c025c34022c": "Ohne Titel",
+  "55b31b732c2e116a": "Tab konnte nicht geöffnet werden"
 }

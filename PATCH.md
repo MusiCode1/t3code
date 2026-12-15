@@ -17,7 +17,7 @@ collapsed `Full changelog` block.
 
 ## Remote Chrome for browser previews
 
-Operators can connect a dedicated Chromium instance to an environment. The Remote Chrome profile opens streamed tabs. A thread can list and attach to existing tabs on configured origins. Closing an attached preview releases the original tab. Setup is described in the [browser guide](docs/user/browser.md#remote-chrome).
+Operators can connect a dedicated Chromium instance to an environment. Operators can offer a Remote Chrome profile or require it for Default, Incognito and HTML rendering. Users and agents can attach to available tabs on selected origins or all HTTP and HTTPS sites in the dedicated profile. Closing an attached preview releases the original tab. Setup is described in the [browser guide](docs/user/browser.md#remote-chrome).
 
 ## In-app server updates
 

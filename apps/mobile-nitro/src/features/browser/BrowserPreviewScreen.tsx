@@ -142,6 +142,7 @@ export function BrowserPreviewScreen(props?: {
             ) : null}
             {tab ? (
               <BrowserTabMenu
+                onSelectTab={selectTab}
                 environmentId={environmentId}
                 tab={tab}
                 streaming={streaming}

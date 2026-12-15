@@ -442,6 +442,9 @@ export const layer = Layer.effect(
   PreviewBrowser,
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
-    return yield* makePreviewBrowser({ baseDir: config.baseDir });
+    return yield* makePreviewBrowser({
+      baseDir: config.baseDir,
+      ...(config.remoteBrowserOnly ? { release: null } : {}),
+    });
   }),
 );

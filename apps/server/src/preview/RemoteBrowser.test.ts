@@ -5,7 +5,7 @@ import { RemoteBrowser } from "./RemoteBrowser.ts";
 
 const origin = "https://preview.example";
 
-function fixture() {
+function fixture(origins = [origin]) {
   const page = (url: string, title: string) => ({
     url: () => url,
     title: async () => title,
@@ -19,8 +19,17 @@ function fixture() {
   const browser = Object.assign(new NodeEvents.EventEmitter(), {
     close: vi.fn(),
     isConnected: () => true,
+    newBrowserCDPSession: async () => ({
+      send: async () => ({ defaultBrowserContextId: "regular" }),
+      detach: async () => {},
+    }),
     contexts: () => [
       {
+        browser: () => browser,
+        newCDPSession: async () => ({
+          send: async () => ({ targetInfo: { browserContextId: "regular" } }),
+          detach: async () => {},
+        }),
         pages: () => pages,
         newPage: async () => {
           pages.push(created);
@@ -31,7 +40,7 @@ function fixture() {
   });
   const connect = vi.fn(async () => browser as unknown as Browser);
   return {
-    remote: new RemoteBrowser(connect, new Set([origin])),
+    remote: new RemoteBrowser(connect, new Set(origins)),
     shared,
     created,
     browser,
@@ -40,6 +49,15 @@ function fixture() {
 }
 
 describe("RemoteBrowser", () => {
+  it("discovers web pages with wildcard and rechecks the protocol before attachment", async () => {
+    const { remote, shared } = fixture(["*"]);
+    const entries = await remote.list("a");
+    expect(entries.map((entry) => entry.title)).toEqual(["Unsaved form", "Private"]);
+    shared.url = () => "file:///test";
+    await expect(remote.acquire("a", entries[0]!.ref)).rejects.toThrow("no longer available");
+    expect(await fixture([]).remote.list("a")).toEqual([]);
+  });
+
   it("only lists opted-in origins and scopes each handle to its discovering thread", async () => {
     const { remote, shared, connect } = fixture();
     const [a, b] = await Promise.all([remote.list("a"), remote.list("b")]);

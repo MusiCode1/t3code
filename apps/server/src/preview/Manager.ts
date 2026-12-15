@@ -10,6 +10,8 @@ import {
   type PreviewReportStatusInput,
   type PreviewResizeInput,
   type PreviewAdjustInput,
+  DEFAULT_BROWSER_PROFILE_ID,
+  INCOGNITO_BROWSER_PROFILE_ID,
   FILL_PREVIEW_VIEWPORT,
   REMOTE_BROWSER_PROFILE,
   PreviewSessionLookupError,
@@ -30,6 +32,8 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import { PreviewControlRequiredError } from "@t3tools/contracts";
+
+import { ServerConfig } from "../config.ts";
 
 export class PreviewManager extends Context.Service<
   PreviewManager,
@@ -130,6 +134,7 @@ const currentIsoTimestamp = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
 /** @public */
 export const make = Effect.gen(function* PreviewManagerMake() {
+  const remoteOnly = (yield* ServerConfig).remoteBrowserOnly;
   const random = yield* SecureRandom.SecureRandom;
   const serverEpoch = yield* random.uuidV4();
   const stateRef = yield* SynchronizedRef.make<ManagerState>(initialState);
@@ -193,7 +198,11 @@ export const make = Effect.gen(function* PreviewManagerMake() {
 
   const open: PreviewManager["Service"]["open"] = Effect.fn("PreviewManager.open")(
     function* (input) {
-      const remote = input.profileId === REMOTE_BROWSER_PROFILE.id;
+      const remote = remoteOnly || input.profileId === REMOTE_BROWSER_PROFILE.id;
+      const profileId =
+        remoteOnly && input.profileId !== INCOGNITO_BROWSER_PROFILE_ID
+          ? DEFAULT_BROWSER_PROFILE_ID
+          : input.profileId;
       const runtime = remote ? "server" : input.runtime;
       // Persisted client surfaces must not bind to a different tab after a server restart.
       const tabId = `${newPreviewTabId()}${runtime === "server" ? `_${serverEpoch}` : ""}`;
@@ -207,7 +216,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
         canGoBack: false,
         canGoForward: false,
         viewport: input.viewport ?? FILL_PREVIEW_VIEWPORT,
-        ...(input.profileId === undefined ? {} : { profileId: input.profileId }),
+        ...(profileId === undefined ? {} : { profileId }),
         ...(runtime === undefined ? {} : { runtime }),
         ...(remote ? { headless: true } : {}),
         ...(input.colorScheme === undefined ? {} : { colorScheme: input.colorScheme }),
@@ -380,9 +389,12 @@ export const make = Effect.gen(function* PreviewManagerMake() {
         input.threadId,
         input.tabId,
         Effect.fn("PreviewManager.adjustSession")(function* (session) {
-          if (input.clear && session.snapshot.profileId === REMOTE_BROWSER_PROFILE.id) {
+          if (
+            input.clear &&
+            (remoteOnly || session.snapshot.profileId === REMOTE_BROWSER_PROFILE.id)
+          ) {
             return yield* new PreviewExternalProfileDataError({
-              profileId: REMOTE_BROWSER_PROFILE.id,
+              profileId: session.snapshot.profileId ?? DEFAULT_BROWSER_PROFILE_ID,
             });
           }
           const updatedAt = yield* currentIsoTimestamp;

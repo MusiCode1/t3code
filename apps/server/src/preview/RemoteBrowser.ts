@@ -24,6 +24,7 @@ export class RemoteBrowser {
   }
 
   private pages = new WeakMap<Page, string>();
+  private readonly persistentPages = new WeakMap<Page, boolean>();
   private readonly assigned = new WeakSet<Page>();
   private readonly key = NodeCrypto.randomUUID();
 
@@ -79,13 +80,31 @@ export class RemoteBrowser {
   }
 
   private available(page: Page) {
-    const origin = URL.parse(page.url())?.origin;
+    const url = URL.parse(page.url());
     return (
       !page.isClosed() &&
       !this.assigned.has(page) &&
-      origin !== undefined &&
-      this.tabOrigins.has(origin)
+      url !== null &&
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      (this.tabOrigins.has("*") || this.tabOrigins.has(url.origin))
     );
+  }
+
+  // A second CDP connection can report another client's incognito pages in contexts()[0].
+  // Check Chrome's immutable context id before reading a title or issuing a handle.
+  private async persistent(context: BrowserContext, page: Page, defaultBrowserContextId: string) {
+    const known = this.persistentPages.get(page);
+    if (known !== undefined) return known;
+    const session = await context.newCDPSession(page);
+    try {
+      const { targetInfo } = await session.send("Target.getTargetInfo");
+      const same =
+        !!defaultBrowserContextId && targetInfo.browserContextId === defaultBrowserContextId;
+      this.persistentPages.set(page, same);
+      return same;
+    } finally {
+      await session.detach().catch(() => undefined);
+    }
   }
 
   async list(threadId: string) {
@@ -94,8 +113,18 @@ export class RemoteBrowser {
       .pages()
       .filter((page) => this.available(page))
       .slice(0, 100);
+    if (!pages.length) return [];
+    const browser = context.browser();
+    if (!browser) throw new Error("Remote Chrome disconnected.");
+    const inspector = await browser.newBrowserCDPSession();
+    const { defaultBrowserContextId } = await inspector
+      .send("Target.getBrowserContexts")
+      .finally(() => inspector.detach().catch(() => undefined));
+    if (!defaultBrowserContextId) return [];
     const entries = await Promise.all(
       pages.map(async (page) => {
+        if (!(await this.persistent(context, page, defaultBrowserContextId).catch(() => false)))
+          return [];
         const title = await readTitle(page);
         return title !== null && this.available(page)
           ? [{ ref: this.ref(threadId, page), title: title.slice(0, 256) }]
@@ -119,7 +148,13 @@ export class RemoteBrowser {
     // No await between checking a free page and reserving it for the caller.
     const page = context
       .pages()
-      .find((candidate) => this.available(candidate) && this.ref(threadId, candidate) === ref);
+      .find(
+        (candidate) =>
+          this.available(candidate) &&
+          this.persistentPages.get(candidate) &&
+          this.pages.has(candidate) &&
+          this.ref(threadId, candidate) === ref,
+      );
     if (!page) throw new Error("This remote tab is no longer available. List remote tabs again.");
     this.assigned.add(page);
     this.pages.delete(page);

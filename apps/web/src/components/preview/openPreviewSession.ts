@@ -26,6 +26,7 @@ interface OpenPreviewSessionInput<E> {
   threadRef: ScopedThreadRef;
   url?: string;
   viewport?: PreviewViewportSetting;
+  remoteTabRef?: string;
   profileId?: string;
   zoomFactor?: PreviewZoomFactor;
   colorScheme?: PreviewAppearancePreference;
@@ -44,7 +45,7 @@ export async function openPreviewSession<E>(
   }
   const profileId = input.profileId ?? defaults.profileId;
   const runtime =
-    profileId === REMOTE_BROWSER_PROFILE.id
+    input.remoteTabRef !== undefined || profileId === REMOTE_BROWSER_PROFILE.id
       ? "server"
       : (input.runtime ?? previewRuntimeFor(input.threadRef.environmentId));
   const result = await input.openPreview({
@@ -53,7 +54,7 @@ export async function openPreviewSession<E>(
       threadId: input.threadRef.threadId,
       ...(input.url === undefined ? {} : { url: input.url }),
       viewport: input.viewport ?? defaults.viewport,
-      profileId,
+      ...(input.remoteTabRef === undefined ? { profileId } : { remoteTabRef: input.remoteTabRef }),
       ...(runtime === undefined || runtime === "desktop"
         ? {}
         : {

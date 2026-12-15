@@ -4378,7 +4378,11 @@ export const layerWsRpc = (
               (unsubscribe) => Effect.sync(unsubscribe),
             ),
           ),
-        [WS_METHODS.previewOpen]: (input) => previewManager.open(input),
+        [WS_METHODS.previewRemoteTabs]: ({ threadId }) => serverBrowser.remoteTabs(threadId),
+        [WS_METHODS.previewOpen]: (input) =>
+          input.remoteTabRef === undefined
+            ? previewManager.open(input)
+            : serverBrowser.attachRemoteTab(input, input.remoteTabRef),
         [WS_METHODS.previewResize]: (input) => previewManager.resize(input),
         [WS_METHODS.previewAdjust]: (input) => previewManager.adjust(input),
         [WS_METHODS.previewClose]: (input) => previewManager.close(input),

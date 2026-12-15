@@ -62,6 +62,7 @@ import {
   useEnvironmentHttpBaseUrl,
   usePrimaryEnvironmentId,
 } from "~/state/environments";
+import { useServerConfigs } from "~/state/entities";
 import { previewEnvironment } from "~/state/preview";
 import { usePreviewStreamAccess } from "~/state/previewStream";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -221,6 +222,12 @@ export function PreviewView({
   const addImage = useComposerDraftStore((store) => store.addImage);
   const composerRef = useComposerHandleContext();
   const environmentHttpBaseUrl = useEnvironmentHttpBaseUrl(threadRef.environmentId);
+  const browserCapabilities = useServerConfigs().get(threadRef.environmentId)?.environment
+    .capabilities;
+  const listRemote = useAtomCommand(previewEnvironment.remoteTabs);
+  const canListRemote = useAtomValue(
+    previewEnvironment.remoteTabs.permissionAtom(threadRef.environmentId),
+  );
   const open = useAtomCommand(previewEnvironment.open);
   const closePreview = useAtomCommand(previewEnvironment.close, "preview close");
   const environmentLabel = useEnvironment(threadRef.environmentId)?.label ?? null;
@@ -485,13 +492,15 @@ export function PreviewView({
     void localApi.shell.openExternal(externalUrl).catch(() => undefined);
   };
 
-  const moveTarget = alternatePreviewRuntime(
-    threadRef.environmentId,
-    primaryEnvironmentId,
-    serverBrowser,
-    desktopLoadsLoopback,
-    snapshot,
-  );
+  const moveTarget = browserCapabilities?.remoteBrowserOnly
+    ? null
+    : alternatePreviewRuntime(
+        threadRef.environmentId,
+        primaryEnvironmentId,
+        serverBrowser,
+        desktopLoadsLoopback,
+        snapshot,
+      );
   const moveLabel =
     moveTarget === "server"
       ? environmentLabel === null
@@ -540,6 +549,29 @@ export function PreviewView({
   };
   const moreMenuActions: PreviewMoreMenuActions | null = serverOwnsRendering
     ? {
+        ...(browserCapabilities?.remoteBrowserTabs && canListRemote
+          ? {
+              remoteTabs: {
+                list: async () => {
+                  const result = await listRemote({
+                    environmentId: threadRef.environmentId,
+                    input: { threadId: threadRef.threadId },
+                  });
+                  return result._tag === "Success" ? result.value : null;
+                },
+                attach: (remoteTabRef: string) => {
+                  void openPreviewSession({ openPreview: open, threadRef, remoteTabRef }).then(
+                    (result) => {
+                      if (result._tag === "Success")
+                        useRightPanelStore.getState().openBrowser(threadRef, result.value.tabId);
+                      else if (!isAtomCommandInterrupted(result))
+                        toastManager.add({ type: "error", title: gt`Could not attach tab` });
+                    },
+                  );
+                },
+              },
+            }
+          : {}),
         // The desktop asks before leaving a page that blocks unload; the server asks only viewers.
         hardReload:
           nativeServerTab && previewBridge
@@ -549,7 +581,7 @@ export function PreviewView({
         zoomIn: handleZoomIn,
         zoomOut: handleZoomOut,
         resetZoom: handleResetZoom,
-        ...(activeProfileId === REMOTE_BROWSER_PROFILE.id
+        ...(browserCapabilities?.remoteBrowserOnly || activeProfileId === REMOTE_BROWSER_PROFILE.id
           ? {}
           : {
               clearCookies: () => void adjustServerTab({ clear: "cookies" }),

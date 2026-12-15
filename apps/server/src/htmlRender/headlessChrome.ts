@@ -11,6 +11,7 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { loadPlaywright } from "../preview/ServerBrowserContexts.ts";
 import { publicProxy } from "./publicProxy.ts";
 
 export class HtmlRenderBrowserError extends Schema.TaggedError<HtmlRenderBrowserError>()(
@@ -175,12 +176,130 @@ interface PageEvents {
   omittedConsoleMessages: number;
 }
 
-// CDP pipe uses fd 3 in, fd 4 out and NUL-delimited JSON.
-const launchBrowser = Effect.fnUntraced(function* (input: {
-  readonly executable: string;
-  readonly noSandbox: boolean;
-  readonly profileDirectory: string;
-}) {
+const decodeHeight = Schema.decodeUnknownSync(Schema.Finite);
+const remoteOperation = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: run,
+    catch: () => new HtmlRenderBrowserError({ reason: "remote rendering failed" }),
+  });
+
+// The browser is on another machine. Only the server can reach its public-only SOCKS proxy.
+const remoteRenderer = Effect.fn("headlessChrome.remoteRenderer")(function* (endpoint: string) {
+  const playwright = loadPlaywright();
+  const proxy = yield* publicProxy.pipe(
+    Effect.mapError(
+      (cause) => new HtmlRenderBrowserError({ reason: "the preview proxy could not start", cause }),
+    ),
+  );
+  const browser = yield* Effect.acquireRelease(
+    remoteOperation(() =>
+      playwright.chromium.connectOverCDP(endpoint, {
+        noDefaults: true,
+        isLocal: false,
+        timeout: 15_000,
+      }),
+    ),
+    (connected) => Effect.promise(() => connected.close().catch(() => undefined)),
+  );
+  const openPage = Effect.fn("headlessChrome.openRemotePage")(function* (
+    width: number,
+    appearance: ThemeAppearance,
+  ) {
+    const context = yield* Effect.acquireRelease(
+      remoteOperation(() =>
+        browser.newContext({
+          viewport: { width, height: VIEWPORT_HEIGHT },
+          colorScheme: appearance,
+          offline: true,
+          acceptDownloads: false,
+          serviceWorkers: "block",
+        }),
+      ),
+      (value) => Effect.promise(() => value.close().catch(() => undefined)),
+    );
+    const requests = yield* Effect.acquireRelease(
+      remoteOperation(() =>
+        playwright.request.newContext({ proxy: { server: `socks5://127.0.0.1:${proxy.port}` } }),
+      ),
+      (value) => Effect.promise(() => value.dispose().catch(() => undefined)),
+    );
+    const page = yield* remoteOperation(() => context.newPage());
+    const messages: ConsoleMessage[] = [];
+    const record = (level: ConsoleMessage["level"], text: string) => {
+      if (messages.length < MAX_CONSOLE_MESSAGES)
+        messages.push({ level, text: clipConsoleText(text.replaceAll(PAGE_URL, PAGE_NAME)) });
+    };
+    page.on("console", (event) => record(CONSOLE_LEVELS[event.type()] ?? "log", event.text()));
+    page.on("pageerror", (error) => record("error", error.message));
+    const load = (body: Buffer, fragment: string) =>
+      remoteOperation(async () => {
+        await context.addInitScript(
+          "delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection; window.open = () => null;",
+        );
+        await context.route("**/*", async (route) => {
+          const request = route.request();
+          const url = new URL(request.url());
+          url.hash = "";
+          if (
+            url.href === PAGE_URL &&
+            request.isNavigationRequest() &&
+            request.frame() === page.mainFrame()
+          ) {
+            return route.fulfill({
+              contentType: "text/html; charset=utf-8",
+              body: Buffer.from(body.toString("latin1"), "base64"),
+            });
+          }
+          if (
+            request.isNavigationRequest() ||
+            request.method() !== "GET" ||
+            !["http:", "https:"].includes(url.protocol)
+          )
+            return route.abort();
+          const response = await requests
+            .get(url.href, { timeout: 5000, maxRedirects: 0 })
+            .catch(() => undefined);
+          if (!response) return route.abort();
+          try {
+            await route.fulfill({ response });
+          } finally {
+            await response.dispose();
+          }
+        });
+        await page.goto(PAGE_URL + fragment);
+        await page.evaluate(SETTLE_EXPRESSION);
+        const measured = await page.evaluate(MEASURE_EXPRESSION);
+        return Math.max(0, Math.ceil(decodeHeight(measured)));
+      });
+    const screenshot = (height: number) =>
+      remoteOperation(async () =>
+        (
+          await page.screenshot({
+            clip: { x: 0, y: 0, width, height },
+            fullPage: true,
+            timeout: 10_000,
+          })
+        ).toString("base64"),
+      );
+    return {
+      load,
+      screenshot,
+      consoleMessages: () => messages,
+      close: remoteOperation(() => context.close()).pipe(Effect.ignore),
+    };
+  });
+  return { openPage, fakeIpNote: (): ReadonlyArray<ConsoleMessage> => [] };
+});
+
+export type BrowserTarget =
+  | { readonly remoteEndpoint: string }
+  | { readonly executable: string; readonly noSandbox: boolean };
+
+const launchBrowser = Effect.fnUntraced(function* (input: BrowserTarget) {
+  if ("remoteEndpoint" in input) return yield* remoteRenderer(input.remoteEndpoint);
+  const path = yield* Path.Path;
+  const directory = yield* scratchDirectory;
+  // CDP pipe uses fd 3 in, fd 4 out and NUL-delimited JSON.
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const proxy = yield* publicProxy.pipe(
     Effect.mapError(
@@ -207,7 +326,7 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
           // WebRTC would otherwise send UDP, which no proxy carries.
           "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
           ...(input.noSandbox ? ["--no-sandbox"] : []),
-          `--user-data-dir=${input.profileDirectory}`,
+          `--user-data-dir=${path.join(directory, "profile")}`,
           "about:blank",
         ],
         {
@@ -571,20 +690,13 @@ const scratchDirectory = Effect.gen(function* () {
 
 export const captureHtmlScreenshot = Effect.fn("headlessChrome.captureHtmlScreenshot")(
   function* (input: {
-    readonly executable: string;
-    readonly noSandbox: boolean;
+    readonly target: BrowserTarget;
     readonly html: string;
     readonly width: number;
     readonly urlFragment: string;
     readonly appearance: ThemeAppearance;
   }) {
-    const path = yield* Path.Path;
-    const directory = yield* scratchDirectory;
-    const browser = yield* launchBrowser({
-      executable: input.executable,
-      noSandbox: input.noSandbox,
-      profileDirectory: path.join(directory, "profile"),
-    });
+    const browser = yield* launchBrowser(input.target);
     const page = yield* browser.openPage(input.width, input.appearance);
     const contentHeight = yield* page.load(pageBody(input.html), input.urlFragment);
     const capturedHeight = Math.max(1, Math.min(contentHeight, MAX_CAPTURE_HEIGHT));
@@ -610,29 +722,20 @@ export const captureHtmlScreenshot = Effect.fn("headlessChrome.captureHtmlScreen
 
 /** Fresh load per width, since pages may lay out only at load. */
 export const measureHtmlHeights = Effect.fn("headlessChrome.measureHtmlHeights")(function* (input: {
-  readonly executable: string;
-  readonly noSandbox: boolean;
+  readonly target: BrowserTarget;
   readonly html: string;
   readonly widths: ReadonlyArray<number>;
   readonly urlFragment: string;
 }) {
-  const path = yield* Path.Path;
-  const directory = yield* scratchDirectory;
-  const browser = yield* launchBrowser({
-    executable: input.executable,
-    noSandbox: input.noSandbox,
-    profileDirectory: path.join(directory, "profile"),
-  });
+  const browser = yield* launchBrowser(input.target);
   const body = pageBody(input.html);
   return yield* Effect.forEach(
     input.widths,
-    (width) =>
-      browser.openPage(width, "dark").pipe(
-        Effect.flatMap((page) =>
-          page.load(body, input.urlFragment).pipe(Effect.ensuring(page.close)),
-        ),
-        Effect.map((height) => [width, height] as const),
-      ),
+    Effect.fnUntraced(function* (width: number) {
+      const page = yield* browser.openPage(width, "dark");
+      const height = yield* page.load(body, input.urlFragment).pipe(Effect.ensuring(page.close));
+      return [width, height] as const;
+    }),
     { concurrency: MEASURE_CONCURRENCY },
   );
 }, Effect.scoped);

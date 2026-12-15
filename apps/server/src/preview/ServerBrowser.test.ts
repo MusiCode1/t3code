@@ -82,6 +82,11 @@ vi.mock("./ServerBrowserContexts.ts", () => ({
         return this.actual.connectRemote(endpoint, origins);
       }
       return {
+        scratchPage: async () => {
+          const fresh = makeContext();
+          contexts.push(fresh);
+          return fresh.page;
+        },
         list: async () => [{ ref: "shared-form", title: "Test form" }],
         acquire: async (_thread: string, ref?: string) => {
           if (ref === "shared-form") return remoteForm!.page;
@@ -724,6 +729,139 @@ it.effect("attaches to the existing remote document and releases it without unlo
       expect(contextRequests).toEqual([]);
     }),
   ).pipe(Effect.provide(remoteLayer)),
+);
+
+it.effect("remote-only opens default and incognito without a local context", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      yield* ServerBrowser.ServerBrowser;
+      const broker = yield* Broker.PreviewAutomationBroker;
+      yield* Effect.yieldNow;
+      for (const profileId of ["default", "incognito"]) {
+        const opened = yield* broker.invoke<PreviewAutomationStatus>({
+          scope,
+          operation: "open",
+          input: { profileId, show: false, reuseExistingTab: false },
+        });
+        expect(opened.defaultProfileId).toBe("default");
+        expect(opened.profiles?.map((profile) => profile.id)).toEqual(["default", "incognito"]);
+        expect(contextRequests).toEqual([]);
+        yield* broker.invoke({
+          scope,
+          tabId: PreviewTabId.make(opened.tabId!),
+          operation: "close",
+          input: {},
+        });
+      }
+    }),
+  ).pipe(
+    Effect.provide(
+      ServerBrowser.layer.pipe(
+        Layer.updateService(ServerConfig.ServerConfig, (config) => ({
+          ...config,
+          remoteBrowserOnly: true,
+          remoteBrowserEndpoint: Redacted.make("http://remote.invalid"),
+        })),
+        Layer.provideMerge(dependencies),
+      ),
+    ),
+  ),
+);
+
+it.live.skipIf(!liveRemoteEndpoint)(
+  "remote-only streams private and persistent tabs in different contexts",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const witness = yield* Effect.acquireRelease(
+          Effect.promise(() =>
+            chromium.connectOverCDP(liveRemoteEndpoint!, { noDefaults: true, isLocal: false }),
+          ),
+          (browser) => Effect.promise(() => browser.close()),
+        );
+        const browser = yield* ServerBrowser.ServerBrowser;
+        const broker = yield* Broker.PreviewAutomationBroker;
+        const manager = yield* Manager.PreviewManager;
+        yield* Effect.yieldNow;
+        const observer = yield* Effect.acquireRelease(
+          Effect.promise(() => witness.newBrowserCDPSession()),
+          (session) => Effect.promise(() => session.detach()),
+        );
+        const contextsBefore = yield* Effect.promise(() =>
+          observer.send("Target.getBrowserContexts"),
+        );
+        const first = yield* broker.invoke<PreviewAutomationStatus>({
+          scope,
+          operation: "open",
+          input: { show: false, reuseExistingTab: false },
+        });
+        const second = yield* broker.invoke<PreviewAutomationStatus>({
+          scope,
+          operation: "open",
+          input: { show: false, profileId: "incognito", reuseExistingTab: false },
+        });
+        const contextsAfter = yield* Effect.promise(() =>
+          observer.send("Target.getBrowserContexts"),
+        );
+        expect(contextsAfter.browserContextIds).toHaveLength(
+          contextsBefore.browserContextIds.length + 1,
+        );
+        expect(contextRequests).toEqual([]);
+        for (const opened of [first, second])
+          yield* broker.invoke({
+            scope,
+            tabId: PreviewTabId.make(opened.tabId!),
+            operation: "close",
+            input: {},
+          });
+        const form = yield* Effect.acquireRelease(
+          Effect.promise(() => witness.contexts()[0]!.newPage()),
+          (page) => Effect.promise(() => page.close()),
+        );
+        const title = yield* (yield* SecureRandom.SecureRandom).uuidV4();
+        yield* Effect.promise(async () => {
+          await form.route("https://t3-preview-test.invalid/**", (route) =>
+            route.fulfill({ contentType: "text/html", body: `<title>${title}</title><input>` }),
+          );
+          await form.goto("https://t3-preview-test.invalid/web");
+          await form.locator("input").fill("draft");
+        });
+        const privatePage = yield* Effect.acquireRelease(
+          Effect.promise(() => witness.newPage()),
+          (page) => Effect.promise(() => page.close()),
+        );
+        yield* Effect.promise(async () => {
+          await privatePage.route("https://t3-preview-test.invalid/**", (route) =>
+            route.fulfill({ contentType: "text/html", body: `<title>Private ${title}</title>` }),
+          );
+          await privatePage.goto("https://t3-preview-test.invalid/private");
+        });
+        expect(
+          (yield* browser.remoteTabs(testThread.threadId)).map((item) => item.title),
+        ).not.toContain("Private " + title);
+        const ref = (yield* browser.remoteTabs(testThread.threadId)).find(
+          (entry) => entry.title === title,
+        )!.ref;
+        const session = yield* browser.attachRemoteTab({ threadId: testThread.threadId }, ref);
+        expect(yield* browser.remoteTabs(testThread.threadId)).not.toContainEqual(
+          expect.objectContaining({ title }),
+        );
+        yield* manager.close({ threadId: testThread.threadId, tabId: session.tabId });
+        expect(yield* Effect.promise(() => form.locator("input").inputValue())).toBe("draft");
+      }),
+    ).pipe(
+      Effect.provide(
+        ServerBrowser.layer.pipe(
+          Layer.updateService(ServerConfig.ServerConfig, (config) => ({
+            ...config,
+            remoteBrowserOnly: true,
+            remoteBrowserTabOrigins: ["*"],
+            remoteBrowserEndpoint: Redacted.make(liveRemoteEndpoint ?? ""),
+          })),
+          Layer.provideMerge(dependencies),
+        ),
+      ),
+    ),
 );
 
 it.live.skipIf(!liveRemoteEndpoint)(

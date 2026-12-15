@@ -363,6 +363,8 @@ import {
   DiscoveredLocalServerList,
   ConfiguredLocalServerUrls,
   HtmlPreviewTheme,
+  RemotePreviewTab,
+  PreviewRemoteUnavailableError,
   PreviewCloseInput,
   PreviewError,
   PreviewEvent,
@@ -615,6 +617,7 @@ export const WS_METHODS = {
   terminalClear: "terminal.clear",
   terminalClose: "terminal.close",
 
+  previewRemoteTabs: "preview.remoteTabs",
   previewOpen: "preview.open",
   previewResize: "preview.resize",
   previewAdjust: "preview.adjust",
@@ -2211,6 +2214,12 @@ const WsTerminalCloseRpc = Rpc.make(WS_METHODS.terminalClose, {
   error: Schema.Union([TerminalError, EnvironmentAuthorizationError]),
 });
 
+const WsPreviewRemoteTabsRpc = Rpc.make(WS_METHODS.previewRemoteTabs, {
+  payload: PreviewListInput,
+  success: Schema.Array(RemotePreviewTab),
+  error: Schema.Union([PreviewRemoteUnavailableError, EnvironmentAuthorizationError]),
+});
+
 const WsPreviewOpenRpc = Rpc.make(WS_METHODS.previewOpen, {
   payload: PreviewOpenInput,
   success: PreviewSessionSnapshot,
@@ -2992,6 +3001,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsTerminalClearRpc,
   WsTerminalCloseRpc,
   WsSubscribeTerminalMetadataRpc,
+  WsPreviewRemoteTabsRpc,
   WsPreviewOpenRpc,
   WsPreviewResizeRpc,
   WsPreviewAdjustRpc,

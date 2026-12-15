@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { Sheet } from "../../components/ui/Sheet";
+import { SheetScrollView } from "../../components/ui/SheetScrollView";
+import { ListActionRow } from "../../components/ui/ListActionRow";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
@@ -7,6 +11,7 @@ import {
   type EnvironmentId,
   FILL_PREVIEW_VIEWPORT,
   PREVIEW_ZOOM_LEVELS,
+  type RemotePreviewTab,
   type PreviewAdjustInput,
   type PreviewSessionSnapshot,
   type PreviewViewportSetting,
@@ -17,7 +22,7 @@ import { msg, useGT, useMessages } from "gt-react-native";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { Menu } from "../../components/ui/Menu";
 import { m } from "../../i18n/messages";
-import { useEnvironmentPreviewTunnelOff } from "../../state/entities";
+import { useEnvironmentPreviewTunnelOff, useEnvironmentServerConfig } from "../../state/entities";
 import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { browserTabUrl, loopbackUrlForDevice } from "./browserTabs";
@@ -57,20 +62,27 @@ export function BrowserTabMenu({
   environmentId,
   tab,
   streaming,
+  onSelectTab,
   onPaste,
   onReleaseControl,
 }: {
   readonly environmentId: EnvironmentId;
   readonly tab: PreviewSessionSnapshot;
+  readonly onSelectTab: (id: string) => void;
   readonly streaming: boolean;
   readonly onPaste?: () => void;
   readonly onReleaseControl?: () => void;
 }) {
   const openLocalPreview = useOpenLocalPreview();
+  const capabilities = useEnvironmentServerConfig(environmentId)?.environment.capabilities;
+  const [available, setAvailable] = useState<ReadonlyArray<RemotePreviewTab> | null>(null);
+  const remoteTabs = useAtomCommand(previewEnvironment.remoteTabs);
+  const open = useAtomCommand(previewEnvironment.open);
   const tunnelOff = useEnvironmentPreviewTunnelOff(environmentId);
   const adjust = useAtomCommand(previewEnvironment.adjust, "browser tab change");
   const resize = useAtomCommand(previewEnvironment.resize, "browser viewport change");
   const close = useAtomCommand(previewEnvironment.close, "browser tab close");
+  const canList = useAtomValue(previewEnvironment.remoteTabs.permissionAtom(environmentId));
   const canClose = useAtomValue(previewEnvironment.close.permissionAtom(environmentId));
   const gt = useGT();
   const resolveMessage = useMessages();
@@ -100,7 +112,17 @@ export function BrowserTabMenu({
   const openOnDevice: MenuAction[] = deviceUrl
     ? [{ id: "open-on-device", title: gt`Open on this device`, image: "iphone" }]
     : [];
+  const newTabs: MenuAction[] =
+    capabilities?.remoteBrowserOnly && canList
+      ? [
+          { id: "default", title: gt`New tab`, image: "plus" },
+          { id: "incognito", title: gt`New incognito tab`, image: "eyeglasses" },
+        ]
+      : [];
+  if (capabilities?.remoteBrowserTabs && canList)
+    newTabs.push({ id: "attach", title: gt`Attach Chrome tab`, image: "square.on.square" });
   const actions: MenuAction[] = [
+    ...newTabs,
     ...openOnDevice,
     ...(onPaste
       ? [{ id: "paste", title: gt({ context: "verb" })`Paste`, image: "doc.on.clipboard" }]
@@ -139,7 +161,7 @@ export function BrowserTabMenu({
         state: option.id === viewportId ? "on" : "off",
       })),
     },
-    ...(tab.profileId === REMOTE_BROWSER_PROFILE.id
+    ...(capabilities?.remoteBrowserOnly || tab.profileId === REMOTE_BROWSER_PROFILE.id
       ? []
       : [
           {
@@ -160,7 +182,25 @@ export function BrowserTabMenu({
     if (result._tag === "Failure") Dialog.alert(m(msg("Could not change this browser tab")));
   };
 
+  const openTab = async (choice: { profileId: string } | { remoteTabRef: string }) => {
+    setAvailable(null);
+    const result = await open({
+      environmentId,
+      input: { threadId: target.threadId, runtime: "server", ...choice },
+    });
+    if (result._tag === "Success") onSelectTab(result.value.tabId);
+    else Dialog.alert(m(msg("Could not open tab")));
+  };
   const onAction = (id: string) => {
+    if (id === "default" || id === "incognito") return void openTab({ profileId: id });
+    if (id === "attach") {
+      void remoteTabs({ environmentId, input: { threadId: target.threadId } }).then((result) => {
+        if (result._tag === "Failure") Dialog.alert(m(msg("Could not load tabs")));
+        else if (!result.value.length) Dialog.alert(m(msg("No available tabs")));
+        else setAvailable(result.value);
+      });
+      return;
+    }
     if (id === "close") {
       void close({ environmentId, input: target }).then((result) => {
         if (result._tag === "Failure") Dialog.alert(m(msg("Could not close this browser tab")));
@@ -195,17 +235,32 @@ export function BrowserTabMenu({
   };
 
   return (
-    <Menu
-      // Remount when streaming changes, so an open menu never keeps offering
-      // the other state's actions.
-      key={streaming ? "streaming" : "idle"}
-      accessible
-      accessibilityLabel={gt`Browser tab options`}
-      accessibilityRole="button"
-      actions={streaming ? actions : [...openOnDevice, closeAction]}
-      onPressAction={({ nativeEvent }) => onAction(nativeEvent.event)}
-    >
-      <ControlPill icon="ellipsis" accessibilityLabel={gt`Browser tab options`} />
-    </Menu>
+    <>
+      <Menu
+        // Remount when streaming changes, so an open menu never keeps offering
+        // the other state's actions.
+        key={streaming ? "streaming" : "idle"}
+        accessible
+        accessibilityLabel={gt`Browser tab options`}
+        accessibilityRole="button"
+        actions={streaming ? actions : [...newTabs, ...openOnDevice, closeAction]}
+        onPressAction={({ nativeEvent }) => onAction(nativeEvent.event)}
+      >
+        <ControlPill icon="ellipsis" accessibilityLabel={gt`Browser tab options`} />
+      </Menu>
+      {available ? (
+        <Sheet title={gt`Attach Chrome tab`} onClose={() => setAvailable(null)}>
+          <SheetScrollView>
+            {available.map((entry) => (
+              <ListActionRow
+                key={entry.ref}
+                label={entry.title || gt`Untitled`}
+                onPress={() => void openTab({ remoteTabRef: entry.ref })}
+              />
+            ))}
+          </SheetScrollView>
+        </Sheet>
+      ) : null}
+    </>
   );
 }

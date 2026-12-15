@@ -36,6 +36,36 @@ const layer = PreviewManager.layer.pipe(
   Layer.provide(NodeServices.layer),
 );
 
+it.effect("remote-only forces server rendering even for desktop and legacy profiles", () =>
+  Effect.gen(function* () {
+    const manager = yield* PreviewManager.PreviewManager;
+    for (const profileId of [undefined, "default", "incognito", "t3:remote-cdp", "old-local"]) {
+      const session = yield* manager.open({
+        threadId: freshThreadId(),
+        runtime: "desktop",
+        ...(profileId ? { profileId } : {}),
+      });
+      expect(session).toMatchObject({
+        runtime: "server",
+        headless: true,
+        profileId: profileId === "incognito" ? "incognito" : "default",
+      });
+    }
+  }).pipe(
+    Effect.provide(
+      PreviewManager.layer.pipe(
+        Layer.updateService(ServerConfig.ServerConfig, (config) => ({
+          ...config,
+          remoteBrowserOnly: true,
+        })),
+        Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-remote-manager-" })),
+        Layer.provide(NodeCrypto.layer),
+        Layer.provide(NodeServices.layer),
+      ),
+    ),
+  ),
+);
+
 it.layer(layer)("PreviewManager", (it) => {
   it.effect("opens a session and emits opened with normalized URL", () =>
     Effect.gen(function* () {

@@ -104,6 +104,9 @@ export const traceMaxFilesConfig = Config.Int("T3CODE_TRACE_MAX_FILES").pipe(
 );
 
 const EnvServerConfig = Config.all({
+  browserMode: Config.schema(Schema.Literals(["auto", "remote-only"]), "T3CODE_BROWSER_MODE").pipe(
+    Config.withDefault("auto"),
+  ),
   remoteBrowserDevHost: Config.String("T3CODE_CDP_DEV_HOST").pipe(
     Config.mapEffect((host) => {
       const url = URL.parse(`http://${host}`);
@@ -129,16 +132,18 @@ const EnvServerConfig = Config.all({
         .split(",")
         .map((part) => part.trim())
         .filter(Boolean);
-      return origins.every((origin) => {
-        const url = URL.parse(origin);
-        return url && ["http:", "https:"].includes(url.protocol) && origin === url.origin;
-      })
+      return (origins.length === 1 && origins[0] === "*") ||
+        origins.every((origin) => {
+          const url = URL.parse(origin);
+          return url && ["http:", "https:"].includes(url.protocol) && origin === url.origin;
+        })
         ? Effect.succeed(origins)
         : Effect.fail(
             new Config.ConfigError(
               new Schema.SchemaError(
                 new SchemaIssue.InvalidValue({
-                  message: "T3CODE_CDP_TAB_ORIGINS requires comma-separated exact HTTP(S) origins.",
+                  message:
+                    "T3CODE_CDP_TAB_ORIGINS requires * or comma-separated exact HTTP(S) origins.",
                 }),
               ),
             ),
@@ -351,6 +356,17 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
   const env = yield* EnvServerConfig;
+  if (env.browserMode === "remote-only" && !env.remoteBrowserEndpoint) {
+    return yield* Effect.fail(
+      new Config.ConfigError(
+        new Schema.SchemaError(
+          new SchemaIssue.InvalidValue({
+            message: "T3CODE_BROWSER_MODE=remote-only requires T3CODE_CDP_WS_ENDPOINT.",
+          }),
+        ),
+      ),
+    );
+  }
   const normalizedFlags = {
     mode: flags.mode ?? Option.none(),
     port: flags.port ?? Option.none(),
@@ -575,6 +591,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   const config: ServerConfig.ServerConfig["Service"] = {
     logLevel,
     ...(env.remoteBrowserEndpoint && {
+      remoteBrowserOnly: env.browserMode === "remote-only",
       remoteBrowserEndpoint: env.remoteBrowserEndpoint,
       remoteBrowserDevHost: env.remoteBrowserDevHost,
       remoteBrowserTabOrigins: env.remoteBrowserTabOrigins,

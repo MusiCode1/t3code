@@ -14047,5 +14047,11 @@
   "1ab119761e56e578": "يضبط كلاً من المظاهر الفاتحة والداكنة",
   "24acaf6376f08666": ["سمة  ", ["theme"]],
   "fc81bc22e1922b68": ["مظهر  ", ["mode"]],
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "284945c067c61b4b": "علامة تبويب جديدة للتصفّح المتخفي",
+  "f64e9b6b18d78689": "إرفاق علامة تبويب من Chrome",
+  "91f187004984f8b0": "تعذّر تحميل علامات التبويب",
+  "4b38f6203eaec809": "لا توجد علامات تبويب متاحة",
+  "9c774c025c34022c": "بلا عنوان",
+  "55b31b732c2e116a": "تعذّر فتح علامة التبويب"
 }

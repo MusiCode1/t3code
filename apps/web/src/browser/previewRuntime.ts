@@ -31,6 +31,11 @@ const desktopLoadsLoopbackAtom = Atom.family((environmentId: EnvironmentId) =>
 );
 
 export function previewRuntimeFor(environmentId: EnvironmentId): PreviewRuntime | undefined {
+  if (
+    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.environment.capabilities
+      .remoteBrowserOnly
+  )
+    return "server";
   if (!readEnvironmentSupportsServerBrowser(environmentId)) return undefined;
   // Without its tunnel, another environment's tabs stream from it, as on the web.
   if (

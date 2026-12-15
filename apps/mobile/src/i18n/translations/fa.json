@@ -14069,5 +14069,11 @@
   "1ab119761e56e578": "ظاهر روشن و تاریک را تنظیم می کند",
   "24acaf6376f08666": ["تم  ", ["theme"]],
   "fc81bc22e1922b68": ["ظاهر  ", ["mode"]],
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "284945c067c61b4b": "زبانه ناشناس جدید",
+  "f64e9b6b18d78689": "پیوست زبانه Chrome",
+  "91f187004984f8b0": "بارگیری زبانه‌ها ممکن نشد",
+  "4b38f6203eaec809": "زبانه‌ای در دسترس نیست",
+  "9c774c025c34022c": "بدون عنوان",
+  "55b31b732c2e116a": "باز کردن زبانه ممکن نشد"
 }

@@ -14,10 +14,11 @@ import { PREVIEW_VIEWPORT_PRESETS } from "@t3tools/shared/previewViewport";
 import { msg } from "gt-i18n";
 
 import { m as resolveNow, useMessages } from "../../i18n/messages.ts";
+import { serverEnvironment } from "../../state/server.ts";
 import { previewEnvironment, useEnvironmentPreviewTunnelOff } from "../../state/preview.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { MenuOverlay, type MenuItem } from "../../ui/MenuButton.tsx";
-import { alert } from "../../ui/uikit.ts";
+import { alert, chooseOption } from "../../ui/uikit.ts";
 import { RoundButton } from "./BrowserChrome.tsx";
 import { browserTabUrl, loopbackUrlForDevice } from "./browserTabs.ts";
 
@@ -58,6 +59,7 @@ const VIEWPORTS = [
 export function BrowserTabMenu(props: {
   readonly environmentId: EnvironmentId;
   readonly tab: PreviewSessionSnapshot;
+  readonly onSelectTab: (id: string) => void;
   readonly streaming: boolean;
   readonly ink: string;
   readonly scheme: "light" | "dark";
@@ -67,7 +69,10 @@ export function BrowserTabMenu(props: {
 }) {
   const { environmentId, tab, streaming, onPaste, onReleaseControl } = props;
   const m = useMessages();
+  const capabilities = useAtomValue(serverEnvironment.configValueAtom(environmentId))?.environment
+    .capabilities;
   const tunnelOff = useEnvironmentPreviewTunnelOff(environmentId);
+  const canList = useAtomValue(previewEnvironment.remoteTabs.permissionAtom(environmentId));
   const canClose = useAtomValue(previewEnvironment.close.permissionAtom(environmentId));
   const target = { threadId: tab.threadId as PreviewAdjustInput["threadId"], tabId: tab.tabId };
   const colorScheme = tab.colorScheme ?? "system";
@@ -104,8 +109,15 @@ export function BrowserTabMenu(props: {
   const zoomGroup = m(msg`Zoom (${{ percent: Math.round(zoomFactor * 100) }}%)`);
   const viewportGroup = m(msg("Viewport"));
   const siteDataGroup = m(msg("Site data"));
+  const newTabs =
+    capabilities?.remoteBrowserOnly && canList
+      ? [item("", "default", m(msg("New tab"))), item("", "incognito", m(msg("New incognito tab")))]
+      : [];
+  if (capabilities?.remoteBrowserTabs && canList)
+    newTabs.push(item("", "attach", m(msg("Attach Chrome tab"))));
   const items: MenuItem[] = streaming
     ? [
+        ...newTabs,
         ...openOnDevice,
         ...(onPaste
           ? [
@@ -132,14 +144,14 @@ export function BrowserTabMenu(props: {
             on: option.id === viewportId,
           }),
         ),
-        ...(tab.profileId === REMOTE_BROWSER_PROFILE.id
+        ...(capabilities?.remoteBrowserOnly || tab.profileId === REMOTE_BROWSER_PROFILE.id
           ? []
           : [
               item(siteDataGroup, "clear:cookies", m(msg("Clear cookies")), { destructive: true }),
               item(siteDataGroup, "clear:cache", m(msg("Clear cache")), { destructive: true }),
             ]),
       ]
-    : [...openOnDevice, close];
+    : [...newTabs, ...openOnDevice, close];
 
   const adjust = async (change: Omit<PreviewAdjustInput, "threadId" | "tabId">) => {
     const result = await runAtomCommand(appAtomRegistry, previewEnvironment.adjust, {
@@ -149,7 +161,38 @@ export function BrowserTabMenu(props: {
     if (result._tag === "Failure") alert(resolveNow(msg("Could not change this browser tab")), "");
   };
 
+  const openTab = async (choice: string) => {
+    let remoteTabRef: string | undefined;
+    if (choice === "attach") {
+      const tabs = await runAtomCommand(appAtomRegistry, previewEnvironment.remoteTabs, {
+        environmentId,
+        input: { threadId: target.threadId },
+      });
+      if (tabs._tag === "Failure") return alert(resolveNow(msg("Could not load tabs")), "");
+      if (!tabs.value.length) return alert(resolveNow(msg("No available tabs")), "");
+      const index = await chooseOption(
+        resolveNow(msg("Attach Chrome tab")),
+        tabs.value.map((entry) => ({
+          title: entry.title || resolveNow(msg("Untitled")),
+          selected: false,
+        })),
+      );
+      remoteTabRef = tabs.value[index]?.ref;
+      if (!remoteTabRef) return;
+    }
+    const result = await runAtomCommand(appAtomRegistry, previewEnvironment.open, {
+      environmentId,
+      input: {
+        threadId: target.threadId,
+        runtime: "server",
+        ...(remoteTabRef ? { remoteTabRef } : { profileId: choice }),
+      },
+    });
+    if (result._tag === "Success") props.onSelectTab(result.value.tabId);
+    else alert(resolveNow(msg("Could not open tab")), "");
+  };
   const onSelect = (id: string) => {
+    if (newTabs.some((entry) => entry.id === id)) return void openTab(id);
     if (id === "close") {
       void runAtomCommand(appAtomRegistry, previewEnvironment.close, {
         environmentId,
