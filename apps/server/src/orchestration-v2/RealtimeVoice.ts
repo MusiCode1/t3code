@@ -553,6 +553,7 @@ const make = Effect.gen(function* () {
                   .start({
                     callId: call.callId,
                     providerThread: loaded,
+                    runtimePolicy: policy,
                     offer,
                     ...(language === undefined ? {} : { language }),
                     ...(yield* handlersFor({ thread, policy, session, loaded }, call)),

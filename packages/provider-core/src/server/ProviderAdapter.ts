@@ -837,6 +837,7 @@ export interface ProviderAdapterV2RealtimeVoice {
     readonly offer: string;
     readonly language?: string;
     readonly callId: string;
+    readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
     readonly reconcileUserTranscript?: <A, E, R>(
       text: string,
       write: (existing: VoiceTranscriptIdentity | undefined) => Effect.Effect<A, E, R>,

@@ -300,10 +300,13 @@ export const make = Effect.fn("effect-codex-app-server/CodexAppServerClient.make
         });
       },
     ),
-    observeServerNotification: (observer) =>
-      Effect.sync(() => {
-        notificationObserver = observer;
-      }),
+    observeServerNotification: Effect.fn("CodexAppServerClient.observeServerNotification")(
+      function (observer: ServerNotificationObserver) {
+        return Effect.sync(() => {
+          notificationObserver = observer;
+        });
+      },
+    ),
     handleUnknownServerRequest: Effect.fn("CodexAppServerClient.handleUnknownServerRequest")(
       function (handler) {
         return Effect.sync(() => {
