@@ -159,6 +159,11 @@ export function createReadAloudPlayback(ports: {
   const unlisten = ports.native.listen((event) => {
     if (!owns()) return;
     if (event.kind === "intent") {
+      ports.capture?.record("native-intent", {
+        requested: event.requested,
+        revision: event.revision,
+        current: event.revision >= revision,
+      });
       if (event.revision < revision) return;
       requested = event.requested;
       publish();
@@ -306,6 +311,7 @@ export function createReadAloudPlayback(ports: {
       if (!owns()) return;
       requested = next;
       ports.native.requestPlay(next, ++revision);
+      ports.capture?.record("app-intent", { requested: next, revision });
       publish();
     },
     navigate(direction: -1 | 1) {

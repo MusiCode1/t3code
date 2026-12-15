@@ -12,6 +12,7 @@ const numbers = [
   "textLength",
   "segmentCount",
   "entryCount",
+  "revision",
 ] as const;
 const booleans = [
   "synchronized",
@@ -28,6 +29,8 @@ const booleans = [
   "window",
   "configured",
   "matches",
+  "requested",
+  "current",
 ] as const;
 const enums = {
   state: ["off", "starting", "pending", "active", "unavailable", "error"],
@@ -101,6 +104,8 @@ const events = [
   "failure",
   "synthesize-entered",
   "can-request",
+  "native-intent",
+  "app-intent",
 ] as const;
 const endReasons = [
   "closed",
