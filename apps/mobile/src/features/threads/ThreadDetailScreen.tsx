@@ -1141,6 +1141,16 @@ function ThreadDetailBody(
   const { height: keyboardTranslation } = useReanimatedKeyboardAnimation();
   const readAloudControlsHeight = useSharedValue(0);
   const hasReadAloudControls = props.readAloudControls !== undefined;
+  const [readAloudBarHeight, setReadAloudBarHeight] = useState(0);
+  // A tall draft must not push the playback bar above the visible room. The sticky view keeps
+  // the composer's bottom inset behind an open keyboard, so that inset is not part of the room.
+  const composerMaxHeight = hasReadAloudControls
+    ? draftViewportHeight -
+      controlInsets.bottom +
+      (isKeyboardVisible ? composerKeyboardOffset : 0) -
+      readAloudBarHeight -
+      (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0)
+    : undefined;
   const pendingUserInputMaxHeight = useDerivedValue(() =>
     derivePendingUserInputMaxHeight({
       windowHeight: screenAreaHeight,
@@ -1792,9 +1802,13 @@ function ThreadDetailBody(
                       controls={props.readAloudControls}
                       thread={props.selectedThreadDetailRef}
                       canOperate={props.canOperateThread}
-                      onLayout={(event) =>
-                        readAloudControlsHeight.set(event.nativeEvent.layout.height)
-                      }
+                      onLayout={(event) => {
+                        const height = event.nativeEvent.layout.height;
+                        readAloudControlsHeight.set(height);
+                        setReadAloudBarHeight((current) =>
+                          Math.abs(current - height) < 1 ? current : height,
+                        );
+                      }}
                     />
                   ) : null}
                   <ComposerPanels
@@ -2095,6 +2109,7 @@ function ThreadDetailBody(
                               }
                         }
                         bottomInset={composerBottomInset}
+                        maxHeight={composerMaxHeight}
                         onChangeDraftMessage={props.onChangeDraftMessage}
                         onPickDraftMedia={props.onPickDraftMedia}
                         onPickDraftFiles={props.onPickDraftFiles}

@@ -49,7 +49,7 @@ export function useCompactComposerEditor(
   text: ScaledTextRole,
   value: string,
   animate: boolean,
-  options: { expanded?: boolean; maxLines?: number } = {},
+  options: { expanded?: boolean; maxLines?: number; maxRowHeight?: number } = {},
 ) {
   const [contentSize, setContentSize] = useState({ width: 0, height: 0 });
   const [compactWidth, setCompactWidth] = useState(0);
@@ -61,14 +61,6 @@ export function useCompactComposerEditor(
     Platform.OS === "android" ? COLLAPSED_EDITOR_DEFAULT_INSET : collapsedEditorInset(text);
   const { height: windowHeight } = useWindowDimensions();
   const maxLines = options.maxLines ?? 4;
-  const minimum = Math.max(
-    INLINE_EDITOR_HEIGHT,
-    Math.ceil(text.lineHeight) * (options.expanded ? 2 : 1) + 2 * inset,
-  );
-  const height = Math.max(
-    minimum,
-    Math.min(text.lineHeight * maxLines + 2 * inset, contentHeight + 2 * inset, windowHeight * 0.4),
-  );
   // A line that fits the expanded editor may still overflow its compact slot.
   // Compare its measured width too so widening cannot trigger a collapse loop.
   const isExpanded =
@@ -76,6 +68,19 @@ export function useCompactComposerEditor(
     (value.length > 0 &&
       (contentHeight > text.lineHeight * 1.5 ||
         (compactWidth > 0 && contentSize.width > compactWidth)));
+  const minimum = Math.max(
+    INLINE_EDITOR_HEIGHT,
+    Math.ceil(text.lineHeight) * (options.expanded ? 2 : 1) + 2 * inset,
+  );
+  const height = Math.max(
+    minimum,
+    Math.min(
+      text.lineHeight * maxLines + 2 * inset,
+      contentHeight + 2 * inset,
+      windowHeight * 0.4,
+      (options.maxRowHeight ?? Infinity) - (isExpanded ? EXPANDED_EDITOR_BOTTOM : 0),
+    ),
+  );
   const compactRowHeight = Math.max(44, minimum);
   const compactBottom = (compactRowHeight - minimum) / 2;
   const { direction } = useUiLanguage();
