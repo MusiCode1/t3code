@@ -42,21 +42,30 @@
   "1d2cdba7f33a334f": "לא ניתן היה להפעיל את שרת WSL",
   "c3833e8fb4e7d79b": "עובר לשרת Windows כדי לאפשר ל־T3 Code להיפתח. לאחר תיקון הפצת WSL, הפעל שוב את שרת WSL דרך הגדרות > שיתוף וגישה.",
   "f2fcf18e12c0e62e": "שרת T3 Code אחר, למשל שירות הרקע, משתמש בתיקיית הנתונים הזו, או ששירות רקע ישן יותר מוגדר להשתמש בה. עצור את השרת הזה או נסה `t3 update`. אם המשגר הישן אינו יכול להתעדכן, הרץ `t3 service uninstall`, ואם תרצה התקן שוב באמצעות `t3 service install` מממשק CLI עדכני. השתמש ב־`npx t3@latest` אם `t3` חסר או מיושן, והעבר לכל פקודה את `--base-dir` עם תיקיית הבית של T3 שבה משתמש השירות. לאחר מכן פתח מחדש את T3 Code. אפשר גם להגדיר T3CODE_HOME נפרד ולבצע צימוד עם השרת הפועל.",
-  "f8a451b31416092a": [
-    "שירות הרקע של T3 Code משתמש בתיקיית הבית הזו של T3 (מזהה תהליך ",
-    ["pid"],
-    ", יציאה ",
-    ["port"],
-    ", גרסה ",
-    ["version"],
-    "). עצור אותו באמצעות `t3 service uninstall`, עם `--base-dir` ותיקיית הבית הזו של T3, ופתח מחדש את T3 Code. אפשר גם להגדיר T3CODE_HOME נפרד ולבצע צימוד עם השרת הפועל."
+  "f0c0472d40ded9c8": [
+    "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
+    ["flag"],
+    "` to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "d330689bf4d09b3c": [
-    "שירות הרקע של T3 Code משתמש בתיקיית הבית הזו של T3 (מזהה תהליך ",
+  "da633553704329ef": [
+    "The T3 Code background service is using this T3 home (PID ",
     ["pid"],
-    ", יציאה ",
+    ", port ",
     ["port"],
-    "). עצור אותו באמצעות `t3 service uninstall`, עם `--base-dir` ותיקיית הבית הזו של T3, ופתח מחדש את T3 Code. אפשר גם להגדיר T3CODE_HOME נפרד ולבצע צימוד עם השרת הפועל."
+    ", version ",
+    ["version"],
+    "). Stop it with `",
+    ["command"],
+    "` and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+  ],
+  "8d2a42527fff502b": [
+    "The T3 Code background service is using this T3 home (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    "). Stop it with `",
+    ["command"],
+    "` and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
   "57a607f86f2e172e": [
     "שרת T3 Code אחר (למשל `t3 serve` או שרת שהופעל דרך SSH) משתמש בתיקיית הבית הזו של T3 (מזהה תהליך ",

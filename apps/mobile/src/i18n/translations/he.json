@@ -150,6 +150,17 @@
   "9d66c6d090b00f0d": "הגישה למצלמה נדחתה עבור אפליקציה זו. פתח את ההגדרות כדי להפעיל אותו.",
   "82d9625338708d43": "פתח את ההגדרות",
   "b3e9819921187846": "לא ניתן לפתוח את המצלמה.",
+  "6759f4c70136add9": "Add to Home Screen",
+  "443675ffe9650859": [
+    "Touch and hold an empty spot on your Home Screen, tap Widgets, and add Custom Widget from T3 Code. Then choose “",
+    ["title"],
+    "”."
+  ],
+  "24efeff49e81ac53": [
+    "Touch and hold an empty spot on your Home Screen, tap Edit, then Add Widget. Search for T3 Code and add Custom Widget. Then touch and hold it, tap Edit Widget, and choose “",
+    ["title"],
+    "”."
+  ],
   "222febaf80bd2401": "לא מעודכן",
   "8f29268b15b0a3c9": "נכשל",
   "23690dc2752c51ab": "סיום",
@@ -202,6 +213,10 @@
   "f5d52ecc6e4e824d": ["התחבר ל־", ["product"], " כדי לראות סוכנים"],
   "48e19f09d546191b": ["לא ניתן להגיע אל ", ["product"]],
   "46031a631d8ffd36": "טוען סוכנים…",
+  "5743338afcf5b9ca": "Ask an agent in T3 Code to make a widget",
+  "16c8e9fab922a117": "This widget was deleted",
+  "78ec8705c8d14b46": "Updated {time}",
+  "c2b9464a71145c2c": "Choose a widget",
   "715f10c75e69c6df": "חשבון",
   "018f9e5edf0f7b0a": ["יש לפתוח את ", ["app"], " לרענון"],
   "b41df0905d0e909e": "לא דווחה מגבלת הפעלה",
@@ -1040,6 +1055,19 @@
     ]
   ],
   "c9d86f68f5e2e61f": "בטל",
+  "d1ff4e050cceab22": "That took too long, so T3 Code didn't do it. Try again.",
+  "25bccb6a4e3571f5": "That thread didn't load. Check that its environment is connected.",
+  "159da61a487ae4d0": ["Sent to ", ["title"], "."],
+  "200b4b8a0e780bff": "That project didn't load. Check that its environment is connected.",
+  "62fbb03140bb2a52": "T3 Code couldn't read the project's branches. Try again.",
+  "bde35a67a94a3e42": [
+    "Saved a chat in ",
+    ["project"],
+    ". It starts when the environment connects."
+  ],
+  "6310de4b0aa9e385": ["Started a chat in ", ["project"], "."],
+  "af14d98ea14638ce": ["Started ", ["title"], "."],
+  "96443cf98fb8d972": "T3 Code couldn't do that.",
   "dd633616606eb095": "חפש תוויות",
   "fc859072a76ba3d6": "חיפוש אנשים",
   "07c70cd83e3aa30c": "לא ניתן לטעון תוויות",
@@ -1140,6 +1168,7 @@
   "0e3278a840d97202": "שורות שיחה",
   "03bc8a7318d5c286": "נהל סביבות",
   "c1d65ff684515b18": "משימות מתוזמנות",
+  "90edb9eecfedfd91": "Home Screen widgets",
   "6c6f3fe0e66aed59": "שימוש",
   "3ef2f40a87c9dfca": "שיחות בארכיון",
   "2ea232f9a98b7594": "החלף את המפקח",
@@ -2634,6 +2663,13 @@
   "8a8ff278f0e01f14": "רענן סביבות ענן",
   "27c4ea0622dd8d08": "עדיין לא מחוברות סביבות.",
   "20fb17df3ae85930": "הקישו + כדי להוסיף.",
+  "ae51556a21bc11d2": "Ask an agent for a widget, such as “a widget with my open PRs”. Then add the T3 Code widget to your Home Screen and pick it.",
+  "c543325e531ea56f": "The connection dropped before the widgets loaded.",
+  "4d7489f5c0d58939": "This environment's server does not support Home Screen widgets yet.",
+  "1a6d5148c6afc7b2": "Loading widgets…",
+  "ddec2a75ea2105f3": "No widgets yet.",
+  "872dfeaefa15511e": "Delete widget?",
+  "d0851f9b44862d3e": "Could not delete widget",
   "30744965b7824336": "כבוי",
   "a0027242afc82925": "הסוכנים לא שולחים משוב לצוות T3.",
   "67b629d0f2dcabdb": "כשאבקש",
@@ -3190,6 +3226,7 @@
   "d1b6ae22b856c2b1": "תזמון",
   "2a2660f4ff5ab85f": "חוזר",
   "ce60d0ef054940d7": "webhook",
+  "e4d992a3791defa9": "widget",
   "6eefc4a4a2fea182": "קוד",
   "ecba5df38e97ffdd": "פרויקטים",
   "820956969bef9b61": "פרויקט",
@@ -3761,6 +3798,8 @@
   "d6515e16e908a762": "צילום תמונה או וידאו",
   "a1aa5adb2216d8b8": ["אישור מאת ", ["title"]],
   "fe3bfcfb45f5b2b3": "בחר כיצד לשלוח הודעה זו",
+  "1d39176684bf17b3": "Couldn't insert skill instructions. Choose a complete, readable local skill file.",
+  "184a922d82984a2b": "These skill instructions would make the message too long to send. Shorten the draft or choose a shorter skill.",
   "a412efdadf33bfca": "המודל הזה תומך בקלט שמע. אפשר להפעיל שליחת שמע מקורי בהגדרות הקול.",
   "86e2b95d33827ca8": "הגדרות קול",
   "7b24d6356be51736": "התחל הכתבה",
@@ -3824,6 +3863,10 @@
   "ecda9fcf706022e0": "הוסף פרויקט והעבר",
   "d9923c1b9b9b32f5": "העבר",
   "5876a5055aedbd50": "קשר והעבר",
+  "f4b11cba3f95acdb": "Home Screen widget",
+  "4db0f99622091c2c": "This widget couldn't load. Check that its environment is connected.",
+  "3de27c47288a73e8": "Loading widget…",
+  "79660b93d914e497": "This widget was deleted.",
   "2fe2e8bfed08e676": "הדף אינו זמין",
   "cbb0ab0547a749c5": "קריאה בלבד",
   "9240bd2df689ab30": "קרא פרויקטים ושיחות. לא ניתן להפעיל, לשלוח הודעות או לשנות דבר.",
@@ -6500,6 +6543,66 @@
       {
         "one": ["נעשה ניסיון לבדוק ערכות עיצוב ", ["count"], " פעם"],
         "other": ["נעשה ניסיון לבדוק ערכות עיצוב ", ["count"], " פעמים"]
+      }
+    ]
+  ],
+  "b4ed5e8267765416": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Set a Home Screen widget ", ["count"], " time"],
+        "other": ["Set Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "47aa325158f38dbc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to set a Home Screen widget ", ["count"], " time"],
+        "other": ["Tried to set Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "b987a78de71290c0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Listed Home Screen widgets ", ["count"], " time"],
+        "other": ["Listed Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "a08fea400d088350": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to list Home Screen widgets ", ["count"], " time"],
+        "other": ["Tried to list Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "08021c171417a26b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Deleted a Home Screen widget ", ["count"], " time"],
+        "other": ["Deleted Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "e80093ecda79faa5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to delete a Home Screen widget ", ["count"], " time"],
+        "other": ["Tried to delete Home Screen widgets ", ["count"], " times"]
       }
     ]
   ],
@@ -12382,6 +12485,7 @@
   "4e75e24839ff0af8": ["הסרת ", ["name"], " מהפרויקט"],
   "37e80263a4e725ab": "הסרה",
   "e26f668651d90a25": "לא ניתן לטעון מודלי דיבור. בדקו את החיבור לסביבה ואת הגדרות שרת הדיבור.",
+  "929573e3cfc82ae9": "Only one model can be downloaded or changed at a time. Wait for the current one to finish, then try again.",
   "d36051f565e7adbe": "לא ניתן להוריד את המודל. בדקו את החיבור לסביבה ואת המקום בכונן.",
   "0a75e07822f0a9dc": "לא ניתן להחליף מודל. נסו שוב.",
   "60558c23fb38674e": [
@@ -13292,6 +13396,8 @@
   "0eacc25529bfcee6": "טוען פעילות שדולגה…",
   "b305d7ec9afe74c5": "טען פעילות שדולגה",
   "ded43a280aed9f20": "פתיחת שיחה",
+  "c9dfe145a351c5d0": "Home Screen widget",
+  "2c8c9a369371dbc7": "Home Screen widgets aren't supported in this app.",
   "5097fdc4275cdf52": "אוטומציה",
   "7635dd64bbbe10ec": "פתיחת האוטומציה",
   "2a2fa55f8a6965af": "תיאור המטרה",

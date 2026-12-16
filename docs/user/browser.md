@@ -18,6 +18,7 @@ For dev servers reachable from Chrome at the same port on another host, set `T3C
 - **Local vs. remote**: Unless the environment requires Remote Chrome, desktop tabs for your local environment run natively. On web, mobile, or remote environments, tabs stream from the host's headless Chromium (~120 MB one-time download; see [Browser host setup](./remote-access.md#browser-host-setup)). On desktop, tabs you open for a remote environment can also load locally over the [preview tunnel](./remote-access.md#browser-on-a-remote-environment).
 - **Find on page**: Press `mod+f` inside a desktop browser tab (or use its **⋮** menu if the page intercepts `mod+f`).
 - **Default browser (macOS)**: You can set the desktop app as your [default web browser](./default-browser.md).
+- **From the terminal**: On Linux hosts, pages that commands in a thread's terminal open, like sign-in links, can open as tabs here. On the desktop app this follows **Open links in** ([details](./terminal.md#links-that-open-a-browser)).
 
 ## Profiles, viewports, and settings
 

@@ -26,6 +26,7 @@ export function useGroupedThreadList(input: {
   readonly grouping: HomeEnvironmentGroupingInput | null;
   readonly activeCollapsedScopes?: ReadonlyArray<EnvironmentId | null> | undefined;
   readonly layout: Parameters<typeof buildThreadListItems>[0];
+  readonly settlementEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly rows: Omit<Parameters<typeof buildThreadListRowItems>[0], "items">;
   readonly pinReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly activeReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
@@ -35,6 +36,7 @@ export function useGroupedThreadList(input: {
     grouping,
     activeCollapsedScopes,
     layout,
+    settlementEnvironmentIds,
     rows,
     pinReorderEnvironmentIds,
     activeReorderEnvironmentIds,
@@ -58,7 +60,7 @@ export function useGroupedThreadList(input: {
     () =>
       sections.flatMap(({ environment, collapsed }) => {
         const { environmentId, isConnected } = environment;
-        if (layout.settlementEnvironmentIds?.has(environmentId) !== true) return [];
+        if (!settlementEnvironmentIds.has(environmentId)) return [];
         return resolveOlderSettledScopes({
           environmentIds: [environmentId],
           projectRefs: layout.projectRefs,
@@ -76,7 +78,7 @@ export function useGroupedThreadList(input: {
           };
         });
       }),
-    [sections, grouping, layout.settlementEnvironmentIds, layout.projectRefs, searching, limits],
+    [sections, grouping, settlementEnvironmentIds, layout.projectRefs, searching, limits],
   );
   const shelfController = useGroupedOlderSettledShelves(scopeOptions);
   const { listedCounts, ...result } = useMemo(() => {
