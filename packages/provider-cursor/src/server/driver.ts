@@ -19,7 +19,7 @@ import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import { makeCursorTextGeneration } from "./textGeneration.ts";
-import { makeCursorAdapterV2, type CursorAdapterV2DriverEnv } from "./adapter.ts";
+import { makeCursorAdapter, type CursorAdapterDriverEnv } from "./adapter.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { buildInitialCursorProviderSnapshot, checkCursorProviderStatus } from "./status.ts";
 import * as CursorSdkCatalog from "./CursorSdkCatalog.ts";
@@ -54,7 +54,7 @@ const MAINTENANCE_CAPABILITIES = makeManualOnlyProviderMaintenanceCapabilities({
 });
 
 export type CursorDriverEnv =
-  | CursorAdapterV2DriverEnv
+  | CursorAdapterDriverEnv
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
   | Path.Path
@@ -118,7 +118,7 @@ export const CursorDriver: ProviderDriver<
     const effectiveConfig = { ...config, enabled } satisfies CursorSettings;
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
     if (sandboxActive) {
-      const orchestrationAdapter = yield* makeCursorAdapterV2({
+      const orchestrationAdapter = yield* makeCursorAdapter({
         instanceId,
         environment: {},
       }).pipe(
@@ -251,7 +251,7 @@ export const CursorDriver: ProviderDriver<
     // The status check needs api.cursor.com, so a failure Cursor did not answer with a 4xx
     // (a network outage, timeout or 5xx) is retried soon, not after a full interval.
     let catalogRejected = false;
-    const orchestrationAdapter = yield* makeCursorAdapterV2({
+    const orchestrationAdapter = yield* makeCursorAdapter({
       instanceId,
       environment: processEnv,
       getModels: () => catalogModels,

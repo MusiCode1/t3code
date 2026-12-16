@@ -1,8 +1,8 @@
 import { INTERFACE_LANGUAGES, uiSearchTerms, type UiLocale } from "@t3tools/client-runtime/i18n";
 import { foldSearchQuery, rankSearchItems, scoreSearchTerms } from "@t3tools/shared/paletteSearch";
-import { mFallback, msg, type Msg } from "gt-react-native";
+import { mSource, msg, type Msg } from "gt-react-native";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 import type { SettingsPageTarget } from "./components/settings-page-targets";
 
@@ -71,6 +71,8 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsLanguage: LANGUAGE_SEARCH_TERMS,
   SettingsThreadRows: [
+    msg("Swipe actions"),
+    msg("Full swipe"),
     msg({ context: "settings search keyword" })`thread list`,
     msg({ context: "settings search keyword" })`customize`,
     msg({ context: "settings search keyword" })`layout`,
@@ -103,6 +105,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`hardware keyboard`,
   ],
   SettingsVoice: [
+    msg("Raw audio"),
     msg({ context: "settings search keyword" })`microphone`,
     msg({ context: "settings search keyword" })`dictation`,
     msg({ context: "settings search keyword" })`transcription`,
@@ -266,7 +269,7 @@ export function filterSettingsSections<
 >(
   sections: readonly Section[],
   query: string,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
   locale: UiLocale = "en",
 ): Section[] {
   const normalizedQuery = foldSearchQuery(query);
@@ -282,7 +285,7 @@ export function filterSettingsSections<
               row.label,
               row.id.replace(/^Settings/, "").replace(/([a-z])([A-Z])/g, "$1 $2"),
               ...(section ? [section] : []),
-              ...(termsById.get(row.id) ?? []).flatMap((term) => [mFallback(term), resolve(term)]),
+              ...(termsById.get(row.id) ?? []).flatMap((term) => [mSource(term), resolve(term)]),
             ]),
             options,
           ),

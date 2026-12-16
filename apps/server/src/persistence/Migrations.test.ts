@@ -17,11 +17,11 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
-import { migrationManifest, runMigrations } from "./Migrations.ts";
-import SandboxPermissions from "./Migrations/136_SandboxPermissions.ts";
+import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
+import SandboxPermissions from "./Migrations/148_SandboxPermissions.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
-const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
+const newerMigrationId = BUILD_MIGRATION_HEAD + 1;
 
 const history = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -40,23 +40,25 @@ const v2TableCount = Effect.gen(function* () {
 });
 
 describe("runMigrations", () => {
-  it.effect("upgrades the fork's original sandbox migration and keeps permission state", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 131 });
-      yield* SandboxPermissions;
-      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (132, 'SandboxPermissions')`;
-      yield* sql`INSERT INTO sandbox_permissions VALUES ('existing', '{}', 0)`;
-      yield* runMigrations();
-      assert.deepStrictEqual(yield* history, migrationManifest);
-      assert.deepStrictEqual(yield* sql`SELECT thread_id FROM sandbox_permissions`, [
-        { thread_id: "existing" },
-      ]);
-      assert.deepStrictEqual(
-        yield* sql`SELECT name FROM sqlite_master WHERE name = 'idx_orch_command_receipts_sequence'`,
-        [],
-      );
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  it.effect.each([132, 136] as const)(
+    "upgrades the fork's sandbox migration at %s and keeps permission state",
+    (forkId) =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* runMigrations({ toMigrationInclusive: forkId - 1 });
+        yield* SandboxPermissions;
+        yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (${forkId}, 'SandboxPermissions')`;
+        yield* sql`INSERT INTO sandbox_permissions VALUES ('existing', '{}', 0)`;
+        yield* runMigrations();
+        assert.deepStrictEqual(yield* history, migrationManifest);
+        assert.deepStrictEqual(yield* sql`SELECT thread_id FROM sandbox_permissions`, [
+          { thread_id: "existing" },
+        ]);
+        assert.deepStrictEqual(
+          yield* sql`SELECT name FROM sqlite_master WHERE name = 'idx_orch_command_receipts_sequence'`,
+          [],
+        );
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
   it.effect("refuses to start when another migration took a V2 id", () =>
@@ -108,9 +110,10 @@ describe("runMigrations", () => {
         v2Migrations,
       );
       assert.deepStrictEqual(
-        steps,
+        steps.map((step) => step && { current: step.current, total: step.total }),
         v2Migrations.map((_, index) => ({ current: index + 1, total: v2Migrations.length })),
       );
+      assert.isTrue(steps.some((step) => step?.long));
       assert.deepStrictEqual(loggedSteps, steps);
       assert.isNull(yield* Ref.get(current));
       assert.deepStrictEqual(
@@ -152,16 +155,19 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("still starts after a newer build recorded a later V2 migration", () =>
+  it.effect("rejects unknown migrations but permits a lower partial target", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations();
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 55 }), []);
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name)
         VALUES (${newerMigrationId}, 'NewerV2Migration')
       `;
 
-      assert.deepStrictEqual(yield* runMigrations(), []);
+      const failure = yield* Effect.flip(runMigrations());
+      assert.equal(failure._tag, "MigrationError");
+      assert.include(failure.message, `${newerMigrationId}_NewerV2Migration`);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 

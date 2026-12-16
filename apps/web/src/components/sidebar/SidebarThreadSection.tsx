@@ -20,6 +20,9 @@ import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { createSidebarSortingStrategy } from "../Sidebar.drag";
 import type { resolveDraggedOrders, useSidebarThreads } from "./useSidebarThreads";
 
+// Rows call the strategy only while dragging, so between drags one fixed strategy keeps them still.
+const IDLE_SORTING_STRATEGY = () => null;
+
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-start text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
 
@@ -29,6 +32,7 @@ export function SidebarThreadSection({
   showStickyWorkingShelf,
   from,
   targetSection,
+  dragging,
   sortDrag,
   routeThreadKey,
   renderGroupRow,
@@ -39,12 +43,16 @@ export function SidebarThreadSection({
   toggleProjectFolderShowAll,
   startThreadInProjectFolder,
   handleProjectFolderContextMenu,
+  onDragProject,
+  draggedProject,
+  onDropProject,
 }: {
   section: ReturnType<typeof useSidebarThreads>["sections"][number];
   drafts: ReactNode;
   showStickyWorkingShelf: boolean;
   from: SidebarSection | null;
   targetSection: SidebarSection | null;
+  dragging: boolean;
   sortDrag: ReturnType<typeof resolveDraggedOrders> | null;
   routeThreadKey: string | null;
   renderGroupRow: (
@@ -63,6 +71,9 @@ export function SidebarThreadSection({
   toggleProjectFolderShowAll: (projectKey: string) => void;
   startThreadInProjectFolder: Parameters<typeof SidebarProjectFolderHeader>[0]["onNewThread"];
   handleProjectFolderContextMenu: Parameters<typeof SidebarProjectFolderHeader>[0]["onContextMenu"];
+  onDragProject: Parameters<typeof SidebarProjectFolderHeader>[0]["onDragProject"];
+  draggedProject: Parameters<typeof SidebarProjectFolderHeader>[0]["draggedProject"];
+  onDropProject: Parameters<typeof SidebarProjectFolderHeader>[0]["onDropProject"];
 }) {
   const gt = useGT();
   const nextSortableIds = section.items.map(sidebarListItemId);
@@ -84,21 +95,24 @@ export function SidebarThreadSection({
     working,
     hiddenSettledCount,
     olderSettledShelf,
+    olderSettledFailed,
     showMoreSettled,
     environment,
   } = section;
   const environmentId = environment?.environmentId;
-  const sortingStrategy = createSidebarSortingStrategy({
-    items: section.items,
-    enabled: sortDrag !== null,
-    ...(environmentId === undefined ? {} : { environmentId }),
-    settledOrder: sortDrag?.settledOrder ?? [],
-    ...(sortDrag?.activeOrder === undefined ? {} : { activeOrder: sortDrag.activeOrder }),
-    settledExpanded: settled.expanded,
-    settledVisibleCount: section.visibleCount,
-    routeThreadKey,
-    snoozedThreadCount: snoozedThreads.length,
-  });
+  const sortingStrategy = dragging
+    ? createSidebarSortingStrategy({
+        items: section.items,
+        enabled: sortDrag !== null,
+        ...(environmentId === undefined ? {} : { environmentId }),
+        settledOrder: sortDrag?.settledOrder ?? [],
+        ...(sortDrag?.activeOrder === undefined ? {} : { activeOrder: sortDrag.activeOrder }),
+        settledExpanded: settled.expanded,
+        settledVisibleCount: section.visibleCount,
+        routeThreadKey,
+        snoozedThreadCount: snoozedThreads.length,
+      })
+    : IDLE_SORTING_STRATEGY;
   const navigationParent =
     environmentId === undefined ? undefined : sidebarEnvironmentRowId(environmentId);
   const header =
@@ -145,6 +159,9 @@ export function SidebarThreadSection({
             }
             collapsed={folder.collapsed}
             hiddenThreads={folder.hiddenThreads}
+            onDragProject={onDragProject}
+            draggedProject={draggedProject}
+            onDropProject={onDropProject}
             onToggle={toggleProjectFolder}
             onNewThread={startThreadInProjectFolder}
             onContextMenu={handleProjectFolderContextMenu}
@@ -347,7 +364,7 @@ export function SidebarThreadSection({
             if (olderSettledShelf.loading) return;
             olderSettledShelf.retry();
             // A failed page was already counted when it was first asked for.
-            if (!olderSettledShelf.failed) showMoreSettled();
+            if (!olderSettledFailed) showMoreSettled();
           }}
           className={REVEAL_ROW_CLASS_NAME}
         >
@@ -355,7 +372,7 @@ export function SidebarThreadSection({
           <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
           {olderSettledShelf.loading
             ? gt`Loading`
-            : olderSettledShelf.failed
+            : olderSettledFailed
               ? gt`Could not load older threads. Retry`
               : gt`${plural(
                   {

@@ -136,6 +136,11 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.on(IpcChannels.SET_NOTIFICATION_BADGE_CHANNEL, handler);
     return () => ipcRenderer.removeListener(IpcChannels.SET_NOTIFICATION_BADGE_CHANNEL, handler);
   },
+  onSystemResume: (listener) => {
+    const handler = () => listener();
+    ipcRenderer.on(IpcChannels.SYSTEM_RESUME_CHANNEL, handler);
+    return () => ipcRenderer.removeListener(IpcChannels.SYSTEM_RESUME_CHANNEL, handler);
+  },
   onTrackpadScrollBegin: (listener) => {
     const handler = () => listener();
     ipcRenderer.on(IpcChannels.TRACKPAD_SCROLL_BEGIN_CHANNEL, handler);
@@ -270,6 +275,15 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.invoke(IpcChannels.PICK_PROJECT_FAVICON_CHANNEL, initialPath),
   pickThemeFiles: () => ipcRenderer.invoke(IpcChannels.PICK_THEME_FILES_CHANNEL, undefined),
   setTheme: (theme) => ipcRenderer.invoke(IpcChannels.SET_THEME_CHANNEL, theme),
+  onEditContextMenu: (show) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = async ({ data }) => {
+      const selected = await show(data.items, data.position, data.source);
+      port1.postMessage({ request: data.request, selected });
+    };
+    ipcRenderer.postMessage(IpcChannels.EDIT_CONTEXT_MENU_CHANNEL, null, [port2]);
+    return () => port1.close();
+  },
   showContextMenu: (items, position, source) =>
     ipcRenderer.invoke(IpcChannels.CONTEXT_MENU_CHANNEL, {
       items,

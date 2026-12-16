@@ -33,7 +33,7 @@ import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 
-type VoiceInput = Parameters<ProviderAdapter.ProviderAdapterV2RealtimeVoice["start"]>[0];
+type VoiceInput = Parameters<ProviderAdapter.ProviderAdapterRealtimeVoice["start"]>[0];
 
 interface LiveCall {
   readonly callId: string;
@@ -255,7 +255,7 @@ const make = Effect.gen(function* () {
     const threadId = thread.id;
     const transcript = yield* VoiceTranscript.make;
     const adoptHandoff = Effect.fn("RealtimeVoice.adoptHandoff")(
-      function* (handoff: ProviderAdapter.ProviderAdapterV2VoiceHandoff) {
+      function* (handoff: ProviderAdapter.ProviderAdapterVoiceHandoff) {
         const adopt = transcript.reconcile(
           handoff.text,
           (existing) =>

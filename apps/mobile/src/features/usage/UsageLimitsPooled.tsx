@@ -1,4 +1,5 @@
 import { formatUiUsageWindowLabel } from "@t3tools/client-runtime/usage-localization";
+import { useUiLanguage } from "../../i18n";
 import { usageLimitsShowUsedAtom } from "../../state/preferences";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -30,11 +31,9 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { Defs, Path, Pattern, Rect, Svg } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ProviderIcon } from "../../components/ProviderIcon";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-
-import { useUiLanguage } from "../../i18n";
+import { ProviderIcon } from "../../components/ProviderIcon";
 import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
@@ -208,11 +207,11 @@ function PoolWindowRow({
   readonly description?: string;
   readonly wide: boolean;
 }) {
-  const { locale } = useUiLanguage();
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const navigation = useNavigation();
   const gt = useGT();
   const m = useMessages();
+  const { locale } = useUiLanguage();
   const [barWidth, setBarWidth] = useState(0);
   // Each segment needs room for its account, percent and reset to label itself.
   const segmentWidth = barWidth / Math.max(pool.columns.length, 1);
@@ -242,7 +241,7 @@ function PoolWindowRow({
         {heading ??
           (label !== null ? (
             <Text className="min-w-0 flex-1 text-base font-t3-medium text-foreground">
-              {label ?? formatUiUsageWindowLabel(pool.label, locale)}
+              {label ?? formatUiUsageWindowLabel(pool.label, locale, pool.id)}
             </Text>
           ) : null)}
         <Text className="text-base font-t3-medium tabular-nums text-foreground">{quotaLabel}</Text>
@@ -289,7 +288,7 @@ function PoolWindowRow({
         accessibilityRole="button"
         accessibilityLabel={[
           accountLabel,
-          label === null ? null : (label ?? formatUiUsageWindowLabel(pool.label, locale)),
+          label === null ? null : (label ?? formatUiUsageWindowLabel(pool.label, locale, pool.id)),
           description,
           quotaLabel,
           timeLeft === null ? null : gt`${{ timeLeft }}% of the window left`,
@@ -553,7 +552,6 @@ export function UsageLimitsSection({
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly wide?: boolean;
 }) {
-  const { locale } = useUiLanguage();
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const presentations = useAtomValueWhileVisible(
     environmentPresentations.presentationsWithProvidersAtom,
@@ -594,9 +592,7 @@ export function UsageLimitsSection({
                 const reset = resetLabels(window, now, m);
                 return (
                   <View key={window.id} className="flex-row justify-between gap-3">
-                    <Text className="shrink text-sm text-foreground-muted">
-                      {formatUiUsageWindowLabel(window.label, locale)}
-                    </Text>
+                    <Text className="shrink text-sm text-foreground-muted">{window.label}</Text>
                     <Text className="text-sm text-foreground-muted">
                       {showUsed
                         ? gt`${{ used: usageLimitDisplayPercent(remaining, true) }}% used`
@@ -736,10 +732,10 @@ type AccountScreenProps = StaticScreenProps<{
 
 export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const insets = useSafeAreaInsets();
-  const { locale } = useUiLanguage();
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const { accountKey, windowId, windowKind, environmentIds } = route.params;
+  const { locale } = useUiLanguage();
   const now = useNowMinuteMs();
   const selectedIds =
     environmentIds === null ? null : new Set(environmentIds.map((id) => EnvironmentId.make(id)));
@@ -799,7 +795,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
             </View>
             <View className="gap-3 rounded-[24px] border-continuous bg-grouped-card p-4">
               <Text className="text-sm font-t3-medium text-foreground">
-                {formatUiUsageWindowLabel(window.label, locale)}
+                {formatUiUsageWindowLabel(window.label, locale, window.id)}
               </Text>
               <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
                 {showUsed ? (

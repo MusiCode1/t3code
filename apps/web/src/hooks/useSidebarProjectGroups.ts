@@ -3,7 +3,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import type { Project } from "../types";
 import { useMessages } from "gt-react";
 
-import { orderItemsByPreferredIds, sortSidebarV2ProjectGroups } from "../components/Sidebar.logic";
+import { orderItemsByPreferredIds, sortSidebarProjectGroups } from "../components/Sidebar.logic";
 import {
   getProjectOrderKey,
   selectProjectGroupingSettings,
@@ -56,7 +56,7 @@ export function useSidebarProjectGroupLists(includeScoped: boolean) {
       },
       resolve,
     );
-  const mixed = sortSidebarV2ProjectGroups(
+  const mixed = sortSidebarProjectGroups(
     buildGroups(source),
     threads,
     sortOrder,
@@ -70,7 +70,7 @@ export function useSidebarProjectGroupLists(includeScoped: boolean) {
       else projectsByEnvironment.set(project.environmentId, [project]);
     }
   }
-  const scoped = sortSidebarV2ProjectGroups(
+  const scoped = sortSidebarProjectGroups(
     [...projectsByEnvironment].flatMap(([environmentId, members]) =>
       buildGroups(members).map((group) => ({
         ...group,

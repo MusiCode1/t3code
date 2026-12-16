@@ -1,6 +1,6 @@
 import { ReadAloudSettingsSection } from "./ReadAloudSettingsSection";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import {
   cancelEnvironmentSpeechModelDownload,
   downloadEnvironmentSpeechModel,
@@ -81,6 +81,7 @@ import {
   chooseAudioDestination,
   chooseTranscriptCleanup,
   useCleanupGrant,
+  useRawAudioChoice,
 } from "../../speech/voiceConsent";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { runEnvironmentSpeech } from "../../speech/runEnvironmentSpeech";
@@ -672,6 +673,7 @@ function CleanupModelRow() {
 }
 
 function useVoiceModels(prepared: PreparedConnection | null) {
+  const m = useMessages();
   const gt = useGT();
   const canManage = useEnvironmentScope(prepared?.environmentId ?? null, AuthSettingsWriteScope);
   const [models, setModels] = useState<readonly EnvironmentSpeechModel[]>([]);
@@ -1396,6 +1398,7 @@ function TranscriptionTest(props: {
 }
 
 export function VoiceSettingsPanel() {
+  const [rawAudio, setRawAudio] = useRawAudioChoice();
   const messages = useMessages();
   const setting = useSearchableSetting();
   const gt = useGT();
@@ -1804,6 +1807,18 @@ export function VoiceSettingsPanel() {
             />
           }
         />
+        <SettingsRow
+          {...setting("voice-raw-audio")}
+          devicePreference
+          description={gt`Attach a recording instead of transcribing it when the model supports audio.`}
+          control={
+            <Switch
+              aria-label={gt`Raw audio`}
+              checked={rawAudio === true}
+              onCheckedChange={setRawAudio}
+            />
+          }
+        />
         <AdvancedSettings targetIds={advancedTargetIds} keepsState>
           <AdvancedGroup id="voice-input" title={gt`Microphone`}>
             <SettingsRow
@@ -1998,6 +2013,7 @@ export function VoiceSettingsPanel() {
                   <div className="mt-3 pb-2">
                     <Textarea
                       aria-label={gt`Custom cleanup instructions`}
+                      dir="auto"
                       maxLength={10_000}
                       value={settings.speechPostProcessingPrompt.customInstructions}
                       onChange={(event) =>
@@ -2024,6 +2040,7 @@ export function VoiceSettingsPanel() {
                     maxLength={50}
                     placeholder="sorry"
                     aria-label={gt`Correction cue`}
+                    dir="auto"
                     className="@min-[32rem]/settings-row:w-40"
                     onBlur={(event) => {
                       const next = event.target.value.trim();

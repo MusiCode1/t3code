@@ -19,6 +19,8 @@ collapsed `Full changelog` block.
 
 Operators can connect a dedicated Chromium instance to an environment. Operators can offer a Remote Chrome profile or require it for Default, Incognito and HTML rendering. Users and agents can attach to available tabs on selected origins or all HTTP and HTTPS sites in the dedicated profile. Closing an attached preview releases the original tab. Setup is described in the [browser guide](docs/user/browser.md#remote-chrome).
 
+For a signed Android-only release, start the pushed tip's commit subject with `release(android):`. The fork workflow uses the same Android version counter and signing key, and publishes an `android-v…` prerelease so desktop and server updates stay on the latest full release. Normal pushes and manual runs still build all clients.
+
 ## In-app server updates
 
 - Upstream's sidebar **Update everything** popup is retained. Its standalone-server publication check uses this fork's GitHub release assets instead of upstream npm, refreshing every five minutes. It updates providers first, remote servers next, and the local desktop app last. Track switching also resolves releases from this fork. A cross-track switch stays blocked when a target release does not supply the database migration compatibility metadata.
@@ -42,6 +44,7 @@ Operators can connect a dedicated Chromium instance to an environment. Operators
 ## Provider usage limits
 
 - The web and desktop composer shows the selected account's reported five-hour and seven-day limits as two miniature meters in its original bottom spacing. Each meter includes a progress bar, used percentage, and minute-updated reset countdown. Usage above 80% is red.
+- Antigravity meters follow the selected model on desktop, web, and mobile. Gemini has its own allowance. Claude and GPT share a separate one. Missing periods stay hidden.
 - The indicator reads upstream's provider usage-limit snapshot and adds no separate polling or persistence. Upstream refreshes provider status on its configured interval and from live turn events.
 - Clicking the meters opens the account email, every reported usage window, exact reset times, last-check time, and a manual refresh action. Available reset credits can be redeemed through the existing permission checks and confirmation dialog. Manual refresh uses upstream's targeted provider refresh.
 - Claude reset choices remain separate in the footer popup and usage views on web, desktop, and mobile. Each choice keeps its own credit ID, available count, expiry, and translated confirmation. A Fable reset restores Fable's allowance and returns its weekly usage; it does not reset the whole weekly allowance. Older servers without typed choices retain the existing reset action.

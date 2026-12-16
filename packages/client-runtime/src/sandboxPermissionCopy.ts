@@ -7,7 +7,7 @@ import {
   type SandboxPermissionSpec,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { mFallback, msg, type M } from "gt-i18n";
+import { mSource, msg, type M } from "gt-i18n";
 
 export const sandboxPermissionCopy = {
   request: msg("Sandbox permission request"),
@@ -57,7 +57,7 @@ const resultCodeLabels = {
   helper_failed: msg("The sandbox could not apply the permission."),
 };
 
-export function sandboxPermissionDetails(spec: SandboxPermissionSpec, m: M = mFallback) {
+export function sandboxPermissionDetails(spec: SandboxPermissionSpec, m: M = mSource) {
   const target =
     spec.type === "mount"
       ? spec.path
@@ -82,7 +82,7 @@ export function sandboxPermissionDetails(spec: SandboxPermissionSpec, m: M = mFa
 
 export function sandboxPermissionResultDetail(
   result: Pick<SandboxPermissionItemResult, "outcome" | "code" | "deliveryPath">,
-  m: M = mFallback,
+  m: M = mSource,
 ) {
   return {
     outcome: m(outcomeLabels[result.outcome]),
@@ -97,7 +97,7 @@ export function sandboxPermissionResultDetail(
 export function sandboxPermissionResultRows(
   state: SandboxPermissionState,
   request: SandboxPermissionRequest | null,
-  m: M = mFallback,
+  m: M = mSource,
 ) {
   const result = state.lastResult;
   if (result === null) return [];
@@ -119,7 +119,7 @@ export function sandboxPermissionResultRows(
 
 export function sandboxPermissionResultTitle(
   status: SandboxPermissionResult["status"],
-  m: M = mFallback,
+  m: M = mSource,
 ) {
   return m(sandboxPermissionCopy[status]);
 }
@@ -127,7 +127,7 @@ export function sandboxPermissionResultTitle(
 export function sandboxPermissionError(
   operation: "answer" | "revoke",
   cause: unknown,
-  m: M = mFallback,
+  m: M = mSource,
 ) {
   if (isSandboxPermissionError(cause)) {
     switch (cause.code) {

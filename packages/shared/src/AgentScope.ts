@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
+import * as Scope from "effect/Scope";
 import * as Schema from "effect/Schema";
 
 export class SandboxProviderLaunchError extends Schema.TaggedError<SandboxProviderLaunchError>()(
@@ -62,6 +63,12 @@ export interface SandboxOpenCodeLauncher {
   ) => Effect.Effect<SandboxOpenCodeLease, SandboxProviderLaunchError>;
 }
 
+export interface AgentProcess {
+  readonly agent: string;
+  readonly threadId?: string | undefined;
+  readonly registeredAt: number;
+}
+
 export interface AgentScopeShape {
   readonly sandboxActive?: boolean;
   readonly sandboxClaudeConfigDir?: (threadId: string) => string;
@@ -71,6 +78,11 @@ export interface AgentScopeShape {
   readonly sandboxOpenCode?: SandboxOpenCodeLauncher;
   /** Absolute path to the operator-pinned executable for the fixed Cursor SDK worker entrypoint. */
   readonly sandboxCursorWorker?: string;
+  /** On macOS the native monitor can only identify an agent tree by its live root PID. */
+  readonly processes?: {
+    readonly roots: ReadonlyMap<number, AgentProcess>;
+    readonly register: (pid: number, agent: string, threadId?: string) => () => void;
+  };
   readonly wrap: (input: AgentScopeLaunchInput) => Effect.Effect<AgentScopeCommand>;
   readonly oomKilled: (threadId: string) => Effect.Effect<boolean>;
   /**
@@ -84,6 +96,8 @@ export interface AgentScopeShape {
    * Elsewhere the scope already holds the agent.
    */
   readonly hold: (unit: string, pid: number) => Effect.Effect<void>;
+  /** Windows only: the processes in the unit's job, including workers whose shell has exited. */
+  readonly windowsJobPids?: (unit: string) => ReadonlyArray<number>;
   /**
    * SIGKILLs every process in the thread's own scope, which works even while
    * the kernel throttles them. Shared scopes serve other threads and are never
@@ -103,6 +117,21 @@ export interface AgentScopeShape {
   readonly clear: (threadId: string) => Effect.Effect<void>;
   /** Deletes an isolated environment after a durable thread deletion. */
   readonly deleteThreadSandbox?: (threadId: string) => Effect.Effect<void, Error>;
+}
+
+export function trackAgentProcess(
+  { processes }: AgentScopeShape,
+  scope: Scope.Scope,
+  pid: number,
+  agent: string,
+  threadId?: string,
+) {
+  if (!processes) return Effect.void;
+  return Effect.uninterruptible(
+    Effect.sync(() => processes.register(pid, agent, threadId)).pipe(
+      Effect.flatMap((unregister) => Scope.addFinalizer(scope, Effect.sync(unregister))),
+    ),
+  );
 }
 
 export interface AgentControlGroups {

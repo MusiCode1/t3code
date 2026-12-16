@@ -1,10 +1,10 @@
-import { msg } from "gt-react-native";
+import { getMessages, msg } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { m } from "../../i18n/messages";
 import type { GatewayAuth } from "./GatewayAuth";
 
-export function approveGatewayCode(provider: GatewayAuth, code: string): Promise<boolean> {
+export async function approveGatewayCode(provider: GatewayAuth, code: string): Promise<boolean> {
+  const m = await getMessages();
   return new Promise((resolve) => {
     Dialog.alert(
       m(provider.messages.title),

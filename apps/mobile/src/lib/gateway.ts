@@ -1,8 +1,7 @@
 import type { File as ExpoFile } from "expo-file-system";
-import { msg } from "gt-react-native";
+import { getMessages, msg } from "gt-react-native";
 import * as Layer from "effect/Layer";
 
-import { m } from "../i18n/messages";
 import { accessHandoffNative } from "../connection/accessHandoffNative";
 import { createCloudflareAccess } from "../connection/gateway/cloudflareAccess";
 import { createGatewayFetch } from "../connection/gateway/fetch";
@@ -23,7 +22,7 @@ export async function downloadEnvironmentFile(url: string, file: ExpoFile, signa
   }
   const response = await gatewayFetch(url, { signal });
   if (!response.ok || response.body === null) {
-    throw new Error(m(msg("The file could not be downloaded.")));
+    throw new Error((await getMessages())(msg("The file could not be downloaded.")));
   }
   await response.body.pipeTo(file.writableStream(), { signal });
 }

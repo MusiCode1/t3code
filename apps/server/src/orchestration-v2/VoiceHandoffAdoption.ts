@@ -39,11 +39,11 @@ export interface Input {
   readonly callId: string;
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly modelSelection: ModelSelection;
-  readonly session: ProviderAdapter.ProviderAdapterV2SessionRuntime;
-  readonly handoff: ProviderAdapter.ProviderAdapterV2VoiceHandoff;
+  readonly session: ProviderAdapter.ProviderAdapterSessionRuntime;
+  readonly handoff: ProviderAdapter.ProviderAdapterVoiceHandoff;
   readonly transcript?: ProviderAdapter.VoiceTranscriptIdentity;
   readonly isCurrent: () => boolean;
-  readonly matchesPolicy: (policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy) => boolean;
+  readonly matchesPolicy: (policy: ProviderAdapter.ProviderAdapterRuntimePolicy) => boolean;
 }
 
 export const make = Effect.gen(function* () {

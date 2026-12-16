@@ -357,6 +357,10 @@ export function useSidebarThreads(input: {
       ...section,
       ...shelves,
       olderSettledShelf,
+      // A failed page only blocks Show more while the shelf lists fewer rows than it shows.
+      olderSettledFailed:
+        olderSettledShelf.failed &&
+        shelves.listedSettledThreads.length < olderSettledShelf.visibleCount,
       pinnedThreads,
       activeThreads,
       visibleActiveThreads,

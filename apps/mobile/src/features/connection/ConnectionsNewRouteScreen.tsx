@@ -38,6 +38,8 @@ import {
 import { linkedEnvironmentPrefillAtom } from "./linkedEnvironmentPrefill";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
 
+import { openAccount } from "../layout/account-presentation";
+
 type ConnectionsNewRouteParams = {
   readonly mode?: string;
   readonly pairingUrl?: string;
@@ -242,7 +244,7 @@ function PairingForm({
         tone="primary"
         label={gt`Sign in to ${{ product: "T3 Connect" }}`}
         disabled={account === "loading"}
-        onPress={() => navigation.navigate("SettingsAuth")}
+        onPress={openAccount}
       />
       <Text className="px-2 text-center text-sm leading-normal text-foreground-muted">
         {gt`Connect to all your computers automatically.`}

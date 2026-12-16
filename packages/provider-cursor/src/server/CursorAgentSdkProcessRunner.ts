@@ -1,6 +1,7 @@
 import type { AgentMessage, InteractionUpdate, RunResult, SteerAckOutcome } from "@cursor/sdk";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import {
+  trackAgentProcess,
   AgentScope,
   SandboxProviderLaunchError,
   wrapProviderAgent,
@@ -237,6 +238,7 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
         Effect.mapError((cause) => toRunnerError("worker.spawn", cause)),
       );
 
+      yield* trackAgentProcess(agentScope, workerScope, handle.pid, "cursor");
       if (launch.registerProcess !== undefined) {
         const unregister = yield* Effect.try({
           try: () => launch.registerProcess!(handle.pid),

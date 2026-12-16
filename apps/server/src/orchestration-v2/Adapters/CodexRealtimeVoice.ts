@@ -18,7 +18,7 @@ interface PendingCall {
   readonly answer: Deferred.Deferred<string>;
   readonly terminal: Deferred.Deferred<"closed" | "error">;
   readonly closed: Deferred.Deferred<void>;
-  readonly input?: Parameters<ProviderAdapter.ProviderAdapterV2RealtimeVoice["start"]>[0];
+  readonly input?: Parameters<ProviderAdapter.ProviderAdapterRealtimeVoice["start"]>[0];
   stopping?: Deferred.Deferred<void>;
   answerSdp?: string;
   nextTranscriptSequence: number;
@@ -256,10 +256,10 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
   const start = Effect.fn("CodexRealtimeVoice.start")(function* (
     threadId: string,
     offer: string,
-    input?: Parameters<ProviderAdapter.ProviderAdapterV2RealtimeVoice["start"]>[0],
+    input?: Parameters<ProviderAdapter.ProviderAdapterRealtimeVoice["start"]>[0],
   ): Effect.fn.Return<
-    ProviderAdapter.ProviderAdapterV2RealtimeVoiceCall,
-    ProviderAdapter.ProviderAdapterV2Error,
+    ProviderAdapter.ProviderAdapterRealtimeVoiceCall,
+    ProviderAdapter.ProviderAdapterError,
     Scope.Scope
   > {
     const call: PendingCall = {

@@ -9,8 +9,9 @@ import {
   ServerProviderUsageWindow,
   UsageProviderKind,
 } from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
+
 import type { UiDirection } from "@t3tools/client-runtime/i18n";
+import { useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { resetCreditFailureText } from "@t3tools/client-runtime/state/usage";
 import {
@@ -323,6 +324,7 @@ export function useResetCredit(environmentId: EnvironmentId) {
 /** Require confirmation because redemption spends credits. Mount outside popovers, which stack above
  * dialogs and unmount on close. */
 export function ResetCreditDialog({
+  accountLabel,
   open,
   onOpenChange,
   choice,
@@ -331,6 +333,7 @@ export function ResetCreditDialog({
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  readonly accountLabel?: string | undefined;
   readonly choice: ResetCreditChoice | null;
   readonly onConfirm: () => void;
   readonly disabled?: boolean;
@@ -342,7 +345,12 @@ export function ResetCreditDialog({
           <AlertDialogTitle>
             <T>Use a reset credit?</T>
           </AlertDialogTitle>
-          <AlertDialogDescription>{choice?.confirmDescription}</AlertDialogDescription>
+          <AlertDialogDescription>
+            {accountLabel && (
+              <bdi className="mb-1 block font-medium text-foreground">{accountLabel}</bdi>
+            )}
+            {choice?.confirmDescription}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="outline" />}>

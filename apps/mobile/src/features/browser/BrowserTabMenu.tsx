@@ -21,7 +21,6 @@ import { msg, useGT, useMessages } from "gt-react-native";
 
 import { ControlPill } from "../../components/ui/ControlPill";
 import { Menu } from "../../components/ui/Menu";
-import { m } from "../../i18n/messages";
 import { useEnvironmentPreviewTunnelOff, useEnvironmentServerConfig } from "../../state/entities";
 import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -179,7 +178,8 @@ export function BrowserTabMenu({
 
   const run = async (change: Omit<PreviewAdjustInput, "threadId" | "tabId">) => {
     const result = await adjust({ environmentId, input: { ...target, ...change } });
-    if (result._tag === "Failure") Dialog.alert(m(msg("Could not change this browser tab")));
+    if (result._tag === "Failure")
+      Dialog.alert(resolveMessage(msg("Could not change this browser tab")));
   };
 
   const openTab = async (choice: { profileId: string } | { remoteTabRef: string }) => {
@@ -189,21 +189,22 @@ export function BrowserTabMenu({
       input: { threadId: target.threadId, runtime: "server", ...choice },
     });
     if (result._tag === "Success") onSelectTab(result.value.tabId);
-    else Dialog.alert(m(msg("Could not open tab")));
+    else Dialog.alert(resolveMessage(msg("Could not open tab")));
   };
   const onAction = (id: string) => {
     if (id === "default" || id === "incognito") return void openTab({ profileId: id });
     if (id === "attach") {
       void remoteTabs({ environmentId, input: { threadId: target.threadId } }).then((result) => {
-        if (result._tag === "Failure") Dialog.alert(m(msg("Could not load tabs")));
-        else if (!result.value.length) Dialog.alert(m(msg("No available tabs")));
+        if (result._tag === "Failure") Dialog.alert(resolveMessage(msg("Could not load tabs")));
+        else if (!result.value.length) Dialog.alert(resolveMessage(msg("No available tabs")));
         else setAvailable(result.value);
       });
       return;
     }
     if (id === "close") {
       void close({ environmentId, input: target }).then((result) => {
-        if (result._tag === "Failure") Dialog.alert(m(msg("Could not close this browser tab")));
+        if (result._tag === "Failure")
+          Dialog.alert(resolveMessage(msg("Could not close this browser tab")));
       });
       return;
     }
@@ -228,7 +229,8 @@ export function BrowserTabMenu({
       if (!option) return;
       void resize({ environmentId, input: { ...target, viewport: option.setting } }).then(
         (result) => {
-          if (result._tag === "Failure") Dialog.alert(m(msg("Could not change the viewport")));
+          if (result._tag === "Failure")
+            Dialog.alert(resolveMessage(msg("Could not change the viewport")));
         },
       );
     }
