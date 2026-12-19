@@ -1,3 +1,8 @@
+// fork(mobile-groups) preferences-import
+import {
+  readThreadGroupingPreferences,
+  type ThreadGroupingPreferences,
+} from "./thread-grouping-preferences";
 import { resolveInterfaceLanguage } from "@t3tools/client-runtime/i18n";
 import { ThreadSwipePreferences } from "@t3tools/client-runtime/state/thread-list";
 import {
@@ -77,18 +82,6 @@ const ThreadListFilters = Schema.Struct({
 });
 export type ThreadListFilters = typeof ThreadListFilters.Type;
 
-const isThreadListActiveCollapsedScopes = Schema.is(Schema.Array(Schema.NullOr(EnvironmentId)));
-
-const ThreadListEnvironmentGrouping = Schema.Struct({
-  order: Schema.optional(Schema.Array(EnvironmentId)),
-  collapsed: Schema.optional(Schema.Array(EnvironmentId)),
-  workingExpanded: Schema.optional(Schema.Array(EnvironmentId)),
-  snoozedExpanded: Schema.optional(Schema.Array(EnvironmentId)),
-  settledExpanded: Schema.optional(Schema.Array(EnvironmentId)),
-});
-export type ThreadListEnvironmentGrouping = typeof ThreadListEnvironmentGrouping.Type;
-const isThreadListEnvironmentGrouping = Schema.is(ThreadListEnvironmentGrouping);
-
 const PullRequestListPreferences = Schema.Struct({
   environmentId: Schema.NullOr(Schema.String),
   controls: Schema.Record(Schema.String, PullRequestListControls),
@@ -151,7 +144,8 @@ const ThreadProject = Schema.Struct({
 });
 const isThreadProject = Schema.is(ThreadProject);
 
-export interface Preferences {
+// fork(mobile-groups) preferences-type
+export interface Preferences extends ThreadGroupingPreferences {
   readonly interfaceLanguage?: InterfaceLanguage;
   readonly interfaceDirection?: InterfaceDirection;
   readonly readAloud?: ReadAloudSettings;
@@ -232,13 +226,10 @@ export interface Preferences {
   readonly threadListSettledShelfExpanded?: boolean;
   readonly threadListSnoozedShelfExpanded?: boolean;
   readonly threadListWorkingShelfExpanded?: boolean;
-  readonly threadListActiveCollapsedScopes?: ReadonlyArray<EnvironmentId | null>;
   readonly threadListCollapsedProjectFolders?: readonly string[];
   /** Thread groups collapsed or expanded away from how their section starts. */
   readonly threadListToggledGroups?: readonly string[];
   readonly threadListFilters?: ThreadListFilters;
-  readonly sidebarEnvironmentGroupingEnabled?: boolean;
-  readonly threadListEnvironmentGrouping?: ThreadListEnvironmentGrouping;
   readonly threadSearchHistory?: ReadonlyArray<string>;
   readonly pullRequestListFilters?: PullRequestListPreferences;
   readonly workspaceSelections?: WorkspaceSelections;
@@ -297,7 +288,8 @@ export function normalizeLanguagePatch(patch: Partial<Preferences>): Partial<Pre
 }
 
 function sanitizePreferences(parsed: Preferences): Preferences {
-  const preferences: {
+  // fork(mobile-groups) preferences-read
+  const preferences: ThreadGroupingPreferences & {
     interfaceLanguage?: InterfaceLanguage;
     interfaceDirection?: InterfaceDirection;
     readAloud?: ReadAloudSettings;
@@ -360,12 +352,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListSettledShelfExpanded?: boolean;
     threadListSnoozedShelfExpanded?: boolean;
     threadListWorkingShelfExpanded?: boolean;
-    threadListActiveCollapsedScopes?: ReadonlyArray<EnvironmentId | null>;
     threadListCollapsedProjectFolders?: readonly string[];
     threadListToggledGroups?: readonly string[];
     threadListFilters?: ThreadListFilters;
-    sidebarEnvironmentGroupingEnabled?: boolean;
-    threadListEnvironmentGrouping?: ThreadListEnvironmentGrouping;
     threadSearchHistory?: ReadonlyArray<string>;
     pullRequestListFilters?: PullRequestListPreferences;
     workspaceSelections?: WorkspaceSelections;
@@ -613,15 +602,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.threadListWorkingShelfExpanded === "boolean") {
     preferences.threadListWorkingShelfExpanded = parsed.threadListWorkingShelfExpanded;
   }
-  if (isThreadListActiveCollapsedScopes(parsed.threadListActiveCollapsedScopes)) {
-    preferences.threadListActiveCollapsedScopes = parsed.threadListActiveCollapsedScopes;
-  }
-  if (typeof parsed.sidebarEnvironmentGroupingEnabled === "boolean") {
-    preferences.sidebarEnvironmentGroupingEnabled = parsed.sidebarEnvironmentGroupingEnabled;
-  }
-  if (isThreadListEnvironmentGrouping(parsed.threadListEnvironmentGrouping)) {
-    preferences.threadListEnvironmentGrouping = parsed.threadListEnvironmentGrouping;
-  }
+  // fork(mobile-groups) preferences-apply
+  Object.assign(preferences, readThreadGroupingPreferences(parsed));
   const uniqueKeys = (keys: readonly unknown[]) => [
     ...new Set(keys.filter((key): key is string => typeof key === "string" && key.length > 0)),
   ];

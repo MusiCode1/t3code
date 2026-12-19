@@ -2,12 +2,14 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts";
 
 import type { PendingNewTask } from "../../state/pending-new-tasks-model";
-import type { GroupedThreadListRowItem } from "../threads/threadList";
+// fork(mobile-groups) shortcut-import
+import type { GroupedThreadListRowItem } from "../threads/groupedThreadRows";
 import {
   useHardwareKeyboardCommand,
   type HardwareKeyboardCommand,
 } from "./hardwareKeyboardCommands";
 
+// fork(mobile-groups) shortcut-type
 type ThreadShortcutListItem = GroupedThreadListRowItem | { readonly type: "list-show-more" };
 
 export function threadJumpIndex(command: HardwareKeyboardCommand) {

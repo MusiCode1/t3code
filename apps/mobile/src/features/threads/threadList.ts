@@ -395,6 +395,7 @@ export interface ThreadListLayout {
   };
   readonly projectFolders?: ReadonlyArray<ThreadListProjectFolder> | null;
   readonly hiddenSettledCount: number;
+  // fork(mobile-groups) section-count
   readonly nonSettledCount: number;
   /** The settled rows the shelf may list, before its visible limit. */
   readonly listedSettledThreads: ReadonlyArray<EnvironmentThreadShell>;
@@ -438,6 +439,7 @@ export interface ThreadListPendingListItem {
 export interface ThreadListWorkingShelfListItem {
   readonly type: "list-working-shelf";
   readonly key: string;
+  // fork(mobile-groups) working-scope
   readonly environmentId?: EnvironmentId;
   readonly count: number;
   readonly expanded: boolean;
@@ -451,6 +453,7 @@ type ThreadListActiveShelfListItem = Omit<ThreadListWorkingShelfListItem, "type"
 export interface ThreadListSnoozedShelfListItem {
   readonly type: "list-snoozed-shelf";
   readonly key: string;
+  // fork(mobile-groups) snoozed-scope
   readonly environmentId?: EnvironmentId;
   readonly count: number;
   readonly expanded: boolean;
@@ -461,28 +464,11 @@ export interface ThreadListSnoozedShelfListItem {
 export interface ThreadListSettledShelfListItem {
   readonly type: "list-settled-shelf";
   readonly key: string;
+  // fork(mobile-groups) settled-scope
   readonly environmentId?: EnvironmentId;
   readonly count: number;
   readonly expanded: boolean;
   readonly disabled: boolean;
-}
-
-interface ThreadListEnvironmentHeaderItem {
-  readonly type: "list-environment-header";
-  readonly key: string;
-  readonly environmentId: EnvironmentId;
-  readonly label: string;
-  readonly connected: boolean;
-  readonly expanded: boolean;
-  readonly count: number;
-}
-
-interface ThreadListShowMoreItem {
-  readonly type: "list-show-more";
-  readonly key: string;
-  readonly environmentId?: EnvironmentId;
-  readonly hiddenCount: number;
-  readonly state?: "loading" | "failed";
 }
 
 export type ThreadListRowItem =
@@ -495,11 +481,6 @@ export type ThreadListRowItem =
   | ThreadListWorkingShelfListItem
   | ThreadListSnoozedShelfListItem
   | ThreadListSettledShelfListItem;
-
-export type GroupedThreadListRowItem =
-  | ThreadListRowItem
-  | ThreadListEnvironmentHeaderItem
-  | ThreadListShowMoreItem;
 
 export function isThreadListRowItem(value: { readonly type: string }): value is ThreadListRowItem {
   return (
@@ -549,25 +530,11 @@ export function partitionWorkingShelf(
 
 /** Compare rebuilt items by content so minute ticks and partition runs do not re-render every mounted row. */
 export function threadListRowsAreEqual(
-  previous: GroupedThreadListRowItem,
-  item: GroupedThreadListRowItem,
+  previous: ThreadListRowItem,
+  item: ThreadListRowItem,
 ): boolean {
   if (previous.key !== item.key) return false;
   switch (item.type) {
-    case "list-environment-header":
-      return (
-        previous.type === item.type &&
-        previous.expanded === item.expanded &&
-        previous.connected === item.connected &&
-        previous.label === item.label &&
-        previous.count === item.count
-      );
-    case "list-show-more":
-      return (
-        previous.type === item.type &&
-        previous.hiddenCount === item.hiddenCount &&
-        previous.state === item.state
-      );
     case "list-thread":
       return (
         previous.type === "list-thread" &&
@@ -898,6 +865,7 @@ export function buildThreadListItems(input: {
     sortSettled: sortSettledThreadsReusingLast,
   });
 
+  // fork(mobile-groups) count-threads
   const nonSettledCount =
     partition.pinnedThreads.length +
     partition.activeThreads.length +
@@ -947,6 +915,7 @@ export function buildThreadListItems(input: {
         isLast: index === results.length - 1,
       })),
       hiddenSettledCount: 0,
+      // fork(mobile-groups) search-count
       nonSettledCount,
       listedSettledThreads: [],
       workingCount: 0,
@@ -1087,6 +1056,7 @@ export function buildThreadListItems(input: {
     ...(activeShelf === undefined ? {} : { activeShelf }),
     projectFolders: builtFolders?.folders ?? null,
     hiddenSettledCount: shelves.hiddenSettledCount,
+    // fork(mobile-groups) layout-count
     nonSettledCount,
     listedSettledThreads: shelves.listedSettledThreads,
     workingCount: shelves.workingCount,

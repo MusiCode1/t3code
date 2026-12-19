@@ -103,6 +103,7 @@ import {
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
 } from "./workspace/WorkspaceTabsContext";
+// fork(mobile-groups) workspace-import
 import { buildHomeProjectFilterModel } from "../home/homeThreadList";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { homeListFilterEnvironments } from "../home/home-list-filter-menu";
@@ -647,6 +648,7 @@ function AdaptiveWorkspaceLayoutContent(
     const listFilters = saved?.threadListFilters;
     const environments = appAtomRegistry.get(workspaceConnections.environmentsAtom);
     const listEnvironmentId = newTaskListEnvironmentId(listFilters?.environmentId, environments);
+    // fork(mobile-groups) workspace-filter
     const filteredScope = buildHomeProjectFilterModel({
       projects,
       threads: [],
