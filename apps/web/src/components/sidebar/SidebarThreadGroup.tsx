@@ -123,6 +123,7 @@ function resolveHeadingStatus(
 }
 
 /** The group of a heading's row id. Undefined for a thread row. */
+// fork(sidebar) heading-group-id
 export const outlineGroupId = (rowId: string) => /^group:[a-z]+:(?:[^:]+:)?(.+)$/.exec(rowId)?.[1];
 /** The section a heading's row id lists in. */
 export const outlineSection = (rowId: string) => /^group:([a-z]+):/.exec(rowId)?.[1];
@@ -131,9 +132,9 @@ export const outlineSection = (rowId: string) => /^group:([a-z]+):/.exec(rowId)?
 const startsCollapsed = (section: SidebarSection) => section === "snoozed" || section === "settled";
 
 // A saved key is a group toggled away from how its section starts. Pinned and Active cannot
-// list the same group together, so sharing the bare group id preserves the state across
-// pin/unpin and keeps existing saved entries working. Parked shelves keep section-scoped keys
-// so toggling there never collapses or expands the same group above the viewport.
+// never list a group together, so its bare id survives pin/unpin and matches saved entries.
+// Parked shelves use section-scoped keys to avoid toggling the group above the viewport.
+// fork(sidebar) collapse-key
 function collapseKey(section: SidebarSection, groupId: string, environmentId?: string) {
   const scopedId =
     environmentId === undefined ? groupId : `${encodeURIComponent(environmentId)}:${groupId}`;
@@ -147,6 +148,7 @@ function sidebarOutlines(
   activeKey: string | null,
   settledThreads: readonly Thread[],
   loadedThreads: readonly Thread[],
+  // fork(sidebar) outline-scope
   scopedByEnvironment: boolean,
 ) {
   const result = new Map<string, Outline>();
@@ -160,6 +162,7 @@ function sidebarOutlines(
   for (const [section, threads] of sections) {
     for (const [groupId, members] of threadGroups(threads)) {
       const keys = members.map((t) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id)));
+      // fork(sidebar) heading-id
       const environment = scopedByEnvironment ? members[0]?.environmentId : undefined;
       const id = `group:${section}:${environment === undefined ? "" : `${encodeURIComponent(environment)}:`}${groupId}`;
       const group = members[0]!.group!;
@@ -172,6 +175,7 @@ function sidebarOutlines(
         partial:
           section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
         active: activeKey !== null && keys.includes(activeKey),
+        // fork(sidebar) collapsed-group
         collapsed:
           toggled.has(collapseKey(section, groupId, environment)) !== startsCollapsed(section),
         sharedWakeAt:
@@ -198,6 +202,7 @@ const NO_COLLAPSED_GROUPS: ReadonlyArray<string> = [];
 export function useSidebarOutlines(input: {
   readonly sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[]]>;
   readonly routeKey: string | null;
+  // fork(sidebar) outline-options
   readonly scopedByEnvironment?: boolean;
   /** Every loaded settled thread, to tell a group the Settled page shows in part. */
   readonly settledThreads: readonly Thread[];
@@ -210,6 +215,7 @@ export function useSidebarOutlines(input: {
     NO_COLLAPSED_GROUPS,
     CollapsedGroupIds,
   );
+  // fork(sidebar) toggle-scope
   const toggleGroup = (section: SidebarSection, groupId: string, environmentId?: string) => {
     const key = collapseKey(section, groupId, environmentId);
     // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
@@ -225,6 +231,7 @@ export function useSidebarOutlines(input: {
     routeKey,
     input.settledThreads,
     input.loadedThreads,
+    // fork(sidebar) scope-outlines
     input.scopedByEnvironment === true,
   );
   return {
@@ -238,6 +245,7 @@ export function useSidebarOutlines(input: {
 
 export function SidebarThreadGroup(props: {
   outline: Outline;
+  // fork(sidebar) heading-parent-prop
   navigationParent?: string | undefined;
   canEdit: boolean;
   canSettle: boolean;
@@ -355,6 +363,7 @@ export function SidebarThreadGroup(props: {
         type="button"
         data-sidebar-row={id}
         data-sidebar-parent={
+          // fork(sidebar) heading-parent
           props.navigationParent ??
           (section === "active" || section === "pinned" ? undefined : `shelf:${section}`)
         }

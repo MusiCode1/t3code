@@ -1,10 +1,9 @@
+// fork(sidebar) order-imports
+import { canDropInEnvironment, timeOrderedActiveDrop } from "./sidebar/sidebarDropOrder";
+// fork(sidebar) scoped-key
 import { environmentScopedKey } from "@t3tools/client-runtime/state/environment-grouping";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
-import {
-  parseScopedThreadKey,
-  scopeThreadRef,
-  scopedThreadKey,
-} from "@t3tools/client-runtime/environment";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   resolveThreadConnectionStatus,
   resolveThreadWorkingStartedAt,
@@ -220,6 +219,7 @@ const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 
 export type SidebarListMarker =
   | "pinned-header"
+  // fork(sidebar) active-marker
   | "active-header"
   | "active-placeholder"
   | "settled-placeholder"
@@ -228,6 +228,7 @@ export type SidebarListMarker =
   | "snoozed-header"
   | "settled-header";
 
+// fork(sidebar) marker-id
 export function sidebarMarkerId(marker: SidebarListMarker, environmentId?: EnvironmentId): string {
   const id = `${SIDEBAR_MARKER_PREFIX}${marker}`;
   return environmentId === undefined ? id : environmentScopedKey(environmentId, id);
@@ -254,10 +255,12 @@ export type SidebarListItem =
   | {
       readonly kind: "marker";
       readonly marker: SidebarListMarker;
+      // fork(sidebar) marker-environment
       readonly environmentId?: EnvironmentId;
     };
 
 export function sidebarListItemId(item: SidebarListItem): string {
+  // fork(sidebar) item-id
   return item.kind === "marker" ? sidebarMarkerId(item.marker, item.environmentId) : item.key;
 }
 
@@ -452,33 +455,8 @@ export function resolveSidebarDropTarget(
   };
 }
 
-// A project filter hides rows from the drop slots, but their persisted order remains meaningful.
-export function insertSidebarDropIntoFullOrder(
-  fullOrder: readonly string[],
-  visibleOrder: readonly string[],
-  movedKey: string,
-): readonly string[] {
-  const movedIndex = visibleOrder.indexOf(movedKey);
-  if (movedIndex === -1) return fullOrder;
-  const visible = new Set(visibleOrder);
-  const previousVisible = fullOrder.filter((key) => visible.has(key));
-  if (
-    previousVisible.length === visibleOrder.length &&
-    previousVisible.every((key, index) => key === visibleOrder[index])
-  )
-    return fullOrder;
-  const order = fullOrder.filter((key) => key !== movedKey);
-  const next = visibleOrder[movedIndex + 1];
-  const previous = visibleOrder[movedIndex - 1];
-  const index =
-    next === undefined
-      ? previous === undefined
-        ? order.length
-        : order.indexOf(previous) + 1
-      : order.indexOf(next);
-  order.splice(index < 0 ? order.length : index, 0, movedKey);
-  return order;
-}
+// fork(sidebar) filtered-order
+export { insertSidebarDropIntoFullOrder } from "./sidebar/sidebarDropOrder";
 
 type SidebarThreadDropPlan =
   | { readonly kind: "none" }
@@ -495,6 +473,7 @@ type SidebarThreadDropPlan =
     }
   | {
       readonly kind: "move-active";
+      // fork(sidebar) implicit-order
       readonly order: readonly string[] | null;
       readonly assignments: ReadonlyArray<{ readonly id: string; readonly orderKey: string }>;
       readonly unpin: boolean;
@@ -616,6 +595,7 @@ export function planSidebarThreadDrop(input: {
   readonly activePinned?: boolean;
   readonly activeSettled?: boolean;
   readonly supportsSettlement?: boolean;
+  // fork(sidebar) drop-group
   readonly target: Pick<
     SidebarDropTarget,
     "section" | "pinnedOrder" | "activeOrder" | "bounds" | "heir" | "above" | "stays"
@@ -626,6 +606,7 @@ export function planSidebarThreadDrop(input: {
   readonly reorderableKeys: ReadonlySet<string>;
   readonly activeOrder: readonly string[];
   readonly activeKeysById: ReadonlyMap<string, string | null | undefined>;
+  // fork(sidebar) order-options
   readonly activeTimeOrdered?: boolean;
   readonly environmentId?: EnvironmentId;
 }): SidebarThreadDropPlan {
@@ -644,20 +625,8 @@ export function planSidebarThreadDrop(input: {
   // An unpinned member of a pinned group has a section other than its row's. Without this, a
   // drop back on its own place would pin it.
   if (activeSection === "working" || target.stays) return { kind: "none" };
-  if (!writable.has(activeKey)) return { kind: "none" };
-  if (input.environmentId !== undefined) {
-    const environmentId = input.environmentId;
-    if (
-      [
-        activeKey,
-        ...target.pinnedOrder,
-        ...target.activeOrder,
-        ...pinnedOrder,
-        ...activeOrder,
-      ].some((key) => parseScopedThreadKey(key)?.environmentId !== environmentId)
-    )
-      return { kind: "none" };
-  }
+  // fork(sidebar) drop-permission
+  if (!canDropInEnvironment(input)) return { kind: "none" };
   if (input.supportsSettlement === false && (target.section === "settled" || activeSettled)) {
     return { kind: "none" };
   }
@@ -766,18 +735,9 @@ export function planSidebarThreadDrop(input: {
   };
   switch (target.section) {
     case "active": {
-      if (input.activeTimeOrdered && target.group == null) {
-        return activeSection === "active"
-          ? { kind: "none" }
-          : {
-              kind: "move-active",
-              order: null,
-              assignments: [],
-              unpin: activePinned,
-              unsettle: activeSettled,
-              unsnooze: activeSection === "snoozed",
-            };
-      }
+      // fork(sidebar) active-order
+      const timed = timeOrderedActiveDrop(input);
+      if (timed) return timed;
       const order = target.activeOrder;
       if (
         activeSection === "active" &&

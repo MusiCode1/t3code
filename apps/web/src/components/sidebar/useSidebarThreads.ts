@@ -21,7 +21,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { EnvironmentId, ThreadGroup } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useState, useSyncExternalStore } from "react";
-import { ENVIRONMENT_PROJECT_SCOPE_PREFIX } from "../../hooks/useSidebarProjectGroups";
+import { ENVIRONMENT_PROJECT_SCOPE_PREFIX } from "../../sidebarProjectEnvironments";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";

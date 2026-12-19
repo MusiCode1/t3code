@@ -69,6 +69,7 @@ export interface SidebarProjectScopeMenuProps {
   readonly scopedProjectGroups: readonly SidebarProjectSnapshot[];
   readonly projectScopeKeys: readonly string[];
   readonly showProjectEnvironments: boolean;
+  // fork(sidebar) labels-prop
   readonly projectEnvironmentLabels?: ReadonlyMap<string, string>;
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly environmentMachineById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
@@ -88,6 +89,7 @@ export function SidebarProjectScopeMenu({
   scopedProjectGroups,
   projectScopeKeys,
   showProjectEnvironments,
+  // fork(sidebar) menu-labels
   projectEnvironmentLabels,
   primaryEnvironmentId,
   environmentMachineById,
@@ -140,6 +142,7 @@ export function SidebarProjectScopeMenu({
   const labelForKey = (key: string) => {
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) return gt`Add project`;
     if (key === ALL_PROJECTS_SCOPE_VALUE) return gt`All projects`;
+    // fork(sidebar) project-label
     const title = projectGroupByScopeKey.get(key)?.displayName ?? key;
     const environment = projectEnvironmentLabels?.get(key);
     if (environment === undefined) return title;
@@ -158,6 +161,7 @@ export function SidebarProjectScopeMenu({
           const project = projectGroupByScopeKey.get(key);
           return (
             project !== undefined &&
+            // fork(sidebar) project-search
             baseFilter.contains(labelForKey(key).normalize("NFC"), normalizedQuery)
           );
         });
