@@ -521,6 +521,10 @@ export interface CatalogBackend {
     raw: string,
     sshTunnelClaim?: string,
   ) => Effect.Effect<void, ConnectionTransientError>;
+  readonly forgetRemovedAccess?: (
+    previous: ConnectionCatalogDocumentType,
+    next: ConnectionCatalogDocumentType,
+  ) => Effect.Effect<void>;
   readonly quarantine?: (raw: string) => Effect.Effect<void, ConnectionTransientError>;
 }
 
@@ -532,6 +536,30 @@ function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
         try: () => bridge.getConnectionCatalog(),
         catch: (cause) => catalogError("load", cause),
       }),
+      forgetRemovedAccess: (previous, next) => {
+        const access = bridge.gatewayAccess;
+        if (access === undefined || previous.profiles === next.profiles) return Effect.void;
+        const origins = (catalog: ConnectionCatalogDocumentType) =>
+          new Set(
+            catalog.profiles.flatMap((profile) => {
+              if (profile._tag !== "BearerConnectionProfile") return [];
+              const url = URL.parse(profile.httpBaseUrl);
+              return url?.protocol === "https:" ? [url.origin] : [];
+            }),
+          );
+        const remaining = origins(next);
+        return Effect.forEach(
+          [...origins(previous)].filter((origin) => !remaining.has(origin)),
+          (origin) =>
+            Effect.tryPromise({
+              try: () => access.forget(origin),
+              catch: (cause) => catalogError("save", cause),
+            }).pipe(
+              Effect.catch(() => Effect.logWarning("Could not forget a desktop gateway session.")),
+            ),
+          { discard: true },
+        );
+      },
       write: (raw, sshTunnelClaim) =>
         Effect.tryPromise({
           try: () => bridge.setConnectionCatalog(raw, sshTunnelClaim),
@@ -624,9 +652,13 @@ export const makeCatalogStore = Effect.fn("web.connectionStorage.makeCatalogStor
     function* (transform, sshTunnelClaim) {
       yield* lock.withPermits(1)(
         Effect.gen(function* () {
-          const next = transform(yield* loadUnlocked(true));
+          const previous = yield* loadUnlocked(true);
+          const next = transform(previous);
           yield* backend.write(yield* encodeCatalog(next), sshTunnelClaim);
           yield* Ref.set(state, Option.some(next));
+          if (backend.forgetRemovedAccess !== undefined) {
+            yield* backend.forgetRemovedAccess(previous, next);
+          }
         }),
       );
     },

@@ -115,11 +115,29 @@ export function stripDesktopOriginHeaders(
 export function installMainWindowRemoteRequestHeaderPolicy(
   session: Pick<Electron.Session, "webRequest">,
   policy: MainWindowRequestHeaderPolicy,
+  gateway?: {
+    readonly ownsContents: (id: number) => boolean;
+    readonly requestHeaders: (
+      url: string,
+      headers: Record<string, string>,
+    ) => Record<string, string> | undefined;
+  },
 ): () => void {
   session.webRequest.onBeforeSendHeaders(
     { urls: REMOTE_REQUEST_URL_PATTERNS },
     (details, callback) => {
-      const requestHeaders = stripDesktopOriginHeaders(policy, details);
+      const originHeaders = stripDesktopOriginHeaders(policy, details);
+      const accessHeaders =
+        gateway !== undefined &&
+        details.webContentsId !== undefined &&
+        gateway.ownsContents(details.webContentsId) &&
+        details.resourceType !== "mainFrame" &&
+        details.resourceType !== "subFrame" &&
+        !isSubframe(details) &&
+        (details.initiatorOrigin === undefined || details.initiatorOrigin === policy.desktopOrigin)
+          ? gateway.requestHeaders(details.url, originHeaders ?? details.requestHeaders)
+          : undefined;
+      const requestHeaders = accessHeaders ?? originHeaders;
       callback(requestHeaders === undefined ? {} : { requestHeaders });
     },
   );

@@ -210,6 +210,16 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.invoke(IpcChannels.DISMISS_SNAP_SHOT_ANIMATION_CHANNEL, id),
   acknowledgeSnapShot: (id) => ipcRenderer.invoke(IpcChannels.ACKNOWLEDGE_SNAP_SHOT_CHANNEL, id),
   getConnectionCatalog: () => ipcRenderer.invoke(IpcChannels.GET_CONNECTION_CATALOG_CHANNEL),
+  gatewayAccess: {
+    status: (url) =>
+      ipcRenderer.invoke(IpcChannels.GATEWAY_ACCESS_CHANNEL, { _tag: "status", url }),
+    forget: (url) =>
+      ipcRenderer.invoke(IpcChannels.GATEWAY_ACCESS_CHANNEL, { _tag: "forget", url }),
+    begin: (url) => ipcRenderer.invoke(IpcChannels.GATEWAY_ACCESS_CHANNEL, { _tag: "begin", url }),
+    open: (id) => ipcRenderer.invoke(IpcChannels.GATEWAY_ACCESS_CHANNEL, { _tag: "open", id }),
+    finish: (id, paired) =>
+      ipcRenderer.invoke(IpcChannels.GATEWAY_ACCESS_CHANNEL, { _tag: "finish", id, paired }),
+  },
   setConnectionCatalog: (catalog, sshTunnelClaim) =>
     ipcRenderer.invoke(
       IpcChannels.SET_CONNECTION_CATALOG_CHANNEL,

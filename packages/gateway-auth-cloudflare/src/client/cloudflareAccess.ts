@@ -3,9 +3,9 @@ import type { GatewayAuth, GatewayResponse } from "@t3tools/gateway-auth-core/cl
 import { handoffPath, secureOrigin } from "@t3tools/gateway-auth-core/core";
 import { cloudflareAccessCallback as callback, cloudflareAccessId } from "../shared/definition.ts";
 import type { AccessHandoffPorts } from "./AccessHandoffPorts.ts";
-const tokenHeader = "cf-access-token";
+export const accessTokenHeader = "cf-access-token";
 
-function expiry(token: string): number {
+export function accessTokenExpiry(token: string): number {
   try {
     const value = token.split(".")[1];
     if (!value) return 0;
@@ -89,10 +89,10 @@ export function createCloudflareAccess<Message>(
     platform: AccessHandoffPorts,
   ): Promise<void> {
     configured.set(origin, token);
-    platform.setTransportToken(origin, token, token ? expiry(token) : 0);
+    platform.setTransportToken(origin, token, token ? accessTokenExpiry(token) : 0);
     if (token) await platform.store(key, token);
     else await platform.remove(key);
-    await platform.setWebViewCookie(origin, token, token ? expiry(token) : 0);
+    await platform.setWebViewCookie(origin, token, token ? accessTokenExpiry(token) : 0);
   }
 
   async function getAccessToken(url: string): Promise<string | null> {
@@ -102,7 +102,7 @@ export function createCloudflareAccess<Message>(
       const token = await native.load(await storageKey(origin, native));
       if (!configured.has(origin)) {
         configured.set(origin, token);
-        const expiresAt = token ? expiry(token) : 0;
+        const expiresAt = token ? accessTokenExpiry(token) : 0;
         native.setTransportToken(origin, token, expiresAt);
         if (token) {
           // Stream WebViews also wait for an explicit cookie sync before their first socket.
@@ -111,13 +111,13 @@ export function createCloudflareAccess<Message>(
       }
     }
     const token = configured.get(origin);
-    return token && expiry(token) > Date.now() ? token : null;
+    return token && accessTokenExpiry(token) > Date.now() ? token : null;
   }
 
   function cachedAccessHeaders(url: string): Record<string, string> {
     const origin = secureOrigin(url);
     const token = origin && configured.get(origin);
-    return token && expiry(token) > Date.now() ? { [tokenHeader]: token } : {};
+    return token && accessTokenExpiry(token) > Date.now() ? { [accessTokenHeader]: token } : {};
   }
 
   async function hasAccessSession(url: string): Promise<boolean> {
@@ -132,7 +132,7 @@ export function createCloudflareAccess<Message>(
     if (!origin) return null;
     await getAccessToken(origin);
     const token = configured.get(origin);
-    return token ? expiry(token) : null;
+    return token ? accessTokenExpiry(token) : null;
   }
 
   async function syncAccessCookie(url: string): Promise<boolean> {
@@ -140,7 +140,7 @@ export function createCloudflareAccess<Message>(
     if (!origin || !native) return false;
     const token = await getAccessToken(origin);
     if (!configured.get(origin)) return false;
-    await native.setWebViewCookie(origin, token, token ? expiry(token) : 0);
+    await native.setWebViewCookie(origin, token, token ? accessTokenExpiry(token) : 0);
     return true;
   }
 
@@ -168,7 +168,7 @@ export function createCloudflareAccess<Message>(
         !pairingCredential ||
         typeof accessToken !== "string" ||
         !/^[\w.-]+$/.test(accessToken) ||
-        expiry(accessToken) <= Date.now()
+        accessTokenExpiry(accessToken) <= Date.now()
       )
         throw new Error("Invalid Access credentials");
       await getAccessToken(origin);
@@ -180,8 +180,8 @@ export function createCloudflareAccess<Message>(
       configured.set(origin, accessToken);
       let committed = false;
       try {
-        native.setTransportToken(origin, accessToken, expiry(accessToken));
-        await native.setWebViewCookie(origin, accessToken, expiry(accessToken));
+        native.setTransportToken(origin, accessToken, accessTokenExpiry(accessToken));
+        await native.setWebViewCookie(origin, accessToken, accessTokenExpiry(accessToken));
         if (attempt.forgotten) return null;
         const paired = await pair(origin, pairingCredential);
         if (paired === null) return null;

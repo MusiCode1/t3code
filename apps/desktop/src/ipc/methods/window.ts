@@ -1,3 +1,5 @@
+// fork(gateway-auth): Add origin-scoped credentials to main-process media reads.
+import { fetchAccessMedia } from "@t3tools/gateway-auth-electron/access";
 import {
   ContextMenuItemSchema,
   ContextMenuSource,
@@ -478,7 +480,7 @@ export const readMedia = DesktopIpc.makeIpcMethod({
       try: async () => {
         // Like an <img>, send the session's cookies.
         const abort = new AbortController();
-        const response = await session.fetch(url, {
+        const response = await fetchAccessMedia(session, url, {
           credentials: "include",
           signal: abort.signal,
         });

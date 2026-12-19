@@ -2059,6 +2059,12 @@ importers:
       electron:
         specifier: 44.12.2
         version: 44.12.2(supports-color@8.1.1)
+      '@t3tools/gateway-auth-cloudflare':
+        specifier: workspace:*
+        version: link:../gateway-auth-cloudflare
+      '@t3tools/gateway-auth-core':
+        specifier: workspace:*
+        version: link:../gateway-auth-core
     devDependencies:
       '@types/node':
         specifier: 24.12.4
