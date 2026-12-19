@@ -1,1 +1,4 @@
-{"platforms":["android"],"android":{"modules":["expo.modules.t3voiceoverlay.T3VoiceOverlayModule"]}}
+{
+  "platforms": ["android"],
+  "android": { "modules": ["expo.modules.t3voiceoverlay.T3VoiceOverlayModule"] }
+}
