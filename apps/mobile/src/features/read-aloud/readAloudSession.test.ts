@@ -611,6 +611,52 @@ describe("read-aloud session causal path", () => {
     },
   );
 
+  it("keeps the active boundary and Pause across two push-to-talk recordings", async () => {
+    const h = fixture();
+    await h.begin();
+    h.session.pause();
+    for (let index = 0; index < 2; index++) {
+      expect(await h.session.suspendForRecording()).toBe(true);
+      expect(h.session.getSnapshot().controller.kind).toBe("active");
+      await h.session.resumeAfterRecording();
+    }
+    h.apply("live", 11, [runFact(h.thread), item(h.thread)]);
+    await flush();
+    h.synth.resolve(mp3);
+    await flush();
+    expect(h.session.getSnapshot().playback?.requested).toBe(false);
+    expect(h.events.filter((event) => event === "acquire")).toHaveLength(3);
+    expect(h.events.filter((event) => event === "marker")).toHaveLength(1);
+    expect(h.events.slice(-4)).toEqual(["write", "add", "select", "pause"]);
+    h.close();
+  });
+
+  it("ignores a late completion and new items from a stopped reply", async () => {
+    const h = fixture();
+    await h.begin();
+    h.apply("live", 11, [runFact(h.thread), item(h.thread)]);
+    await flush();
+    h.session.stopCurrent();
+    h.synth.resolve(mp3);
+    await flush();
+    const later = item(h.thread);
+    if (later.type !== "turn-item.updated") throw new Error("Expected an item");
+    if (later.row.item.type !== "assistant_message")
+      throw new Error("Expected an assistant message");
+    const id = TurnItemId.make("later-item");
+    h.apply("live", 12, [
+      {
+        ...later,
+        row: { ...later.row, sourceItemId: id, item: { ...later.row.item, id } },
+      },
+    ]);
+    await flush();
+    expect(h.events).not.toContain("write");
+    expect(h.events.filter((event) => event === "synthesize")).toHaveLength(1);
+    expect(h.session.getSnapshot().controller.kind).toBe("active");
+    h.close();
+  });
+
   it("recording preemption aborts the generation without old cleanup changing the new owner", async () => {
     const h = fixture();
     await h.begin();

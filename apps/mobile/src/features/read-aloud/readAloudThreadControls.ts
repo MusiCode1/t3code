@@ -2,8 +2,10 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import type { ReadAloudSessionState } from "./readAloudSession";
 
-type Action = "toggle" | "play" | "pause" | "previous" | "next";
+type Action = "toggle" | "disable" | "stopCurrent" | "play" | "pause" | "previous" | "next";
 type SessionControls = Record<Action, () => void> & {
+  suspendForRecording(): Promise<boolean>;
+  resumeAfterRecording(): Promise<void>;
   getSnapshot(): ReadAloudSessionState;
 };
 
@@ -11,15 +13,13 @@ type ControlsSnapshot = {
   readonly ref: ScopedThreadRef;
   readonly state: ReadAloudSessionState;
   invoke(action: Action): void;
+  suspendForRecording(): Promise<boolean>;
+  resumeAfterRecording(): Promise<void>;
 };
 
 export function readAloudEnabled(state: ReadAloudSessionState) {
   const { kind } = state.controller;
   return kind === "starting" || kind === "pending" || kind === "active";
-}
-
-export function sameReadAloudThread(a: ScopedThreadRef, b: ScopedThreadRef) {
-  return a.environmentId === b.environmentId && a.threadId === b.threadId;
 }
 
 export type ReadAloudThreadControls = ReturnType<typeof createReadAloudThreadControls>;
@@ -62,9 +62,22 @@ export function createReadAloudThreadControls() {
           invoke(action) {
             // An action can outlive its render, including an off/on cycle on the same thread.
             if (owner !== token || snapshot !== view || !isFocused()) return;
-            if (!(action === "toggle" && readAloudEnabled(state)) && !canOperate()) return;
+            if (
+              action !== "disable" &&
+              !(action === "toggle" && readAloudEnabled(state)) &&
+              !canOperate()
+            )
+              return;
             session[action]();
           },
+          suspendForRecording: () =>
+            owner === token && isFocused() && canOperate()
+              ? session.suspendForRecording()
+              : Promise.resolve(false),
+          resumeAfterRecording: () =>
+            owner === token && isFocused() && canOperate()
+              ? session.resumeAfterRecording()
+              : Promise.resolve(),
         };
         publish(view);
       };

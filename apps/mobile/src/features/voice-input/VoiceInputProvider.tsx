@@ -1,7 +1,12 @@
 import { useMessages } from "gt-react-native";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
-import { AudioModule, RecordingPresets, type RecordingStatus } from "expo-audio";
+import {
+  AudioModule,
+  getRecordingPermissionsAsync,
+  RecordingPresets,
+  type RecordingStatus,
+} from "expo-audio";
 import { File } from "expo-file-system";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useCallback, useSyncExternalStore } from "react";
@@ -126,17 +131,26 @@ export const voiceInputAtom = Atom.make((get) => {
   let audioToken: ReturnType<typeof acquireAudioSession> | null = null;
   let recordingMicrophoneOrder: ReadonlyArray<MicrophoneEntry> | null = null;
   const permission = createVoiceRecordingPermission(() => {
-    void session.controller.appMovedToBackground();
+    // fork(voice-controls)
+    if (!session.allowsBackground()) void session.controller.appMovedToBackground();
   });
   const recorder = createLazyVoiceRecorder({
-    getDestination: () =>
-      session.getSnapshot().rawAudio || registry.get(voiceRouteAtom) !== null
-        ? "environment"
-        : "local",
-    create: (destination) =>
-      destination === "local"
-        ? createVoiceRecorder(VOICE_RECORDING_OPTIONS)
-        : new AudioModule.AudioRecorder(VOICE_RECORDING_OPTIONS),
+    getDestination: () => {
+      if (!session.getSnapshot().rawAudio && registry.get(voiceRouteAtom) === null) return "local";
+      // fork(voice-controls)
+      return session.supportsOverlayRecording() ? "overlay-environment" : "environment";
+    },
+    create: (destination) => {
+      if (destination === "local") return createVoiceRecorder(VOICE_RECORDING_OPTIONS);
+      const recorder = new AudioModule.AudioRecorder(VOICE_RECORDING_OPTIONS);
+      if (destination === "overlay-environment") {
+        const overlayRecorder = recorder as typeof recorder & {
+          setVoiceOverlayEligible?(eligible: boolean): void;
+        };
+        overlayRecorder.setVoiceOverlayEligible?.(true);
+      }
+      return recorder;
+    },
     onStatus: (status: RecordingStatus) => {
       session.controller.handleRecorderStatus({
         isFinished: status.isFinished,
@@ -169,7 +183,9 @@ export const voiceInputAtom = Atom.make((get) => {
       const transcriber = registry.get(localVoiceTranscriberAtom);
       return transcriber === "checking" ? null : transcriber;
     },
-    requestPermission: permission.requestPermission,
+    // fork(voice-controls)
+    requestPermission: () =>
+      session.allowsBackground() ? getRecordingPermissionsAsync() : permission.requestPermission(),
     configureRecording: async () => {
       const token = acquireAudioSession("recording");
       audioToken = token;

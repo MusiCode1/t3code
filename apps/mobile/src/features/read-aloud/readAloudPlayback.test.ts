@@ -286,6 +286,26 @@ describe("read-aloud HTTP/file/native playlist", () => {
     await h.playback.dispose();
   });
 
+  it("clears pending audio and starts a later reply only if playback was requested", async () => {
+    const h = fixture();
+    for (const segment of h.segments("first", "First complete answer. Another sentence."))
+      h.accept(segment);
+    h.playback.setRequested(false);
+    const previous = h.requests[0]!;
+    h.playback.clear();
+    expect(previous.signal.aborted).toBe(true);
+    previous.resolve(mp3);
+    await h.playback.settled;
+    await flush();
+    for (const segment of h.segments("later", "A later answer.")) h.accept(segment);
+    expect(h.requests.at(-1)?.text).toBe("A later answer.");
+    h.requests.at(-1)!.resolve(mp3);
+    await flush();
+    expect(h.events.filter((event) => event.startsWith("add:"))).toEqual(["add:file://0.mp3"]);
+    expect(h.events.at(-1)).toBe("continue:false");
+    await h.playback.dispose();
+  });
+
   it("never publishes a late write after owner loss and waits for detach before deleting attached files", async () => {
     const h = fixture({ delayedWrite: true, delayedDetach: true });
     for (const segment of h.segments("item", "First complete sentence. Second complete sentence."))

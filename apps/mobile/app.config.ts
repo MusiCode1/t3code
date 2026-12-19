@@ -352,7 +352,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     // fork(voice-controls): register the Android overlay module.
-    "./plugins/withAndroidVoiceOverlay.cjs",
+    ...(isAndroidForkBuild ? ["./plugins/withAndroidVoiceOverlay.cjs"] : []),
     "expo-asset",
     [
       "expo-font",
@@ -427,8 +427,6 @@ const config: ExpoConfig = {
         },
       },
     ],
-    // fork(voice-controls)
-    "./plugins/withAndroidReadAloud.cjs",
     [
       "expo-audio",
       {

@@ -11,7 +11,7 @@ import {
   type ThreadId,
   type VoiceOperationError,
 } from "@t3tools/contracts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { MediaStream, RTCPeerConnection } from "react-native-webrtc";
 import { connectionAtomRuntime } from "../../connection/runtime";
@@ -55,6 +55,7 @@ type Phase =
   | "idle"
   | "microphone"
   | "signaling"
+  | "loading"
   | "connecting"
   | "connected"
   | "stopping"
@@ -108,8 +109,7 @@ export function useCodexRealtimeVoice(
   threadId: ThreadId,
   allowBackground?: () => boolean,
 ) {
-  const allowBackgroundRef = useRef(allowBackground);
-  allowBackgroundRef.current = allowBackground;
+  const backgroundAllowed = useEffectEvent(() => allowBackground?.() === true);
   const language = useLocale();
   const canStart = useAtomValue(startVoice.permissionAtom(environmentId));
   const options = { reportFailure: false, reportDefect: false };
@@ -177,7 +177,7 @@ export function useCodexRealtimeVoice(
   useEffect(() => {
     const stopOnBackground = AppState.addEventListener("change", (state) => {
       // fork(voice-controls): only a live native overlay lease permits background audio.
-      if (state === "background" && allowBackgroundRef.current?.() !== true) void stop();
+      if (state === "background" && !backgroundAllowed()) void stop();
     });
     return () => {
       stopOnBackground.remove();
@@ -270,6 +270,8 @@ export function useCodexRealtimeVoice(
         await stop("signaling");
         return;
       }
+      // fork(voice-controls)
+      setPhase("loading");
       call.startRequested = true;
       clearTimeout(call.deadline);
       call.deadline = setTimeout(() => void stop("signaling"), startTimeoutMs);

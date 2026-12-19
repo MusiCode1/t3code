@@ -147,6 +147,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
     const processor = createReadAloudTextProcessor(ports);
     let owner: object | undefined;
     let cursor = -1;
+    let stoppedThrough = -1;
     let synchronized = false;
     let available = false;
     let boundary: number | undefined;
@@ -216,11 +217,13 @@ export function createReadAloudController(ports: ReadAloudPorts) {
                   ? "created"
                   : evidence.createdSequence <= boundary
                     ? "before-boundary"
-                    : candidate.sequence < evidence.createdSequence
-                      ? "before-run"
-                      : evidence.run.dispatchProvenance?.kind !== "fresh"
-                        ? "provenance"
-                        : "none";
+                    : evidence.createdSequence <= stoppedThrough
+                      ? "cancelled"
+                      : candidate.sequence < evidence.createdSequence
+                        ? "before-run"
+                        : evidence.run.dispatchProvenance?.kind !== "fresh"
+                          ? "provenance"
+                          : "none";
         ports.capture?.record("candidate", {
           item: candidate.id,
           run: candidate.runId,
@@ -499,6 +502,10 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         reconcile();
         request();
       },
+      stopCurrent() {
+        stoppedThrough = cursor;
+        for (const item of items.values()) cancelItem(item);
+      },
       close() {
         closed = true;
         ports.capture?.end("closed");
@@ -539,6 +546,9 @@ export function createReadAloudController(ports: ReadAloudPorts) {
       } catch {
         if (current === generation) stop({ kind: "error", reason: "subscription" });
       }
+    },
+    stopCurrent() {
+      current?.stopCurrent();
     },
     disable() {
       stop({ kind: "off" });

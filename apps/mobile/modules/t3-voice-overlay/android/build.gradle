@@ -10,4 +10,7 @@ android {
     targetSdkVersion rootProject.ext.targetSdkVersion
   }
 }
-dependencies { implementation project(':expo-modules-core') }
+dependencies {
+  implementation project(':expo-modules-core')
+  implementation project(':expo-audio')
+}

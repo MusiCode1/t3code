@@ -49,6 +49,7 @@ export function CodexRealtimeVoicePane({
     idle: gt`Codex Live`,
     microphone: gt`Opening microphone`,
     signaling: gt`Waiting for Codex`,
+    loading: gt`Loading conversation…`,
     connecting: gt`Connecting voice audio`,
     connected: voice.muted ? gt`Microphone muted` : gt`Listening`,
     stopping: gt`Stopping voice`,

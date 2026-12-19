@@ -75,8 +75,16 @@ export function createReadAloudSession(
     let configured: CloudTtsConfiguration | undefined;
     let configurationIdentity: string | undefined;
     let native: ReadAloudNative | undefined;
+    let suspended = false;
     const owns = () =>
-      !disposed && current === active && !abort.signal.aborted && token?.owns() === true;
+      !disposed &&
+      current === active &&
+      !abort.signal.aborted &&
+      (suspended || token?.owns() === true);
+    const acquire = () =>
+      ports.acquire(() => {
+        if (current === active && !suspended) stop("recording");
+      });
     const canSend = () => {
       if (!owns()) {
         capture?.record("can-request", {
@@ -191,6 +199,7 @@ export function createReadAloudSession(
         return;
       }
       playback = next;
+      if (suspended) next.setHeld(true);
     };
     const active = {
       close() {
@@ -234,9 +243,7 @@ export function createReadAloudSession(
               });
             return;
           }
-          token = ports.acquire(() => {
-            if (current === active) stop("recording");
-          });
+          token = acquire();
           if (!owns()) {
             if (current === active) stop("recording");
             else void token.release().catch(() => {});
@@ -336,6 +343,36 @@ export function createReadAloudSession(
           if (controller === undefined) capture?.end("startup-failed");
         }
       },
+      stopCurrent() {
+        playback?.clear();
+        controller?.stopCurrent();
+      },
+      async suspendForRecording() {
+        if (!controller || suspended || !owns()) return false;
+        suspended = true;
+        playback?.setHeld(true);
+        const previous = token;
+        token = undefined;
+        await previous?.release();
+        return owns();
+      },
+      async resumeAfterRecording() {
+        if (!suspended || !owns()) return;
+        const next = acquire();
+        token = next;
+        try {
+          const activated = await next.activate();
+          if (!owns() || token !== next) return;
+          if (!activated || !next.owns()) {
+            stop("recording");
+            return;
+          }
+          suspended = false;
+          playback?.setHeld(false);
+        } catch (error) {
+          failed(error);
+        }
+      },
       pause() {
         playback?.setRequested(false);
       },
@@ -367,6 +404,18 @@ export function createReadAloudSession(
         capture?.end("startup-failed");
         throw error;
       }
+    },
+    disable() {
+      if (current) stop();
+    },
+    stopCurrent() {
+      current?.stopCurrent();
+    },
+    suspendForRecording() {
+      return current?.suspendForRecording() ?? Promise.resolve(false);
+    },
+    resumeAfterRecording() {
+      return current?.resumeAfterRecording() ?? Promise.resolve();
     },
     pause() {
       current?.pause();

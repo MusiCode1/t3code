@@ -29,6 +29,7 @@ export type ReadAloudPlaybackState = {
   readonly next: boolean;
   readonly waiting: boolean;
   readonly rateLimited: boolean;
+  readonly currentText?: string;
 };
 type Entry = PlaylistItem & {
   segment: ReadAloudSegment;
@@ -61,6 +62,8 @@ export function createReadAloudPlayback(ports: {
   const cycle = { kind: "automatic" } as const;
   let cursor = 0;
   let requested = true;
+  let held = false;
+  let clearInProgress = false;
   let revision = 0;
   let bytesWritten = 0;
   let rateLimited = false;
@@ -75,7 +78,9 @@ export function createReadAloudPlayback(ports: {
     owns() && !entry.abort.signal.aborted && !signal?.aborted;
   const publish = () => {
     if (!owns()) return;
+    const currentText = selected?.file ? selected.segment.text : undefined;
     const state = {
+      ...(currentText === undefined ? {} : { currentText }),
       requested,
       previous: entries[cursor - 1]?.file !== undefined,
       next: entries[cursor + 1]?.file !== undefined,
@@ -129,7 +134,7 @@ export function createReadAloudPlayback(ports: {
     return mutation;
   };
   const drive = () => {
-    if (!owns() || editing) return;
+    if (!owns() || editing || clearInProgress) return;
     // Append only the continuous ready prefix, regardless of completion order.
     for (let index = attached.length; index < entries.length; index++) {
       const entry = entries[index]!;
@@ -159,6 +164,7 @@ export function createReadAloudPlayback(ports: {
   const unlisten = ports.native.listen((event) => {
     if (!owns()) return;
     if (event.kind === "intent") {
+      if (held || clearInProgress) return;
       ports.capture?.record("native-intent", {
         requested: event.requested,
         revision: event.revision,
@@ -169,7 +175,7 @@ export function createReadAloudPlayback(ports: {
       publish();
       return;
     }
-    if (editing || event.revision < revision) return;
+    if (editing || clearInProgress || event.revision < revision) return;
     if (event.failed) {
       fail(new ReadAloudFailure("audio"));
       return;
@@ -310,9 +316,36 @@ export function createReadAloudPlayback(ports: {
     setRequested(next: boolean) {
       if (!owns()) return;
       requested = next;
-      ports.native.requestPlay(next, ++revision);
+      ports.native.requestPlay(next && !held && !clearInProgress, ++revision);
       ports.capture?.record("app-intent", { requested: next, revision });
       publish();
+    },
+    setHeld(next: boolean) {
+      if (!owns() || held === next) return;
+      held = next;
+      ports.native.requestPlay(requested && !held && !clearInProgress, ++revision);
+    },
+    clear() {
+      if (!owns() || clearInProgress) return;
+      clearInProgress = true;
+      for (const entry of entries) entry.abort.abort();
+      const removed = entries.splice(0);
+      queue.cancelAll();
+      cursor = 0;
+      selected = undefined;
+      ports.native.requestPlay(false, ++revision);
+      publish();
+      void serialize(async () => {
+        for (let index = attached.length - 1; index >= 0; index--) {
+          await ports.native.remove(index);
+          attached.splice(index, 1);
+        }
+        for (const entry of removed) if (entry.file) removeFile(entry.file);
+        clearInProgress = false;
+        if (!owns()) return;
+        ports.native.requestPlay(requested && !held, ++revision);
+        drive();
+      });
     },
     navigate(direction: -1 | 1) {
       if (!owns()) return;
