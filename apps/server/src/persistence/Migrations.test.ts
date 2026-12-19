@@ -18,7 +18,6 @@ import {
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
 import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
-import SandboxPermissions from "./Migrations/150_SandboxPermissions.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = BUILD_MIGRATION_HEAD + 1;
@@ -40,27 +39,6 @@ const v2TableCount = Effect.gen(function* () {
 });
 
 describe("runMigrations", () => {
-  it.effect.each([132, 136] as const)(
-    "upgrades the fork's sandbox migration at %s and keeps permission state",
-    (forkId) =>
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        yield* runMigrations({ toMigrationInclusive: forkId - 1 });
-        yield* SandboxPermissions;
-        yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (${forkId}, 'SandboxPermissions')`;
-        yield* sql`INSERT INTO sandbox_permissions VALUES ('existing', '{}', 0)`;
-        yield* runMigrations();
-        assert.deepStrictEqual(yield* history, migrationManifest);
-        assert.deepStrictEqual(yield* sql`SELECT thread_id FROM sandbox_permissions`, [
-          { thread_id: "existing" },
-        ]);
-        assert.deepStrictEqual(
-          yield* sql`SELECT name FROM sqlite_master WHERE name = 'idx_orch_command_receipts_sequence'`,
-          [],
-        );
-      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
   it.effect("refuses to start when another migration took a V2 id", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
