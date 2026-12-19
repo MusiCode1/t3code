@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@t3tools/gateway-auth-cloudflare": "workspace:*",
-    "@t3tools/gateway-auth-core": "workspace:*",
-    "effect": "catalog:"
+    "@t3tools/gateway-auth-core": "workspace:*"
   }
 }
