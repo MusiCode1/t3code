@@ -5,8 +5,10 @@ import {
   type DraftId,
   useComposerDraftStore,
 } from "../../composerDraftStore";
+import { useClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { sidebarListItemId, type SidebarListItem, type SidebarSection } from "../Sidebar.logic";
+import { resolveSidebarRowLayout } from "./sidebarRowLayout";
 import { useSidebarDrafts } from "./SidebarDraftBlock";
 import { useSidebarOutlines } from "./SidebarThreadGroup";
 import type { useSidebarScope } from "./useSidebarScope";
@@ -250,8 +252,10 @@ export function useSidebarRows(input: {
   });
 
   const layout = useListLayout(visibleSections, draftIds, showEmptyState);
+  const rowLayout = useClientSettings((s) => resolveSidebarRowLayout(s.sidebarRowLayout));
   return {
     ...layout,
+    rowLayout,
     outlines,
     groupOutlines,
     groupDragThreads,
