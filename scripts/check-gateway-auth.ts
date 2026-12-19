@@ -5,9 +5,14 @@ import * as NodePath from "node:path";
 import ts from "typescript-legacy";
 
 const root = NodePath.resolve(import.meta.dirname, "..");
-const manifest = JSON.parse(
+const { $androidTransports, ...manifest } = JSON.parse(
   NodeFS.readFileSync(NodePath.resolve(root, "scripts/gateway-auth-hooks.json"), "utf8"),
-) as Record<string, string>;
+) as Record<string, string> & {
+  $androidTransports: {
+    covered: Record<string, string>;
+    uncovered: Record<string, string>;
+  };
+};
 const files = NodeChildProcess.execFileSync(
   "git",
   ["ls-files", "-c", "-o", "--exclude-standard", "-z"],
@@ -55,6 +60,14 @@ const forbiddenCoreNames = new Set([
 const seenHooks = new Set<string>();
 const failures: string[] = [];
 
+for (const paths of [$androidTransports.covered, $androidTransports.uncovered]) {
+  for (const [file, reason] of Object.entries(paths)) {
+    if (!NodeFS.existsSync(NodePath.resolve(root, file)) || reason.trim() === "") {
+      failures.push(`${file}: invalid Android gateway transport entry`);
+    }
+  }
+}
+
 function moduleSpecifier(node: ts.Node) {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier;
   if (ts.isExternalModuleReference(node)) return node.expression;
@@ -95,7 +108,10 @@ for (const file of files) {
         spec.startsWith(".") || NodePath.isAbsolute(spec)
           ? NodePath.relative(root, NodePath.resolve(NodePath.dirname(fullPath), spec))
           : spec;
-      const packageName = spec.split("/").slice(0, spec.startsWith("@") ? 2 : 1).join("/");
+      const packageName = spec
+        .split("/")
+        .slice(0, spec.startsWith("@") ? 2 : 1)
+        .join("/");
 
       if (isGatewayPackage && (target.startsWith("apps/") || appPackages.has(packageName))) {
         report(`gateway package imports application code from ${spec}`);

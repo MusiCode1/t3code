@@ -77,6 +77,7 @@ vi.mock("../../components/ui/ListRow", () => ({
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("../../lib/gateway", () => ({
   gatewayAuth: { available: harness.available, probe: harness.probe, session: harness.session },
+  probeGatewayForPairing: harness.probe,
 }));
 vi.mock("../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: Children }));
 vi.mock("../../components/ui/AppText", () => ({

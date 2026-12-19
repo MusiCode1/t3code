@@ -21,28 +21,33 @@ const fixture = vi.hoisted(() => ({
 
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The fixture replaces native sign-in and secure storage while exercising the gateway registry.
 vi.mock("../lib/gateway", async () => {
-  const { createGatewayRegistry } = await import("./gateway/registry");
-  return {
-    gatewayAuth: createGatewayRegistry(
-      [
-        {
-          id: "test-gateway",
-          isAvailable: () => true,
-          supports: () => true,
-          detect: () => false,
-          signIn: fixture.signIn,
-          headers: () => ({}),
-          cookies: async () => false,
-          expiry: async (url) => fixture.grants.get(url) ?? null,
-          forget: async (url) => {
-            fixture.grants.delete(url);
-          },
-          isCallback: () => false,
-          messages: { title: "", code: () => "", error: "" },
+  // fork(gateway-auth): exercise the real gateway registry with test credentials.
+  const { createGatewayRegistry } = await import("@t3tools/gateway-auth-core/client/registry");
+  const gatewayAuth = createGatewayRegistry(
+    [
+      {
+        id: "test-gateway",
+        isAvailable: () => true,
+        supports: () => true,
+        detect: () => false,
+        signIn: fixture.signIn,
+        headers: () => ({}),
+        cookies: async () => false,
+        expiry: async (url) => fixture.grants.get(url) ?? null,
+        forget: async (url) => {
+          fixture.grants.delete(url);
         },
-      ],
-      fixture.fetch,
-    ),
+        isCallback: () => false,
+        messages: { title: "", code: () => "", error: "" },
+      },
+    ],
+    fixture.fetch,
+  );
+  return {
+    gatewayAuth,
+    forgetGatewayAuthorization: gatewayAuth.forget,
+    hasClientCertificateBinding: () => false,
+    probeGatewayTransport: gatewayAuth.probe,
   };
 });
 

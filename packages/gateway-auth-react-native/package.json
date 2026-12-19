@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./client-certificate": {
+      "types": "./src/clientCertificate.ts",
+      "import": "./src/clientCertificate.ts"
+    },
     "./fetch": {
       "types": "./src/fetch.ts",
       "import": "./src/fetch.ts"

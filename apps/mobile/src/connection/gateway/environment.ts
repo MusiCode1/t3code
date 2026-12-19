@@ -7,7 +7,7 @@ import {
 import type * as Option from "effect/Option";
 
 import { secureOrigin, type GatewayAuth } from "./GatewayAuth";
-import { gatewayAuth } from "../../lib/gateway";
+import { forgetGatewayAuthorization, gatewayAuth, probeGatewayTransport } from "../../lib/gateway";
 
 interface EnvironmentGatewayContext {
   readonly entry: ConnectionCatalogEntry | null;
@@ -62,7 +62,7 @@ export async function reconnectEnvironmentGateway<A>(
 ): Promise<boolean> {
   const route = await findEnvironmentGateway(context);
   if (!route?.canReconnect) return false;
-  const provider = await gatewayAuth.probe(route.url);
+  const provider = await probeGatewayTransport(route.url);
   if (!provider) return false;
   await provider
     .signIn(route.url, (code) => handlers.approveCode(provider, code), handlers.pair)
@@ -72,6 +72,6 @@ export async function reconnectEnvironmentGateway<A>(
 
 export async function forgetEnvironmentGateways(entry: ConnectionCatalogEntry | null) {
   if (entry) {
-    await Promise.all([...gatewayOrigins(entry)].map((url) => gatewayAuth.forget(url)));
+    await Promise.all([...gatewayOrigins(entry)].map(forgetGatewayAuthorization));
   }
 }

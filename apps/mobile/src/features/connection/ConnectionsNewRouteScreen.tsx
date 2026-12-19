@@ -19,7 +19,7 @@ import { FrostedCutout } from "../../components/ui/FrostedCutout";
 import { ListRow } from "../../components/ui/ListRow";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import type { GatewayAuth } from "../../connection/gateway/GatewayAuth";
-import { gatewayAuth } from "../../lib/gateway";
+import { probeGatewayForPairing } from "../../lib/gateway";
 import { cn } from "../../lib/cn";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
@@ -211,7 +211,7 @@ function PairingForm({
     setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
     const connect = async () => {
-      const gateway = await gatewayAuth.probe(pairingUrl);
+      const gateway = await probeGatewayForPairing(pairingUrl);
       if (!mountedRef.current) return;
       if (gateway) {
         setSuggestedGateway(gateway);
