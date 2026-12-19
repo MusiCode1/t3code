@@ -2,6 +2,12 @@ name: Build Linux desktop test AppImage
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      source_sha:
+        description: Exact source commit to build
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -13,18 +19,22 @@ jobs:
     timeout-minutes: 30
     outputs:
       version: ${{ steps.version.outputs.value }}
+      source_sha: ${{ steps.checkout.outputs.sha }}
     steps:
       - name: Checkout candidate
+        id: checkout
         env:
-          CHECKOUT_REF: ${{ github.sha }}
+          CHECKOUT_REF: ${{ inputs.source_sha || github.sha }}
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
+          [[ "$CHECKOUT_REF" =~ ^[0-9a-f]{40}$ ]]
           git init .
           git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
           git fetch --no-tags --depth=1 origin "$CHECKOUT_REF"
           git sparse-checkout set --no-cone '/*' '!/.repos/'
           git checkout --detach FETCH_HEAD
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
@@ -64,7 +74,7 @@ jobs:
     uses: ./.github/workflows/release-desktop.yml
     with:
       version: ${{ needs.bundle.outputs.version }}
-      ref: ${{ github.sha }}
+      ref: ${{ needs.bundle.outputs.source_sha }}
       release_channel: preview
       label: Linux test x64
       runner: ubuntu-24.04
