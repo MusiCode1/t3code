@@ -21,6 +21,9 @@ on:
       publish_release:
         type: boolean
         default: true
+      version_code:
+        type: string
+        default: ""
     secrets:
       T3CODE_ANDROID_KEYSTORE_BASE64:
         required: true
@@ -73,6 +76,8 @@ jobs:
       - name: Validate Android test version
         if: inputs.publish_release == false
         shell: bash
+        env:
+          T3CODE_ANDROID_VERSION_CODE: ${{ inputs.version_code }}
         run: |
           set -euo pipefail
           case "$ANDROID_ARCHITECTURE" in
@@ -88,8 +93,11 @@ jobs:
             echo "Invalid Android version code." >&2
             exit 1
           fi
+          echo "T3CODE_ANDROID_VERSION_CODE=$T3CODE_ANDROID_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "T3CODE_MOBILE_VERSION=${RELEASE_VERSION%%-*}" >> "$GITHUB_ENV"
 
       - name: Set Android release version
+        if: inputs.publish_release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
