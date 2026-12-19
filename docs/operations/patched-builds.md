@@ -53,7 +53,10 @@ Mark each integration point with `// fork(feature) unique-name` or the
 equivalent JSX comment. Register the name under its feature and source
 path in `scripts/fork-hooks.json`. Both `vp run check` and
 `vp run check:changed` reject missing, repeated and unregistered markers.
-Run `node scripts/check-fork-hooks.ts` to check just the registry.
+List extracted modules by repository path without the extension in
+`scripts/fork-modules.json`. Static relative imports and re-exports of these
+modules from outside the list need a marker immediately above the statement.
+Run `node scripts/check-fork-hooks.ts` to check the registry and these imports.
 
 ## Daily sync
 

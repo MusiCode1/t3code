@@ -53,7 +53,9 @@ import { pointServicePathAtRuntime, resolveLauncherPath } from "./cloud/pinnedRu
 import { claimLoopback, needsLoopbackClaim } from "./loopbackClaim.ts";
 import { fixPath } from "./os-jank.ts";
 import * as Ws from "./ws.ts";
+// fork(sandbox) import-agent-scope
 import * as SandboxAgentScope from "./process/sandboxAgentScope.ts";
+// fork(sandbox) import-permissions
 import * as SandboxPermissions from "./sandboxPermissions/SandboxPermissions.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as AsarSafeFileSystem from "./AsarSafeFileSystem.ts";
@@ -1125,6 +1127,7 @@ const layerMakeRoutes = Layer.mergeAll(
 const layerMakeServer = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
+    // fork(sandbox) check-configuration
     const environment = yield* HostProcess.Environment;
     const sandboxHelper = environment.T3CODE_OPENSHELL_HELPER || undefined;
     const sandboxStateDir = environment.T3CODE_OPENSHELL_STATE_DIR ?? "";
@@ -1510,6 +1513,7 @@ const layerMakeServer = Layer.unwrap(
       ),
       Layer.provideMerge(AgentMcpServers.layer.pipe(Layer.provide(layerServerSettings))),
       Layer.provideMerge(McpServerIcons.layer),
+      // fork(sandbox) mcp-layer
       Layer.provideMerge(
         McpSessionRegistry.layerWithOptions({
           publishedEndpoint: mcpEndpoint,
@@ -1525,6 +1529,7 @@ const layerMakeServer = Layer.unwrap(
       Layer.provide(layerApplicationObservability),
       Layer.provideMerge(FetchHttpClient.layer),
       Layer.provide(VcsProcess.layer),
+      // fork(sandbox) scope-layer
       Layer.provideMerge(
         SandboxAgentScope.layer(
           sandboxHelper === undefined
@@ -1536,6 +1541,7 @@ const layerMakeServer = Layer.unwrap(
               },
         ),
       ),
+      // fork(sandbox) permissions-layer
       Layer.provideMerge(
         sandboxHelper === undefined
           ? Layer.empty

@@ -5,6 +5,8 @@ import * as NodeSqlite from "node:sqlite";
 
 import * as Migrator from "effect/sql/Migrator";
 
+// fork(migrations) import-preflight
+import * as ForkMigrations from "./ForkMigrations.ts";
 import { BUILD_MIGRATION_HEAD } from "./Migrations.ts";
 
 // Creating a new database can discard committed pages in a previous database's WAL.
@@ -46,6 +48,9 @@ export function recordedMigrations(
       : [];
   }
   try {
+    // fork(migrations) preflight
+    const forkError = ForkMigrations.preflight(db);
+    if (forkError) return forkError;
     const hasTable = db
       .prepare(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'",

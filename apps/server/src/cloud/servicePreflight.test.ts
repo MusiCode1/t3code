@@ -64,6 +64,20 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       expect(preflight().status).toBe("ready");
       expect(databaseMigrationHead(databasePath)).toBe(BUILD_MIGRATION_HEAD);
 
+      // fork(migrations) verify-preflight
+      db.exec("CREATE TABLE fork_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT)");
+      db.exec("INSERT INTO fork_sql_migrations VALUES (1, 'SandboxPermissions')");
+      expect(preflight().status).toBe("ready");
+      db.exec("INSERT INTO fork_sql_migrations VALUES (999, 'UnknownFork')");
+      expect(preflight().status).toBe("blocked");
+      expect(preflight(path.join(path.dirname(databasePath), "statev2.sqlite")).status).toBe(
+        "blocked",
+      );
+      db.exec("DELETE FROM fork_sql_migrations WHERE migration_id = 999");
+      db.exec("UPDATE fork_sql_migrations SET name = 'WrongName'");
+      expect(preflight().status).toBe("blocked");
+      db.exec("DROP TABLE fork_sql_migrations");
+
       db.prepare("UPDATE effect_sql_migrations SET name = ? WHERE migration_id = ?").run(
         "ForkMigration",
         BUILD_MIGRATION_HEAD,

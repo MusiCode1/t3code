@@ -1,5 +1,6 @@
 {
   "migrations": {
+    "apps/server/src/cloud/servicePreflight.test.ts": ["verify-preflight"],
     "apps/server/src/persistence/Migrations.ts": [
       "import-fork-migrations",
       "normalize-upstream-history",
@@ -8,7 +9,8 @@
       "read-migration-status",
       "run-fork-migrations"
     ],
-    "apps/server/src/persistence/Sqlite.ts": ["read-startup-status", "migrate-at-upstream-head"]
+    "apps/server/src/persistence/Sqlite.ts": ["read-startup-status", "migrate-at-upstream-head"],
+    "apps/server/src/persistence/databaseMigrationHead.ts": ["import-preflight", "preflight"]
   },
   "mobile-groups": {
     "apps/mobile/src/features/home/HomeRouteScreen.tsx": [
@@ -180,7 +182,8 @@
       "realtime-voice-import",
       "realtime-voice-dependencies",
       "realtime-voice-runtime"
-    ]
+    ],
+    "apps/server/src/ws.ts": ["dispatch-provenance"]
   },
   "providers": {
     "apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts": [
@@ -258,6 +261,11 @@
       "codex-voice-restart",
       "codex-fork-check"
     ],
+    "apps/server/src/orchestration-v2/ProviderAdapterRegistry.ts": [
+      "import-sandbox",
+      "scope",
+      "require-isolated-launch"
+    ],
     "apps/server/src/provider/ClaudeProvider.ts": [
       "claude-provider-scope-import",
       "claude-provider-scope",
@@ -273,6 +281,7 @@
       "cursor-stop-scope",
       "cursor-worker-environment",
       "cursor-kill-child",
+      "cursor-register-process",
       "cursor-worker-lease",
       "cursor-open-session",
       "cursor-open-options",
@@ -412,6 +421,48 @@
       "opencode-v2-connect"
     ]
   },
+  "remote-browser": {
+    "apps/server/src/ws.ts": ["remote-tabs"],
+    "packages/contracts/src/clientRpcPermissions.ts": ["scopes"]
+  },
+  "sandbox": {
+    "apps/server/src/orchestration-v2/EffectWorker.ts": [
+      "import-scope",
+      "import-permissions",
+      "purge-services",
+      "purge-thread"
+    ],
+    "apps/server/src/orchestration-v2/ProviderSessionManager.ts": [
+      "import-launch-error",
+      "read-only-mcp",
+      "disable-wait",
+      "match-permissions",
+      "single-owner",
+      "dedicated-workspace"
+    ],
+    "apps/server/src/orchestration-v2/ProviderTurnStartService.ts": [
+      "import-permissions",
+      "permissions-service",
+      "reopen-after-mount"
+    ],
+    "apps/server/src/relay/AgentAwarenessRelay.ts": [
+      "request-id",
+      "relay-import",
+      "relay-service",
+      "pending-request",
+      "publish-changes"
+    ],
+    "apps/server/src/server.ts": [
+      "import-agent-scope",
+      "import-permissions",
+      "check-configuration",
+      "mcp-layer",
+      "scope-layer",
+      "permissions-layer"
+    ],
+    "apps/server/src/ws.ts": ["import-service", "permissions", "permissions-rpc"],
+    "packages/contracts/src/clientRpcPermissions.ts": ["scopes", "write-scopes"]
+  },
   "sidebar": {
     "apps/web/src/components/Sidebar.drag.ts": [
       "projection-imports",
@@ -540,6 +591,7 @@
     ]
   },
   "thread-applications": {
+    "apps/server/src/ws.ts": ["synchronization-sequence"],
     "packages/client-runtime/src/state/environmentThreads.ts": [
       "runtime-import",
       "runtime-scope",
@@ -571,5 +623,19 @@
       "test-suite"
     ],
     "packages/client-runtime/src/state/threads.ts": ["public-exports"]
+  },
+  "voice": {
+    "apps/server/src/orchestration-v2/ProviderSessionManager.ts": [
+      "import-reservation",
+      "reservation-type",
+      "require-idle",
+      "check-idle",
+      "release-busy-key",
+      "match-runtime",
+      "release-turn",
+      "reserve-thread"
+    ],
+    "apps/server/src/ws.ts": ["import-service", "service", "rpc"],
+    "packages/contracts/src/clientRpcPermissions.ts": ["scopes"]
   }
 }

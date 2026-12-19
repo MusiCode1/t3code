@@ -100,6 +100,7 @@ import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+// fork(sandbox) import-permissions
 import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
 import {
   ContextHandoffBackgroundWorkError,
@@ -490,6 +491,7 @@ export const layer: Layer.Layer<
     const providerAuth = yield* ProviderAuthService.ProviderAuthService;
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+    // fork(sandbox) permissions-service
     const sandboxPermissions = Option.getOrUndefined(
       yield* Effect.serviceOption(SandboxPermissions),
     );
@@ -1568,6 +1570,7 @@ export const layer: Layer.Layer<
         sourceOrdinalWithinScope,
       });
       const brokenNativeThread = providerThread.status === "error";
+      // fork(sandbox) reopen-after-mount
       if (
         sandboxPermissions !== undefined &&
         (yield* sandboxPermissions

@@ -334,6 +334,7 @@ describe("CursorAgentSdkProcessRunner", () => {
           const executable = yield* HostProcess.ExecutablePath;
           const registeredPids: Array<number> = [];
           const unregisteredPids: Array<number> = [];
+          const heldUnits: Array<[string, number]> = [];
           const stoppedUnits: Array<string> = [];
           const protocolEvents: Array<string> = [];
 
@@ -359,7 +360,10 @@ describe("CursorAgentSdkProcessRunner", () => {
                 Effect.sync(() => {
                   stoppedUnits.push(unit);
                 }),
-              hold: () => Effect.void,
+              hold: (unit, pid) =>
+                Effect.sync(() => {
+                  heldUnits.push([unit, pid]);
+                }),
               kill: () => Effect.succeed(false),
               controlGroups: Effect.undefined,
               clear: () => Effect.void,
@@ -379,6 +383,7 @@ describe("CursorAgentSdkProcessRunner", () => {
           yield* otherSession.ended!;
           assert.isTrue(session.isAlive?.());
           assert.lengthOf(registeredPids, 1);
+          assert.deepEqual(heldUnits, [["unit-cursor-sdk", registeredPids[0]]]);
           assert.deepEqual(unregisteredPids, []);
 
           const receivedDeltas: Array<string> = [];

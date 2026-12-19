@@ -1,3 +1,5 @@
+import type * as NodeSqlite from "node:sqlite";
+
 import * as Effect from "effect/Effect";
 import * as Migrator from "effect/sql/Migrator";
 import type * as Schema from "effect/Schema";
@@ -36,8 +38,31 @@ export function upstreamHistory(rows: ReadonlyArray<Row>, names: ReadonlyMap<num
 }
 
 const table = "fork_sql_migrations";
-const loader = Migrator.fromRecord({ "001_SandboxPermissions": SandboxPermissions });
+const entries = [
+  [1, "SandboxPermissions", Effect.succeed({ default: SandboxPermissions })],
+] as const;
+const loader: Migrator.Loader<never> = Effect.succeed(entries);
 const migrate = Migrator.make({})({ table, loader });
+
+function historyError(history: ReadonlyArray<Row>) {
+  if (history.some(({ id, name }, i) => entries[i]?.[0] !== id || entries[i]?.[1] !== name)) {
+    return new Migrator.MigrationError({
+      kind: "BadState",
+      message: "This build does not support the recorded fork migration history.",
+    });
+  }
+}
+
+export function preflight(db: NodeSqlite.DatabaseSync) {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(table))
+    return;
+  return historyError(
+    db
+      .prepare("SELECT migration_id, name FROM fork_sql_migrations ORDER BY migration_id")
+      .all()
+      .map((row) => ({ id: Number(row.migration_id), name: String(row.name) })),
+  );
+}
 
 export const prepare = Effect.fn("ForkMigrations.prepare")(function* (
   rows: ReadonlyArray<Row>,
@@ -53,13 +78,8 @@ export const prepare = Effect.fn("ForkMigrations.prepare")(function* (
   const history = yield* sql<Row>`
     SELECT migration_id AS id, name FROM ${sql(table)} ORDER BY migration_id
   `;
-  const entries = yield* loader;
-  if (history.some(({ id, name }, i) => entries[i]?.[0] !== id || entries[i]?.[1] !== name)) {
-    return yield* new Migrator.MigrationError({
-      kind: "BadState",
-      message: "This build does not support the recorded fork migration history.",
-    });
-  }
+  const error = historyError(history);
+  if (error) return yield* error;
   return history.length < entries.length || legacy ? run(upstream) : undefined;
 });
 

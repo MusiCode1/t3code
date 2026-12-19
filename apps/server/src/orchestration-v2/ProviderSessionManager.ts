@@ -1,3 +1,4 @@
+// fork(sandbox) import-launch-error
 import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -75,7 +76,8 @@ import { readLoginShellVariables } from "../os-jank.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
-import { VoiceOperationError } from "@t3tools/contracts";
+// fork(voice) import-reservation
+import { makeVoiceReservation } from "./VoiceThreadReservation.ts";
 import * as EventSink from "./EventSink.ts";
 import {
   awaitingProviderThreadId,
@@ -264,15 +266,8 @@ export type ProviderSessionManagerV2Error = typeof ProviderSessionManagerV2Error
 
 export interface ProviderSessionManagerV2Shape {
   readonly shutdown: Effect.Effect<void>;
-  readonly reserveVoiceThread: (input: {
-    readonly threadId: ThreadId;
-    readonly providerThread: OrchestrationV2ProviderThread;
-    readonly providerSessionId: ProviderSessionId;
-  }) => Effect.Effect<
-    ProviderAdapter.ProviderAdapterRealtimeVoice,
-    VoiceOperationError,
-    Scope.Scope
-  >;
+  // fork(voice) reservation-type
+  readonly reserveVoiceThread: ReturnType<typeof makeVoiceReservation>;
   readonly open: (input: {
     readonly threadId: ThreadId;
     readonly providerSessionId: ProviderSessionId;
@@ -856,6 +851,7 @@ export const layerWithOptions = (
           threadId,
           Effect.gen(function* () {
             // Live providers build MCP clients once; reuse credentials across workspace handoffs.
+            // fork(sandbox) read-only-mcp
             const sandboxReadOnly = agentScope.sandboxActive === true;
             const {
               mcpProject,
@@ -873,6 +869,7 @@ export const layerWithOptions = (
             ]);
             if (browserToolsAvailable) capabilities.add("preview");
             if (deviceToolsAvailable) capabilities.add("device");
+            // fork(sandbox) disable-wait
             const backgroundWait = sandboxReadOnly
               ? Option.some(false)
               : yield* registry.get(providerInstanceId).pipe(
@@ -906,6 +903,7 @@ export const layerWithOptions = (
                 resolved !== undefined &&
                 resolved.thread.threadId === threadId &&
                 resolved.thread.providerInstanceId === providerInstanceId &&
+                // fork(sandbox) match-permissions
                 (resolved.sandboxReadOnly === true) === sandboxReadOnly &&
                 resolved.capabilities.has("preview") === browserToolsAvailable &&
                 resolved.capabilities.has("device") === deviceToolsAvailable &&
@@ -2170,6 +2168,7 @@ export const layerWithOptions = (
       }) =>
         withActivityError(
           input.providerSessionId,
+          // fork(sandbox) single-owner
           Ref.modify(
             sessions,
             (
@@ -2391,6 +2390,7 @@ export const layerWithOptions = (
         providerSessionId: ProviderSessionId,
         turnKey: string,
         runtime: ProviderAdapter.ProviderAdapterSessionRuntime,
+        // fork(voice) require-idle
         onlyIfIdleThread?: ProviderThreadId,
       ) =>
         withActivityError(
@@ -2399,6 +2399,7 @@ export const layerWithOptions = (
             const key = sessionKey(providerSessionId);
             const marked = yield* Ref.modify(sessions, (current) => {
               const entry = current.get(key);
+              // fork(voice) check-idle
               if (
                 entry === undefined ||
                 entry.runtime !== runtime ||
@@ -2421,6 +2422,7 @@ export const layerWithOptions = (
           }),
         );
 
+      // fork(voice) release-busy-key
       const releaseBusyKey = (
         providerSessionId: ProviderSessionId,
         providerThreadId: ProviderThreadId,
@@ -2433,6 +2435,7 @@ export const layerWithOptions = (
             const key = sessionKey(providerSessionId);
             yield* Ref.update(sessions, (current) => {
               const entry = current.get(key);
+              // fork(voice) match-runtime
               if (entry === undefined || (runtime !== undefined && entry.runtime !== runtime)) {
                 return current;
               }
@@ -2450,6 +2453,7 @@ export const layerWithOptions = (
           }),
         );
 
+      // fork(voice) release-turn
       const markIdle = (
         providerSessionId: ProviderSessionId,
         providerThreadId: ProviderThreadId,
@@ -3759,6 +3763,7 @@ export const layerWithOptions = (
                 instanceId: input.modelSelection.instanceId,
                 expectedDriver: input.expectedDriver,
               };
+              // fork(sandbox) dedicated-workspace
               if (
                 agentScope.sandboxActive === true &&
                 (cwd === null ||
@@ -3986,91 +3991,30 @@ export const layerWithOptions = (
               return exposedRuntime;
             }),
           ),
-        reserveVoiceThread: Effect.fn("ProviderSessionManager.reserveVoiceThread")(
-          function* (input) {
-            const { providerSessionId, providerThread, threadId } = input;
-            // A voice lease participates in idle accounting without becoming a projected turn.
-            const turnKey = `${busyTurnPrefix(providerThread.id)}voice`;
-            return yield* Effect.acquireRelease(
-              threadAttachment.withLock(
-                threadAttachmentKey(input),
-                Effect.gen(function* () {
-                  const entry = (yield* Ref.get(sessions)).get(sessionKey(providerSessionId));
-                  const voice = entry?.runtime.realtimeVoice;
-                  if (entry === undefined || voice === undefined) {
-                    return yield* new VoiceOperationError({ reason: "unavailable" });
+        // fork(voice) reserve-thread
+        reserveVoiceThread: makeVoiceReservation({
+          withAttachment: (input, effect) =>
+            threadAttachment.withLock(threadAttachmentKey(input), effect),
+          lookup: ({ providerSessionId, providerThread, threadId }) =>
+            Ref.get(sessions).pipe(
+              Effect.map((current) => {
+                const entry = current.get(sessionKey(providerSessionId));
+                return (
+                  entry && {
+                    runtime: entry.runtime,
+                    loaded: entry.idleThreadUnloads.get(providerThread.id)?.providerThread,
+                    attached: entry.loadedProviderThreadKeyByThread.has(threadId),
                   }
-                  const loaded = entry.idleThreadUnloads.get(providerThread.id)?.providerThread;
-                  if (
-                    loaded === undefined ||
-                    !entry.loadedProviderThreadKeyByThread.has(threadId) ||
-                    providerThreadRuntimeKey(loaded) !== providerThreadRuntimeKey(providerThread)
-                  ) {
-                    return yield* new VoiceOperationError({ reason: "not-loaded" });
-                  }
-                  const marked = yield* markBusy(
-                    providerSessionId,
-                    turnKey,
-                    entry.runtime,
-                    providerThread.id,
-                  ).pipe(
-                    Effect.mapError((cause) => VoiceOperationError.withCause("not-idle", cause)),
-                  );
-                  if (!marked) return yield* new VoiceOperationError({ reason: "not-idle" });
-                  yield* holdThreadLoaded(input);
-                  return { voice, runtime: entry.runtime };
-                }),
-              ),
-              ({ runtime }) =>
-                releaseBusyKey(providerSessionId, providerThread.id, turnKey, runtime).pipe(
-                  Effect.ignore,
-                ),
-            ).pipe(
-              Effect.map(({ voice, runtime }): ProviderAdapter.ProviderAdapterRealtimeVoice => ({
-                start: (voiceInput) =>
-                  voice.start({
-                    ...voiceInput,
-                    adoptHandoff: (handoff) =>
-                      voiceInput.adoptHandoff({
-                        ...handoff,
-                        register: (turnInput) => {
-                          const busy = busyTurnKey(providerThread.id, turnInput.runOrdinal);
-                          return Effect.acquireUseRelease(
-                            markBusy(providerSessionId, busy, runtime).pipe(
-                              Effect.flatMap((marked) =>
-                                marked
-                                  ? Effect.void
-                                  : Effect.fail("The voice runtime is no longer available."),
-                              ),
-                              Effect.mapError(
-                                (cause) =>
-                                  new ProviderAdapter.ProviderAdapterTurnStartError({
-                                    driver: runtime.driver,
-                                    threadId,
-                                    providerThreadId: providerThread.id,
-                                    runId: turnInput.runId,
-                                    cause,
-                                  }),
-                              ),
-                            ),
-                            () => handoff.register(turnInput),
-                            (_, exit) =>
-                              Exit.isFailure(exit)
-                                ? releaseBusyKey(
-                                    providerSessionId,
-                                    providerThread.id,
-                                    busy,
-                                    runtime,
-                                  ).pipe(Effect.ignore)
-                                : Effect.void,
-                          );
-                        },
-                      }),
-                  }),
-              })),
-            );
-          },
-        ),
+                );
+              }),
+            ),
+          sameThread: (a, b) => providerThreadRuntimeKey(a) === providerThreadRuntimeKey(b),
+          busyTurnPrefix,
+          busyTurnKey,
+          markBusy,
+          releaseBusyKey,
+          holdThreadLoaded,
+        }),
         isLive: (providerSessionId) =>
           Ref.get(sessions).pipe(
             Effect.map((current) => current.has(sessionKey(providerSessionId))),

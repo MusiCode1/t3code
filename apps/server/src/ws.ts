@@ -1,3 +1,4 @@
+// fork(voice) import-service
 import * as RealtimeVoice from "./orchestration-v2/RealtimeVoice.ts";
 import {
   AgentToolsListError,
@@ -173,6 +174,7 @@ import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
+// fork(sandbox) import-service
 import * as SandboxPermissions from "./sandboxPermissions/SandboxPermissions.ts";
 import * as FeedbackStore from "./feedback/FeedbackStore.ts";
 import * as GuestShareService from "./guest/GuestShareService.ts";
@@ -1606,6 +1608,7 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
       liveAfterSequence: number,
     ) =>
       rpcInitialItems(
+        // fork(thread-applications) synchronization-sequence
         input.requestCompletionMarker === true
           ? [...items, { kind: "synchronized" as const, sequence: liveAfterSequence }]
           : items,
@@ -2420,6 +2423,7 @@ export const layerServerConfigWsRpc = (options: {
           shellOlderSettled: true,
           threadResumeCompletionMarker: true,
           threadSnapshotPagination: true,
+          // fork(orchestration) dispatch-provenance
           runDispatchProvenance: true,
           threadFind: true,
           threadFindProgressive: true,
@@ -3383,6 +3387,7 @@ const layerWsRpc = (
         const toWorkflowRequestError = (error: Workflows.WorkflowError) =>
           new WorkflowRequestError({ message: error.message });
         const secretRequests = yield* SecretRequests.SecretRequests;
+        // fork(sandbox) permissions
         const sandboxPermissions = Option.getOrUndefined(
           yield* Effect.serviceOption(SandboxPermissions.SandboxPermissions),
         );
@@ -3396,6 +3401,7 @@ const layerWsRpc = (
         const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
         const deviceService = yield* DeviceService.DeviceService;
         const orchestrationEngine = yield* Orchestrator.OrchestratorV2;
+        // fork(voice) service
         const voice = Option.getOrElse(
           yield* Effect.serviceOption(RealtimeVoice.RealtimeVoice),
           () => RealtimeVoice.unavailable,
@@ -4002,6 +4008,7 @@ const layerWsRpc = (
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(guestShares.create(input)),
             ),
+          // fork(sandbox) permissions-rpc
           [WS_METHODS.sandboxPermissionsWatch]: ({ threadId }) =>
             sandboxPermissions?.watch(threadId) ??
             Stream.make(SandboxPermissions.emptyState(threadId)),
@@ -4373,6 +4380,7 @@ const layerWsRpc = (
             ),
           [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
           [WS_METHODS.serverCheckSecretSource]: (input) => secretCheck.check(input.source),
+          // fork(voice) rpc
           [WS_METHODS.voiceStart]: voice.start,
           [WS_METHODS.voiceStop]: voice.stop,
           [WS_METHODS.voiceSubscribe]: voice.subscribe,
@@ -4976,6 +4984,7 @@ const layerWsRpc = (
               .pipe(Effect.tap(() => refreshStatusForCwd(input.cwd))),
           [WS_METHODS.reviewGetBranchCommits]: (input) => review.getBranchCommits(input),
           [WS_METHODS.reviewGetDiffFileContents]: (input) => review.getDiffFileContents(input),
+          // fork(remote-browser) remote-tabs
           [WS_METHODS.previewRemoteTabs]: ({ threadId }) => serverBrowser.remoteTabs(threadId),
           [WS_METHODS.previewOpen]: (input) =>
             input.remoteTabRef === undefined

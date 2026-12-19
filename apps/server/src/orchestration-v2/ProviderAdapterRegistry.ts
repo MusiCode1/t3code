@@ -4,6 +4,7 @@ import {
   type OrchestrationV2ProviderCapabilities,
   type ServerProvider,
 } from "@t3tools/contracts";
+// fork(providers) import-sandbox
 import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -75,6 +76,7 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
   Effect.gen(function* () {
     const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     const manifest = yield* ModelManifest.ModelManifest;
+    // fork(providers) scope
     const agentScope = yield* AgentScope;
     return ProviderAdapterRegistryV2.of({
       get: Effect.fn("ProviderAdapterRegistryV2.get")(function (instanceId) {
@@ -102,6 +104,7 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
               ...adapter,
               openSession: (input) => {
                 const open = Effect.gen(function* () {
+                  // fork(providers) require-isolated-launch
                   if (agentScope.sandboxActive === true) {
                     if (adapter.sandboxLaunch !== true) {
                       return yield* new ProviderAdapter.ProviderAdapterOpenSessionError({

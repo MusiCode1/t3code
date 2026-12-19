@@ -26,6 +26,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.mcpGatewaySignInComplete]: AuthProvidersManageScope,
   [WS_METHODS.mcpGatewaySignOut]: AuthProvidersManageScope,
   [WS_METHODS.providerMcpSignInComplete]: AuthProvidersManageScope,
+  // fork(remote-browser) scopes
   [WS_METHODS.previewRemoteTabs]: AuthPreviewOperateScope,
   [WS_METHODS.previewClose]: AuthPreviewOperateScope,
   // Stopping a server signals its processes, as closing a terminal does.
@@ -35,6 +36,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.serverReclaimDatabaseSpace]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverCheckOtlpEndpoint]: AuthSettingsWriteScope,
   [WS_METHODS.serverCheckSecretSource]: AuthSettingsWriteScope,
+  // fork(voice) scopes
   [WS_METHODS.voiceStart]: AuthOrchestrationOperateScope,
   [WS_METHODS.voiceStop]: AuthOrchestrationOperateScope,
   [WS_METHODS.voiceSubscribe]: AuthOrchestrationOperateScope,
@@ -109,6 +111,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [ORCHESTRATION_V2_WS_METHODS.forceStopThread]: AuthOrchestrationOperateScope,
   // A guest link hands thread access to someone outside, like a pairing link.
   [WS_METHODS.guestShareCreate]: AuthAccessWriteScope,
+  // fork(sandbox) scopes
   [WS_METHODS.sandboxPermissionsWatch]: AuthOrchestrationReadScope,
   [WS_METHODS.sandboxPermissionsAnswer]: AuthAccessWriteScope,
   [WS_METHODS.sandboxPermissionsRevoke]: AuthAccessWriteScope,
@@ -153,6 +156,7 @@ export function clientRpcRequiredScopes(
     const held = mcpClientScopes(decodeLinkPairing(input).access);
     return [AuthAccessWriteScope, ...held];
   }
+  // fork(sandbox) write-scopes
   if (
     method === WS_METHODS.sandboxPermissionsAnswer ||
     method === WS_METHODS.sandboxPermissionsRevoke

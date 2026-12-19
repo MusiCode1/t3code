@@ -1,4 +1,5 @@
 import { CommandId, type RunId } from "@t3tools/contracts";
+// fork(sandbox) import-scope
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import { causeErrorTag, errorTag } from "@t3tools/shared/observability";
 import * as Cause from "effect/Cause";
@@ -35,6 +36,7 @@ import * as ProviderTurnStartService from "./ProviderTurnStartService.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
+// fork(sandbox) import-permissions
 import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { continueRestartedRun } from "./RestartContinuation.ts";
@@ -115,6 +117,7 @@ export const layerExecutor: Layer.Layer<
   OrchestrationEffectExecutorV2,
   Effect.gen(function* () {
     const runFinalization = yield* RunFinalizationService.RunFinalizationService;
+    // fork(sandbox) purge-services
     const agentScope = yield* AgentScope;
     const sandboxPermissions = Option.getOrUndefined(
       yield* Effect.serviceOption(SandboxPermissions),
@@ -721,6 +724,7 @@ export const layerExecutor: Layer.Layer<
             );
           }
           case "thread-content.purge": {
+            // fork(sandbox) purge-thread
             const removeSandbox = agentScope.deleteThreadSandbox?.(effect.threadId) ?? Effect.void;
             return (
               sandboxPermissions?.deleteSandbox(effect.threadId, removeSandbox) ?? removeSandbox

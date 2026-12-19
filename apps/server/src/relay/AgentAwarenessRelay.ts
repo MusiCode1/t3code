@@ -6,6 +6,7 @@ import {
   type EnvironmentId,
   type OrchestrationV2DomainEvent,
   type Project,
+  // fork(sandbox) request-id
   RuntimeRequestId,
 } from "@t3tools/contracts";
 import {
@@ -58,6 +59,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+// fork(sandbox) relay-import
 import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
 import { forkParked } from "../serverActivation.ts";
 
@@ -463,6 +465,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironmentIdentity;
   const random = yield* SecureRandom.SecureRandom;
   const signingKey = yield* EnvironmentSigningKey;
+  // fork(sandbox) relay-service
   const sandboxPermissions = Option.getOrUndefined(yield* Effect.serviceOption(SandboxPermissions));
   const scope = yield* Effect.scope;
   const startedAt = (yield* DateTime.now).epochMilliseconds;
@@ -881,6 +884,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     yield* setPendingRemoval(threadId, false);
   });
 
+  // fork(sandbox) pending-request
   const readAwarenessThread = Effect.fnUntraced(function* (threadId: ThreadId) {
     const snapshot = yield* threads.getAgentAwarenessSnapshot(threadId);
     const thread = snapshot.threads[0];
@@ -1173,6 +1177,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
           Effect.andThen(publishActiveThreadsWhenConfigured(startupState !== "enabled")),
         ),
       );
+      // fork(sandbox) publish-changes
       if (sandboxPermissions !== undefined) {
         yield* forkParked(Stream.runForEach(sandboxPermissions.changes, enqueueThreadPublish));
       }

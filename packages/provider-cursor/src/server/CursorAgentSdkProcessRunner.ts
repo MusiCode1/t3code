@@ -203,6 +203,8 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
       );
 
       yield* trackAgentProcess(agentScope, workerScope, handle.pid, "cursor");
+      if (unit !== undefined) yield* agentScope.hold(unit, handle.pid);
+      // fork(providers) cursor-register-process
       if (launch.registerProcess !== undefined) {
         const unregister = yield* Effect.try({
           try: () => launch.registerProcess!(handle.pid),
