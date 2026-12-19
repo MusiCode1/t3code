@@ -25,13 +25,17 @@ export function createGatewayRegistry<Message>(
     return {};
   }
 
-  async function probe(url: string): Promise<GatewayAuth<Message> | null> {
+  async function probe(
+    url: string,
+    options?: { readonly tryTransportWithExpiredSession?: boolean },
+  ): Promise<GatewayAuth<Message> | null> {
     const origin = secureOrigin(url);
     if (!origin) return null;
     const available = gateways.filter((gateway) => gateway.supports(origin));
     if (available.length === 0) return null;
     const saved = await session(origin);
-    if (saved && saved.expiresAt <= Date.now()) return saved.gateway;
+    const expiredGateway = saved && saved.expiresAt <= Date.now() ? saved.gateway : null;
+    if (expiredGateway && !options?.tryTransportWithExpiredSession) return expiredGateway;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
@@ -41,9 +45,12 @@ export function createGatewayRegistry<Message>(
         redirect: "manual",
         signal: controller.signal,
       });
-      return available.find((gateway) => gateway.detect(response)) ?? null;
+      return (
+        available.find((gateway) => gateway.detect(response)) ??
+        (response.status === 200 ? null : expiredGateway)
+      );
     } catch {
-      return null;
+      return expiredGateway;
     } finally {
       clearTimeout(timer);
     }

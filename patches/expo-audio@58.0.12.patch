@@ -1,8 +1,46 @@
 diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..3517e1af39abfd96d9dbc2ea59ec56870daf32a2 100644
+index 6c81fce..856eab7 100644
 --- a/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioModule.kt
-@@ -390,6 +390,10 @@ class AudioModule : Module() {
+@@ -28,6 +28,7 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
+ import androidx.media3.exoplayer.smoothstreaming.SsMediaSource
+ import androidx.media3.exoplayer.source.MediaSource
+ import androidx.media3.exoplayer.source.ProgressiveMediaSource
++import com.facebook.react.modules.network.OkHttpClientProvider
+ import expo.modules.interfaces.permissions.Permissions
+ import expo.modules.kotlin.Promise
+ import expo.modules.kotlin.exception.Exceptions
+@@ -40,17 +41,27 @@ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.GlobalScope
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.runBlocking
+-import okhttp3.OkHttpClient
++import okhttp3.CookieJar
+ import java.io.File
+ import java.util.UUID
+ import java.util.concurrent.ConcurrentHashMap
++import java.util.concurrent.TimeUnit
+
+ @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+ class AudioModule : Module() {
+   private lateinit var audioManager: AudioManager
+   private val context: Context
+     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+-  private val httpClient = OkHttpClient()
++  // fork(gateway-auth): share the app's TLS policy without sharing its HTTP cache or cookies.
++  private val httpClient by lazy {
++    OkHttpClientProvider.createClient().newBuilder()
++      .cookieJar(CookieJar.NO_COOKIES)
++      .cache(null)
++      .connectTimeout(10, TimeUnit.SECONDS)
++      .readTimeout(10, TimeUnit.SECONDS)
++      .writeTimeout(10, TimeUnit.SECONDS)
++      .build()
++  }
+
+   private val players = ConcurrentHashMap<String, AudioPlayer>()
+   private val recorders = ConcurrentHashMap<String, AudioRecorder>()
+@@ -390,6 +401,10 @@ class AudioModule : Module() {
    override fun definition() = ModuleDefinition {
      Name("ExpoAudio")
  
@@ -13,7 +51,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..3517e1af39abfd96d9dbc2ea59ec5687
      OnCreate {
        audioManager = appContext.reactContext?.getSystemService(Context.AUDIO_SERVICE) as AudioManager
        context.registerReceiver(ringerModeReceiver, IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION))
-@@ -677,7 +681,7 @@ class AudioModule : Module() {
+@@ -677,7 +692,7 @@ class AudioModule : Module() {
          }
        }
  
@@ -22,7 +60,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..3517e1af39abfd96d9dbc2ea59ec5687
          runOnMain {
            player.isPaused = false
            player.ref.pause()
-@@ -824,10 +828,14 @@ class AudioModule : Module() {
+@@ -824,10 +839,14 @@ class AudioModule : Module() {
          return@Function recorder.getAvailableInputs(audioManager)
        }
  
@@ -855,3 +893,13 @@ index 3194a8ebd1b91793d03a1692c563b5d2e83c2738..d8822a6c2ad8a581275e2ca428f4b5d0
  
    /**
     * Replaces the current audio source with a new one.
+diff --git a/android/build.gradle b/android/build.gradle
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -23,5 +23,6 @@ repositories {
+ }
+
+ dependencies {
++  implementation 'com.facebook.react:react-android'
+   implementation 'androidx.appcompat:appcompat:1.7.1'
+   implementation 'androidx.core:core-ktx:1.15.0'

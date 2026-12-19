@@ -69,3 +69,45 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..1fac4b40c9f376a4f6d6b7fa60e4d247
      @Override
      protected void onSizeChanged(int w, int h, int ow, int oh) {
          super.onSizeChanged(w, h, ow, oh);
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
+index 209b855..4fb14fc 100644
+--- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
++++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
+@@ -5,6 +5,7 @@ import android.net.http.SslError;
+ import android.os.Build;
+ import android.os.SystemClock;
+ import android.util.Log;
++import android.webkit.ClientCertRequest;
+ import android.webkit.HttpAuthHandler;
+ import android.webkit.RenderProcessGoneDetail;
+ import android.webkit.SslErrorHandler;
+@@ -33,11 +34,29 @@ import com.reactnativecommunity.webview.events.TopShouldStartLoadWithRequestEven
+ import android.webkit.CookieManager;
+
+ import java.util.concurrent.atomic.AtomicReference;
++import java.util.function.Consumer;
+
+ public class RNCWebViewClient extends WebViewClient {
+     private static String TAG = "RNCWebViewClient";
+     protected static final int SHOULD_OVERRIDE_URL_LOADING_TIMEOUT = 250;
+
++    // fork(gateway-auth): let the application handle TLS client credentials centrally.
++    private static volatile Consumer<ClientCertRequest> clientCertificateHandler;
++
++    public static void setClientCertificateHandler(Consumer<ClientCertRequest> handler) {
++        clientCertificateHandler = handler;
++    }
++
++    @Override
++    public void onReceivedClientCertRequest(WebView view, ClientCertRequest request) {
++        Consumer<ClientCertRequest> handler = clientCertificateHandler;
++        if (handler == null) {
++            super.onReceivedClientCertRequest(view, request);
++        } else {
++            handler.accept(request);
++        }
++    }
++
+     protected boolean mLastLoadFailed = false;
+     protected RNCWebView.ProgressChangedFilter progressChangedFilter = null;
+     protected @Nullable RNCBasicAuthCredential basicAuthCredential = null;

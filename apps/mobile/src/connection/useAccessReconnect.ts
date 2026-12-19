@@ -1,7 +1,7 @@
 import type { ConnectionCatalogEntry } from "@t3tools/client-runtime/connection";
 import { useEffect, useState } from "react";
 import { findEnvironmentGateway } from "./gateway/environment";
-import { gatewayAuth } from "../lib/gateway";
+import { hasClientCertificateBinding, probeGatewayTransport } from "../lib/gateway";
 
 export function useAccessReconnect(
   entry: ConnectionCatalogEntry | null,
@@ -33,16 +33,27 @@ export function useAccessReconnect(
       const update = (required: boolean) => {
         if (active) setStatus({ entry, connected, connectedUrl, url, required });
       };
-      update(canReconnect && expiresAt <= Date.now());
-      if (!canReconnect || expiresAt <= Date.now()) return;
+      if (!canReconnect) {
+        update(false);
+        return;
+      }
 
       const watchExpiry = () => {
         const remaining = expiresAt - Date.now();
-        if (remaining <= 0) update(true);
-        else timer = setTimeout(watchExpiry, Math.min(remaining, 2_147_483_647));
+        if (remaining > 0) {
+          timer = setTimeout(watchExpiry, Math.min(remaining, 2_147_483_647));
+        } else if (hasClientCertificateBinding(url)) {
+          void probeGatewayTransport(url)
+            .then((provider) => update(provider !== null))
+            .catch(() => update(true));
+        } else {
+          update(true);
+        }
       };
+      update(false);
       watchExpiry();
-      if (connectionFailed && (await gatewayAuth.probe(url)) !== null) update(true);
+      if (connectionFailed && expiresAt > Date.now() && (await probeGatewayTransport(url)) !== null)
+        update(true);
     })().catch(() => undefined);
     return () => {
       active = false;

@@ -74,6 +74,22 @@ describe("gateway registry", () => {
     expect(matching.forget).toHaveBeenCalledWith(baseUrl);
   });
 
+  it("lets a working TLS credential reach pairing with an expired grant and keeps Access as fallback", async () => {
+    const expired = provider(now - 60_000);
+    const fetch = vi.fn(async () => new Response(null));
+    const registry = createGatewayRegistry([expired], fetch);
+    const options = { tryTransportWithExpiredSession: true };
+    expect(await registry.probe(baseUrl, options)).toBeNull();
+    expect(fetch).toHaveBeenLastCalledWith(
+      `${baseUrl}/.well-known/t3/environment`,
+      expect.objectContaining({ headers: {} }),
+    );
+    fetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    expect(await registry.probe(baseUrl, options)).toBe(expired);
+    fetch.mockRejectedValueOnce(new Error("network disconnected"));
+    expect(await registry.probe(baseUrl, options)).toBe(expired);
+  });
+
   it("selects an expired grant for reconnect without sending its credentials", async () => {
     const expired = provider(now - 60_000);
     const fetch = vi.fn();

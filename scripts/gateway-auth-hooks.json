@@ -1,4 +1,21 @@
 {
+  "$androidTransports": {
+    "covered": {
+      "packages/gateway-auth-react-native/android/src/main/java/expo/modules/t3accesshandoff/GatewayTransportPackage.kt": "Expo application startup installs React Native fetch and Blob, Expo Fetch, React Native WebSocket, Fresco and Expo Image through OkHttpClientProvider. WebSocket redirects remain disabled.",
+      "apps/mobile/src/lib/gateway.ts": "T3 attachment, workspace, and speech downloads with an enrolled certificate use streaming Expo Fetch. Uncredentialed downloads keep the Expo FileSystem fast path.",
+      "patches/expo-audio@58.0.12.patch": "Expo Audio's HTTP Media3 data source uses the app OkHttp provider. Files and platform URI sources keep their own data sources.",
+      "patches/expo-video@58.0.14.patch": "Expo Video's existing OkHttp provider hook covers HTTP Media3 sources, including ranges and adaptive streams.",
+      "patches/react-native-webview@14.0.1.patch": "React Native WebView delegates client certificate challenges to the gateway module while Chromium verifies the server. Chromium caches a successful choice per host and port, so the module clears that cache at expiry, on resume, and on binding changes.",
+      "apps/mobile/modules/t3-composer-editor/android/src/main/java/expo/modules/t3composereditor/T3ChipIcons.kt": "The Android composer fetches provider raster icons with the app OkHttp provider. Bundled icons and local content stay on their local path.",
+      "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/SocksListener.kt": "The native preview tunnel dials the T3 gateway WebSocket using the app OkHttp provider and keeps its existing Access cookie fallback."
+    },
+    "uncovered": {
+      "apps/mobile-nitro/package.json": "The separate Nitro client uses nitro-networking and does not load Expo modules. The fork Android APK builds apps/mobile.",
+      "apps/mobile/src/connection/accessHandoffNative.android.ts": "External Access Custom Tabs own browser TLS and KeyChain prompts. They remain the interactive Access fallback and cannot consume an app KeyChain grant.",
+      "patches/react-native-webview@14.0.1.patch": "WebView-triggered file downloads are handed to the OS DownloadManager, which cannot use the app KeyChain grant. T3 downloads use downloadEnvironmentFile instead.",
+      "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/T3TunnelWebView.kt": "The isolated browser profile shows untrusted preview pages. Its T3 gateway traffic travels through the authenticated SOCKS WebSocket, and the profile has no T3 client certificate for direct page loads."
+    }
+  },
   "apps/desktop/src/ipc/methods/gatewayAccess.ts": "Expose Access sign-in, session status and forgetting to the trusted desktop renderer.",
   "apps/desktop/src/ipc/methods/window.ts": "Authenticate desktop main-process media reads without forwarding gateway headers on redirects.",
   "apps/desktop/src/preview/LoopbackTunnel.ts": "Authenticate the native preview tunnel WebSocket to the environment without following redirects.",
@@ -6,6 +23,7 @@
   "apps/desktop/src/window/gatewayAccessStorage.ts": "Adapt the desktop profile and atomic file writer to encrypted gateway storage.",
   "apps/mobile/src/connection/accessHandoffNative.ts": "Expose the Android handoff port on the mobile platform boundary.",
   "apps/mobile/src/connection/gateway/GatewayAuth.ts": "Bind gateway messages to the mobile locale resolver.",
+  "apps/mobile/src/connection/useAccessReconnect.test.tsx": "Exercise the real gateway registry with synthetic credentials.",
   "apps/mobile/src/connection/gateway/registry.ts": "Expose the shared registry as a mobile Effect service.",
   "apps/mobile/src/lib/gateway.ts": "Install the gateway provider with the Android ports and localized messages.",
   "apps/mobile/src/lib/runtime.ts": "Attach gateway credentials to mobile HTTP transport.",
