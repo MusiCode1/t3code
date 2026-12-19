@@ -95,7 +95,10 @@ for (const file of files) {
         spec.startsWith(".") || NodePath.isAbsolute(spec)
           ? NodePath.relative(root, NodePath.resolve(NodePath.dirname(fullPath), spec))
           : spec;
-      const packageName = spec.split("/").slice(0, spec.startsWith("@") ? 2 : 1).join("/");
+      const packageName = spec
+        .split("/")
+        .slice(0, spec.startsWith("@") ? 2 : 1)
+        .join("/");
 
       if (isGatewayPackage && (target.startsWith("apps/") || appPackages.has(packageName))) {
         report(`gateway package imports application code from ${spec}`);
