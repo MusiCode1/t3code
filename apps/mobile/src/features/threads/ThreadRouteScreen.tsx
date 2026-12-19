@@ -64,6 +64,7 @@ import {
   type RunId,
   ThreadId,
   type ProjectScript,
+  type ScopedThreadRef,
 } from "@t3tools/contracts";
 import {
   projectScriptCwd,
@@ -167,7 +168,11 @@ import {
   type ThreadUnavailableReason,
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
-
+import { ReadAloudThreadHeader } from "../read-aloud/ReadAloudThreadHeader";
+import {
+  createReadAloudThreadControls,
+  type ReadAloudThreadControls,
+} from "../read-aloud/readAloudThreadControls";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 
 import { ThreadInspectorHeader, type ThreadInspectorPresentation } from "./thread-inspector-header";
@@ -701,6 +706,9 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
 
 function ThreadRouteHeader(
   props: Omit<ComponentProps<typeof ThreadHeader>, "subtitle"> & {
+    readonly readAloudRef?: ScopedThreadRef;
+    readonly readAloudControls: ReadAloudThreadControls;
+    readonly canOperateThread: boolean;
     readonly project: EnvironmentProject | null;
     readonly statusLabel: string | null;
     readonly statusAccent: boolean;
@@ -710,18 +718,28 @@ function ThreadRouteHeader(
 ) {
   const projects = useProjects();
   const projectGroupingSettings = useMobileProjectGroupingSettings();
-  const { project, statusLabel, statusAccent, environmentLabel, originLabel, ...headerProps } =
-    props;
+  const {
+    readAloudRef,
+    readAloudControls,
+    canOperateThread,
+    project,
+    statusLabel,
+    statusAccent,
+    environmentLabel,
+    originLabel,
+    ...headerProps
+  } = props;
   const projectTitle = project
     ? resolveProjectDisplayTitle(project, projects, projectGroupingSettings)
     : null;
   const subtitle =
     statusLabel ?? [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
   return (
-    <ThreadHeader
-      {...headerProps}
-      subtitle={subtitle}
-      subtitleAccent={statusLabel !== null && statusAccent}
+    <ReadAloudThreadHeader
+      thread={readAloudRef}
+      controls={readAloudControls}
+      canOperate={canOperateThread}
+      header={{ ...headerProps, subtitle, subtitleAccent: statusLabel !== null && statusAccent }}
     />
   );
 }
@@ -731,6 +749,7 @@ function ThreadRouteContent(
     readonly selectedThreadDetailState: ReturnType<typeof useSelectedThreadDetailState>;
   },
 ) {
+  const [readAloudControls] = useState(createReadAloudThreadControls);
   const gt = useGT();
   const m = useMessages();
   const { layout, showInspector, toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
@@ -1591,6 +1610,15 @@ function ThreadRouteContent(
     selectedThreadDetail.runs.findLast((run) => run.workspacePreparation !== undefined)
       ?.workspacePreparation?.type === "worktree";
   const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
+  const readAloudRef =
+    Platform.OS === "android" &&
+    !props.inspectorPresentation &&
+    creationState === null &&
+    selectedThreadDetailRef !== null &&
+    selectedThreadDetailRef.environmentId === environmentId &&
+    selectedThreadDetailRef.threadId === threadId
+      ? selectedThreadDetailRef
+      : undefined;
   return (
     <>
       {inspectorHeader}
@@ -1616,6 +1644,9 @@ function ThreadRouteContent(
             <ThreadRouteHeader
               hasQueuedMessages={composer.selectedThreadQueueCount > 0}
               {...(selectedThreadListed ? { thread: selectedThread } : {})}
+              readAloudRef={readAloudRef}
+              readAloudControls={readAloudControls}
+              canOperateThread={canOperateThread}
               title={selectedThread.title}
               project={selectedThreadProject}
               statusLabel={threadStatusLabel}
@@ -1632,6 +1663,7 @@ function ThreadRouteContent(
             />
           )
         }
+        readAloudControls={readAloudRef ? readAloudControls : undefined}
         canOperateThread={canOperateThread}
         selectedThread={selectedThreadWithDraftSettings ?? selectedThread}
         selectedThreadDetailRef={selectedThreadDetailRef}

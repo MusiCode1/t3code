@@ -13818,5 +13818,37 @@
     "」を選びます。"
   ],
   "1d39176684bf17b3": "スキルの指示を挿入できませんでした。読み取り可能な完全なローカルスキルファイルを選択してください。",
-  "184a922d82984a2b": "このスキルの指示を挿入すると、メッセージが長すぎて送信できなくなります。下書きを短くするか、短いスキルを選んでください。"
+  "184a922d82984a2b": "このスキルの指示を挿入すると、メッセージが長すぎて送信できなくなります。下書きを短くするか、短いスキルを選んでください。",
+  "b5e22bb307f1cc2d": "Code block",
+  "dc33a41c8b9d02c5": [
+    "Code block in ",
+    [
+      "language"
+    ]
+  ],
+  "83e7fe6401f0176f": "Link",
+  "fb050ab587d043f7": "Reconnect with permission to use read aloud.",
+  "83983437bd4fd897": "Configure read aloud in Settings → Voice.",
+  "8eeb4c67b5a26503": "The read-aloud API key was rejected. Check Settings → Voice.",
+  "a6b615596e184096": "Read aloud stopped for recording.",
+  "e688399197f5d686": "Read aloud timed out. Turn it on to try again.",
+  "1428735fc642b3c1": "This text could not be read aloud.",
+  "17b69790a775a148": "Read aloud reached the request limit. Turn it on to try again.",
+  "6755aa6468effc34": "Read aloud failed. Turn it on to try again.",
+  "7d61ff09e7e960b6": "This connection cannot use read aloud.",
+  "c8e82bb2e298066d": "Read aloud is unavailable for this thread.",
+  "cc286ade692d9685": "Read aloud could not start. Turn it on to try again.",
+  "8900b5407468f24e": "Preparing read aloud…",
+  "f15d706f9c7c5f04": "Read aloud is waiting for the request limit.",
+  "2e5f074e20bceddc": "読み上げはオフです。",
+  "7a2f3fad1f1de2c5": "Read aloud paused",
+  "68861bf6afa9d692": "Read aloud is waiting for the next segment.",
+  "9de552cda2197282": "Read aloud is on for new replies.",
+  "0366dcb032048fbf": "Turn off read aloud",
+  "eefb310c47d7f511": "Turn on read aloud",
+  "c1409db084ce6ca3": "Resume read aloud",
+  "f5580f9882966a0f": "Pause read aloud",
+  "3155fb6de879e387": "Previous read-aloud segment",
+  "20cddeaf409e143b": "Next read-aloud segment",
+  "37955774bf9b9e50": "会話を読み込んでいます…"
 }

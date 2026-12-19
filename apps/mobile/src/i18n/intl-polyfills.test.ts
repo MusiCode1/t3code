@@ -1,5 +1,8 @@
+import * as NodeChildProcess from "node:child_process";
 import * as NodeModule from "node:module";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import * as NodeURL from "node:url";
+import * as NodeUtil from "node:util";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 
@@ -13,6 +16,7 @@ const native = {
   segmenter: Object.getOwnPropertyDescriptor(Intl, "Segmenter"),
 };
 const timeZone = process.env.TZ;
+const execFileAsync = NodeUtil.promisify(NodeChildProcess.execFile);
 
 function restoreIntlProperty(
   key: "DisplayNames" | "PluralRules" | "Segmenter",
@@ -60,6 +64,33 @@ describe("intl-polyfills", () => {
   });
 
   it("can read Hebrew immediately after bootstrapping without Segmenter and flushes once", async () => {
+    const testName = expect.getState().currentTestName;
+    if (testName === undefined) throw new Error("Missing test name");
+    // Node keeps required ESM evaluated after require.cache eviction; each bootstrap needs a fresh loader.
+    if (process.env.T3_SEGMENTER_TEST_CASE !== testName) {
+      const run = execFileAsync(
+        "vp",
+        [
+          "test",
+          "run",
+          "--project",
+          "unit",
+          NodeURL.fileURLToPath(import.meta.url),
+          "-t",
+          `^${testName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+        ],
+        {
+          cwd: NodeURL.fileURLToPath(new URL("../../", import.meta.url)),
+          env: { ...process.env, T3_SEGMENTER_TEST_CASE: testName },
+        },
+      );
+      onTestFinished(() => {
+        if (run.child.exitCode === null) run.child.kill();
+      });
+      const { stdout } = await run;
+      expect(stdout).toContain("SEGMENTER_BOOTSTRAP_VERIFIED");
+      return;
+    }
     const require = NodeModule.createRequire(import.meta.url);
     const polyfillPath = require.resolve("@formatjs/intl-segmenter/polyfill.js");
     const cached = require.cache[polyfillPath];
@@ -108,6 +139,7 @@ describe("intl-polyfills", () => {
       expect(normalize(emitted.join(" "))).toBe(normalize(text.replace(/\u200f/g, "")));
       expect(emitted.join(" ")).toContain("3.14");
       expect(emitted.join(" ")).toContain("👨‍👩‍👧‍👦");
+      process.stdout.write("SEGMENTER_BOOTSTRAP_VERIFIED\n");
     } finally {
       restoreIntlProperty("Segmenter", descriptor);
       if (cached) require.cache[polyfillPath] = cached;

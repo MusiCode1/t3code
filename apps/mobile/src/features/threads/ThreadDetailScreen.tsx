@@ -262,10 +262,13 @@ import {
 import { threadStreamHaptics } from "./threadStreamHaptics";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
+import { ReadAloudControlsBar } from "../read-aloud/ReadAloudControlsBar";
+import type { ReadAloudThreadControls } from "../read-aloud/readAloudThreadControls";
 
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 
 export interface ThreadDetailScreenProps {
+  readonly readAloudControls?: ReadAloudThreadControls;
   readonly draftMode?: {
     /** viewportHeight excludes the composer so draft chrome can resize it without feedback. */
     readonly content: (
@@ -1184,6 +1187,18 @@ function ThreadDetailBody(
   // view translates, so it gets the full height while the keyboard is closed and never crosses
   // the header while the keyboard moves.
   const { height: keyboardTranslation } = useReanimatedKeyboardAnimation();
+  const readAloudControlsHeight = useSharedValue(0);
+  const hasReadAloudControls = props.readAloudControls !== undefined;
+  const [readAloudBarHeight, setReadAloudBarHeight] = useState(0);
+  // A tall draft must not push the playback bar above the visible room. The sticky view keeps
+  // the composer's bottom inset behind an open keyboard, so that inset is not part of the room.
+  const composerMaxHeight = hasReadAloudControls
+    ? draftViewportHeight -
+      controlInsets.bottom +
+      (isKeyboardVisible ? composerKeyboardOffset : 0) -
+      readAloudBarHeight -
+      (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0)
+    : undefined;
   const pendingUserInputMaxHeight = useDerivedValue(() =>
     derivePendingUserInputMaxHeight({
       windowHeight: screenAreaHeight,
@@ -1192,6 +1207,7 @@ function ThreadDetailBody(
       // An in-flow question shares the room above it with the floating control.
       composerOverlapHeight:
         composerBottomInset +
+        (questionInFlow && hasReadAloudControls ? readAloudControlsHeight.value : 0) +
         (questionInFlow && showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0),
     }),
   );
@@ -1207,7 +1223,8 @@ function ThreadDetailBody(
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
       navigationHeaderHeight,
-      composerOverlapHeight,
+      composerOverlapHeight:
+        composerOverlapHeight + (hasReadAloudControls ? readAloudControlsHeight.value : 0),
     }),
     flexGrow: 0,
   }));
@@ -1896,6 +1913,20 @@ function ThreadDetailBody(
                       });
                     }}
                   />
+                  {props.readAloudControls && props.selectedThreadDetailRef ? (
+                    <ReadAloudControlsBar
+                      controls={props.readAloudControls}
+                      thread={props.selectedThreadDetailRef}
+                      canOperate={props.canOperateThread}
+                      onLayout={(event) => {
+                        const height = event.nativeEvent.layout.height;
+                        readAloudControlsHeight.set(height);
+                        setReadAloudBarHeight((current) =>
+                          Math.abs(current - height) < 1 ? current : height,
+                        );
+                      }}
+                    />
+                  ) : null}
                   <ComposerPanels
                     className="w-full"
                     style={Platform.OS === "android" ? composerPanelsHeightStyle : undefined}
@@ -2220,6 +2251,7 @@ function ThreadDetailBody(
                               }
                         }
                         bottomInset={composerBottomInset}
+                        maxHeight={composerMaxHeight}
                         onChangeDraftMessage={props.onChangeDraftMessage}
                         onPickDraftMedia={props.onPickDraftMedia}
                         onPickDraftFiles={props.onPickDraftFiles}

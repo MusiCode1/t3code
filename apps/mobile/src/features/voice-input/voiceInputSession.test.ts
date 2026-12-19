@@ -12,6 +12,7 @@ const audio = vi.hoisted(() => ({
   setMode: vi.fn(async (_mode: unknown) => {}),
   setActive: vi.fn(async (_active: boolean) => {}),
 }));
+vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-audio", () => ({
   AudioModule: {},
   setAudioModeAsync: audio.setMode,
@@ -65,6 +66,33 @@ function createSession(
 
 describe("global voice input", () => {
   beforeEach(() => resetVoiceInputGlobalsForTests());
+
+  it("scopes Android read-aloud background mode and restores defaults before recording or native playback", async () => {
+    const readAloud = acquireAudioSession("playback");
+    expect(await activateAudioSession(readAloud, { androidReadAloud: true })).toBe(true);
+    expect(audio.setMode).toHaveBeenLastCalledWith(
+      expect.objectContaining({ shouldPlayInBackground: true, interruptionMode: "doNotMix" }),
+    );
+    const recording = acquireAudioSession("recording");
+    await activateAudioSession(recording);
+    expect(audio.setMode).toHaveBeenLastCalledWith(
+      expect.objectContaining({ shouldPlayInBackground: false, allowsRecording: true }),
+    );
+    audio.setMode.mockClear();
+    await releaseAudioSession(readAloud);
+    expect(audio.setMode).not.toHaveBeenCalled();
+    expect(isAudioSessionOwner(recording)).toBe(true);
+    await releaseAudioSession(recording);
+    const another = acquireAudioSession("playback");
+    await activateAudioSession(another, { androidReadAloud: true });
+    const video = acquireAudioSession("playback");
+    await activateAudioSession(video, { nativePlayback: true });
+    expect(audio.setMode).toHaveBeenLastCalledWith({ shouldPlayInBackground: false });
+    await releaseAudioSession(another);
+    expect(isAudioSessionOwner(video)).toBe(true);
+    await releaseAudioSession(video);
+    vi.clearAllMocks();
+  });
 
   it.each(["complete"])(
     "protects recording from inline playback and releases its session after %s",

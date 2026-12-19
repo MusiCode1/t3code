@@ -46,6 +46,7 @@ import { ContentText } from "../../components/ui/AppText";
 export function ThreadHeader(props: {
   readonly thread?: EnvironmentThreadShell;
   readonly hasQueuedMessages?: boolean;
+  readonly readAloudActions?: ReadonlyArray<AppBarAction>;
   readonly title: string;
   readonly subtitle: string;
   readonly subtitleAccent?: boolean;
@@ -139,6 +140,7 @@ export function ThreadHeader(props: {
       onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
     });
   }
+  actions.push(...(props.readAloudActions ?? []));
   if (props.cwd && serverConfig?.availableEditors.includes("devin")) {
     actions.push({
       accessibilityLabel: gt`Open in ${{ editor: "Devin" }}`,

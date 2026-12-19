@@ -425,6 +425,8 @@ const config: ExpoConfig = {
         },
       },
     ],
+    // fork(voice-controls)
+    "./plugins/withAndroidReadAloud.cjs",
     [
       "expo-audio",
       {
