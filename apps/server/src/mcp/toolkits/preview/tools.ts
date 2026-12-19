@@ -18,6 +18,7 @@ import {
   PreviewAutomationSnapshot,
   PreviewAutomationSnapshotMetadata,
   PreviewAutomationStatus,
+  // fork(orchestration) preview-status-schema-import
   PreviewAutomationStatusInput,
   PreviewAutomationTabTargetInput,
   PreviewAutomationWaitForInput,
@@ -26,6 +27,8 @@ import * as Schema from "effect/Schema";
 import * as FileSystem from "effect/FileSystem";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
+// fork(orchestration) preview-target-import
+import { validateRemoteTarget } from "./remoteTabs.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
 import * as ServerConfig from "../../../config.ts";
@@ -59,8 +62,10 @@ const readonlyBrowserTool = <T extends Tool.Any>(tool: T): T =>
   safeBrowserTool(tool).annotate(Tool.Readonly, true).annotate(Tool.Idempotent, true) as T;
 
 const PreviewStatusTool = Tool.make("preview_status", {
+  // fork(orchestration) preview-remote-status
   description:
     "Report tab state: owner, dialog, URL, title, loading and viewport. No tab (`tabId:null`): try `preview_open`. `tabs`: thread tabs; `profiles`: logins. Set discoverRemoteTabs=true to list available tabs from the configured remote browser. Read any tab; act on yours or unclaimed tabs without human control.",
+  // fork(orchestration) preview-remote-status-input
   parameters: PreviewAutomationStatusInput,
   success: PreviewAutomationStatus,
   failure: PreviewToolFailure,
@@ -79,17 +84,11 @@ const PreviewOpenTool = browserTool(
   Tool.make("preview_open", {
     description:
       "Open a preview tab in this thread and show it. For a dev server, pass `target` instead of `url`. `open=false` keeps it in the background. Reuses your current tab unless `tabId` or `reuseExistingTab=false` says otherwise. Parallel subagents in one session must each use `reuseExistingTab=false`, then their own returned `tabId`.",
+    // fork(orchestration) preview-remote-target
     parameters: PreviewAutomationOpenInput.mapFields(
       (fields) => ({ ...fields, target: Schema.optional(EnvironmentPortTarget) }),
       { unsafePreserveChecks: true },
-    ).check(
-      Schema.makeFilter(
-        (input) =>
-          input.remoteTabRef === undefined ||
-          input.target === undefined ||
-          "remoteTabRef cannot be combined with target.",
-      ),
-    ),
+    ).check(Schema.makeFilter(validateRemoteTarget)),
     success: PreviewAutomationStatus,
     failure: PreviewToolFailure,
     dependencies,

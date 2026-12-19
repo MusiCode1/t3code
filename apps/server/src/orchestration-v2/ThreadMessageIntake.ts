@@ -1,4 +1,3 @@
-import { withDispatchOrigin } from "./dispatchProvenance.ts";
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
 import { appendUserInputAttachmentPaths } from "../provider/userInputAttachments.ts";
 import {
@@ -15,6 +14,8 @@ import { rpcAuthorizationError } from "../auth/RpcAuthorization.ts";
 import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
+// fork(orchestration) message-intake-origin-import
+import { withIntakeOrigin } from "./dispatchProvenance.ts";
 import * as AttachmentClaims from "./AttachmentClaims.ts";
 import { isProviderSignOutPrompt } from "./CommandPolicy.ts";
 import { ProjectionStoreThreadNotFoundError } from "./ProjectionStore.ts";
@@ -275,9 +276,8 @@ export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(
         : {}),
     })
     .pipe(
-      command.type === "message.dispatch"
-        ? withDispatchOrigin(command, "fresh")
-        : (effect) => effect,
+      // fork(orchestration) message-intake-origin
+      withIntakeOrigin(command),
       Effect.tap((result) =>
         releaseUnusedClaims(
           claimed.claimedPaths,

@@ -8,7 +8,6 @@ import {
   type ProviderInstanceId,
   type ProviderInteractionMode,
   type OrchestrationV2LinkedSender,
-  type OrchestrationV2ThreadShell,
   type RuntimeMode,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -17,7 +16,6 @@ import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import type { McpToolExposureMode } from "@t3tools/provider-core/server/mcpSession";
-import { hasPendingBackgroundSubagent } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { formatThreadLink, hostedThreadLink } from "@t3tools/shared/threadLinks";
 
 const ALL_MCP_CAPABILITIES = [
@@ -38,20 +36,6 @@ export interface McpThreadCaller {
   /** A delegated child task; its parent owns the work it hands back. */
   readonly subagent?: boolean;
 }
-
-/** Background subagents retain credentials until provider exit; archived threads and other instances cannot act. */
-export const isLiveCallerShell = (
-  shell: Pick<
-    OrchestrationV2ThreadShell,
-    "archivedAt" | "activeRunId" | "providerInstanceId" | "pendingBackgroundTasks"
-  > | null,
-  providerInstanceId: ProviderInstanceId | undefined,
-) =>
-  shell !== null &&
-  shell.archivedAt === null &&
-  shell.providerInstanceId === providerInstanceId &&
-  (shell.activeRunId !== null ||
-    hasPendingBackgroundSubagent(shell.pendingBackgroundTasks, providerInstanceId));
 
 export interface McpClientCaller {
   readonly sessionId: string;
@@ -182,6 +166,7 @@ export interface McpInvocationScope {
   readonly thread: McpThreadCaller | undefined;
   readonly client: McpClientCaller | undefined;
   /** Sandbox credentials can read their thread and request user-approved permissions. */
+  // fork(orchestration) sandbox-invocation-scope
   readonly sandboxReadOnly?: boolean;
   /** False while a managed policy turns links off here. */
   readonly linkedEnvironments?: boolean;

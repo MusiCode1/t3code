@@ -10,6 +10,8 @@ import { HttpServer } from "effect/http";
 import * as NetAddress from "effect/net/NetAddress";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+// fork(orchestration) sandbox-credential-import
+import { credentialAccess } from "./sandboxAccess.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import { routineSpan } from "@t3tools/shared/observability";
@@ -64,10 +66,13 @@ export interface McpSessionRegistryOptions {
   readonly livenessWindowMs?: number;
   /** Drives both the wall and monotonic readings. */
   readonly now?: () => number;
+  // fork(orchestration) mcp-published-endpoint-option
   readonly publishedEndpoint?: string | undefined;
+  // fork(orchestration) sandbox-credential-option
   readonly sandboxReadOnly?: boolean;
 }
 
+// fork(orchestration) mcp-published-endpoint
 export function publishedEndpoint(value: string | undefined): string | undefined {
   if (!value) return undefined;
   const url = URL.parse(value);
@@ -129,6 +134,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
         ),
       });
   const livenessWindowMs = options.livenessWindowMs ?? DEFAULT_LIVENESS_WINDOW_MS;
+  // fork(orchestration) mcp-registry-endpoint
   const endpoint =
     options.publishedEndpoint ??
     (NetAddress.isInetAddress(httpServer.address)
@@ -157,18 +163,8 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
           subagent: request.subagent === true,
         },
         client: undefined,
-        ...(options.sandboxReadOnly === true ? { sandboxReadOnly: true } : {}),
-        capabilities: new Set<McpInvocationContext.McpCapability>(
-          options.sandboxReadOnly === true
-            ? ["orchestration"]
-            : [
-                "orchestration",
-                "worktree",
-                "pull-requests",
-                "issues",
-                ...(request.capabilities ?? (browserToolsAvailable ? (["preview"] as const) : [])),
-              ],
-        ),
+        // fork(orchestration) sandbox-credential-access
+        ...credentialAccess(options.sandboxReadOnly, request.capabilities, browserToolsAvailable),
         issuedAt: issuedAlive.wallMs,
       };
       yield* SynchronizedRef.update(state, ({ records }) => {
@@ -249,6 +245,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
 
 let activeMcpSessionRegistry: McpSessionRegistryShape | undefined;
 
+// fork(orchestration) mcp-registry-layer-options
 export const layerWithOptions = (options?: McpSessionRegistryOptions) =>
   Layer.effect(
     McpSessionRegistry,
@@ -269,6 +266,7 @@ export const layerWithOptions = (options?: McpSessionRegistryOptions) =>
     ),
   );
 
+// fork(orchestration) mcp-default-registry
 export const layer = layerWithOptions();
 
 export const touchActiveMcpThread = (threadId: ThreadId): Effect.Effect<void> =>

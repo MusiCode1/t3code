@@ -34,7 +34,7 @@ class VoiceHandoffAdoptionError extends Schema.TaggedError<VoiceHandoffAdoptionE
   { commandId: CommandId, cause: Schema.Defect() },
 ) {}
 
-export interface Input {
+interface Input {
   readonly threadId: ThreadId;
   readonly callId: string;
   readonly providerThread: OrchestrationV2ProviderThread;

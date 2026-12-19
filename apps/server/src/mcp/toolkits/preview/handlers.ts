@@ -20,6 +20,7 @@ import {
   type PreviewAutomationSnapshot,
   type PreviewAutomationSnapshotMetadata,
   type PreviewAutomationStatus,
+  // fork(orchestration) preview-status-input-type
   type PreviewAutomationStatusInput,
   type PreviewTabId,
 } from "@t3tools/contracts";
@@ -35,6 +36,8 @@ import * as ServerConfig from "../../../config.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
+// fork(orchestration) preview-discovery-import
+import { discoversRemoteTabs } from "./remoteTabs.ts";
 import { PreviewSnapshotToolkit, PreviewStandardToolkit, PreviewToolkit } from "./tools.ts";
 
 /** Whether a preview the agent
@@ -190,6 +193,7 @@ export const claimPreviewRecording = Effect.fn("PreviewToolkit.claimRecording")(
   return { ...recording, id: finalId, path: finalPath };
 });
 
+// fork(orchestration) preview-status-handler
 const previewStatus = (input: typeof PreviewAutomationStatusInput.Type) =>
   invokeTargeted<PreviewAutomationStatus>("status", input ?? {});
 
@@ -197,8 +201,9 @@ const handlers = {
   preview_dialog: McpToolAccess.actsAsCaller((input) =>
     invokeTargeted<PreviewAutomationStatus>("dialog", input),
   ),
+  // fork(orchestration) preview-status-access
   preview_status: McpToolAccess.either(
-    (input) => input?.discoverRemoteTabs === true,
+    discoversRemoteTabs,
     McpToolAccess.actsAsCaller(previewStatus),
     McpToolAccess.readsAsCaller(previewStatus),
   ),

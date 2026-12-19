@@ -26,7 +26,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as SqlClient from "effect/sql/SqlClient";
-import { isLiveCallerShell, type McpThreadCaller } from "../mcp/McpInvocationContext.ts";
+import { permissionRun } from "../mcp/sandboxAccess.ts";
+import type { McpThreadCaller } from "../mcp/McpInvocationContext.ts";
 import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import * as PermissionHelper from "./PermissionHelper.ts";
 
@@ -95,6 +96,11 @@ export class SandboxPermissions extends Context.Service<
     ) => Effect.Effect<void, E | SandboxPermissionError>;
   }
 >()("t3/sandboxPermissions/SandboxPermissions") {}
+
+// Resolve once with the orchestrator. Run cleanup must settle before checkpoint and queue work.
+export const onRunTerminated = Effect.map(Effect.serviceOption(SandboxPermissions), (service) =>
+  Option.isSome(service) ? service.value.cancelRun : () => Effect.void,
+);
 
 const make = Effect.fn("SandboxPermissions.make")(function* (helperExecutable: string) {
   const sql = yield* SqlClient.SqlClient;
@@ -193,8 +199,8 @@ const make = Effect.fn("SandboxPermissions.make")(function* (helperExecutable: s
             threadId,
             Effect.gen(function* () {
               const thread = yield* getLiveThread(threadId);
-              const runId = thread.activeRunId;
-              if (runId === null || !isLiveCallerShell(thread, caller.providerInstanceId)) {
+              const runId = permissionRun(thread, caller);
+              if (runId === null) {
                 return yield* missingThread();
               }
               const pending = waiting.get(threadId);
@@ -363,10 +369,7 @@ const make = Effect.fn("SandboxPermissions.make")(function* (helperExecutable: s
             );
           }
           const thread = yield* getLiveThread(threadId);
-          if (
-            thread.activeRunId !== entry.runId ||
-            !isLiveCallerShell(thread, entry.caller.providerInstanceId)
-          ) {
+          if (permissionRun(thread, entry.caller) !== entry.runId) {
             yield* finishWaiting(entry, "cancelled");
             return yield* missingRequest();
           }

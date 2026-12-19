@@ -1,4 +1,3 @@
-import { withDispatchOrigin } from "./dispatchProvenance.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
@@ -72,6 +71,8 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Orchestrator from "./Orchestrator.ts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
+// fork(orchestration) thread-launch-origin-import
+import { withDispatchOrigin } from "./dispatchProvenance.ts";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
@@ -1737,6 +1738,7 @@ const make = Effect.gen(function* () {
               creationSource: input.creationSource,
             })
             .pipe(
+              // fork(orchestration) thread-launch-origin
               withDispatchOrigin(
                 { commandId: messageCommandId, threadId, messageId: initialMessage.messageId },
                 input.importedNativeThread === undefined ? "fresh" : "import",

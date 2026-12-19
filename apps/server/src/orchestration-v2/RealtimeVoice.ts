@@ -1,3 +1,4 @@
+import * as VoiceHandoffAdoption from "./VoiceHandoffAdoption.ts";
 import * as VoiceTranscript from "./VoiceTranscript.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -75,6 +76,17 @@ const make = Effect.gen(function* () {
   const projection = yield* ProjectionStore.ProjectionStoreV2;
   const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const adoptVoiceHandoff = Effect.fn("OrchestratorV2.adoptVoiceHandoff")(
+    yield* VoiceHandoffAdoption.make,
+    Effect.mapError(
+      ({ commandId, cause }) =>
+        new Orchestrator.OrchestratorDispatchError({
+          commandId,
+          commandType: "voice.handoff.adopt",
+          cause,
+        }),
+    ),
+  );
   const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
   const policies = yield* RuntimePolicy.RuntimePolicyV2;
   const eventSink = yield* EventSink.EventSinkV2;
@@ -259,7 +271,7 @@ const make = Effect.gen(function* () {
         const adopt = transcript.reconcile(
           handoff.text,
           (existing) =>
-            orchestrator.adoptVoiceHandoff({
+            adoptVoiceHandoff({
               threadId,
               callId: call.callId,
               providerThread: loaded,

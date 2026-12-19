@@ -1,3 +1,4 @@
+// fork(orchestration) realtime-voice-import
 import * as RealtimeVoice from "./RealtimeVoice.ts";
 import * as WorktreeBranchSync from "./WorktreeBranchSync.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
@@ -429,12 +430,15 @@ export const layer = layerCore.pipe(Layer.provideMerge(layerLeaves));
 
 export const layerScheduledTask = layerScheduledTaskProvided.pipe(Layer.provide(layerLeaves));
 
+// fork(orchestration) realtime-voice-dependencies
 export const layerRealtimeVoice = RealtimeVoice.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerProviderSessionManagerProvided,
       layerOrchestratorProvided,
       layerRunExecutionServiceProvided,
+      layerCheckpointServiceProvided,
+      ThreadCommandExecutor.layer,
       layerEventSink,
       IdAllocator.layer,
     ),
@@ -442,6 +446,7 @@ export const layerRealtimeVoice = RealtimeVoice.layer.pipe(
 );
 
 export const layerProduction = Layer.mergeAll(
+  // fork(orchestration) realtime-voice-runtime
   layerRealtimeVoice,
   WorktreeBranchSync.layer.pipe(Layer.provide(layerThreadManagementProvided)),
   layerCore,
