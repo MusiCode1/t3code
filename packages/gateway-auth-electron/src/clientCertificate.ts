@@ -18,12 +18,13 @@ function createCertificateSelection(config: string | undefined, now: () => numbe
   const issuers = clientCertificateIssuers(config);
   return (
     event: Event,
-    url: string,
+    hostAndPort: string,
     certificates: Certificate[],
     callback: (certificate: Certificate) => void,
   ) => {
     event.preventDefault();
-    const origin = URL.parse(url)?.origin ?? "";
+    // Electron emits Chromium's host_and_port for both app and WebContents.
+    const origin = URL.parse(`https://${hostAndPort}`)?.origin ?? "";
     const candidates = issuers.has(origin)
       ? certificates.map((cert) => {
           const issuer = readIssuerFingerprint(cert);
@@ -66,10 +67,10 @@ export function createMainProcessClientCertificateListener(
   return (
     event: Event,
     contents: WebContents | null,
-    url: string,
+    hostAndPort: string,
     certificates: Certificate[],
     callback: (certificate: Certificate) => void,
   ) => {
-    if (contents === null) select(event, url, certificates, callback);
+    if (contents === null) select(event, hostAndPort, certificates, callback);
   };
 }
