@@ -3,7 +3,7 @@ import {
   clientCertificateIssuers,
   selectClientCertificate,
 } from "@t3tools/gateway-auth-client-cert/core";
-import type { Certificate, WebContents } from "electron";
+import type { Certificate, Event, WebContents } from "electron";
 
 function readIssuerFingerprint(certificate: Certificate): string | undefined {
   if (!certificate.issuerCert?.data) return undefined;
@@ -14,13 +14,14 @@ function readIssuerFingerprint(certificate: Certificate): string | undefined {
   }
 }
 
-export function installClientCertificateSelection(
-  contents: Pick<WebContents, "on">,
-  config: string | undefined,
-  now: () => number,
-) {
+function createCertificateSelection(config: string | undefined, now: () => number) {
   const issuers = clientCertificateIssuers(config);
-  contents.on("select-client-certificate", (event, url, certificates, callback) => {
+  return (
+    event: Event,
+    url: string,
+    certificates: Certificate[],
+    callback: (certificate: Certificate) => void,
+  ) => {
     event.preventDefault();
     const origin = URL.parse(url)?.origin ?? "";
     const candidates = issuers.has(origin)
@@ -44,6 +45,31 @@ export function installClientCertificateSelection(
     const continueRequest: (certificate?: Certificate) => void = callback as (
       certificate?: Certificate,
     ) => void;
-    continueRequest(selected?.cert);
-  });
+    if (selected === undefined) continueRequest();
+    else continueRequest(selected.cert);
+  };
+}
+
+export function installClientCertificateSelection(
+  contents: Pick<WebContents, "on">,
+  config: string | undefined,
+  now: () => number,
+) {
+  contents.on("select-client-certificate", createCertificateSelection(config, now));
+}
+
+export function createMainProcessClientCertificateListener(
+  config: string | undefined,
+  now: () => number,
+) {
+  const select = createCertificateSelection(config, now);
+  return (
+    event: Event,
+    contents: WebContents | null,
+    url: string,
+    certificates: Certificate[],
+    callback: (certificate: Certificate) => void,
+  ) => {
+    if (contents === null) select(event, url, certificates, callback);
+  };
 }

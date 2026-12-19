@@ -59,7 +59,10 @@ import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { installRendererEditMenu, type EditMenuEntry } from "./RendererEditMenu.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 // fork(gateway-auth): restrict client certificates to configured gateway origins.
-import { installClientCertificateSelection } from "@t3tools/gateway-auth-electron/client-certificate";
+import {
+  createMainProcessClientCertificateListener,
+  installClientCertificateSelection,
+} from "@t3tools/gateway-auth-electron/client-certificate";
 import { accessRequestHeaders } from "@t3tools/gateway-auth-electron/access";
 import { makeGatewayAccessStorage } from "./gatewayAccessStorage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
@@ -429,6 +432,16 @@ export const make = Effect.gen(function* () {
   const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
   const electronApp = yield* ElectronApp.ElectronApp;
   const rendererHistory = yield* DesktopRendererHistory.DesktopRendererHistory;
+  const clientCertIssuers = yield* Config.String("T3CODE_GATEWAY_CLIENT_CERT_ISSUERS").pipe(
+    Effect.orElseSucceed(() => undefined),
+  );
+  const clock = yield* Clock.Clock;
+  yield* electronApp.on(
+    "select-client-certificate",
+    createMainProcessClientCertificateListener(clientCertIssuers, () =>
+      clock.currentTimeMillisUnsafe(),
+    ),
+  );
   const backendReadyRef = yield* Ref.make(false);
   let backendHasStarted = false;
   let mainClosedDuringStartup = false;
@@ -1218,10 +1231,6 @@ export const make = Effect.gen(function* () {
 
     // Desktop IPC only answers the main window, so register it before its renderer can call in.
     yield* electronWindow.setMain(window);
-    const clientCertIssuers = yield* Config.String("T3CODE_GATEWAY_CLIENT_CERT_ISSUERS").pipe(
-      Effect.orElseSucceed(() => undefined),
-    );
-    const clock = yield* Clock.Clock;
     installClientCertificateSelection(window.webContents, clientCertIssuers, () =>
       clock.currentTimeMillisUnsafe(),
     );
