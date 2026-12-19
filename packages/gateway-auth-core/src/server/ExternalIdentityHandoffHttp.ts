@@ -3,11 +3,16 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { requestUrl } from "../requestUrl.ts";
+import { handoffPath } from "../core/handoffProtocol.ts";
 import * as ExternalIdentityHandoff from "./ExternalIdentityHandoff.ts";
 
-const path = "/api/auth/external/handoff";
-const callback = "t3code://cloudflare-access/callback";
+export interface RouteOptions<PairError> {
+  readonly requestUrl: (request: HttpServerRequest.HttpServerRequest) => Option.Option<URL>;
+  readonly issuePairingCredential: ExternalIdentityHandoff.IssuePairingCredential<PairError>;
+  readonly callback: string;
+  readonly legacy: { readonly path: `/${string}`; readonly providerId: string };
+}
+
 const headers = {
   "cache-control": "no-store",
   // `no-referrer` sends `Origin: null` on the form POST, which the origin check rejects.
@@ -30,13 +35,17 @@ function escapeHtml(text: string) {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-function register(formPath: `/${string}`, providerId?: string) {
+function register<PairError>(
+  options: RouteOptions<PairError>,
+  formPath: `/${string}`,
+  providerId?: string,
+) {
   return HttpRouter.use(
     Effect.fnUntraced(function* (router) {
       const service = yield* ExternalIdentityHandoff.ExternalIdentityHandoff;
       const handle = Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
-        const url = Option.getOrUndefined(requestUrl(request));
+        const url = Option.getOrUndefined(options.requestUrl(request));
         const result = yield* service.handoff({
           request,
           ...(providerId === undefined ? {} : { providerId }),
@@ -71,7 +80,7 @@ function register(formPath: `/${string}`, providerId?: string) {
             return HttpServerResponse.text("Sign-in denied.", { headers });
           case "delivered":
             return HttpServerResponse.redirect(
-              `${callback}?${new URLSearchParams({ payload: result.payload, state: result.state })}`,
+              `${options.callback}?${new URLSearchParams({ payload: result.payload, state: result.state })}`,
               { status: 303, headers },
             );
         }
@@ -89,7 +98,8 @@ function register(formPath: `/${string}`, providerId?: string) {
   );
 }
 
-export const layer = (legacy: { readonly path: `/${string}`; readonly providerId: string }) =>
-  Layer.merge(register(path), register(legacy.path, legacy.providerId)).pipe(
-    Layer.provide(ExternalIdentityHandoff.layer),
-  );
+export const layer = <PairError>(options: RouteOptions<PairError>) =>
+  Layer.merge(
+    register(options, handoffPath),
+    register(options, options.legacy.path, options.legacy.providerId),
+  ).pipe(Layer.provide(ExternalIdentityHandoff.layer(options.issuePairingCredential)));

@@ -21,7 +21,7 @@ export interface Provider {
 }
 
 export class ExternalIdentity extends Context.Service<ExternalIdentity, ReadonlyArray<Provider>>()(
-  "t3/auth/ExternalIdentity",
+  "@t3tools/gateway-auth-core/server/ExternalIdentity",
 ) {}
 
 export function layer<E, R>(

@@ -1,9 +1,11 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Tests decrypt the native ECDH handoff.
 import * as NodeCrypto from "node:crypto";
-import * as CloudflareAccess from "./CloudflareAccess.ts";
-import * as ExternalIdentity from "./ExternalIdentity.ts";
-import * as Handoff from "./ExternalIdentityHandoff.ts";
-import * as ExternalIdentityHandoffHttp from "./ExternalIdentityHandoffHttp.ts";
+// fork(gateway-auth): verify the application's real session and handoff integration.
+import * as CloudflareAccess from "@t3tools/gateway-auth-cloudflare/server/driver";
+import * as ExternalIdentity from "@t3tools/gateway-auth-core/server/identity";
+import * as Handoff from "@t3tools/gateway-auth-core/server/handoff";
+import { handoffRoutes as makeHandoffRoutes } from "@t3tools/gateway-auth-definitions/server/registry";
+import { requestUrl } from "../requestUrl.ts";
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -397,7 +399,12 @@ it.live("requires approval and delivers a one-time credential only to the reques
         ),
       ),
     );
-    const handoffRoutes = ExternalIdentityHandoffHttp.layer(CloudflareAccess.legacyHandoff).pipe(
+    const handoffRoutes = Layer.unwrap(
+      Effect.gen(function* () {
+        const auth = yield* EnvironmentAuth.EnvironmentAuth;
+        return makeHandoffRoutes({ requestUrl, issuePairingCredential: auth.createPairingLink });
+      }),
+    ).pipe(
       Layer.provide(
         ExternalIdentity.layer([
           CloudflareAccess.make({

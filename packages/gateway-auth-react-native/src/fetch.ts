@@ -1,11 +1,13 @@
+// oxlint-disable effecttsgo/global-fetch -- Keep native fetch for requests without gateway credentials.
 import type { fetch as expoFetch } from "expo/fetch";
-import type { GatewayRegistry } from "./registry";
 
 function inputUrl(input: Parameters<typeof expoFetch>[0]) {
   return typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 }
 
-export function createGatewayFetch(registry: GatewayRegistry["Service"]) {
+export function createGatewayFetch(registry: {
+  readonly loadHeaders: (url: string) => Promise<Record<string, string>>;
+}) {
   const request = async (
     input: Parameters<typeof expoFetch>[0],
     options: Parameters<typeof expoFetch>[1],

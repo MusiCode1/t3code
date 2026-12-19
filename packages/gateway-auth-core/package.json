@@ -1,0 +1,38 @@
+{
+  "name": "@t3tools/gateway-auth-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./core": {
+      "types": "./src/core/handoffProtocol.ts",
+      "import": "./src/core/handoffProtocol.ts"
+    },
+    "./server/identity": {
+      "types": "./src/server/ExternalIdentity.ts",
+      "import": "./src/server/ExternalIdentity.ts"
+    },
+    "./server/handoff": {
+      "types": "./src/server/ExternalIdentityHandoff.ts",
+      "import": "./src/server/ExternalIdentityHandoff.ts"
+    },
+    "./server/handoff-http": {
+      "types": "./src/server/ExternalIdentityHandoffHttp.ts",
+      "import": "./src/server/ExternalIdentityHandoffHttp.ts"
+    },
+    "./client/contract": {
+      "types": "./src/client/GatewayAuth.ts",
+      "import": "./src/client/GatewayAuth.ts"
+    },
+    "./client/registry": {
+      "types": "./src/client/registry.ts",
+      "import": "./src/client/registry.ts"
+    }
+  },
+  "dependencies": {
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

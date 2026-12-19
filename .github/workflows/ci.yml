@@ -104,6 +104,10 @@ jobs:
       - name: Check unused code
         run: vp run knip:check
 
+      # fork(gateway-auth): prevent gateway logic from spreading into upstream files.
+      - name: Check gateway boundaries
+        run: node scripts/check-gateway-auth.ts
+
       - name: Check generated GitHub GraphQL operations
         run: vp run --filter @t3tools/source-control-github generate --check
 

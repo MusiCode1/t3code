@@ -202,9 +202,11 @@ import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as AuthHttp from "./auth/http.ts";
-import * as CloudflareAccess from "./auth/CloudflareAccess.ts";
-import * as ExternalIdentity from "./auth/ExternalIdentity.ts";
-import * as ExternalIdentityHandoffHttp from "./auth/ExternalIdentityHandoffHttp.ts";
+// fork(gateway-auth): register the gateway identity and handoff routes.
+import {
+  handoffRoutes,
+  layerExternalIdentity,
+} from "@t3tools/gateway-auth-definitions/server/registry";
 import * as ReplayMarkers from "./auth/replayMarkers.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as CodexManagedTokenBroker from "./provider/CodexManagedTokenBroker.ts";
@@ -223,6 +225,7 @@ import {
   RELAY_URL_SECRET,
 } from "./cloud/config.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
+import { requestUrl } from "./requestUrl.ts";
 import * as EnvironmentAuthPolicy from "./auth/EnvironmentAuthPolicy.ts";
 import * as CloudHttp from "./cloud/http.ts";
 import * as GuestHttp from "./guest/http.ts";
@@ -985,7 +988,12 @@ const layerCommandReadiness = HttpRouter.middleware(
   { global: true },
 );
 
-const layerExternalIdentity = ExternalIdentity.layer([CloudflareAccess.fromConfig]);
+const layerGatewayHandoff = Layer.unwrap(
+  Effect.gen(function* () {
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    return handoffRoutes({ requestUrl, issuePairingCredential: auth.createPairingLink });
+  }),
+).pipe(Layer.provide(layerExternalIdentity));
 
 const layerMakeRoutes = Layer.mergeAll(
   Layer.mergeAll(
@@ -1014,9 +1022,7 @@ const layerMakeRoutes = Layer.mergeAll(
     DeviceHubProxy.layer,
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,
-    ExternalIdentityHandoffHttp.layer(CloudflareAccess.legacyHandoff).pipe(
-      Layer.provide(layerExternalIdentity),
-    ),
+    layerGatewayHandoff,
     ServerHttp.layerStaticAndDevRoute,
     Ws.layer,
     speechStreamRouteLayer,

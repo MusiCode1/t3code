@@ -1,8 +1,8 @@
-import { msg } from "gt-react-native";
-import type { AccessHandoffNative } from "../accessHandoffNative";
-import { secureOrigin, type GatewayAuth, type GatewayResponse } from "./GatewayAuth";
-
-const callback = "t3code://cloudflare-access/callback";
+// oxlint-disable effecttsgo/global-date -- This client adapter also runs outside Effect.
+import type { GatewayAuth, GatewayResponse } from "@t3tools/gateway-auth-core/client/contract";
+import { handoffPath, secureOrigin } from "@t3tools/gateway-auth-core/core";
+import { cloudflareAccessCallback as callback, cloudflareAccessId } from "../shared/definition.ts";
+import type { AccessHandoffPorts } from "./AccessHandoffPorts.ts";
 const tokenHeader = "cf-access-token";
 
 function expiry(token: string): number {
@@ -16,7 +16,7 @@ function expiry(token: string): number {
   }
 }
 
-async function storageKey(origin: string, platform: AccessHandoffNative) {
+async function storageKey(origin: string, platform: AccessHandoffPorts) {
   return `access.${await platform.sha256(origin)}`;
 }
 
@@ -75,7 +75,10 @@ export function callbackPayload(url: string, state: string): string | null {
     : null;
 }
 
-export function createCloudflareAccess(native: AccessHandoffNative | null): GatewayAuth {
+export function createCloudflareAccess<Message>(
+  native: AccessHandoffPorts | null,
+  messages: GatewayAuth<Message>["messages"],
+): GatewayAuth<Message> {
   const configured = new Map<string, string | null>();
   let signingIn: { readonly origin: string; forgotten: boolean } | null = null;
 
@@ -83,7 +86,7 @@ export function createCloudflareAccess(native: AccessHandoffNative | null): Gate
     origin: string,
     key: string,
     token: string | null,
-    platform: AccessHandoffNative,
+    platform: AccessHandoffPorts,
   ): Promise<void> {
     configured.set(origin, token);
     platform.setTransportToken(origin, token, token ? expiry(token) : 0);
@@ -154,7 +157,7 @@ export function createCloudflareAccess(native: AccessHandoffNative | null): Gate
       const { pub, state } = native.start();
       const code = (await native.sha256(`${pub}.${state}`)).slice(0, 6).toUpperCase();
       if (!(await approveCode(code))) return null;
-      const endpoint = `${origin}/api/auth/external/handoff?${new URLSearchParams({ pub, state })}`;
+      const endpoint = `${origin}${handoffPath}?${new URLSearchParams({ pub, state })}`;
       const result = await native.openBrowser(endpoint, callback);
       if (!result) return null;
       const payload = callbackPayload(result, state);
@@ -207,7 +210,7 @@ export function createCloudflareAccess(native: AccessHandoffNative | null): Gate
   }
 
   return {
-    id: "cloudflare-access",
+    id: cloudflareAccessId,
     isAvailable: () => native !== null,
     supports: (url) => native !== null && secureOrigin(url) !== null,
     detect: isAccessResponse,
@@ -217,10 +220,6 @@ export function createCloudflareAccess(native: AccessHandoffNative | null): Gate
     expiry: accessSessionExpiry,
     forget: forgetAccessSession,
     isCallback,
-    messages: {
-      title: msg("Sign in with Cloudflare Access"),
-      code: (code) => msg`Cloudflare Access confirmation code: ${{ code }}`,
-      error: msg("Could not sign in with Cloudflare Access."),
-    },
+    messages,
   };
 }

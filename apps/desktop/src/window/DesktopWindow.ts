@@ -1,4 +1,5 @@
 import * as Clock from "effect/Clock";
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -57,6 +58,8 @@ import { makeAltMenuTap } from "./AltMenuTap.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { installRendererEditMenu, type EditMenuEntry } from "./RendererEditMenu.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
+// fork(gateway-auth): restrict client certificates to configured gateway origins.
+import { installClientCertificateSelection } from "@t3tools/gateway-auth-electron/client-certificate";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
@@ -1208,6 +1211,13 @@ export const make = Effect.gen(function* () {
 
     // Desktop IPC only answers the main window, so register it before its renderer can call in.
     yield* electronWindow.setMain(window);
+    const clientCertIssuers = yield* Config.String("T3CODE_GATEWAY_CLIENT_CERT_ISSUERS").pipe(
+      Effect.orElseSucceed(() => undefined),
+    );
+    const clock = yield* Clock.Clock;
+    installClientCertificateSelection(window.webContents, clientCertIssuers, () =>
+      clock.currentTimeMillisUnsafe(),
+    );
     remoteRequestHeaderOwner = window;
     const detachRemoteRequestHeaders = installMainWindowRemoteRequestHeaderPolicy(
       window.webContents.session,

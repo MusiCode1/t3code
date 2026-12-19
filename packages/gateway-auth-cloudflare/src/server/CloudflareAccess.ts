@@ -13,14 +13,10 @@ import * as Jwt from "effect/jose/Jwt";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { HttpClient, type HttpServerRequest } from "effect/http";
-import type { Provider, VerifiedIdentity } from "./ExternalIdentity.ts";
+import type { Provider, VerifiedIdentity } from "@t3tools/gateway-auth-core/server/identity";
+import { cloudflareAccessId as id } from "../shared/definition.ts";
 
 export const CLOUDFLARE_ACCESS_ASSERTION_HEADER = "cf-access-jwt-assertion";
-const id = "cloudflare-access";
-export const legacyHandoff = {
-  path: "/api/auth/cloudflare-access/handoff",
-  providerId: id,
-} as const;
 const CLOUDFLARE_ACCESS_TEAM_DOMAIN_ENV = "T3CODE_CLOUDFLARE_ACCESS_TEAM_DOMAIN";
 const CLOUDFLARE_ACCESS_AUDIENCE_ENV = "T3CODE_CLOUDFLARE_ACCESS_AUD";
 

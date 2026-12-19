@@ -520,6 +520,9 @@ importers:
       '@t3tools/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@t3tools/gateway-auth-electron':
+        specifier: workspace:*
+        version: link:../../packages/gateway-auth-electron
       '@t3tools/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -699,6 +702,15 @@ importers:
       '@t3tools/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@t3tools/gateway-auth-cloudflare':
+        specifier: workspace:*
+        version: link:../../packages/gateway-auth-cloudflare
+      '@t3tools/gateway-auth-core':
+        specifier: workspace:*
+        version: link:../../packages/gateway-auth-core
+      '@t3tools/gateway-auth-react-native':
+        specifier: workspace:*
+        version: link:../../packages/gateway-auth-react-native
       '@t3tools/mobile-highlights-native':
         specifier: file:./modules/t3-highlights
         version: file:apps/mobile/modules/t3-highlights(react-native-nitro-modules@0.37.2(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))
@@ -1142,6 +1154,15 @@ importers:
       '@muse-code/sdk':
         specifier: 1.4.6
         version: 1.4.6(patch_hash=e77dbb28105a39fad317279d9f89343903dcdd4e7048dfc6733338cdb9c234f9)(@types/node@24.12.4)
+      '@t3tools/gateway-auth-cloudflare':
+        specifier: workspace:*
+        version: link:../../packages/gateway-auth-cloudflare
+      '@t3tools/gateway-auth-core':
+        specifier: workspace:*
+        version: link:../../packages/gateway-auth-core
+      '@t3tools/gateway-auth-definitions':
+        specifier: workspace:*
+        version: link:../../packages/gateway-auth-definitions
       '@t3tools/issue-tracker-jira':
         specifier: workspace:*
         version: link:../../packages/issue-tracker-jira
@@ -1980,6 +2001,74 @@ importers:
       vite-plus:
         specifier: 1.9.0
         version: 1.9.0(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
+
+  packages/gateway-auth-client-cert: {}
+
+  packages/gateway-auth-cloudflare:
+    dependencies:
+      '@t3tools/gateway-auth-core':
+        specifier: workspace:*
+        version: link:../gateway-auth-core
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca))(redis@6.2.1)
+      '@effect/vitest':
+        specifier: 4.2.0
+        version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(effect@4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      vite-plus:
+        specifier: 1.9.0
+        version: 1.9.0(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
+
+  packages/gateway-auth-core:
+    dependencies:
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
+    devDependencies:
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      vite-plus:
+        specifier: 1.9.0
+        version: 1.9.0(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
+
+  packages/gateway-auth-definitions:
+    dependencies:
+      '@t3tools/gateway-auth-cloudflare':
+        specifier: workspace:*
+        version: link:../gateway-auth-cloudflare
+      '@t3tools/gateway-auth-core':
+        specifier: workspace:*
+        version: link:../gateway-auth-core
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
+
+  packages/gateway-auth-electron:
+    dependencies:
+      '@t3tools/gateway-auth-client-cert':
+        specifier: workspace:*
+        version: link:../gateway-auth-client-cert
+      electron:
+        specifier: 44.12.2
+        version: 44.12.2(supports-color@8.1.1)
+    devDependencies:
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+
+  packages/gateway-auth-react-native:
+    dependencies:
+      expo:
+        specifier: 58.0.26
+        version: 58.0.26(21442c6c0c06fd7f99a2e39b76bd3d1b)
 
   packages/issue-tracker-jira:
     dependencies:

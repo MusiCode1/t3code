@@ -593,8 +593,6 @@ export default defineConfig({
         files: ["apps/mobile/src/**"],
         excludeFiles: [
           "apps/mobile/src/**/*.{test,testkit,spec}.{ts,tsx}",
-          "apps/mobile/src/connection/gateway/fetch.ts",
-          "apps/mobile/src/connection/gateway/registry.ts",
           "apps/mobile/src/lib/gateway.ts",
           "apps/mobile/src/native/nativeWebSocket.ts",
           // This module reads public GitHub release metadata.

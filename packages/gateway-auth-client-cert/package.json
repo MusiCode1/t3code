@@ -1,0 +1,11 @@
+{
+  "name": "@t3tools/gateway-auth-client-cert",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./core": {
+      "types": "./src/core/clientCertificate.ts",
+      "import": "./src/core/clientCertificate.ts"
+    }
+  }
+}

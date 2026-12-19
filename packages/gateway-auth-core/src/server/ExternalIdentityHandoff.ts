@@ -9,7 +9,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { HttpServerRequest } from "effect/http";
 
-import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as ExternalIdentity from "./ExternalIdentity.ts";
 
 class HandoffRejected extends Schema.TaggedError<HandoffRejected>()("HandoffRejected", {
@@ -58,7 +57,7 @@ export class ExternalIdentityHandoff extends Context.Service<
       input: HandoffInput,
     ) => Effect.Effect<HandoffResult, HandoffRejected | HandoffDeliveryFailed>;
   }
->()("t3/auth/ExternalIdentityHandoff") {}
+>()("@t3tools/gateway-auth-core/server/ExternalIdentityHandoff") {}
 
 const ttl = 5 * 60 * 1000;
 
@@ -109,11 +108,18 @@ function encryptHandoff(
     .join(".");
 }
 
-const make = Effect.gen(function* () {
+export type IssuePairingCredential<PairError> = (input: {
+  readonly ttl: Duration.Duration;
+  readonly label: string;
+  readonly subject: string;
+}) => Effect.Effect<{ readonly credential: string }, PairError>;
+
+const make = Effect.fn("ExternalIdentityHandoff.make")(function* <PairError>(
+  issuePairingCredential: IssuePairingCredential<PairError>,
+) {
   const providers = (yield* ExternalIdentity.ExternalIdentity).filter(
     (provider) => provider.handoffToken,
   );
-  const auth = yield* EnvironmentAuth.EnvironmentAuth;
   const pending = new Map<
     string,
     {
@@ -212,13 +218,11 @@ const make = Effect.gen(function* () {
     const replayDeadline = approvedAt + ttl;
     usedStates.set(entry.state, replayDeadline);
     usedKeys.set(entry.pub, replayDeadline);
-    const pairing = yield* auth
-      .createPairingLink({
-        ttl: Duration.minutes(1),
-        label: `${entry.email} (${provider.label}, mobile)`,
-        subject: provider.id,
-      })
-      .pipe(Effect.mapError((cause) => new HandoffDeliveryFailed({ step: "pair", cause })));
+    const pairing = yield* issuePairingCredential({
+      ttl: Duration.minutes(1),
+      label: `${entry.email} (${provider.label}, mobile)`,
+      subject: provider.id,
+    }).pipe(Effect.mapError((cause) => new HandoffDeliveryFailed({ step: "pair", cause })));
     const payload = yield* Effect.try({
       try: () =>
         encryptHandoff(key, entry.state, {
@@ -236,4 +240,5 @@ const make = Effect.gen(function* () {
   return ExternalIdentityHandoff.of({ handoff });
 });
 
-export const layer = Layer.effect(ExternalIdentityHandoff, make);
+export const layer = <PairError>(issuePairingCredential: IssuePairingCredential<PairError>) =>
+  Layer.effect(ExternalIdentityHandoff, make(issuePairingCredential));

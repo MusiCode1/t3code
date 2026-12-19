@@ -1,0 +1,11 @@
+{
+  "apps/desktop/src/window/DesktopWindow.ts": "Install origin-specific client certificate selection for the main desktop window.",
+  "apps/mobile/src/connection/accessHandoffNative.ts": "Expose the Android handoff port on the mobile platform boundary.",
+  "apps/mobile/src/connection/gateway/GatewayAuth.ts": "Bind gateway messages to the mobile locale resolver.",
+  "apps/mobile/src/connection/gateway/registry.ts": "Expose the shared registry as a mobile Effect service.",
+  "apps/mobile/src/lib/gateway.ts": "Install the gateway provider with the Android ports and localized messages.",
+  "apps/mobile/src/lib/runtime.ts": "Attach gateway credentials to mobile HTTP transport.",
+  "apps/server/src/auth/http.test.ts": "Exercise real gateway handoff and session creation through the server application.",
+  "apps/server/src/auth/http.ts": "Use a verified gateway identity to establish a browser session.",
+  "apps/server/src/server.ts": "Wire configured providers and the native handoff routes to server pairing."
+}

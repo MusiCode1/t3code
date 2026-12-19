@@ -1,7 +1,6 @@
-import { msg } from "gt-react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { GatewayAuth } from "./GatewayAuth";
-import { createGatewayRegistry } from "./registry";
+import type { GatewayAuth } from "./GatewayAuth.ts";
+import { createGatewayRegistry } from "./registry.ts";
 
 const now = 1_800_000_000_000;
 const baseUrl = "https://gateway.example.test";
@@ -23,7 +22,7 @@ function provider(expiry: number | null): GatewayAuth {
     isCallback: () => false,
     signIn: async (url, approve, pair) =>
       (await approve("fixture")) ? pair(url, "fixture") : null,
-    messages: { title: msg("Sign in"), code: () => msg("Code"), error: msg("Could not sign in.") },
+    messages: { title: "Sign in", code: () => "Code", error: "Could not sign in." },
   };
 }
 
@@ -46,7 +45,7 @@ describe("gateway registry", () => {
   it("lists only adapters supported on the device", () => {
     const unavailable = { ...provider(null), isAvailable: () => false };
     const available = provider(null);
-    const registry = createGatewayRegistry([unavailable, available]);
+    const registry = createGatewayRegistry([unavailable, available], vi.fn());
     expect(registry.available()).toEqual([available]);
   });
 
@@ -63,7 +62,7 @@ describe("gateway registry", () => {
   it("uses only the adapter with a saved grant for headers and cookies", async () => {
     const first = provider(null);
     const matching = provider(now + 60_000);
-    const registry = createGatewayRegistry([first, matching]);
+    const registry = createGatewayRegistry([first, matching], vi.fn());
     expect(await registry.loadHeaders(baseUrl)).toEqual({ "x-test-gateway": "fixture" });
     expect(registry.headers(baseUrl)).toEqual({ "x-test-gateway": "fixture" });
     expect(await registry.cookies(baseUrl)).toBe(true);

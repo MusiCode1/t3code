@@ -1,0 +1,20 @@
+{
+  "name": "@t3tools/gateway-auth-electron",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client-certificate": {
+      "types": "./src/clientCertificate.ts",
+      "import": "./src/clientCertificate.ts"
+    }
+  },
+  "dependencies": {
+    "@t3tools/gateway-auth-client-cert": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:"
+  },
+  "peerDependencies": {
+    "electron": "44.12.2"
+  }
+}

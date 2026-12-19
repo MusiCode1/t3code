@@ -5,7 +5,8 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import { layerRemoteHttpClient } from "@t3tools/client-runtime/rpc";
 
 import * as Dpop from "../features/cloud/dpop";
-import { createGatewayFetch } from "../connection/gateway/fetch";
+// fork(gateway-auth): bind the mobile network adapter to the gateway registry.
+import { createGatewayFetch } from "@t3tools/gateway-auth-react-native/fetch";
 import { GatewayRegistry } from "../connection/gateway/registry";
 import { layerGateway } from "./gateway";
 import * as ManagedRelayLayer from "../features/cloud/managedRelayLayer";

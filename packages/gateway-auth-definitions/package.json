@@ -1,0 +1,16 @@
+{
+  "name": "@t3tools/gateway-auth-definitions",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./server/registry": {
+      "types": "./src/server/registry.ts",
+      "import": "./src/server/registry.ts"
+    }
+  },
+  "dependencies": {
+    "@t3tools/gateway-auth-cloudflare": "workspace:*",
+    "@t3tools/gateway-auth-core": "workspace:*",
+    "effect": "catalog:"
+  }
+}

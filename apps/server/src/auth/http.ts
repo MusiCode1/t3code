@@ -38,7 +38,8 @@ import * as HttpEffect from "effect/http/HttpEffect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
-import * as ExternalIdentity from "./ExternalIdentity.ts";
+// fork(gateway-auth): allow the configured gateway to establish a browser session.
+import * as ExternalIdentity from "@t3tools/gateway-auth-core/server/identity";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as SessionStore from "./SessionStore.ts";
 import { traceAuthenticatedRelayRequest, traceRelayRequest } from "../cloud/traceRelayRequest.ts";

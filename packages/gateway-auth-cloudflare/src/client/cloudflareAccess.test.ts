@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { AccessHandoffNative } from "../accessHandoffNative";
-import { callbackPayload, createCloudflareAccess, isAccessResponse } from "./cloudflareAccess";
+import type { AccessHandoffPorts } from "./AccessHandoffPorts.ts";
+import { callbackPayload, createCloudflareAccess, isAccessResponse } from "./cloudflareAccess.ts";
 
 describe("Access handoff", () => {
   it("recognizes the Access sign-in redirect and explicitly marked refusals", () => {
@@ -56,10 +56,10 @@ describe("Access grant during sign-in", () => {
     const secure = new Map<string, string>(stored ? [[key, stored]] : []);
     const transport = new Map<string, string | null>();
     const cookies = new Map<string, string | null>();
-    const openBrowser = vi.fn<AccessHandoffNative["openBrowser"]>(
+    const openBrowser = vi.fn<AccessHandoffPorts["openBrowser"]>(
       async () => "t3code://cloudflare-access/callback?state=state&payload=key.iv.body",
     );
-    const native: AccessHandoffNative = {
+    const native: AccessHandoffPorts = {
       start: () => ({ pub: "pub", state: "state" }),
       cancel: () => undefined,
       decrypt: () => JSON.stringify({ pairingCredential: "credential", accessToken: next }),
@@ -71,7 +71,7 @@ describe("Access grant during sign-in", () => {
       remove: async (id) => void secure.delete(id),
       openBrowser,
     };
-    const access = createCloudflareAccess(native);
+    const access = createCloudflareAccess(native, { title: "", code: () => "", error: "" });
     const expectGrant = (token: string | null) => {
       expect(secure.get(key) ?? null).toBe(token);
       expect(transport.get(origin) ?? null).toBe(token);

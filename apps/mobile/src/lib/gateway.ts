@@ -3,13 +3,28 @@ import { getMessages, msg } from "gt-react-native";
 import * as Layer from "effect/Layer";
 
 import { accessHandoffNative } from "../connection/accessHandoffNative";
-import { createCloudflareAccess } from "../connection/gateway/cloudflareAccess";
-import { createGatewayFetch } from "../connection/gateway/fetch";
-import { GatewayRegistry, createGatewayRegistry } from "../connection/gateway/registry";
+// fork(gateway-auth): supply the Android transport and the application's message resolver.
+import { createCloudflareAccess } from "@t3tools/gateway-auth-cloudflare/client/driver";
+import { createGatewayRegistry } from "@t3tools/gateway-auth-core/client/registry";
+import { createGatewayFetch } from "@t3tools/gateway-auth-react-native/fetch";
+import { GatewayRegistry } from "../connection/gateway/registry";
+import type { Msg } from "gt-react-native";
 
 // Own the native credentials once at the application boundary. UI callbacks and
 // the Effect transports share the same registry.
-export const gatewayAuth = createGatewayRegistry([createCloudflareAccess(accessHandoffNative)]);
+export const gatewayAuth = createGatewayRegistry<Msg | string>(
+  [
+    createCloudflareAccess(accessHandoffNative, {
+      title: msg("Sign in with Cloudflare Access"),
+      code: (code) => msg`Cloudflare Access confirmation code: ${{ code }}`,
+      error: msg("Could not sign in with Cloudflare Access."),
+    }),
+  ],
+  async (input, options) => {
+    const { fetch } = await import("expo/fetch");
+    return fetch(input, options);
+  },
+);
 export const layerGateway = Layer.succeed(GatewayRegistry, gatewayAuth);
 export const { gateway: gatewayFetch, environment: environmentFetch } =
   createGatewayFetch(gatewayAuth);
