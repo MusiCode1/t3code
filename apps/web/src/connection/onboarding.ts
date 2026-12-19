@@ -1,26 +1,69 @@
-import { ConnectionOnboarding } from "@t3tools/client-runtime/connection";
+import { ConnectionBlockedError, ConnectionOnboarding } from "@t3tools/client-runtime/connection";
 import {
   createAtomCommandScheduler,
   createRuntimeCommand,
 } from "@t3tools/client-runtime/state/runtime";
 import type { DesktopSshEnvironmentTarget, EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import { FetchHttpClient } from "effect/http";
 
 import { connectionAtomRuntime } from "./runtime";
 
 const onboardingScheduler = createAtomCommandScheduler();
+
+type WebPairingInput = ConnectionOnboarding.PairingConnectionInput & {
+  readonly gatewayAttemptId?: string;
+};
 
 export const connectPairing = createRuntimeCommand(connectionAtomRuntime, {
   label: "web:connection:connect-pairing",
   scheduler: onboardingScheduler,
   concurrency: {
     mode: "singleFlight",
-    key: (input: ConnectionOnboarding.PairingConnectionInput) => JSON.stringify(input),
+    key: (input: WebPairingInput) => JSON.stringify(input),
   },
-  execute: (input: ConnectionOnboarding.PairingConnectionInput) =>
-    ConnectionOnboarding.ConnectionOnboarding.pipe(
-      Effect.flatMap((onboarding) => onboarding.registerPairing(input)),
-    ),
+  execute: Effect.fn("web.connection.connectPairing")(function* (input: WebPairingInput) {
+    const onboarding = yield* ConnectionOnboarding.ConnectionOnboarding;
+    if (input.gatewayAttemptId === undefined) return yield* onboarding.registerPairing(input);
+    const id = input.gatewayAttemptId;
+    const access = window.desktopBridge?.gatewayAccess;
+    if (access === undefined) return yield* Effect.interrupt;
+    const gatewayFailure = () =>
+      new ConnectionBlockedError({
+        reason: "authentication",
+        detail: "Cloudflare Access operation failed",
+      });
+    return yield* Effect.gen(function* () {
+      const handoff = yield* Effect.tryPromise({
+        try: () => access.open(id),
+        catch: gatewayFailure,
+      });
+      if (handoff === null) return yield* Effect.interrupt;
+      const environmentId = yield* onboarding
+        .registerPairing({
+          host: handoff.origin,
+          pairingCode: handoff.pairingCredential,
+          ...(input.expectedEnvironmentId === undefined
+            ? {}
+            : { expectedEnvironmentId: input.expectedEnvironmentId }),
+        })
+        .pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }));
+      const committed = yield* Effect.tryPromise({
+        try: () => access.finish(id, true),
+        catch: gatewayFailure,
+      });
+      return committed ? environmentId : yield* Effect.interrupt;
+    }).pipe(
+      Effect.ensuring(
+        Effect.ignore(
+          Effect.tryPromise({
+            try: () => access.finish(id, false),
+            catch: gatewayFailure,
+          }),
+        ),
+      ),
+    );
+  }),
 });
 
 export const connectSshEnvironment = createRuntimeCommand(connectionAtomRuntime, {

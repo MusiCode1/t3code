@@ -3,13 +3,19 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./access": {
+      "types": "./src/access.ts",
+      "import": "./src/access.ts"
+    },
     "./client-certificate": {
       "types": "./src/clientCertificate.ts",
       "import": "./src/clientCertificate.ts"
     }
   },
   "dependencies": {
-    "@t3tools/gateway-auth-client-cert": "workspace:*"
+    "@t3tools/gateway-auth-client-cert": "workspace:*",
+    "@t3tools/gateway-auth-cloudflare": "workspace:*",
+    "@t3tools/gateway-auth-core": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:"
