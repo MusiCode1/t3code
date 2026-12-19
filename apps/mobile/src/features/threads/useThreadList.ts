@@ -29,8 +29,13 @@ import {
   threadListLayoutTime,
   type ThreadListItem,
 } from "./threadList";
-import type { HomeEnvironmentGroupingInput } from "../home/home-environment-grouping";
-import { useGroupedThreadList } from "./useGroupedThreadList";
+// fork(mobile-groups) list-import
+import {
+  activeShelfExpanded,
+  flatThreadListInput,
+  useGroupedThreadList,
+  type ThreadGroupingOptions,
+} from "./useGroupedThreadList";
 import { computeThreadMoveAvailability } from "./threadOrder";
 
 /**
@@ -167,8 +172,10 @@ function observeInbox(
  * its own memo boundary to preserve the list's identity during unrelated navigation renders.
  */
 export function useThreadList(input: {
+  // fork(mobile-groups) list-options
+  readonly environmentGrouping?: ThreadGroupingOptions["environmentGrouping"];
+  readonly activeCollapsedScopes?: ThreadGroupingOptions["activeCollapsedScopes"];
   readonly threads: LayoutInput["threads"];
-  readonly environmentGrouping?: HomeEnvironmentGroupingInput | null;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs: NonNullable<LayoutInput["projectRefs"]> | null;
@@ -186,7 +193,6 @@ export function useThreadList(input: {
   readonly now: string;
   readonly pendingOrder: LayoutInput["pendingOrder"];
   readonly shelfPreferencesLoaded: boolean;
-  readonly activeCollapsedScopes?: ReadonlyArray<EnvironmentId | null> | undefined;
   readonly toggledGroupKeys?: ReadonlySet<string>;
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
@@ -273,26 +279,6 @@ export function useThreadList(input: {
     activeReorderMask,
     activeReorderDisabled,
   ]);
-  const grouped = input.environmentGrouping != null;
-  const scopes = useMemo(
-    () =>
-      resolveOlderSettledScopes({
-        environmentIds: grouped
-          ? []
-          : input.environmentId === null
-            ? [...input.settlementEnvironmentIds]
-            : [input.environmentId],
-        projectRefs: input.projectRefs,
-      }),
-    [grouped, input.environmentId, input.projectRefs, input.settlementEnvironmentIds],
-  );
-  const olderSettledShelf = useOlderSettledShelf({
-    scopes,
-    expanded: !grouped && input.settledShelfExpanded,
-    // A search lists only matches, so the shelf would page forever; loaded pages stay.
-    visibleCount: input.searchQuery.trim().length === 0 ? input.settledLimit : 0,
-  });
-  const { isListed, unloadedCount } = olderSettledShelf;
   const layoutInput = useMemo(
     (): LayoutInput => ({
       pendingOrder: input.pendingOrder,
@@ -312,10 +298,8 @@ export function useThreadList(input: {
       now: layoutTime,
       workingShelfEnabled,
       workingShelfExpanded: input.workingShelfExpanded,
-      activeShelfExpanded:
-        input.activeCollapsedScopes === undefined
-          ? undefined
-          : !input.activeCollapsedScopes.includes(input.environmentId),
+      // fork(mobile-groups) flat-active
+      activeShelfExpanded: activeShelfExpanded(input.activeCollapsedScopes, input.environmentId),
       inboxReturnAt: inbox.returnedAt,
       isWorking: inbox.isWorking,
       snoozedShelfExpanded: input.snoozedShelfExpanded,
@@ -338,6 +322,7 @@ export function useThreadList(input: {
       layoutTime,
       workingShelfEnabled,
       input.workingShelfExpanded,
+      // fork(mobile-groups) flat-active-dependency
       input.activeCollapsedScopes,
       projectFolders,
       inbox.returnedAt,
@@ -348,25 +333,41 @@ export function useThreadList(input: {
       input.toggledGroupKeys,
     ],
   );
+  // fork(mobile-groups) flat-input
+  const flat = flatThreadListInput(input, layoutInput.threads);
+  const scopes = useMemo(
+    () =>
+      resolveOlderSettledScopes({
+        environmentIds:
+          flat.environmentId === null ? [...flat.settlementEnvironmentIds] : [flat.environmentId],
+        projectRefs: input.projectRefs,
+      }),
+    [flat.environmentId, input.projectRefs, flat.settlementEnvironmentIds],
+  );
+  const olderSettledShelf = useOlderSettledShelf({
+    scopes,
+    expanded: flat.settledShelfExpanded,
+    // A search lists only matches, so the shelf would page forever; loaded pages stay.
+    visibleCount: input.searchQuery.trim().length === 0 ? input.settledLimit : 0,
+  });
+  const { isListed, unloadedCount } = olderSettledShelf;
   const layout = useMemo(
     () =>
       buildThreadListItems({
         ...layoutInput,
-        threads: grouped ? [] : layoutInput.threads,
+        threads: flat.threads,
         isListedSettled: isListed,
-        unloadedSettledCount: grouped
-          ? 0
-          : unloadedCount(
-              layoutInput.threads.filter((thread) =>
-                scopes.some(
-                  (scope) =>
-                    scope.environmentId === thread.environmentId &&
-                    (scope.projectIds === null || scope.projectIds.includes(thread.projectId)),
-                ),
-              ),
+        unloadedSettledCount: unloadedCount(
+          flat.threads.filter((thread) =>
+            scopes.some(
+              (scope) =>
+                scope.environmentId === thread.environmentId &&
+                (scope.projectIds === null || scope.projectIds.includes(thread.projectId)),
             ),
+          ),
+        ),
       }),
-    [grouped, layoutInput, isListed, unloadedCount, scopes],
+    [flat.threads, layoutInput, isListed, unloadedCount, scopes],
   );
   const olderSettledFailed = useOlderSettledShelfGrowth(
     olderSettledShelf,
@@ -418,8 +419,10 @@ export function useThreadList(input: {
     input.activeReorderEnvironmentIds,
     activeReorderDisabled,
   );
+  // fork(mobile-groups) list-derive
   const groupedList = useGroupedThreadList({
-    grouping: input.environmentGrouping ?? null,
+    environmentGrouping: input.environmentGrouping ?? null,
+    flatSearchKeys: layout.contentOnlyThreadKeys,
     activeCollapsedScopes: input.activeCollapsedScopes,
     layout: layoutInput,
     settlementEnvironmentIds: input.settlementEnvironmentIds,
@@ -449,7 +452,8 @@ export function useThreadList(input: {
       input.settledShelfExpanded,
     ],
   );
-  const searchKeys = grouped ? groupedList.contentOnlyThreadKeys : layout.contentOnlyThreadKeys;
+  // fork(mobile-groups) list-search
+  const searchKeys = groupedList.contentOnlyThreadKeys;
   const contentOnlyThreadKeys = useKeySet([...searchKeys].sort().join("\n"));
   return {
     layout,
@@ -457,6 +461,7 @@ export function useThreadList(input: {
     contentOnlyThreadKeys,
     olderSettledShelf,
     olderSettledFailed,
+    // fork(mobile-groups) list-result
     groupedList,
   };
 }

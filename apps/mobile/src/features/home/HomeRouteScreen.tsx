@@ -37,6 +37,7 @@ import {
   useAtomValueWhileVisible,
   useHomeRouteVisible,
 } from "./home-route-visibility";
+// fork(mobile-groups) route-import
 import { useHomeThreadListFilters } from "./home-environment-grouping";
 import { usePendingTaskListActions } from "./usePendingTaskListActions";
 import { useThreadListActions } from "./useThreadListActions";
@@ -132,14 +133,17 @@ export function HomeRouteScreen() {
     threadListEnvironmentsAtom,
     (state) => state.machineByEnvironmentId,
   );
+  // fork(mobile-groups) route-filters
   const {
     environments,
+    // fork(mobile-groups) route-state
     environmentGrouping,
     searchEnvironmentIds,
     projectFilter,
     options: { selectedEnvironmentId },
     setSelectedEnvironmentId,
     setSelectedProjectKey,
+    // fork(mobile-groups) route-toggle
     toggleGrouping,
   } = useHomeThreadListFilters({ projects, threads, workspaceEnvironments, machines }, m);
   const selectedProjectKey = projectFilter.selected?.key ?? null;
@@ -200,6 +204,7 @@ export function HomeRouteScreen() {
         catalogState={catalogState}
         environments={environments}
         projectFilter={projectFilter}
+        // fork(mobile-groups) route-props
         environmentGrouping={environmentGrouping}
         searchEnvironmentIds={searchEnvironmentIds}
         onToggleEnvironmentGroupingPreference={toggleGrouping}

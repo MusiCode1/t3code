@@ -1,7 +1,9 @@
 import { useRef } from "react";
-import type { GroupedThreadListRowItem } from "./threadList";
+// fork(mobile-groups) scroll-import
+import type { GroupedThreadListRowItem } from "./groupedThreadRows";
 import type { ThreadListShelfSpacerItem } from "./thread-list-shelf-anchor";
 
+// fork(mobile-groups) scroll-type
 type ScrollAnchorItem = GroupedThreadListRowItem | ThreadListShelfSpacerItem;
 
 interface AnchorSnapshot<ItemT extends ScrollAnchorItem> {

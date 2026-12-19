@@ -10,30 +10,73 @@ import type { HomeEnvironmentGroupingInput } from "../home/home-environment-grou
 import {
   groupedOlderSettledPresentation,
   groupedSettledScopeKey,
-  showMoreOlderSettled,
   useGroupedOlderSettledShelfGrowth,
   useGroupedOlderSettledShelves,
-} from "../../state/olderSettledShelf";
+} from "../../state/groupedOlderSettledShelf";
+import { showMoreOlderSettled } from "../../state/olderSettledShelf";
 import {
   buildThreadListItems,
   buildThreadListRowItems,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
-  type GroupedThreadListRowItem,
 } from "./threadList";
+import type { GroupedThreadListRowItem } from "./groupedThreadRows";
 
-export function useGroupedThreadList(input: {
-  readonly grouping: HomeEnvironmentGroupingInput | null;
+type Layout = Parameters<typeof buildThreadListItems>[0];
+
+export interface ThreadGroupingOptions {
+  readonly environmentGrouping?: HomeEnvironmentGroupingInput | null | undefined;
   readonly activeCollapsedScopes?: ReadonlyArray<EnvironmentId | null> | undefined;
-  readonly layout: Parameters<typeof buildThreadListItems>[0];
-  readonly settlementEnvironmentIds: ReadonlySet<EnvironmentId>;
-  readonly rows: Omit<Parameters<typeof buildThreadListRowItems>[0], "items">;
-  readonly pinReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
-  readonly activeReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
-  readonly workingShelfEnabled: boolean;
-}) {
+}
+
+export function activeShelfExpanded(
+  collapsed: ThreadGroupingOptions["activeCollapsedScopes"],
+  environmentId: EnvironmentId | null,
+) {
+  return collapsed === undefined ? undefined : !collapsed.includes(environmentId);
+}
+
+const NO_THREADS: Layout["threads"] = [];
+const NO_ENVIRONMENTS: ReadonlySet<EnvironmentId> = new Set();
+
+// Both hooks stay mounted. Only the visible list should read older pages.
+export function flatThreadListInput(
+  input: ThreadGroupingOptions & {
+    readonly environmentId: EnvironmentId | null;
+    readonly settlementEnvironmentIds: ReadonlySet<EnvironmentId>;
+    readonly settledShelfExpanded: boolean;
+  },
+  threads: Layout["threads"],
+) {
+  if (input.environmentGrouping == null) {
+    return {
+      threads,
+      environmentId: input.environmentId,
+      settlementEnvironmentIds: input.settlementEnvironmentIds,
+      settledShelfExpanded: input.settledShelfExpanded,
+    };
+  }
+  return {
+    threads: NO_THREADS,
+    environmentId: null,
+    settlementEnvironmentIds: NO_ENVIRONMENTS,
+    settledShelfExpanded: false,
+  };
+}
+
+export function useGroupedThreadList(
+  input: ThreadGroupingOptions & {
+    readonly flatSearchKeys: ReadonlySet<string>;
+    readonly layout: Layout;
+    readonly settlementEnvironmentIds: ReadonlySet<EnvironmentId>;
+    readonly rows: Omit<Parameters<typeof buildThreadListRowItems>[0], "items">;
+    readonly pinReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
+    readonly activeReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
+    readonly workingShelfEnabled: boolean;
+  },
+) {
   const {
-    grouping,
+    environmentGrouping: grouping = null,
     activeCollapsedScopes,
     layout,
     settlementEnvironmentIds,
@@ -106,10 +149,7 @@ export function useGroupedThreadList(input: {
         ...layout,
         threads,
         environmentId,
-        activeShelfExpanded:
-          activeCollapsedScopes === undefined
-            ? undefined
-            : !activeCollapsedScopes.includes(environmentId),
+        activeShelfExpanded: activeShelfExpanded(activeCollapsedScopes, environmentId),
         workingShelfExpanded: !collapsed && workingShelfExpanded,
         snoozedShelfExpanded: !collapsed && snoozedShelfExpanded,
         settledShelfExpanded: !collapsed && settledShelfExpanded,
@@ -210,5 +250,10 @@ export function useGroupedThreadList(input: {
     searching,
   ]);
   useGroupedOlderSettledShelfGrowth(shelfController, listedCounts);
-  return result;
+  return {
+    ...result,
+    enabled: grouping !== null,
+    showEmpty: grouping !== null && !result.hasMatches,
+    contentOnlyThreadKeys: grouping === null ? input.flatSearchKeys : result.contentOnlyThreadKeys,
+  };
 }

@@ -94,39 +94,40 @@ import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
 
 import { useWorkspaceListEmptyTopInset } from "../layout/workspace/workspace-list-insets";
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
+// fork(mobile-groups) home-section-import
+import { ThreadListSectionRow } from "../threads/ThreadListSectionRow";
+// fork(mobile-groups) home-rows-import
+import {
+  displayItemsAreEqual as homeItemsAreEqual,
+  type ThreadListDisplayItem as HomeListItem,
+} from "../threads/groupedThreadRows";
+// fork(mobile-groups) home-display-import
+import { useThreadListDisplay } from "../threads/useThreadListDisplay";
 import { useThreadRowLayout, useThreadSwipes } from "../threads/thread-row-layout";
 import {
-  ThreadListEnvironmentHeader,
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
   ThreadListPendingRow,
   ThreadListRow,
-  ThreadListSettledShelfHeader,
   ThreadListShowMoreRow,
-  ThreadListSnoozedShelfHeader,
-  ThreadListActiveShelfHeader,
-  ThreadListWorkingShelfHeader,
 } from "../threads/thread-list-items";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 import {
-  partitionWorkingShelf,
-  threadListRowsAreEqual,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
-  type GroupedThreadListRowItem,
 } from "../threads/threadList";
 import {
-  insertThreadListShelfSpacer,
   ThreadListShelfSpacer,
   useThreadListShelfAnchor,
-  type ThreadListShelfSpacerItem,
 } from "../threads/thread-list-shelf-anchor";
 import { useThreadListScrollAnchor } from "../threads/thread-list-scroll-anchor";
 import { useThreadListShelfPreferences } from "../threads/use-thread-list-shelf-preferences";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import { homeProjectIconFallbacksByKey, type buildHomeProjectFilterModel } from "./homeThreadList";
+// fork(mobile-groups) home-input-import
 import type { HomeEnvironmentGroupingInput } from "./home-environment-grouping";
-import type { ThreadListEnvironmentGrouping } from "../../persistence/mobile-preferences";
+// fork(mobile-groups) home-preferences-import
+import type { ThreadListEnvironmentGrouping } from "../../persistence/thread-grouping-preferences";
 import { createSwipeRowActivation } from "./swipe-row-activation";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";
 
@@ -161,11 +162,13 @@ interface HomeScreenProps {
   readonly environments: ReadonlyArray<
     HomeListFilterMenuEnvironment & Pick<WorkspaceEnvironment, "connectionState">
   >;
+  // fork(mobile-groups) home-search-ids
   readonly searchEnvironmentIds: ReadonlyArray<EnvironmentId>;
   readonly searchQuery: string;
   readonly selectedEnvironmentId: EnvironmentId | null;
   readonly selectedProjectKey: string | null;
   readonly projectFilter: ReturnType<typeof buildHomeProjectFilterModel>;
+  // fork(mobile-groups) home-props
   readonly environmentGrouping: HomeEnvironmentGroupingInput | null;
   readonly onToggleEnvironmentGroupingPreference: (
     key: Exclude<keyof ThreadListEnvironmentGrouping, "order">,
@@ -210,7 +213,6 @@ const homeStickyWorkingShelfAtom =
 
 const ESTIMATED_THREAD_LIST_ROW_HEIGHT = 72;
 
-type HomeListItem = GroupedThreadListRowItem | ThreadListShelfSpacerItem;
 // Rows away from the viewport skip their swipe actions (see
 // swipe-row-activation), so render further ahead: a fast fling then reaches
 // rows that are already built instead of rows still being rebuilt.
@@ -400,7 +402,6 @@ export function HomeScreen(props: HomeScreenProps) {
   });
 
   const projectScopes = props.projectFilter.scopes;
-  const grouped = props.environmentGrouping !== null;
   const projectIconFallbacksByKey = useMemo(
     () => homeProjectIconFallbacksByKey(projectScopes),
     [projectScopes],
@@ -440,6 +441,7 @@ export function HomeScreen(props: HomeScreenProps) {
     threads: props.threads,
     projects: props.projects,
     environmentLabelsById,
+    // fork(mobile-groups) home-search
     environmentIds: props.searchEnvironmentIds,
     projectRefs: scopedProjectGroup?.projectRefs ?? null,
     query: props.searchQuery,
@@ -465,10 +467,11 @@ export function HomeScreen(props: HomeScreenProps) {
   }
   const showMoreSettled = () =>
     setSettledVisibleCount((count) => count + THREAD_LIST_SETTLED_PAGE_COUNT);
+  const shelfPreferences = useThreadListShelfPreferences();
   const {
     loaded: shelfPreferencesLoaded,
+    // fork(mobile-groups) home-active-actions
     activeCollapsedScopes,
-    toggleActiveShelf,
     settledShelfExpanded,
     snoozedShelfExpanded,
     workingShelfEnabled,
@@ -477,11 +480,8 @@ export function HomeScreen(props: HomeScreenProps) {
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
-    toggleSettledShelf,
-    toggleSnoozedShelf,
-    toggleWorkingShelf,
     toggleProjectFolder,
-  } = useThreadListShelfPreferences();
+  } = shelfPreferences;
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
   const listedThreadGroups = readListedThreadGroups(props.threads);
   const {
@@ -517,15 +517,9 @@ export function HomeScreen(props: HomeScreenProps) {
     useThreadListSnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
-  const {
-    layout: threadListLayout,
-    items: threadListItems,
-    contentOnlyThreadKeys,
-    olderSettledShelf,
-    olderSettledFailed,
-    groupedList,
-  } = useThreadList({
+  const list = useThreadList({
     threads: props.threads,
+    // fork(mobile-groups) home-input
     environmentGrouping: props.environmentGrouping,
     pendingTasks: props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
@@ -545,6 +539,7 @@ export function HomeScreen(props: HomeScreenProps) {
     now,
     pendingOrder,
     shelfPreferencesLoaded,
+    // fork(mobile-groups) home-active-input
     activeCollapsedScopes,
     workingShelfEnabled,
     workingShelfExpanded,
@@ -554,30 +549,30 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKey,
     toggledGroupKeys,
   });
+  const {
+    layout: threadListLayout,
+    items: threadListItems,
+    contentOnlyThreadKeys,
+    olderSettledShelf,
+    olderSettledFailed,
+  } = list;
   const stickyEnabled =
     Platform.OS === "android" &&
     workingShelfEnabled &&
-    !grouped &&
     !hasSearchQuery &&
     AsyncResult.isSuccess(stickyPreference) &&
     stickyPreference.value;
-  const { items: mainListItems, working: stickyItems } = useMemo(
-    () =>
-      grouped
-        ? { items: groupedList.items, working: [] }
-        : partitionWorkingShelf(threadListItems, stickyEnabled, {
-            expanded: workingShelfExpanded,
-            disabled: !shelfPreferencesLoaded,
-          }),
-    [
-      grouped,
-      groupedList.items,
-      threadListItems,
-      stickyEnabled,
-      workingShelfExpanded,
-      shelfPreferencesLoaded,
-    ],
-  );
+  // fork(mobile-groups) home-display
+  const display = useThreadListDisplay(list, {
+    surface: "home",
+    settledShelfExpanded,
+    stickyShelf: {
+      enabled: stickyEnabled,
+      expanded: workingShelfExpanded,
+      disabled: !shelfPreferencesLoaded,
+    },
+  });
+  const { base: mainListItems, working: stickyItems, rows: homeListItems } = display;
   const threadJumpItems = useMemo(
     () => (stickyItems.length > 0 ? [...mainListItems, ...stickyItems] : mainListItems),
     [mainListItems, stickyItems],
@@ -642,9 +637,9 @@ export function HomeScreen(props: HomeScreenProps) {
     actions: props.bulkActions,
     onBeforeEnterSelection: () => openSwipeableRef.current?.close(),
   });
-  const homeListItems = grouped ? mainListItems : insertThreadListShelfSpacer(mainListItems);
   const hasAnyThreads =
-    grouped ||
+    // fork(mobile-groups) home-empty
+    display.grouped ||
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
     threadListLayout.settledCount > 0 ||
@@ -699,49 +694,12 @@ export function HomeScreen(props: HomeScreenProps) {
     if (swipeEnabled) activateVisibleRows(homeListItems);
   }, [activateVisibleRows, homeListItems, swipeEnabled]);
 
-  const homeItemsAreEqual = (previous: HomeListItem, item: HomeListItem): boolean => {
-    if (previous.type === "list-shelf-spacer" && item.type === "list-shelf-spacer") {
-      return true;
-    }
-    if (previous.type !== "list-shelf-spacer" && item.type !== "list-shelf-spacer") {
-      return threadListRowsAreEqual(previous, item);
-    }
-    return false;
-  };
-
   const renderItem = (
     { item }: { readonly item: HomeListItem },
     simultaneousGesture = homeScrollGesture,
   ) => {
     if (item.type === "list-shelf-spacer") {
       return <ThreadListShelfSpacer store={shelfAnchor.store} />;
-    }
-    if (item.type === "list-environment-header") {
-      return (
-        <ThreadListEnvironmentHeader
-          label={item.label}
-          count={item.count}
-          connected={item.connected}
-          expanded={item.expanded}
-          onToggle={() =>
-            props.onToggleEnvironmentGroupingPreference("collapsed", item.environmentId)
-          }
-        />
-      );
-    }
-    if (item.type === "list-show-more") {
-      return (
-        <ThreadListShowMoreRow
-          pane={sidebarSurface ? "sidebar" : "screen"}
-          hiddenCount={item.hiddenCount}
-          {...(item.state === undefined ? {} : { state: item.state })}
-          onPress={() => {
-            if (item.environmentId !== undefined) {
-              groupedList.showMoreByEnvironment.get(item.environmentId)?.();
-            }
-          }}
-        />
-      );
     }
     if (item.type === "list-pending") {
       const pendingScopeKey = scopedProjectKey(
@@ -807,56 +765,15 @@ export function HomeScreen(props: HomeScreenProps) {
         pane: sidebarSurface ? "sidebar" : "screen",
       });
     }
-    if (item.type === "list-active-shelf") {
+    // fork(mobile-groups) home-section
+    if (item.type !== "list-thread") {
       return (
-        <ThreadListActiveShelfHeader
-          count={item.count}
-          disabled={item.disabled}
-          expanded={item.expanded}
-          onToggle={() => toggleActiveShelf(item.environmentId ?? null)}
+        <ThreadListSectionRow
+          item={item}
           pane={sidebarSurface ? "sidebar" : "screen"}
-        />
-      );
-    }
-    if (item.type === "list-working-shelf") {
-      return (
-        <ThreadListWorkingShelfHeader
-          count={item.count}
-          disabled={item.disabled}
-          expanded={item.expanded}
-          onToggle={() => {
-            if (item.environmentId === undefined) toggleWorkingShelf();
-            else props.onToggleEnvironmentGroupingPreference("workingExpanded", item.environmentId);
-          }}
-          pane={sidebarSurface ? "sidebar" : "screen"}
-        />
-      );
-    }
-    if (item.type === "list-snoozed-shelf") {
-      return (
-        <ThreadListSnoozedShelfHeader
-          count={item.count}
-          disabled={item.disabled}
-          expanded={item.expanded}
-          onToggle={() => {
-            if (item.environmentId === undefined) toggleSnoozedShelf();
-            else props.onToggleEnvironmentGroupingPreference("snoozedExpanded", item.environmentId);
-          }}
-          pane={sidebarSurface ? "sidebar" : "screen"}
-        />
-      );
-    }
-    if (item.type === "list-settled-shelf") {
-      return (
-        <ThreadListSettledShelfHeader
-          count={item.count}
-          disabled={item.disabled}
-          expanded={item.expanded}
-          onToggle={() => {
-            if (item.environmentId === undefined) toggleSettledShelf();
-            else props.onToggleEnvironmentGroupingPreference("settledExpanded", item.environmentId);
-          }}
-          pane={sidebarSurface ? "sidebar" : "screen"}
+          toggleGrouping={props.onToggleEnvironmentGroupingPreference}
+          shelves={shelfPreferences}
+          showMoreByEnvironment={display.showMoreByEnvironment}
         />
       );
     }
@@ -980,7 +897,8 @@ export function HomeScreen(props: HomeScreenProps) {
     preferredFolderProjectKey,
     folderScopeByKey,
     threadSearchMatchByKey,
-    groupedShowMore: groupedList.showMoreByEnvironment,
+    // fork(mobile-groups) home-refresh
+    groupedShowMore: display.showMoreByEnvironment,
     rowLayout,
     threadSwipes,
   };
@@ -1220,11 +1138,10 @@ export function HomeScreen(props: HomeScreenProps) {
                 // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
                 ListHeaderComponentStyle={{ zIndex: 1 }}
                 ListFooterComponent={
-                  grouped ? (
-                    groupedList.hasMatches ? null : (
-                      listEmpty
-                    )
-                  ) : settledShelfExpanded && threadListLayout.hiddenSettledCount > 0 ? (
+                  // fork(mobile-groups) home-footer
+                  display.showEmpty ? (
+                    listEmpty
+                  ) : display.showMoreFooter ? (
                     <ThreadListShowMoreRow
                       pane={sidebarSurface ? "sidebar" : "screen"}
                       hiddenCount={threadListLayout.hiddenSettledCount}
