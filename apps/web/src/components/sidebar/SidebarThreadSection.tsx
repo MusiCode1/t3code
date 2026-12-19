@@ -18,7 +18,9 @@ import {
 import { SidebarProjectFolderHeader, sidebarFolderRowId } from "./SidebarProjectFolderHeader";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { createSidebarSortingStrategy } from "../Sidebar.drag";
-import type { resolveDraggedOrders, useSidebarThreads } from "./useSidebarThreads";
+import { resolveDraggedOrders } from "./useSidebarThreads";
+import type { useSidebarRows } from "./useSidebarRows";
+import { SidebarDraftBlock } from "./SidebarDraftBlock";
 
 // Rows call the strategy only while dragging, so between drags one fixed strategy keeps them still.
 const IDLE_SORTING_STRATEGY = () => null;
@@ -26,14 +28,19 @@ const IDLE_SORTING_STRATEGY = () => null;
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-start text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
 
+export function sidebarNavigationParent(section: SidebarSection, environmentId?: EnvironmentId) {
+  if (section !== "pinned") return sidebarShelfRowId(section, environmentId);
+  return environmentId === undefined ? undefined : sidebarEnvironmentRowId(environmentId);
+}
+
 export function SidebarThreadSection({
   section,
   drafts,
+  onFileDropDraft,
   showStickyWorkingShelf,
-  from,
-  targetSection,
+  drag,
   dragging,
-  sortDrag,
+  workingShelfEnabled,
   routeThreadKey,
   renderGroupRow,
   threadByKey,
@@ -47,13 +54,23 @@ export function SidebarThreadSection({
   draggedProject,
   onDropProject,
 }: {
-  section: ReturnType<typeof useSidebarThreads>["sections"][number];
-  drafts: ReactNode;
+  section: ReturnType<typeof useSidebarRows>["visibleSections"][number];
+  drafts: Omit<
+    Parameters<typeof SidebarDraftBlock>[0],
+    "draftIds" | "navigationParent" | "onFileDropDraft"
+  >;
+  onFileDropDraft: Parameters<typeof SidebarDraftBlock>[0]["onFileDropDraft"];
   showStickyWorkingShelf: boolean;
-  from: SidebarSection | null;
-  targetSection: SidebarSection | null;
+  drag: {
+    activeKey: string;
+    occurredAt: string;
+    activeSection: SidebarSection;
+    targetSection: SidebarSection | null;
+    group: boolean;
+    sectionId: EnvironmentId | null;
+  } | null;
   dragging: boolean;
-  sortDrag: ReturnType<typeof resolveDraggedOrders> | null;
+  workingShelfEnabled: boolean;
   routeThreadKey: string | null;
   renderGroupRow: (
     item: Extract<SidebarListItem, { kind: "group" }>,
@@ -100,6 +117,19 @@ export function SidebarThreadSection({
     environment,
   } = section;
   const environmentId = environment?.environmentId;
+  const localDrag = drag?.sectionId === section.id ? drag : null;
+  const from = localDrag && !localDrag.group ? localDrag.activeSection : null;
+  const targetSection = from === null ? null : (localDrag?.targetSection ?? null);
+  const sortDrag =
+    localDrag === null
+      ? null
+      : resolveDraggedOrders({
+          drag: localDrag,
+          threadByKey,
+          settledThreads: section.settledThreads,
+          activeThreads,
+          workingShelfEnabled,
+        });
   const sortingStrategy = dragging
     ? createSidebarSortingStrategy({
         items: section.items,
@@ -125,7 +155,15 @@ export function SidebarThreadSection({
       />
     );
   if (section.collapsed) return <Fragment key={section.id}>{header}</Fragment>;
-  const items: ReactNode[] = [drafts];
+  const items: ReactNode[] = [
+    <SidebarDraftBlock
+      key="draft-sessions"
+      {...drafts}
+      onFileDropDraft={onFileDropDraft}
+      draftIds={section.draftIds}
+      navigationParent={navigationParent}
+    />,
+  ];
   const workingItems: ReactNode[] = [];
   for (const item of section.items) {
     if (item.kind === "group") {

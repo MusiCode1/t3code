@@ -49,6 +49,7 @@ export function sidebarFolderRowId(projectKey: string) {
  */
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
+  // fork(sidebar) folder-parent-prop
   navigationParent?: string | undefined;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
@@ -99,6 +100,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       <button
         type="button"
         data-sidebar-row={rowId}
+        // fork(sidebar) folder-parent
         data-sidebar-parent={props.navigationParent}
         data-project-folder={group.projectKey}
         aria-expanded={!collapsed}

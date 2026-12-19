@@ -1,3 +1,6 @@
+import { Fragment, type ReactNode } from "react";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type { useSidebarEnvironments } from "./useSidebarEnvironments";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useDroppable } from "@dnd-kit/core";
 import type { EnvironmentGroupingEnvironment } from "@t3tools/client-runtime/state/environment-grouping";
@@ -89,4 +92,40 @@ export function SidebarEnvironmentSelector(props: {
       </MenuPopup>
     </Menu>
   );
+}
+
+export function sidebarSearchResults(
+  groupThreads: ReturnType<typeof useSidebarEnvironments>["groupThreads"],
+  titles: readonly EnvironmentThreadShell[],
+  messages: readonly EnvironmentThreadShell[],
+) {
+  const matches = [...titles, ...messages];
+  const grouping = groupThreads(matches);
+  const results =
+    grouping.kind === "ungrouped"
+      ? matches
+      : grouping.sections.flatMap((section) => (section.collapsed ? [] : section.threads));
+  return { grouping, results, showList: results.length > 0 || grouping.kind === "grouped" };
+}
+
+export function SidebarSearchSections(props: {
+  search: ReturnType<typeof sidebarSearchResults>;
+  sections: readonly { id: EnvironmentId | null; count: number }[];
+  toggleEnvironment: (id: EnvironmentId) => void;
+  renderResult: (thread: EnvironmentThreadShell, index: number) => ReactNode;
+}) {
+  const { grouping, results } = props.search;
+  if (grouping.kind === "ungrouped") return results.map(props.renderResult);
+  const indices = new Map(results.map((thread, index) => [thread, index]));
+  return grouping.sections.map(({ environment, collapsed, threads }) => (
+    <Fragment key={environment.environmentId}>
+      <SidebarEnvironmentHeader
+        environment={environment}
+        collapsed={collapsed}
+        count={props.sections.find(({ id }) => id === environment.environmentId)?.count ?? 0}
+        onToggle={() => props.toggleEnvironment(environment.environmentId)}
+      />
+      {collapsed ? null : threads.map((thread) => props.renderResult(thread, indices.get(thread)!))}
+    </Fragment>
+  ));
 }

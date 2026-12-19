@@ -1,3 +1,5 @@
+// fork(sidebar) projection-imports
+import { projectedActiveOrder } from "./sidebar/sidebarDropOrder";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { closestCenter, type CollisionDetection, type Modifier } from "@dnd-kit/core";
 import type { SortingStrategy } from "@dnd-kit/sortable";
@@ -108,13 +110,16 @@ export function createSidebarCollisionDetection(
   options: {
     items?: readonly SidebarListItem[];
     activationY?: number | null;
+    // fork(sidebar) collision-environment
     environmentId?: EnvironmentId;
   } = {},
 ): CollisionDetection {
+  // fork(sidebar) collision-items
   const scopedIds =
     options.environmentId === undefined ? null : new Set(options.items?.map(sidebarListItemId));
   const validity = new Map<string, boolean>();
   const { items, activationY } = options;
+  // fork(sidebar) collision-divider
   const dividerId = sidebarMarkerId("pinned-divider", options.environmentId);
   const divider = items?.findIndex((item) => sidebarListItemId(item) === dividerId) ?? -1;
   const shelf = items?.findIndex(isShelfHeader) ?? -1;
@@ -124,6 +129,7 @@ export function createSidebarCollisionDetection(
   let section: "pinned" | "active" | undefined;
   return (args) => {
     const { active, pointerCoordinates: pointer, droppableRects: rects, collisionRect } = args;
+    // fork(sidebar) collision-guard
     const nearestCenter = scopedIds === null ? undefined : closestCenter(args)[0]?.id;
     if (
       scopedIds !== null &&
@@ -149,6 +155,7 @@ export function createSidebarCollisionDetection(
     if (items && pointer && boundary && source && divider >= 0) {
       section ??= source.section === "pinned" ? "pinned" : "active";
       // Scroll moves the pointer through the list too. Opening a gap moves only the label.
+      // fork(sidebar) collision-top
       const top = rects.get(sidebarMarkerId("pinned-header", options.environmentId))?.top ?? 0;
       const delta = pointer.y - (previousY ?? pointer.y) - (top - (previousTop ?? top));
       previousY = pointer.y;
@@ -181,6 +188,7 @@ export function createSidebarCollisionDetection(
         }
       }
     }
+    // fork(sidebar) nearest-center
     nearest ??= nearestCenter ?? closestCenter(args)[0]?.id;
     if (nearest === undefined) return [];
     if (nearest === active.id) return [{ id: nearest }];
@@ -188,13 +196,16 @@ export function createSidebarCollisionDetection(
   };
 }
 
+// fork(sidebar) stationary-strategy
 const stationarySortingStrategy: SortingStrategy = () => stationary;
 
 export function createSidebarSortingStrategy(input: {
   items: readonly SidebarListItem[];
   enabled?: boolean;
+  // fork(sidebar) sorting-environment
   environmentId?: EnvironmentId;
   settledOrder: readonly string[];
+  // fork(sidebar) sorting-active-order
   activeOrder?: readonly string[];
   settledExpanded: boolean;
   settledVisibleCount?: number;
@@ -203,6 +214,7 @@ export function createSidebarSortingStrategy(input: {
   cardHeight?: number;
   slimHeight?: number;
 }): SortingStrategy {
+  // fork(sidebar) idle-transform
   if (input.enabled === false) return stationarySortingStrategy;
   const { items } = input;
   const indices = new Map(items.map((item, index) => [sidebarListItemId(item), index]));
@@ -217,6 +229,7 @@ export function createSidebarSortingStrategy(input: {
       active.kind === "marker" ||
       !over ||
       !rects[0] ||
+      // fork(sidebar) outside-target
       (input.environmentId !== undefined && overIndex < 0)
     )
       return [];
@@ -276,16 +289,11 @@ export function createSidebarSortingStrategy(input: {
     cardHeight ??= 82 * scale;
     slimHeight ??= 36 * scale;
     const group = groups[target.section];
+    // fork(sidebar) project-active
     const order =
       target.section === "settled"
         ? input.settledOrder
-        : target.section === "active" &&
-            active.kind === "thread" &&
-            active.group === undefined &&
-            target.group === null &&
-            group.every((row) => row.kind !== "group")
-          ? (input.activeOrder ?? target.rows)
-          : target.rows;
+        : projectedActiveOrder(target, active, group, input.activeOrder);
     const ranks = new Map(order.map((key, index) => [key, index]));
     const rank = ranks.get(active.key) ?? Number.POSITIVE_INFINITY;
     // The settled order has no headings. There, a thread that sorts first in a group goes above it.
@@ -318,6 +326,7 @@ export function createSidebarSortingStrategy(input: {
       groups.settled = visible.map((key) => ({ kind: "thread", key, section: "settled" }));
     }
     const projected: SidebarListItem[] = [];
+    // fork(sidebar) project-marker
     const marker = (name: SidebarListMarker) =>
       projected.push({
         kind: "marker",

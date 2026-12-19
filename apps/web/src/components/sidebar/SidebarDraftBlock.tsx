@@ -132,6 +132,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   projectDisplayName: string | null;
   isActive: boolean;
   jumpLabel: string | null;
+  // fork(sidebar) draft-parent-prop
   navigationParent?: string | undefined;
   cardHeight: string;
   onNavigate: (draftId: DraftId) => void;
@@ -224,6 +225,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
         role="button"
         tabIndex={0}
         data-sidebar-row={`draft:${draftId}`}
+        // fork(sidebar) draft-parent
         data-sidebar-parent={props.navigationParent}
         aria-label={accessibility.label}
         aria-current={accessibility.current}
@@ -315,6 +317,7 @@ export function useSidebarDrafts(
   scopedProjectKeys: ReadonlySet<string> | null,
   routeDraftId: string | null,
   terminalLabels: ReadonlyMap<string, string>,
+  // fork(sidebar) draft-scope
   environmentId: DraftSessionState["environmentId"] | null = null,
 ): { draftIds: readonly DraftId[]; routeDraftComposer: ComposerThreadDraftState | null } {
   const [frozenRoute, setFrozenRoute] = useState<{
@@ -330,6 +333,7 @@ export function useSidebarDrafts(
     useShallow((store) => {
       const listed: [string, DraftSessionState][] = [];
       for (const [draftKey, session] of Object.entries(store.draftThreadsByThreadKey)) {
+        // fork(sidebar) draft-filter
         if (
           session.promotedTo != null ||
           (environmentId !== null && session.environmentId !== environmentId)
@@ -358,6 +362,7 @@ export function useSidebarDrafts(
 
 export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   draftIds: readonly DraftId[];
+  // fork(sidebar) draft-block-parent
   navigationParent?: string | undefined;
   routeDraftComposer: ComposerThreadDraftState | null;
   terminalLabels: ReadonlyMap<string, string>;
@@ -408,6 +413,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
           <SidebarDraftRow
             key={draftId}
             draftId={draftId}
+            // fork(sidebar) draft-navigation
             navigationParent={props.navigationParent}
             composer={composer}
             terminalLabel={draftTerminalLabel(session, props.terminalLabels)}

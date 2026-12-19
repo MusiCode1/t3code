@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { environmentScopedKey } from "@t3tools/client-runtime/state/environment-grouping";
+// fork(sidebar) scoped-projects-import
+import { scopedProjectGroups } from "../sidebarProjectEnvironments";
 import {
   getProjectOrderKey,
   selectProjectGroupingSettings,
@@ -23,8 +24,6 @@ import { environmentThreadShells } from "../state/threads";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { useClientSettings } from "./useSettings";
 import type { Project } from "../types";
-
-export const ENVIRONMENT_PROJECT_SCOPE_PREFIX = "environment-project:";
 
 interface ProjectSortRankEntry {
   readonly physicalProjectKey: string;
@@ -170,9 +169,11 @@ export function sortLogicalProjectsByRanks<
 }
 
 export function useSidebarProjectGroups() {
+  // fork(sidebar) mixed-groups
   return useSidebarProjectGroupLists(false).mixed;
 }
 
+// fork(sidebar) project-group-lists
 export function useSidebarProjectGroupLists(includeScoped: boolean) {
   const projects = useProjects();
   const projectOrder = useUiStateStore((store) => store.projectOrder);
@@ -194,6 +195,7 @@ export function useSidebarProjectGroupLists(includeScoped: boolean) {
   const labels = new Map(
     environments.map((environment) => [environment.environmentId, environment.label] as const),
   );
+  // fork(sidebar) project-source
   const source = sortOrder === "manual" ? orderedProjects : projects;
   const buildGroups = (projects: readonly Project[]) =>
     buildSidebarProjectSnapshots(
@@ -207,23 +209,9 @@ export function useSidebarProjectGroupLists(includeScoped: boolean) {
       resolve,
     );
   const mixed = sortLogicalProjectsByRanks(buildGroups(source), ranks);
-  const projectsByEnvironment = new Map<EnvironmentId, Project[]>();
-  if (includeScoped) {
-    for (const project of source) {
-      const members = projectsByEnvironment.get(project.environmentId);
-      if (members) members.push(project);
-      else projectsByEnvironment.set(project.environmentId, [project]);
-    }
-  }
-  const scoped = sortLogicalProjectsByRanks(
-    [...projectsByEnvironment].flatMap(([environmentId, members]) =>
-      buildGroups(members).map((group) => ({
-        ...group,
-        projectKey:
-          ENVIRONMENT_PROJECT_SCOPE_PREFIX + environmentScopedKey(environmentId, group.projectKey),
-      })),
-    ),
-    ranks,
-  );
+  // fork(sidebar) environment-projects
+  const scoped = includeScoped
+    ? sortLogicalProjectsByRanks(scopedProjectGroups(source, buildGroups), ranks)
+    : [];
   return { mixed, scoped };
 }
