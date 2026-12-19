@@ -1,5 +1,9 @@
 {
-  "apps/desktop/src/window/DesktopWindow.ts": "Install origin-specific client certificate selection for the main desktop window.",
+  "apps/desktop/src/ipc/methods/gatewayAccess.ts": "Expose Access sign-in, session status and forgetting to the trusted desktop renderer.",
+  "apps/desktop/src/ipc/methods/window.ts": "Authenticate desktop main-process media reads without forwarding gateway headers on redirects.",
+  "apps/desktop/src/preview/LoopbackTunnel.ts": "Authenticate the native preview tunnel WebSocket to the environment without following redirects.",
+  "apps/desktop/src/window/DesktopWindow.ts": "Install origin-specific client certificate selection and authenticate application HTTP, media and WebSocket requests.",
+  "apps/desktop/src/window/gatewayAccessStorage.ts": "Adapt the desktop profile and atomic file writer to encrypted gateway storage.",
   "apps/mobile/src/connection/accessHandoffNative.ts": "Expose the Android handoff port on the mobile platform boundary.",
   "apps/mobile/src/connection/gateway/GatewayAuth.ts": "Bind gateway messages to the mobile locale resolver.",
   "apps/mobile/src/connection/gateway/registry.ts": "Expose the shared registry as a mobile Effect service.",

@@ -12,6 +12,8 @@ import type {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
+// fork(gateway-auth): Authenticate the native socket to the saved environment.
+import { accessWebSocketOptions } from "@t3tools/gateway-auth-electron/access";
 import type { NonEmptyReadonlyArray } from "effect/Array";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -160,7 +162,10 @@ const dialDestination = Effect.fn("LoopbackTunnel.dialDestination")(function* (
   const tunnel = yield* Effect.acquireRelease(
     Effect.sync(() => {
       // Closing before the handshake finishes emits an error after Socket's listeners are gone.
-      const tunnel = new NodeWS.WebSocket(url).on("error", () => undefined);
+      const tunnel = new NodeWS.WebSocket(url, accessWebSocketOptions(url)).on(
+        "error",
+        () => undefined,
+      );
       if (onPortRefused) {
         tunnel.on("unexpected-response", (_request, response) => {
           if (response.headers[PORT_REFUSED_HEADER] !== undefined) onPortRefused();

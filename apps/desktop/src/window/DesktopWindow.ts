@@ -60,6 +60,8 @@ import { installRendererEditMenu, type EditMenuEntry } from "./RendererEditMenu.
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 // fork(gateway-auth): restrict client certificates to configured gateway origins.
 import { installClientCertificateSelection } from "@t3tools/gateway-auth-electron/client-certificate";
+import { accessRequestHeaders } from "@t3tools/gateway-auth-electron/access";
+import { makeGatewayAccessStorage } from "./gatewayAccessStorage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
@@ -483,6 +485,11 @@ export const make = Effect.gen(function* () {
     // App zoom propagates to guests; restore each preview's own zoom.
     yield* previewManager.reapplyZoom();
   });
+
+  const prepareGatewayAccessStorage = yield* makeGatewayAccessStorage(
+    environment.stateDir,
+    environment.platform,
+  );
 
   const createWindow = Effect.fn("desktop.window.createWindow")(function* (): Effect.fn.Return<
     Option.Option<Electron.BrowserWindow>,
@@ -1218,6 +1225,7 @@ export const make = Effect.gen(function* () {
     installClientCertificateSelection(window.webContents, clientCertIssuers, () =>
       clock.currentTimeMillisUnsafe(),
     );
+    yield* prepareGatewayAccessStorage;
     remoteRequestHeaderOwner = window;
     const detachRemoteRequestHeaders = installMainWindowRemoteRequestHeaderPolicy(
       window.webContents.session,
@@ -1229,6 +1237,14 @@ export const make = Effect.gen(function* () {
           Option.map(environment.devServerUrl, (url) => url.origin),
         ),
         isDevelopment: environment.isDevelopment,
+      },
+      {
+        ownsContents: (id) =>
+          id === window.webContents.id ||
+          threadPopouts
+            .values()
+            .some((popout) => !popout.isDestroyed() && popout.webContents.id === id),
+        requestHeaders: accessRequestHeaders,
       },
     );
     loadApplication();
