@@ -28,6 +28,9 @@
       "import": "./src/client/registry.ts"
     }
   },
+  "scripts": {
+    "test": "vp test run --config ../../vite.config.ts --dir ."
+  },
   "dependencies": {
     "effect": "catalog:"
   },

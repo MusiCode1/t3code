@@ -20,6 +20,9 @@
       "import": "./src/client/AccessHandoffPorts.ts"
     }
   },
+  "scripts": {
+    "test": "vp test run --config ../../vite.config.ts --dir ."
+  },
   "dependencies": {
     "@t3tools/gateway-auth-core": "workspace:*",
     "effect": "catalog:"

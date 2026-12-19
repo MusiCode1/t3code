@@ -255,9 +255,11 @@ export const collectSources = Effect.fn("mobile-native-static-check.collectSourc
 const runNativeStaticChecks = Effect.fn("runNativeStaticChecks")(function* () {
   const path = yield* Path.Path;
   const root = yield* appRoot;
-  const sources = yield* collectSources(root, root);
-  const swiftSources = sources.filter((source) => path.extname(source) === ".swift");
-  const kotlinSources = sources.filter((source) => {
+  const gatewayAndroidRoot = path.resolve(root, "../../packages/gateway-auth-react-native/android");
+  const mobileSources = yield* collectSources(root, root);
+  const gatewaySources = yield* collectSources(gatewayAndroidRoot, gatewayAndroidRoot);
+  const swiftSources = mobileSources.filter((source) => path.extname(source) === ".swift");
+  const kotlinSources = [...mobileSources, ...gatewaySources].filter((source) => {
     const extension = path.extname(source);
     return extension === ".kt" || extension === ".kts";
   });
@@ -286,7 +288,7 @@ const runNativeStaticChecks = Effect.fn("runNativeStaticChecks")(function* () {
     });
 
     const relativeKotlinSources = kotlinSources.map((source) => path.relative(root, source));
-    yield* runCommand("ktlint", relativeKotlinSources, root);
+    yield* runCommand("ktlint", ["--editorconfig=.editorconfig", ...relativeKotlinSources], root);
     yield* runCommand(
       "detekt",
       [

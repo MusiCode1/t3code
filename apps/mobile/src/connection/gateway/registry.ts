@@ -3,6 +3,8 @@ import { createGatewayRegistry } from "@t3tools/gateway-auth-core/client/registr
 import * as Context from "effect/Context";
 import type { Msg } from "gt-react-native";
 
+export { createGatewayRegistry };
+
 export class GatewayRegistry extends Context.Service<
   GatewayRegistry,
   ReturnType<typeof createGatewayRegistry<Msg | string>>

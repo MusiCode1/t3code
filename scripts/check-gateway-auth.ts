@@ -23,7 +23,13 @@ const files = NodeChildProcess.execFileSync(
 const gatewayPackage = /^packages\/gateway-auth-[^/]+\//;
 const pureCore = /^packages\/gateway-auth-[^/]+\/src\/core\//;
 const gatewayImport = /^@t3tools\/gateway-auth-/;
-const appImport = /^(?:@t3tools\/(?:desktop|mobile|mobile-nitro|web)|t3)(?:\/|$)/;
+const appPackages = new Set(
+  NodeFS.readdirSync(NodePath.join(root, "apps"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => NodePath.join(root, "apps", entry.name, "package.json"))
+    .filter((file) => NodeFS.existsSync(file))
+    .map((file) => (JSON.parse(NodeFS.readFileSync(file, "utf8")) as { name: string }).name),
+);
 const forbiddenCoreNames = new Set([
   "Buffer",
   "Date",
@@ -89,8 +95,9 @@ for (const file of files) {
         spec.startsWith(".") || NodePath.isAbsolute(spec)
           ? NodePath.relative(root, NodePath.resolve(NodePath.dirname(fullPath), spec))
           : spec;
+      const packageName = spec.split("/").slice(0, spec.startsWith("@") ? 2 : 1).join("/");
 
-      if (isGatewayPackage && (target.startsWith("apps/") || appImport.test(spec))) {
+      if (isGatewayPackage && (target.startsWith("apps/") || appPackages.has(packageName))) {
         report(`gateway package imports application code from ${spec}`);
       }
 
