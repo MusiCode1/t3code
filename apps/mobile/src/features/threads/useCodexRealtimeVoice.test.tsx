@@ -10,10 +10,14 @@ const native = vi.hoisted(() => ({
   createOffer: vi.fn(),
   startRpc: vi.fn(),
   stopRpc: vi.fn(),
+  appState: undefined as undefined | ((state: string) => void),
 }));
 
 vi.mock("react-native", () => ({
-  AppState: { addEventListener: () => ({ remove: () => {} }) },
+  AppState: { addEventListener: (_: string, callback: (state: string) => void) => {
+    native.appState = callback;
+    return { remove: () => { native.appState = undefined; } };
+  } },
 }));
 vi.mock("react-native-webrtc", () => ({
   mediaDevices: { getUserMedia: native.getUserMedia },
@@ -49,11 +53,11 @@ vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: null }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null, error: null }) }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => native.startRpc }));
 
-function mountVoice() {
+function mountVoice(allowBackground?: () => boolean) {
   const root = createRoot(document.createElement("div"));
   let voice: ReturnType<typeof useCodexRealtimeVoice>;
   function Probe() {
-    const current = useCodexRealtimeVoice(EnvironmentId.make("env"), ThreadId.make("thread"));
+    const current = useCodexRealtimeVoice(EnvironmentId.make("env"), ThreadId.make("thread"), allowBackground);
     useLayoutEffect(() => {
       voice = current;
     });
@@ -152,4 +156,22 @@ it("stops by the original call ID while the start reply is still missing", async
   } finally {
     await client.unmount();
   }
+});
+
+
+it.each([false, true])("background retains capture only with a lease: %s", async (lease) => {
+  const captureRequested = Promise.withResolvers<void>();
+  const capture = Promise.withResolvers<{ release: () => void; getAudioTracks: () => [] }>();
+  const release = vi.fn();
+  native.getUserMedia.mockImplementation(() => { captureRequested.resolve(); return capture.promise; });
+  native.createOffer.mockReturnValue(new Promise(() => {}));
+  const client = mountVoice(() => lease);
+  try {
+    await client.mount();
+    await act(async () => { void client.voice.start(); await captureRequested.promise; });
+    await act(async () => { native.appState?.("background"); });
+    expect(client.voice.phase).toBe(lease ? "microphone" : "idle");
+    await act(async () => { await client.voice.stop(); capture.resolve({ release, getAudioTracks: () => [] }); });
+    expect(release).toHaveBeenCalledOnce();
+  } finally { await client.unmount(); }
 });

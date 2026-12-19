@@ -46,7 +46,9 @@ const voiceEvents = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRun
   idleTtlMs: 0,
 });
 
-const signalingTimeoutMs = 35_000;
+const offerTimeoutMs = 15_000;
+// Older servers can load the thread during voice.start before signaling.
+const startTimeoutMs = 100_000;
 const iceConnectionTimeoutMs = 15_000;
 
 type Phase =
@@ -101,7 +103,13 @@ function waitForIceGathering(peer: RTCPeerConnection, signal: AbortSignal): Prom
   });
 }
 
-export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: ThreadId) {
+export function useCodexRealtimeVoice(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  allowBackground?: () => boolean,
+) {
+  const allowBackgroundRef = useRef(allowBackground);
+  allowBackgroundRef.current = allowBackground;
   const language = useLocale();
   const canStart = useAtomValue(startVoice.permissionAtom(environmentId));
   const options = { reportFailure: false, reportDefect: false };
@@ -168,7 +176,8 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- responds to app lifecycle and releases native media
   useEffect(() => {
     const stopOnBackground = AppState.addEventListener("change", (state) => {
-      if (state === "background") void stop();
+      // fork(voice-controls): only a live native overlay lease permits background audio.
+      if (state === "background" && allowBackgroundRef.current?.() !== true) void stop();
     });
     return () => {
       stopOnBackground.remove();
@@ -219,7 +228,7 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       call.microphone = microphone;
       failAt = "signaling";
       setPhase("signaling");
-      call.deadline = setTimeout(() => void stop("signaling"), signalingTimeoutMs);
+      call.deadline = setTimeout(() => void stop("signaling"), offerTimeoutMs);
       const peer = new webrtc.RTCPeerConnection();
       call.peer = peer;
       for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
@@ -262,6 +271,8 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
         return;
       }
       call.startRequested = true;
+      clearTimeout(call.deadline);
+      call.deadline = setTimeout(() => void stop("signaling"), startTimeoutMs);
       const result = await sendStart(
         { environmentId, input: { threadId, callId: call.callId, offer, language } },
         { signal: call.controller.signal },
