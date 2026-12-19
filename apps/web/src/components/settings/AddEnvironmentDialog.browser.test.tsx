@@ -106,6 +106,30 @@ describe("AddEnvironmentDialog", () => {
     expect(mocks.connectPairing.mock.calls[0]![0]).toMatchObject({ expectedEnvironmentId: vm });
   });
 
+  it("shows the Access verification code before starting the pairing handoff", async () => {
+    mocks.connectPairing.mockClear();
+    const begin = vi.fn(async () => ({ id: "attempt", code: "A1B2C3" }));
+    const finish = vi.fn(async () => true);
+    using _bridge = stubGlobal("desktopBridge", { gatewayAccess: { begin, finish } });
+    const vm = EnvironmentId.make("vm");
+    await using _screen = await render(
+      <Owner prefill={{ environmentId: vm, label: "vm", host: "gateway.example.com" }} />,
+    );
+
+    await userEvent.click(page.getByRole("button", { name: "Sign in with Cloudflare Access" }));
+    expect(begin).toHaveBeenCalledWith("https://gateway.example.com");
+    await expect.element(page.getByText("A1B2C3")).toBeVisible();
+    expect(mocks.connectPairing).not.toHaveBeenCalled();
+
+    await userEvent.click(page.getByRole("button", { name: "Open sign-in window" }));
+    await vi.waitFor(() =>
+      expect(mocks.connectPairing).toHaveBeenCalledWith({
+        gatewayAttemptId: "attempt",
+        expectedEnvironmentId: vm,
+      }),
+    );
+  });
+
   it("connects over SSH to a machine chosen elsewhere only if it answers as that machine", async () => {
     using _bridge = setup();
     const vm = EnvironmentId.make("vm");

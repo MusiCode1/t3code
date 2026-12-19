@@ -26,10 +26,14 @@ import {
   connectionStatusText,
   environmentMcpUrl,
   localEnvironmentMcpUrl,
+  routeHttpBaseUrl,
   type ConnectionCatalogEntry,
 } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
-import { mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { mSource, msg, T, useGT, useLocale, useMessages, plural, part } from "gt-react";
+// fork(gateway-auth): Renew Access for saved HTTPS routes using the desktop bridge.
+import { GatewayAccessAction } from "@t3tools/gateway-auth-electron/renderer";
+import { connectPairing } from "~/connection/onboarding";
 import type { MessageResolver } from "../../i18n/messages";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -226,6 +230,9 @@ export function SavedBackendListRow({
     setLastRelayHttpBaseUrl(discoveredRelayHttpBaseUrl);
   }
   const retryNow = useAtomCommand(environmentCatalog.retryNow);
+  const gatewayPairing = useAtomCommand(connectPairing, { reportFailure: false });
+  const locale = useLocale();
+  const access = window.desktopBridge?.gatewayAccess;
   const {
     diagnosis: currentDiagnosis,
     state: connectionState,
@@ -243,7 +250,18 @@ export function SavedBackendListRow({
     environment.serverConfig ??
       (lastDescriptor === undefined ? null : { environment: lastDescriptor }),
   );
-  const routeCount = connectionRoutes(environment.entry).length;
+  const routes = connectionRoutes(environment.entry);
+  const routeCount = routes.length;
+  const gatewayUrls =
+    access === undefined || !enabled
+      ? []
+      : Array.from(
+          new Set(
+            routes.flatMap((route) =>
+              route.target._tag === "BearerConnectionTarget" ? (routeHttpBaseUrl(route) ?? []) : [],
+            ),
+          ),
+        );
   const subtitleText = [
     environmentTransportLabel(environment, connectedTarget, messages),
     // The headline below names the failure in full.
@@ -351,6 +369,26 @@ export function SavedBackendListRow({
       }
       below={
         <>
+          {gatewayUrls.map((url) => (
+            <GatewayAccessAction
+              key={url}
+              access={access}
+              locale={locale}
+              url={url}
+              reconnect
+              connected={isConnected}
+              renderButton={(props) => <Button variant="outline" size="xs" {...props} />}
+              onConnect={async (gatewayAttemptId) => {
+                const result = await gatewayPairing({
+                  gatewayAttemptId,
+                  expectedEnvironmentId: environmentId,
+                });
+                if (result._tag === "Failure") return false;
+                await retryNow(environmentId);
+                return true;
+              }}
+            />
+          ))}
           {diagnosis ? (
             <ConnectionDiagnosisSummary
               diagnosis={diagnosis}

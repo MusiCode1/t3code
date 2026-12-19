@@ -1,0 +1,10 @@
+{
+  "defaultLocale": "en",
+  "locales": ["he"],
+  "src": ["src/renderer/**/*.tsx", "!**/*.test.tsx"],
+  "files": {
+    "gt": {
+      "output": "src/renderer/translations/[locale].json"
+    }
+  }
+}

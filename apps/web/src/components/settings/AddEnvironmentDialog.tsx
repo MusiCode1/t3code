@@ -3,7 +3,9 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { ChevronsLeftRightEllipsisIcon, PlusIcon, TerminalIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { T, useGT, useLocale, useMessages, Var } from "gt-react";
+// fork(gateway-auth): Offer desktop Access alongside pairing by code.
+import { GatewayAccessAction } from "@t3tools/gateway-auth-electron/renderer";
 import {
   type DesktopDiscoveredSshHost,
   type DesktopSshEnvironmentTarget,
@@ -95,6 +97,7 @@ export function AddEnvironmentDialog({
 }) {
   const m = useMessages();
   const gt = useGT();
+  const locale = useLocale();
   const desktopBridge = window.desktopBridge;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const connectPairing = useAtomCommand(connectPairingAtom, { reportFailure: false });
@@ -206,7 +209,7 @@ export function AddEnvironmentDialog({
     setIsAddingSavedBackend(false);
   };
 
-  const handleAddSavedBackend = async () => {
+  const handleAddSavedBackend = async (gatewayAttemptId?: string) => {
     if (savedBackendMode === "ssh") {
       let target: DesktopSshEnvironmentTarget;
       try {
@@ -230,15 +233,15 @@ export function AddEnvironmentDialog({
     setIsAddingSavedBackend(true);
     onErrorChange(null);
     const session = savedBackendSessionRef.current;
-    let remotePairingInput: ReturnType<typeof parseRemotePairingFields>;
+    let remotePairingInput: Parameters<typeof connectPairing>[0];
     try {
-      remotePairingInput = parseRemotePairingFields(
-        {
-          host: savedBackendHost,
-          pairingCode: savedBackendPairingCode,
-        },
-        m,
-      );
+      remotePairingInput =
+        gatewayAttemptId === undefined
+          ? parseRemotePairingFields(
+              { host: savedBackendHost, pairingCode: savedBackendPairingCode },
+              m,
+            )
+          : { gatewayAttemptId };
     } catch (error) {
       const message =
         error instanceof Error
@@ -300,6 +303,7 @@ export function AddEnvironmentDialog({
           },
     );
     setIsAddingSavedBackend(false);
+    return true;
   };
 
   const handleSavedBackendSshFieldKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -519,6 +523,14 @@ export function AddEnvironmentDialog({
         </div>
       ) : null}
       {renderRemoteFields()}
+      <GatewayAccessAction
+        access={desktopBridge?.gatewayAccess}
+        locale={locale}
+        url={savedBackendHost}
+        disabled={isAddingSavedBackend}
+        renderButton={(props) => <Button variant="outline" size="xs" {...props} />}
+        onConnect={async (id) => (await handleAddSavedBackend(id)) === true}
+      />
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
       <Button
         variant="outline"

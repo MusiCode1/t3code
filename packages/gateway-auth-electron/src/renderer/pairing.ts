@@ -1,0 +1,36 @@
+import * as Effect from "effect/Effect";
+
+interface GatewayPairingBridge {
+  open(id: string): Promise<{ origin: string; pairingCredential: string } | null>;
+  finish(id: string, paired: boolean): Promise<boolean | null>;
+}
+
+export function pairThroughGateway<A, E, R, GatewayError>(
+  access: GatewayPairingBridge,
+  id: string,
+  pair: (host: string, code: string) => Effect.Effect<A, E, R>,
+  gatewayError: () => GatewayError,
+) {
+  return Effect.gen(function* () {
+    const handoff = yield* Effect.tryPromise({
+      try: () => access.open(id),
+      catch: gatewayError,
+    });
+    if (handoff === null) return yield* Effect.interrupt;
+    const registered = yield* pair(handoff.origin, handoff.pairingCredential);
+    const committed = yield* Effect.tryPromise({
+      try: () => access.finish(id, true),
+      catch: gatewayError,
+    });
+    return committed ? registered : yield* Effect.interrupt;
+  }).pipe(
+    Effect.ensuring(
+      Effect.ignore(
+        Effect.tryPromise({
+          try: () => access.finish(id, false),
+          catch: gatewayError,
+        }),
+      ),
+    ),
+  );
+}

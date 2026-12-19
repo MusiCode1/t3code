@@ -1437,6 +1437,9 @@ importers:
       '@t3tools/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@t3tools/gateway-auth-electron':
+        specifier: workspace:*
+        version: link:../../packages/gateway-auth-electron
       '@t3tools/provider-core':
         specifier: workspace:*
         version: link:../../packages/provider-core
@@ -2062,10 +2065,22 @@ importers:
       '@t3tools/gateway-auth-core':
         specifier: workspace:*
         version: link:../gateway-auth-core
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
+      gt-react:
+        specifier: 12.0.0-samsara.21
+        version: 12.0.0-samsara.21(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(react@19.3.0)(typescript@6.0.3)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.0
     devDependencies:
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
 
   packages/gateway-auth-react-native:
     dependencies:

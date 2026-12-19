@@ -11,5 +11,8 @@
   "apps/mobile/src/lib/runtime.ts": "Attach gateway credentials to mobile HTTP transport.",
   "apps/server/src/auth/http.test.ts": "Exercise real gateway handoff and session creation through the server application.",
   "apps/server/src/auth/http.ts": "Use a verified gateway identity to establish a browser session.",
-  "apps/server/src/server.ts": "Wire configured providers and the native handoff routes to server pairing."
+  "apps/server/src/server.ts": "Wire configured providers and the native handoff routes to server pairing.",
+  "apps/web/src/components/settings/AddEnvironmentDialog.tsx": "Render the package's desktop Access sign-in action beside direct pairing.",
+  "apps/web/src/components/settings/SavedEnvironmentRows.tsx": "Render gateway reauthentication for saved HTTPS routes.",
+  "apps/web/src/connection/onboarding.ts": "Complete the desktop handoff through the application's normal T3 pairing flow."
 }

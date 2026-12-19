@@ -10,15 +10,27 @@
     "./client-certificate": {
       "types": "./src/clientCertificate.ts",
       "import": "./src/clientCertificate.ts"
+    },
+    "./renderer": {
+      "types": "./src/renderer/AccessAction.tsx",
+      "import": "./src/renderer/AccessAction.tsx"
+    },
+    "./renderer/pairing": {
+      "types": "./src/renderer/pairing.ts",
+      "import": "./src/renderer/pairing.ts"
     }
   },
   "dependencies": {
     "@t3tools/gateway-auth-client-cert": "workspace:*",
     "@t3tools/gateway-auth-cloudflare": "workspace:*",
-    "@t3tools/gateway-auth-core": "workspace:*"
+    "@t3tools/gateway-auth-core": "workspace:*",
+    "effect": "catalog:",
+    "gt-react": "12.0.0-samsara.21",
+    "react": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "catalog:"
+    "@types/node": "catalog:",
+    "@types/react": "catalog:"
   },
   "peerDependencies": {
     "electron": "44.12.2"
