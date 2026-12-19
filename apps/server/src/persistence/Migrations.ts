@@ -16,6 +16,9 @@ import {
   reconcileV2PreviewMigration,
 } from "./reconcileV2PreviewMigration.ts";
 
+// fork(migrations) import-fork-migrations
+import * as ForkMigrations from "./ForkMigrations.ts";
+
 const migrationEntries = [
   [1, "OrchestrationEvents", () => import("./Migrations/001_OrchestrationEvents.ts")],
   [
@@ -439,7 +442,6 @@ const migrationEntries = [
     "HomeWidgetInlineWorkOutput",
     () => import("./Migrations/149_HomeWidgetInlineWorkOutput.ts"),
   ],
-  [150, "SandboxPermissions", () => import("./Migrations/150_SandboxPermissions.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -462,57 +464,14 @@ const manifestNames = new Map<number, string>(migrationManifest);
 export const BUILD_MIGRATION_HEAD = Math.max(...migrationManifest.map(([id]) => id));
 type MigrationRow = { readonly id: number; readonly name: string };
 
-// Fork builds recorded SandboxPermissions at ids upstream later took. Startup runs upstream's
-// migration at that id and renames the row; SandboxPermissions itself now runs as 150.
-const FORK_SANDBOX_MIGRATION_IDS: ReadonlyArray<number> = [132, 136];
-const isForkSandboxRow = ({ id, name }: MigrationRow) =>
-  name === "SandboxPermissions" && FORK_SANDBOX_MIGRATION_IDS.includes(id);
-const withForkSandboxRenamed = (recorded: ReadonlyArray<MigrationRow>) =>
-  recorded.some(isForkSandboxRow)
-    ? recorded.map((row) =>
-        isForkSandboxRow(row) ? { id: row.id, name: manifestNames.get(row.id) ?? row.name } : row,
-      )
-    : recorded;
-
-const reconcileForkSandboxMigrations = Effect.fn("reconcileForkSandboxMigrations")(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  return yield* sql
-    .withTransaction(
-      Effect.gen(function* () {
-        const rows = yield* sql<MigrationRow>`
-        SELECT migration_id AS id, name FROM effect_sql_migrations WHERE name = 'SandboxPermissions'
-      `;
-        const executed: Array<readonly [id: number, name: string]> = [];
-        for (const row of rows.filter(isForkSandboxRow)) {
-          const entry = migrationEntries.find(([id]) => id === row.id);
-          if (entry === undefined) continue;
-          const [id, name, load] = entry;
-          yield* (yield* Effect.promise(load)).default;
-          yield* sql`UPDATE effect_sql_migrations SET name = ${name} WHERE migration_id = ${id}`;
-          executed.push([id, name]);
-        }
-        return executed;
-      }),
-    )
-    .pipe(
-      Effect.catchTags({
-        SchemaError: (cause) =>
-          new Migrator.MigrationError({
-            kind: "Failed",
-            message: "A migration failed while reconciling the fork's sandbox history",
-            cause,
-          }),
-      }),
-    );
-});
-
 // A track switch is safe only when this build knows the recorded V2 history. Older
 // databases can have site-local migrations before V2, so those remain warnings.
 export function checkMigrationHistory(
   recordedRows: ReadonlyArray<MigrationRow>,
   throughId = BUILD_MIGRATION_HEAD,
 ) {
-  const recorded = withForkSandboxRenamed(recordedRows);
+  // fork(migrations) normalize-upstream-history
+  const recorded = ForkMigrations.upstreamHistory(recordedRows, manifestNames);
   const unknown = recorded.findLast(
     ({ id }) => id >= FIRST_V2_MIGRATION_ID && !manifestNames.has(id),
   );
@@ -542,12 +501,7 @@ export function checkMigrationHistory(
       };
     }
   }
-  return {
-    history,
-    latest,
-    preview: history !== recorded,
-    forkSandbox: recorded !== recordedRows,
-  };
+  return { history, latest, preview: history !== recorded };
 }
 
 export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId?: number) {
@@ -555,10 +509,13 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
   const tables = yield* sql`
     SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
   `;
-  if (tables.length === 0) return { latest: 0, preview: false, forkSandbox: false };
-  const recorded = yield* sql<MigrationRow>`
-    SELECT migration_id AS id, name FROM effect_sql_migrations ORDER BY migration_id
-  `;
+  // fork(migrations) include-empty-history
+  const recorded =
+    tables.length === 0
+      ? []
+      : yield* sql<MigrationRow>`
+          SELECT migration_id AS id, name FROM effect_sql_migrations ORDER BY migration_id
+        `;
   const result = checkMigrationHistory(recorded, throughId);
   if (result.reason !== undefined) {
     return yield* new Migrator.MigrationError({ kind: "BadState", message: result.reason });
@@ -572,7 +529,9 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
       "Database migration history diverges from this build; recorded migration ids are skipped, not reconciled by name.",
     ).pipe(Effect.annotateLogs({ divergent }));
   }
-  return { latest: result.latest, preview: result.preview, forkSandbox: result.forkSandbox };
+  // fork(migrations) check-fork-history
+  const forkMigration = yield* ForkMigrations.prepare(recorded, migrationEntries, throughId);
+  return { latest: result.latest, preview: result.preview, forkMigration };
 });
 
 export const isDatabaseBusy = (cause: unknown) =>
@@ -608,19 +567,17 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   toMigrationInclusive,
 }: RunMigrationsOptions = {}) {
   const progress = yield* Effect.serviceOption(DatabaseMigrationProgress.DatabaseMigrationProgress);
+  // fork(migrations) read-migration-status
   const {
     latest: latestRecordedId,
     preview,
-    forkSandbox,
+    forkMigration,
   } = yield* checkMigrations(toMigrationInclusive);
   // The desktop waits past its readiness budget until the finished line follows this one.
-  if (preview || forkSandbox || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD)) {
+  if (preview || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD)) {
     yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
   }
-  const previewMigrations = [
-    ...(preview ? yield* reconcileV2PreviewMigration() : []),
-    ...(forkSandbox ? yield* reconcileForkSandboxMigrations() : []),
-  ];
+  const previewMigrations = preview ? yield* reconcileV2PreviewMigration() : [];
   const pending = migrationEntries.filter(
     ([id]) =>
       id > latestRecordedId && (toMigrationInclusive === undefined || id <= toMigrationInclusive),
@@ -628,6 +585,8 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   // One transaction per migration: an index build on a large database can take minutes, and a
   // restart then resumes after the last finished migration instead of rolling all of them back.
   const executedMigrations: Array<readonly [id: number, name: string]> = [...previewMigrations];
+  // fork(migrations) run-fork-migrations
+  if (forkMigration) executedMigrations.push(...(yield* forkMigration));
   yield* Effect.gen(function* () {
     for (const [index, [id, name]] of pending.entries()) {
       const step = {
