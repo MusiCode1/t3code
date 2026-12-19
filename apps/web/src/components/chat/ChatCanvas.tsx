@@ -1,16 +1,18 @@
+import {
+  resolveCardLaneAnchor,
+  type ChatCanvasMeasurements,
+  resolveChatCanvasModel,
+  type ChatCanvasStore,
+  selectCanvasMeasurements,
+} from "./canvasStore";
+
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import { useUiLanguage } from "../../i18n";
 import { observeResize } from "../../lib/observeResize";
 import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
-import {
-  resolveCardLaneAnchor,
-  resolveChatCanvasModel,
-  selectCanvasMeasurements,
-  type ChatCanvasMeasurements,
-  type ChatCanvasStore,
-} from "./canvasStore";
+
 import { ChatCanvasContext, ChatCanvasTimelineContext } from "./ChatCanvasContext";
 import type { ChatCanvasPreview } from "./chatCanvasLayout";
 
@@ -173,12 +175,22 @@ export function ChatCanvas({
     measure();
     const observed: Element[] = [element, probe, htmlPreviewProbe, detailsCardProbe];
     if (findBar) observed.push(findBar);
-    if (composerOverlayElement) observed.push(composerOverlayElement);
     if (timelineElement) observed.push(timelineElement);
     const stopObserving = observeResize(observed, measure);
+    const stopObservingComposer = composerOverlayElement
+      ? observeResize([composerOverlayElement], () => {
+          store
+            .getState()
+            .setComposerHeight(
+              composerOverlayElement.getBoundingClientRect().height,
+              rightPanelOpen,
+            );
+        })
+      : null;
     return () => {
       disposed = true;
       stopObserving();
+      stopObservingComposer?.();
     };
   }, [
     store,

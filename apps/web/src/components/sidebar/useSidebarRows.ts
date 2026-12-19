@@ -1,6 +1,11 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { useState } from "react";
-import { type DraftId, useComposerDraftStore } from "../../composerDraftStore";
+import {
+  composerDraftHasUserContent,
+  type DraftId,
+  useComposerDraftStore,
+} from "../../composerDraftStore";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { sidebarListItemId, type SidebarListItem, type SidebarSection } from "../Sidebar.logic";
 import { useSidebarDrafts } from "./SidebarDraftBlock";
 import { useSidebarOutlines } from "./SidebarThreadGroup";
@@ -176,6 +181,10 @@ export function useSidebarRows(input: {
     settledThreads: sections.flatMap((section) => section.settledThreads),
     loadedThreads: threads,
   });
+  // The same group can have separate headings in different shelves and environments.
+  const groupDragThreads = useStableCallback(
+    (key: string) => groupOutlines.get(key)?.members ?? [],
+  );
   const { draftIds, routeDraftComposer } = useSidebarDrafts(
     scopedProjectKeys,
     routeDraftIdForRows,
@@ -204,15 +213,19 @@ export function useSidebarRows(input: {
         ),
       ]);
   const orderedThreadKeys = orderedRowKeys.filter((key) => !draftIdByRowKey.has(key));
-  const visibleSearchThreads = new Map(
-    threadSearchResults.map((thread) => [threadShellKey(thread), thread]),
-  );
-  const threadByKey = new Map(
-    orderedThreadKeys.flatMap((key) => {
-      const thread = (isSearchingThreads ? visibleSearchThreads : dragThreadByKey).get(key);
-      return thread === undefined ? [] : [[key, thread] as const];
-    }),
-  );
+  // Group operations also need the members hidden under a collapsed heading.
+  const threadByKey = new Map<string, EnvironmentThreadShell>();
+  if (isSearchingThreads) {
+    for (const thread of threadSearchResults) threadByKey.set(threadShellKey(thread), thread);
+  } else {
+    for (const section of visibleSections) {
+      for (const item of section.items) {
+        if (item.kind !== "thread") continue;
+        const thread = dragThreadByKey.get(item.key);
+        if (thread) threadByKey.set(item.key, thread);
+      }
+    }
+  }
   const hasProjectFolders = sections.some((section) => (section.projectFolders?.length ?? 0) > 0);
   const settledCount = sections.reduce((total, section) => total + section.settledCount, 0);
   const canShowEmptyState =
@@ -221,13 +234,27 @@ export function useSidebarRows(input: {
     !hasProjectFolders &&
     sections.every((section) => section.count === 0) &&
     (settledCount === 0 || scopedProjectGroups.length > 0);
-  const showEmptyState = canShowEmptyState && draftIds.length === 0;
+  // The open draft's row is frozen, but typing into it still dismisses the empty state.
+  const showEmptyState = useComposerDraftStore((store) => {
+    if (!canShowEmptyState || draftIds.length > 0) return false;
+    if (routeDraftIdForRows === null) return true;
+    const session = store.draftThreadsByThreadKey[routeDraftIdForRows];
+    return (
+      !session ||
+      session.promotedTo != null ||
+      (visibleEnvironmentId !== null && session.environmentId !== visibleEnvironmentId) ||
+      (scopedProjectKeys !== null &&
+        !scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) ||
+      !composerDraftHasUserContent(store.draftsByThreadKey[routeDraftIdForRows])
+    );
+  });
 
   const layout = useListLayout(visibleSections, draftIds, showEmptyState);
   return {
     ...layout,
     outlines,
     groupOutlines,
+    groupDragThreads,
     toggleGroup,
     visibleSections,
     routeDraftComposer,

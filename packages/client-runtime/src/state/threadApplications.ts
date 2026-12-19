@@ -1,12 +1,22 @@
 import type {
-  OrchestrationV2ConversationMessage,
-  OrchestrationV2DomainEvent,
-  OrchestrationV2ProjectedTurnItem,
-  OrchestrationV2Run,
+  OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadProjection,
+  OrchestrationV2ThreadStreamItem,
   ScopedThreadRef,
 } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { threadKey } from "./entities.ts";
+import {
+  eventApplicationFacts,
+  pageApplicationFacts,
+  snapshotApplicationFacts,
+  type ThreadApplicationFact,
+} from "./threadApplicationFacts.ts";
+import type { EnvironmentThreadState } from "./threadState.ts";
+
+export type { ThreadApplicationFact } from "./threadApplicationFacts.ts";
 
 export type ThreadApplicationSource =
   | "live"
@@ -14,16 +24,6 @@ export type ThreadApplicationSource =
   | "socket-snapshot"
   | "http-snapshot"
   | "page";
-
-export type ThreadApplicationFact =
-  | { readonly type: "run.created" | "run.updated"; readonly run: OrchestrationV2Run }
-  | { readonly type: "message.updated"; readonly message: OrchestrationV2ConversationMessage }
-  | {
-      readonly type: "turn-item.updated";
-      readonly row: OrchestrationV2ProjectedTurnItem;
-      /** Null for an omitted body or a non-assistant item. */
-      readonly text: string | null;
-    };
 
 export type ThreadApplication = {
   readonly ref: ScopedThreadRef;
@@ -73,7 +73,7 @@ export function onThreadApplication(ref: ScopedThreadRef, listener: Listener): (
   };
 }
 
-export function makeThreadApplicationPublisher(ref: ScopedThreadRef, cursor: number) {
+function makeThreadApplicationPublisher(ref: ScopedThreadRef, cursor: number) {
   const key = threadKey(ref);
   const owner = {};
   let progress: Extract<ThreadApplication, { kind: "progress" }> = {
@@ -113,51 +113,72 @@ export function makeThreadApplicationPublisher(ref: ScopedThreadRef, cursor: num
   };
 }
 
-export function turnItemApplicationFact(
-  row: OrchestrationV2ProjectedTurnItem,
-): ThreadApplicationFact {
+export const makeThreadApplications = Effect.fnUntraced(function* (
+  ref: ScopedThreadRef,
+  state: SubscriptionRef.SubscriptionRef<EnvironmentThreadState>,
+  lastSequence: SubscriptionRef.SubscriptionRef<number>,
+) {
+  const publisher = yield* Effect.acquireRelease(
+    Effect.sync(() => makeThreadApplicationPublisher(ref, SubscriptionRef.getUnsafe(lastSequence))),
+    (publisher) => Effect.sync(() => publisher.close()),
+  );
+  let synchronized = false;
+  const progress = Effect.gen(function* () {
+    const current = yield* SubscriptionRef.get(state);
+    publisher.progress(
+      yield* SubscriptionRef.get(lastSequence),
+      synchronized,
+      Option.isSome(current.data) && current.status !== "deleted" && Option.isNone(current.error),
+    );
+  });
+
   return {
-    type: "turn-item.updated",
-    row,
-    text:
-      row.item.type === "assistant_message" && row.item.textOmitted !== true ? row.item.text : null,
+    progress,
+    stopSync: Effect.gen(function* () {
+      synchronized = false;
+      yield* progress;
+    }),
+    markSynchronized: (throughSequence: number | undefined) =>
+      Effect.gen(function* () {
+        if (throughSequence !== undefined) {
+          yield* SubscriptionRef.update(lastSequence, (sequence) =>
+            Math.max(sequence, throughSequence),
+          );
+        }
+        synchronized = true;
+      }),
+    snapshot: (
+      source: "socket-snapshot" | "http-snapshot",
+      projection: OrchestrationV2ThreadProjection,
+    ) =>
+      Effect.gen(function* () {
+        if (publisher.observed) {
+          const sequence = yield* SubscriptionRef.get(lastSequence);
+          publisher.applied(source, sequence, snapshotApplicationFacts(projection));
+        }
+        yield* progress;
+      }),
+    // Capture the projection at each step, but publish only after the whole update succeeds.
+    batch(source: "catch-up" | "live" | "page") {
+      if (!publisher.observed) return;
+      const pending: Array<{ sequence: number; facts: ReadonlyArray<ThreadApplicationFact> }> = [];
+      return {
+        event(
+          item: Extract<OrchestrationV2ThreadStreamItem, { kind: "event" }>,
+          data: EnvironmentThreadState["data"],
+        ) {
+          if (Option.isNone(data)) return;
+          const facts = eventApplicationFacts(item.event, data.value);
+          if (facts.length > 0) pending.push({ sequence: item.sequence, facts });
+        },
+        page(page: OrchestrationV2ThreadHistoryPage, projection: OrchestrationV2ThreadProjection) {
+          const facts = pageApplicationFacts(page, projection);
+          if (facts.length > 0) pending.push({ sequence: page.snapshotSequence, facts });
+        },
+        publish() {
+          for (const { sequence, facts } of pending) publisher.applied(source, sequence, facts);
+        },
+      };
+    },
   };
-}
-
-export function snapshotApplicationFacts(
-  projection: OrchestrationV2ThreadProjection,
-): ReadonlyArray<ThreadApplicationFact> {
-  return [
-    ...projection.runs.map((run): ThreadApplicationFact => ({ type: "run.updated", run })),
-    ...projection.messages.map((message): ThreadApplicationFact => ({
-      type: "message.updated",
-      message,
-    })),
-    ...projection.visibleTurnItems.map(turnItemApplicationFact),
-  ];
-}
-
-export function eventApplicationFacts(
-  event: OrchestrationV2DomainEvent,
-  projection: OrchestrationV2ThreadProjection,
-): ReadonlyArray<ThreadApplicationFact> {
-  switch (event.type) {
-    case "run.created":
-    case "run.updated": {
-      const run = projection.runs.findLast((run) => run.id === event.payload.id);
-      return run === undefined ? [] : [{ type: event.type, run }];
-    }
-    case "message.updated": {
-      const message = projection.messages.findLast((message) => message.id === event.payload.id);
-      return message === undefined ? [] : [{ type: event.type, message }];
-    }
-    case "turn-item.updated": {
-      const row = projection.visibleTurnItems.findLast(
-        (row) => row.sourceThreadId === event.threadId && row.sourceItemId === event.payload.id,
-      );
-      return row === undefined ? [] : [turnItemApplicationFact(row)];
-    }
-    default:
-      return [];
-  }
-}
+});

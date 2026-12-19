@@ -2,6 +2,7 @@ import {
   buildEnvironmentThreadSections,
   environmentScopedKey,
 } from "@t3tools/client-runtime/state/environment-grouping";
+import { threadGroupIcons } from "@t3tools/client-runtime/state/thread-groups";
 import { resolveOlderSettledScopes } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useMemo, useState } from "react";
@@ -129,6 +130,9 @@ export function useGroupedThreadList(
     const listedCounts = new Map<EnvironmentId, number>();
     const showMoreByEnvironment = new Map<EnvironmentId, () => void>();
     const contentOnlyThreadKeys = new Set<string>();
+    // A group member on another machine may be the only one with the icon.
+    const groupIcons =
+      sections.length > 0 && !searching ? threadGroupIcons(layout.threads) : undefined;
     let hasMatches = false;
     for (const { environment, threads, collapsed } of sections) {
       const { environmentId } = environment;
@@ -148,6 +152,7 @@ export function useGroupedThreadList(
       const sectionLayout = buildThreadListItems({
         ...layout,
         threads,
+        groupIcons,
         environmentId,
         activeShelfExpanded: activeShelfExpanded(activeCollapsedScopes, environmentId),
         workingShelfExpanded: !collapsed && workingShelfExpanded,

@@ -50,4 +50,4 @@ export const scoped = (
         }),
         sessionScope,
       )
-    : sdkOpen;
+    : Scope.provide(sdkOpen, sessionScope);

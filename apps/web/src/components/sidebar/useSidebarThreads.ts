@@ -3,7 +3,6 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import type { EnvironmentGrouping } from "@t3tools/client-runtime/state/environment-grouping";
 import {
   createInboxReturnTracker,
-  inboxActiveOrder,
   isThreadWorking,
   sortInboxThreadsByReturn,
 } from "@t3tools/client-runtime/state/thread-inbox";
@@ -16,7 +15,7 @@ import {
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
-import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
+import { sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId, ThreadGroup } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -24,7 +23,6 @@ import { useState, useSyncExternalStore } from "react";
 import { ENVIRONMENT_PROJECT_SCOPE_PREFIX } from "../../sidebarProjectEnvironments";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { useNowMinute } from "../../hooks/useNowMinute";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useOlderSettledShelves, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
 import { resolveProjectExpanded, useUiStateStore } from "../../uiStateStore";
@@ -74,9 +72,9 @@ interface SidebarThreadPartitionInput {
   readonly workingShelfEnabled: boolean;
   /** Boring mode: folders list active threads by the user's latest message. */
   readonly sortActiveBySend: boolean;
-  // Snooze wakes, the queued-turn grace and the Working shelf's exit grace depend
-  // on the clock, so the minute tick, the precise snooze-wake tick and the inbox
-  // tracker's expiry version are inputs: a new key repartitions.
+  // Snooze wakes and the Working shelf's exit grace depend on the clock, so the
+  // precise snooze-wake tick and the inbox tracker's expiry version are inputs:
+  // a new key repartitions without waking the root on every wall-clock minute.
   readonly clockKey: string;
 }
 
@@ -147,7 +145,6 @@ export function useSidebarThreads(input: {
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
   );
-  const nowMinute = useNowMinute();
   const snoozeWakeClock = useSnoozeWakeClock(input.threads);
   const partition = partitionSidebarThreads({
     ...input,
@@ -155,7 +152,7 @@ export function useSidebarThreads(input: {
     scopedProjectKeys: grouped ? null : scopedProjectKeys,
     workingShelfEnabled,
     sortActiveBySend: folderGroups !== null,
-    clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
+    clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
   const [mixedSettledExpanded, setMixedSettledExpanded] = useLocalStorage(
     SETTLED_SHELF_EXPANDED_KEY,
@@ -277,7 +274,8 @@ export function useSidebarThreads(input: {
   );
   const listedCounts = new Map<EnvironmentId | null, number>();
   const sectionByThreadKey = new Map<string, SidebarSection>();
-  const searchableThreads: EnvironmentThreadShell[] = [];
+  const scopedSearchThreads: EnvironmentThreadShell[] | null =
+    grouped || input.optimisticDrop !== null ? [] : null;
   const sections = sectionInputs.map((section) => {
     const { id, collapsed } = section;
     const belongsToSection = (thread: EnvironmentThreadShell) =>
@@ -301,7 +299,7 @@ export function useSidebarThreads(input: {
       [settledThreads, "settled"],
     ] as const) {
       for (const thread of threads) sectionByThreadKey.set(threadShellKey(thread), section);
-      searchableThreads.push(...threads);
+      scopedSearchThreads?.push(...threads);
     }
     const olderSettledShelf = olderShelves.byId.get(id)!;
     const shelves = deriveThreadListShelves({
@@ -385,7 +383,7 @@ export function useSidebarThreads(input: {
   useOlderSettledShelfGrowth(olderShelves, listedCounts, !input.searching);
 
   const dragThreadByKey = new Map(
-    partition.visibleThreads.map((thread) => [threadShellKey(thread), thread]),
+    partition.searchableThreads.map((thread) => [threadShellKey(thread), thread]),
   );
   return {
     ...partition,
@@ -394,26 +392,11 @@ export function useSidebarThreads(input: {
     showStickyWorkingShelf,
     toggleProjectFolder,
     toggleProjectFolderShowAll,
-    searchableThreads,
+    searchableThreads: scopedSearchThreads ?? partition.searchableThreads,
     dragThreadByKey,
     settledThreadKeys: new Set(partition.settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(partition.snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
-    pinnedKeysById: new Map(
-      input.threads.map((thread) => [threadShellKey(thread), thread.pinOrderKey ?? null] as const),
-    ),
-    activeKeysById: new Map([
-      ...input.threads.map(
-        (thread) => [threadShellKey(thread), thread.activeOrderKey ?? null] as const,
-      ),
-      ...[
-        ...activeSortKeys(
-          partition.activeThreads,
-          workingShelfEnabled ? inboxActiveOrder(partition.inboxReturnAt) : undefined,
-          partition.visibleThreads,
-        ),
-      ].map(([thread, key]) => [threadShellKey(thread), key] as const),
-    ]),
   };
 }
 
@@ -562,6 +545,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     snoozedThreads: partition.snoozedThreads,
     settledThreads: partition.settledThreads,
     visibleThreads: partition.visibleThreads,
+    searchableThreads: partition.searchableThreads,
     inboxReturnAt: inboxObservation.returnedAt,
     snoozeNow: preciseNow,
   };

@@ -1,12 +1,11 @@
 import {
   EnvironmentAuthorizationError,
-  CommandId,
-  type OrchestrationV2Run,
   EnvironmentId,
   EventId,
   MessageId,
   NodeId,
   ORCHESTRATION_V2_WS_METHODS,
+  OrchestrationV2GetThreadProjectionError,
   OrchestrationV2ProjectedTurnItem,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -54,15 +53,15 @@ import {
   StoredOrchestrationThreadSnapshot,
 } from "../platform/orchestrationCache.ts";
 import * as RpcSession from "../rpc/session.ts";
-import { v2Now, v2Projection, v2ThreadId, v2MessageRow } from "./orchestrationV2TestFixtures.ts";
+import { v2Now, v2Projection, v2ThreadId } from "./orchestrationV2TestFixtures.ts";
 import { onThreadRequestsResolved, type ThreadRequestsResolved } from "./threadRequests.ts";
 import { MAX_AUTO_CONTINUE_HISTORY_PAGES } from "./threadHistoryMerge.ts";
 import * as ThreadHistoryController from "./threadHistoryController.ts";
+import { makeEnvironmentThreadState } from "./environmentThreads.ts";
+// fork(thread-applications) test-import
+import { registerThreadApplicationTests } from "./threadApplications.testkit.ts";
 import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
-  makeEnvironmentThreadState,
-  onThreadApplication,
-  type ThreadApplication,
   type EnvironmentThreadState,
   type ThreadSnapshotLoadResult,
 } from "./threads.ts";
@@ -124,6 +123,7 @@ function awaitThreadState(
 }
 
 const makeHarness = Effect.fn("TestEnvironmentThreads.makeHarness")(function* (options?: {
+  // fork(thread-applications) test-target
   readonly target?: PrimaryConnectionTarget;
   readonly cached?: OrchestrationV2ThreadProjection;
   readonly cachedHistory?: {
@@ -209,12 +209,10 @@ const makeHarness = Effect.fn("TestEnvironmentThreads.makeHarness")(function* (o
   const supervisorSession = yield* SubscriptionRef.make<Option.Option<RpcSession.RpcSession>>(
     Option.some(testSession(client, sessionConfig)),
   );
+  // fork(thread-applications) test-connection
+  const target = options?.target ?? TARGET;
   const prepared = yield* SubscriptionRef.make<Option.Option<PreparedConnection>>(
-    Option.some(
-      options?.target === undefined
-        ? PREPARED
-        : { ...PREPARED, environmentId: options.target.environmentId, target: options.target },
-    ),
+    Option.some({ ...PREPARED, environmentId: target.environmentId, target }),
   );
   const snapshotLoader = ThreadSnapshotLoader.ThreadSnapshotLoader.of({
     load: (_prepared, threadId) =>
@@ -229,7 +227,8 @@ const makeHarness = Effect.fn("TestEnvironmentThreads.makeHarness")(function* (o
       ),
   });
   const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
-    target: options?.target ?? TARGET,
+    // fork(thread-applications) test-supervisor
+    target,
     state: supervisorState,
     session: supervisorSession,
     prepared,
@@ -311,20 +310,21 @@ const makeHarness = Effect.fn("TestEnvironmentThreads.makeHarness")(function* (o
 
   return {
     threadState,
+    // fork(thread-applications) test-history
     loadWork: (anchorId: string) =>
-      historyController.loadEarlier(TARGET.environmentId, THREAD_ID, undefined, anchorId),
+      historyController.loadEarlier(target.environmentId, THREAD_ID, undefined, anchorId),
     loadEarlier: (
       throughEntryId?: string,
       range?: ThreadHistoryController.ThreadHistoryRangeRequest,
     ) =>
       historyController.loadEarlier(
-        TARGET.environmentId,
+        target.environmentId,
         THREAD_ID,
         throughEntryId,
         undefined,
         range,
       ),
-    reconcilePendingWork: historyController.reconcilePendingWork(TARGET.environmentId, THREAD_ID),
+    reconcilePendingWork: historyController.reconcilePendingWork(target.environmentId, THREAD_ID),
     inputs,
     observed,
     latest,
@@ -2371,14 +2371,20 @@ describe("EnvironmentThreads", () => {
     Effect.gen(function* () {
       const harness = yield* makeHarness({ cached: BASE_PROJECTION });
       yield* Queue.offer(harness.inputs, snapshot(BASE_PROJECTION));
-      yield* Queue.offer(harness.inputs, new Error("stream failed"));
+      yield* Queue.offer(
+        harness.inputs,
+        new OrchestrationV2GetThreadProjectionError({
+          threadId: BASE_PROJECTION.thread.id,
+          message: "stream failed",
+        }),
+      );
 
       const state = yield* awaitThreadState(harness.observed, (value) =>
         Option.isSome(value.error),
       );
 
       expect(Option.getOrThrow(state.data)).toEqual(BASE_PROJECTION);
-      expect(Option.getOrThrow(state.error)).toBe("stream failed");
+      expect(Option.getOrThrow(state.error).detail).toBe("stream failed");
       expect(yield* Ref.get(harness.retryCount)).toBe(0);
 
       yield* harness.replaceSession;
@@ -2420,7 +2426,9 @@ describe("EnvironmentThreads", () => {
           Option.isSome(value.error),
         );
         expect(failed.status).toBe("empty");
-        expect(Option.getOrThrow(failed.error)).toBe("Could not synchronize the thread.");
+        const syncError = Option.getOrThrow(failed.error);
+        expect(syncError.detail).toBeUndefined();
+        expect(syncError.message).toBe("Could not synchronize the thread.");
 
         yield* TestClock.adjust("60 seconds");
         expect(yield* SubscriptionRef.get(harness.subscriptionCount)).toBe(2);
@@ -2629,387 +2637,17 @@ describe("EnvironmentThreads", () => {
   );
 });
 
-const applicationFixture = () => {
-  const run: OrchestrationV2Run = {
-    id: RunId.make("run:application"),
-    threadId: THREAD_ID,
-    ordinal: 1,
-    providerInstanceId: BASE_PROJECTION.thread.providerInstanceId,
-    modelSelection: BASE_PROJECTION.thread.modelSelection,
-    providerThreadId: null,
-    userMessageId: MessageId.make("prompt:application"),
-    rootNodeId: null,
-    activeAttemptId: null,
-    status: "starting",
-    requestedAt: v2Now,
-    startedAt: null,
-    completedAt: null,
-    checkpointId: null,
-    contextHandoffId: null,
-    dispatchProvenance: {
-      commandId: CommandId.make("dispatch:application"),
-      messageId: MessageId.make("prompt:application"),
-      kind: "fresh",
-    },
-  };
-  const template = v2MessageRow("assistant:application", 2);
-  if (template.item.type !== "user_message") throw new Error("Expected a message fixture");
-  const assistant: Extract<OrchestrationV2TurnItem, { type: "assistant_message" }> = {
-    ...template.item,
-    type: "assistant_message",
-    runId: run.id,
-    text: "A complete answer.",
-    messageId: MessageId.make("answer:application"),
-    streaming: true,
-  };
-  const row: OrchestrationV2ProjectedTurnItem = { ...template, item: assistant };
-  const message = {
-    id: MessageId.make("answer:application"),
-    threadId: THREAD_ID,
-    runId: run.id,
-    nodeId: null,
-    role: "assistant" as const,
-    text: "A complete answer.",
-    attachments: [],
-    streaming: true,
-    createdAt: v2Now,
-    updatedAt: v2Now,
-    createdBy: "agent" as const,
-    creationSource: "provider" as const,
-  };
-  const created: OrchestrationV2ThreadStreamItem = {
-    kind: "event",
-    sequence: 2,
-    event: {
-      id: EventId.make("created:application"),
-      threadId: THREAD_ID,
-      occurredAt: v2Now,
-      type: "run.created",
-      payload: run,
-    },
-  };
-  const updated: OrchestrationV2ThreadStreamItem = {
-    kind: "event",
-    sequence: 3,
-    event: {
-      id: EventId.make("message:application"),
-      threadId: THREAD_ID,
-      occurredAt: v2Now,
-      type: "message.updated",
-      payload: message,
-    },
-  };
-  const item = {
-    kind: "event" as const,
-    sequence: 4,
-    event: {
-      id: EventId.make("item:application"),
-      threadId: THREAD_ID,
-      occurredAt: v2Now,
-      type: "turn-item.updated" as const,
-      payload: assistant,
-    },
-  };
-  return { run, row, message, created, updated, item };
+// fork(thread-applications) test-suite
+const threadApplicationTestKit = {
+  TARGET,
+  BASE_PROJECTION,
+  makeHarness,
+  awaitSubscriptionCount,
+  awaitThreadState,
+  snapshot,
+  synchronized,
+  titleUpdated,
+  deleted,
 };
-
-const observeApplications = Effect.fnUntraced(function* () {
-  const applications: ThreadApplication[] = [];
-  const progress = yield* Queue.unbounded<Extract<ThreadApplication, { kind: "progress" }>>();
-  const unsubscribe = yield* Effect.acquireRelease(
-    Effect.sync(() =>
-      onThreadApplication({ environmentId: TARGET.environmentId, threadId: THREAD_ID }, (event) => {
-        applications.push(event);
-        if (event.kind === "progress") Queue.offerUnsafe(progress, event);
-      }),
-    ),
-    (unsubscribe) => Effect.sync(unsubscribe),
-  );
-  return { applications, progress, unsubscribe };
-});
-
-it.effect.each([true, false])(
-  "observes every applied fact around a completion marker (run live: %s)",
-  (runLive) =>
-    Effect.gen(function* () {
-      const { created, updated, item, run, row, message } = applicationFixture();
-      const { applications, progress } = yield* observeApplications();
-      const harness = yield* makeHarness({
-        completionMarker: true,
-        streamFor: () =>
-          Stream.concat(
-            Stream.make(
-              snapshot(BASE_PROJECTION),
-              ...(runLive ? [synchronized(), created] : [created, synchronized()]),
-              updated,
-              item,
-              {
-                ...item,
-                sequence: 5,
-                event: {
-                  ...item.event,
-                  type: "turn-item.updated",
-                  payload: {
-                    ...item.event.payload,
-                    type: "assistant_message",
-                    messageId: MessageId.make("answer:application"),
-                    streaming: true,
-                    text: "",
-                    textOmitted: true,
-                  },
-                },
-              },
-              { kind: "unknown-event", sequence: 6, eventType: "future.event" },
-              item,
-              snapshot(
-                {
-                  ...BASE_PROJECTION,
-                  runs: [run],
-                  messages: [message],
-                  turnItems: [row.item],
-                  visibleTurnItems: [row],
-                },
-                7,
-              ),
-              { kind: "unknown-event", sequence: 8, eventType: "future.event" },
-            ),
-            Stream.never,
-          ),
-      });
-      const ready = yield* Queue.take(progress).pipe(
-        Effect.repeat({
-          until: (event) => event.cursor === 8 && event.synchronized,
-        }),
-      );
-      expect(ready.available).toBe(true);
-      const applied = applications.filter((event) => event.kind === "applied");
-      expect(applied.map((event) => [event.source, event.sequence])).toEqual([
-        [runLive ? "live" : "catch-up", 2],
-        ["live", 3],
-        ["live", 4],
-        ["live", 5],
-        ["socket-snapshot", 7],
-      ]);
-      expect(applied[0]?.facts[0]).toMatchObject({
-        type: "run.created",
-        run: { dispatchProvenance: { kind: "fresh" } },
-      });
-      expect(applied[3]?.facts[0]).toMatchObject({
-        type: "turn-item.updated",
-        text: "A complete answer.",
-      });
-      expect((yield* SubscriptionRef.get(harness.threadState)).sequence).toBe(7);
-      if (!runLive)
-        expect(
-          applications.some(
-            (event) => event.kind === "progress" && event.cursor === 2 && !event.synchronized,
-          ),
-        ).toBe(true);
-    }),
-);
-
-it.effect("does not announce a batch or advance its cursor when projection application fails", () =>
-  Effect.gen(function* () {
-    const { created, item } = applicationFixture();
-    const { applications } = yield* observeApplications();
-    const invalid = {
-      ...item,
-      sequence: 3,
-      event: {
-        ...item.event,
-        get payload(): never {
-          throw new Error("Invalid projection payload");
-        },
-      },
-    };
-    const harness = yield* makeHarness({
-      completionMarker: true,
-      streamFor: () =>
-        Stream.concat(
-          Stream.make(snapshot(BASE_PROJECTION), synchronized(), created, invalid),
-          Stream.never,
-        ),
-    });
-    yield* awaitThreadState(harness.observed, (state) => Option.isSome(state.error));
-    expect(applications.filter((event) => event.kind === "applied")).toEqual([]);
-    expect(applications.at(-1)).toMatchObject({ kind: "progress", cursor: 1, synchronized: false });
-    expect(Option.getOrThrow((yield* SubscriptionRef.get(harness.threadState)).data).runs).toEqual(
-      [],
-    );
-  }),
-);
-
-it.effect.each(["socket", "http"] as const)(
-  "keeps %s snapshot facts distinct from subsequent live facts and pages",
-  (transport) =>
-    Effect.gen(function* () {
-      const { run, row, message, item } = applicationFixture();
-      const projection = {
-        ...BASE_PROJECTION,
-        runs: [run],
-        messages: [message],
-        turnItems: [row.item],
-        visibleTurnItems: [row],
-      };
-      const { applications, progress, unsubscribe } = yield* observeApplications();
-      const other: ThreadApplication[] = [];
-      yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          onThreadApplication(
-            {
-              environmentId: EnvironmentId.make("other-environment"),
-              threadId: THREAD_ID,
-            },
-            (event) => other.push(event),
-          ),
-        ),
-        (off) => Effect.sync(off),
-      );
-      const old = v2MessageRow("older:application", 1);
-      const harness = yield* makeHarness({
-        ...(transport === "http"
-          ? {
-              httpSnapshot: {
-                _tag: "present" as const,
-                snapshot: { snapshotSequence: 1, projection },
-                history: {
-                  historyCursor: "older",
-                  hasMoreHistory: true,
-                  latestLocalTurnOrdinal: 2,
-                },
-              },
-            }
-          : { socketSnapshots: true }),
-        completionMarker: true,
-        historyHttpClient: HttpClient.make((request) =>
-          Effect.succeed(
-            HttpClientResponse.fromWeb(
-              request,
-              Response.json({
-                snapshotSequence: 8,
-                items: [old],
-                nextCursor: null,
-                hasMoreHistory: false,
-              }),
-            ),
-          ),
-        ),
-      });
-      yield* awaitSubscriptionCount(harness, 1);
-      if (transport === "socket")
-        yield* Queue.offer(harness.inputs, {
-          ...snapshot(projection),
-          historyCursor: "older",
-          hasMoreHistory: true,
-          latestLocalTurnOrdinal: 2,
-        });
-      yield* Queue.offerAll(harness.inputs, [synchronized(), item]);
-      yield* Queue.take(progress).pipe(
-        Effect.repeat({ until: (event) => event.cursor === 4 && event.synchronized }),
-      );
-      expect(yield* harness.loadEarlier()).toEqual({ _tag: "loaded" });
-      const applied = applications.filter((event) => event.kind === "applied");
-      expect(applied.map((event) => event.source)).toEqual([
-        transport === "http" ? "http-snapshot" : "socket-snapshot",
-        "live",
-        "page",
-      ]);
-      expect(applied[0]?.facts).toHaveLength(3);
-      expect(applied[2]?.sequence).toBe(8);
-      expect(other).toEqual([]);
-      const otherHarness = yield* makeHarness({
-        completionMarker: true,
-        target: new PrimaryConnectionTarget({
-          ...TARGET,
-          environmentId: EnvironmentId.make("other-environment"),
-        }),
-      });
-      const beforeOther = applications.length;
-      yield* Queue.offerAll(otherHarness.inputs, [snapshot(projection), synchronized(), item]);
-      yield* awaitThreadState(otherHarness.observed, (state) => state.sequence === 4);
-      expect(applications).toHaveLength(beforeOther);
-      expect(
-        other.filter((event) => event.kind === "applied").map((event) => event.ref.environmentId),
-      ).toEqual(["other-environment", "other-environment"]);
-      const count = applications.length;
-      unsubscribe();
-      yield* Queue.offer(harness.inputs, titleUpdated("Finished", 9));
-      yield* awaitThreadState(
-        harness.observed,
-        (state) => Option.getOrNull(state.data)?.thread.title === "Finished",
-      );
-      expect(applications).toHaveLength(count);
-    }),
-);
-
-it.effect("advances past dropped updates without treating omitted bodies as text", () =>
-  Effect.gen(function* () {
-    const { item } = applicationFixture();
-    const { applications, progress } = yield* observeApplications();
-    const harness = yield* makeHarness({
-      cached: BASE_PROJECTION,
-      cachedHistory: { historyCursor: "older", hasMoreHistory: true, latestLocalTurnOrdinal: 10 },
-    });
-    yield* awaitThreadState(harness.observed, (state) => state.status === "live");
-    yield* Queue.offerAll(harness.inputs, [
-      { ...item, sequence: 8 },
-      { kind: "unknown-event", sequence: 9, eventType: "future.event" },
-    ]);
-    yield* Queue.take(progress).pipe(
-      Effect.repeat({ until: (event) => event.cursor === 9 && event.synchronized }),
-    );
-    expect(applications.filter((event) => event.kind === "applied")).toEqual([]);
-    expect((yield* SubscriptionRef.get(harness.threadState)).sequence).toBe(7);
-    const omitted: OrchestrationV2ThreadStreamItem = {
-      ...item,
-      sequence: 10,
-      event: {
-        ...item.event,
-        type: "turn-item.updated",
-        payload: {
-          ...item.event.payload,
-          type: "assistant_message",
-          ordinal: 11,
-          streaming: true,
-          messageId: MessageId.make("unloaded-body"),
-          text: "",
-          textOmitted: true,
-        },
-      },
-    };
-    yield* Queue.offer(harness.inputs, omitted);
-    yield* Queue.take(progress).pipe(Effect.repeat({ until: (event) => event.cursor === 10 }));
-    expect(
-      applications.filter((event) => event.kind === "applied").flatMap((event) => event.facts),
-    ).toMatchObject([
-      { type: "turn-item.updated", text: null, row: { item: { textOmitted: true } } },
-    ]);
-    yield* Queue.offer(harness.inputs, deleted(11));
-    yield* awaitThreadState(harness.observed, (state) => state.status === "deleted");
-    expect(applications.at(-1)).toMatchObject({
-      kind: "progress",
-      available: false,
-      synchronized: false,
-    });
-  }),
-);
-
-it.effect("acknowledges replay's boundary when the server omitted unknown stored event types", () =>
-  Effect.gen(function* () {
-    const { applications, progress } = yield* observeApplications();
-    const harness = yield* makeHarness({
-      cached: BASE_PROJECTION,
-      completionMarker: true,
-      streamFor: () =>
-        Stream.concat(Stream.make({ kind: "synchronized" as const, sequence: 11 }), Stream.never),
-    });
-    yield* Queue.take(progress).pipe(
-      Effect.repeat({ until: (event) => event.cursor === 11 && event.synchronized }),
-    );
-    expect((yield* SubscriptionRef.get(harness.threadState)).sequence).toBe(7);
-    expect(applications.filter((event) => event.kind === "applied")).toEqual([]);
-    yield* harness.replaceSession;
-    yield* awaitSubscriptionCount(harness, 2);
-    expect(yield* Ref.get(harness.lastSubscribeAfterSequence)).toBe(11);
-  }),
-);
+export type ThreadApplicationTestKit = typeof threadApplicationTestKit;
+registerThreadApplicationTests(threadApplicationTestKit);

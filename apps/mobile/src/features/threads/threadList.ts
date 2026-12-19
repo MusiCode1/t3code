@@ -2,6 +2,7 @@ import { type UiLocale } from "@t3tools/client-runtime/i18n";
 import { type EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   adjacentGroupMembers,
+  threadGroupIcons,
   groupRowsEqual,
   type ThreadGroupRow,
 } from "@t3tools/client-runtime/state/thread-groups";
@@ -833,6 +834,8 @@ export function buildThreadListItems(input: {
   readonly unloadedSettledCount?: number;
   /** Groups toggled away from how their section starts (see threadGroupCollapseKey). */
   readonly toggledGroupKeys?: ReadonlySet<string>;
+  // fork(mobile-groups) group-icons-input
+  readonly groupIcons?: ReturnType<typeof threadGroupIcons> | undefined;
 }): ThreadListLayout {
   const now = input.now;
   const pending =
@@ -957,6 +960,8 @@ export function buildThreadListItems(input: {
 
   const items: ThreadListItem[] = [];
   const groupHeadings: ThreadListGroupHeadingPlacement[] = [];
+  // fork(mobile-groups) group-icons-layout
+  const groupIcons = input.groupIcons ?? threadGroupIcons(input.threads);
   const push = (
     section: ThreadListSection,
     listed: ReadonlyArray<EnvironmentThreadShell>,
@@ -969,6 +974,7 @@ export function buildThreadListItems(input: {
         ? { threads: listed, outlines: null, headings: [], ends: null, activeIds: null }
         : layoutThreadGroupSection({
             threads: listed,
+            groupIcons,
             loaded,
             section,
             startIndex: items.length,

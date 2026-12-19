@@ -11,3 +11,4 @@ apps/server/schema/** linguist-generated
 # Keep the vendored Git blob bytes, including any upstream line endings.
 packages/voice-kit/src/** -text
 packages/voice-kit/LICENSE -text
+packages/shared/src/htmlRender/assets.generated.ts linguist-generated

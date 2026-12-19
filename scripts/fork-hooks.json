@@ -74,8 +74,10 @@
       "working-scope",
       "snoozed-scope",
       "settled-scope",
+      "group-icons-input",
       "count-threads",
       "search-count",
+      "group-icons-layout",
       "layout-count"
     ],
     "apps/mobile/src/features/threads/useThreadList.ts": [
@@ -536,5 +538,38 @@
       "project-source",
       "environment-projects"
     ]
+  },
+  "thread-applications": {
+    "packages/client-runtime/src/state/environmentThreads.ts": [
+      "runtime-import",
+      "runtime-scope",
+      "connecting",
+      "disconnected",
+      "stream-failure",
+      "error-progress",
+      "deletion",
+      "event-batch",
+      "capture-event",
+      "publish-events",
+      "replay-boundary",
+      "synchronized-progress",
+      "socket-snapshot",
+      "start-attempt",
+      "deferred-reload",
+      "deferred-snapshot",
+      "page-batch",
+      "capture-page",
+      "publish-pages",
+      "http-snapshot"
+    ],
+    "packages/client-runtime/src/state/threads-sync.test.ts": [
+      "test-import",
+      "test-target",
+      "test-connection",
+      "test-supervisor",
+      "test-history",
+      "test-suite"
+    ],
+    "packages/client-runtime/src/state/threads.ts": ["public-exports"]
   }
 }

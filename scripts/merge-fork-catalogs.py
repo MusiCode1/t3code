@@ -39,6 +39,32 @@ def merge(base, ours, theirs):
     return result
 
 
+def message_text(raw):
+    # Keep the formatter's line breaks inside each GT message, including nested placeholders.
+    text = raw.decode("utf-8")
+    decoder = json.JSONDecoder()
+    entries = {}
+    pos = text.index("{") + 1
+    while True:
+        pos = re.compile(r"[\s,]*").match(text, pos).end()
+        if text[pos] == "}":
+            return entries
+        key, pos = decoder.raw_decode(text, pos)
+        pos = re.compile(r"\s*:\s*").match(text, pos).end()
+        _, end = decoder.raw_decode(text, pos)
+        entries[key] = text[pos:end]
+        pos = end
+
+
+def render(entries, ours, left, right):
+    left_text, right_text = message_text(left), message_text(right)
+    lines = []
+    for key, value in entries.items():
+        source = left_text if ours.get(key) == value else right_text
+        lines.append(f"  {json.dumps(key, ensure_ascii=False)}: {source[key]}")
+    return ("{\n" + ",\n".join(lines) + "\n}\n" if lines else "{}\n").encode()
+
+
 def git(*args, data=None):
     return subprocess.run(["git", *args], input=data, stdout=subprocess.PIPE, check=True).stdout
 
@@ -62,18 +88,14 @@ def resolve():
     for path, blobs in stages.items():
         if set(blobs) != {"1", "2", "3"}:
             raise ValueError("missing catalog stage")
-        inputs = []
+        raw = []
         for stage, ref in zip("123", [bases[0], "HEAD", "MERGE_HEAD"]):
             if git("rev-parse", f"{ref}:{path}").decode().strip() != blobs[stage]:
                 raise ValueError("renamed or synthetic catalog stage")
-            inputs.append(decode(git("cat-file", "blob", blobs[stage])))
-        entries = merge(*inputs)
-        lines = [
-            f"  {json.dumps(key, ensure_ascii=False)}: {json.dumps(value, ensure_ascii=False, allow_nan=False)}"
-            for key, value in entries.items()
-        ]
-        output = "{\n" + ",\n".join(lines) + "\n}\n"
-        oid = git("hash-object", "-w", "--stdin", data=output.encode()).decode().strip()
+            raw.append(git("cat-file", "blob", blobs[stage]))
+        base, ours, theirs = map(decode, raw)
+        output = render(merge(base, ours, theirs), ours, raw[1], raw[2])
+        oid = git("hash-object", "-w", "--stdin", data=output).decode().strip()
         updates.append(f"100644 {oid}\t{path}\n")
 
     # Stage in one transaction without opening worktree paths or invoking clean filters.
