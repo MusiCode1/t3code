@@ -1,4 +1,3 @@
-import { withDispatchOrigin } from "./dispatchProvenance.ts";
 import type {
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -77,6 +76,8 @@ import { projectedRowEncodedBytes } from "./threadHistoryPaging.ts";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+// fork(orchestration) thread-send-origin-import
+import { withDispatchOrigin } from "./dispatchProvenance.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
 import { projectTurnItemForDetail } from "./WireProjection.ts";
 import {
@@ -1066,7 +1067,10 @@ const make = Effect.gen(function* () {
       ...(mode === "queue" ? { explicitQueue: true as const } : {}),
       createdBy: input.createdBy,
       creationSource: input.creationSource,
-    }).pipe(withDispatchOrigin(input, "fresh"));
+    }).pipe(
+      // fork(orchestration) thread-send-origin
+      withDispatchOrigin(input, "fresh"),
+    );
     const projection = yield* getProjectThreadRecords(input, ["runs", "messages", "turnItems"], {
       messageIds: [input.messageId],
       runForMessageId: input.messageId,

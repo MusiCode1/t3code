@@ -26,6 +26,11 @@ export const withDispatchOrigin = (
     kind,
   });
 
+export const withIntakeOrigin =
+  (command: OrchestrationV2Command) =>
+  <A, E, R>(dispatch: Effect.Effect<A, E, R>) =>
+    command.type === "message.dispatch" ? withDispatchOrigin(command, "fresh")(dispatch) : dispatch;
+
 export function dispatchProvenance(
   command: Dispatch,
   origin: Origin | undefined,
@@ -49,4 +54,17 @@ export function dispatchProvenance(
         ? origin.kind
         : "unknown";
   return { commandId: command.commandId, messageId: command.messageId, kind };
+}
+
+export function runProvenance(
+  command: Dispatch,
+  origin: Origin | undefined,
+  originKind: Origin["kind"] | undefined,
+  messages: ReadonlyArray<{ readonly id: Dispatch["messageId"] }>,
+) {
+  return dispatchProvenance(
+    command,
+    originKind === undefined ? origin : { ...command, kind: originKind },
+    messages.some((message) => message.id === command.messageId),
+  );
 }

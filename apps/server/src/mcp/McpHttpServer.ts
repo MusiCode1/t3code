@@ -99,9 +99,10 @@ import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
 import * as ThreadHandlers from "./toolkits/thread/handlers.ts";
 import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
-import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
+// fork(orchestration) sandbox-tools-policy-import
+import { allowsTool } from "./sandboxAccess.ts";
+// fork(orchestration) sandbox-toolkit-import
 import * as SandboxPermissionsHandlers from "./toolkits/sandboxPermissions/handlers.ts";
-import { SandboxPermissionsToolkit } from "./toolkits/sandboxPermissions/tools.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import * as OrchestratorHandlers from "./toolkits/orchestrator/handlers.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
@@ -1701,17 +1702,6 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
     registrations,
   }).pipe(Layer.provide(layerMcpAuthMiddleware));
 
-const layerSandboxPermissionsToolkit = Layer.unwrap(
-  Effect.gen(function* () {
-    const permissions = yield* Effect.serviceOption(SandboxPermissions);
-    return Option.isNone(permissions)
-      ? Layer.empty
-      : toolkitRegistration(SandboxPermissionsToolkit, SandboxPermissionsHandlers.layer).pipe(
-          Layer.provide(Layer.succeed(SandboxPermissions, permissions.value)),
-        );
-  }),
-);
-
 /** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
 export const layerTools = Layer.mergeAll(
   layerPreviewToolkit,
@@ -1731,7 +1721,8 @@ export const layerTools = Layer.mergeAll(
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
-  layerSandboxPermissionsToolkit,
+  // fork(orchestration) sandbox-toolkit-registration
+  SandboxPermissionsHandlers.registration(toolkitRegistration),
 );
 
 const enabledWhenFallbackClient = {
@@ -1923,23 +1914,21 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
 /**
  * A provider session sending `MCP_TOOL_EXPOSURE_HEADER` (`deferred` or `deferred-proxy`)
  * lists only its core set (plus any tools dynamically loaded in `deferred` mode).
- * Calls are never gated, and every other client lists everything except `tool_search`/`tool_call`.
+ * Sandbox credentials are restricted on both list and call, regardless of exposure mode.
  */
 const layerDeferredListing = McpServer.visibility(
   Effect.gen(function* () {
     const exposure = yield* McpToolExposure.McpToolExposure;
     // Untraced: it runs once per tool on every list request.
     return Effect.fnUntraced(function* ({ method, target, headers }: McpServer.MiddlewareOptions) {
+      // fork(orchestration) sandbox-exposure-scope
       const scope = Option.getOrUndefined(
         yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext),
       );
-      if (scope?.sandboxReadOnly === true) {
-        return (
-          (method === "tools/list" || method === "tools/call") &&
-          (target === "t3_thread_read" || target === "t3_request_permissions")
-        );
-      }
+      // fork(orchestration) sandbox-tool-exposure
+      if (scope?.sandboxReadOnly === true) return allowsTool(method, target);
       if (method !== "tools/list") return true;
+      // fork(orchestration) sandbox-provider-session
       const providerSessionId = scope?.thread?.providerSessionId;
       if (
         providerSessionId !== undefined &&

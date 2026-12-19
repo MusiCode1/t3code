@@ -1,4 +1,7 @@
+// fork(orchestration) mcp-dispatch-origin-import
 import { withDispatchOrigin } from "../orchestration-v2/dispatchProvenance.ts";
+// fork(orchestration) mcp-read-policy-import
+import * as SandboxAccess from "./sandboxAccess.ts";
 import { graphemeSegmenter } from "../utils/graphemePrefix.ts";
 
 import {
@@ -137,7 +140,6 @@ import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts
 import * as ServerSettings from "../serverSettings.ts";
 import {
   clientModeCeiling,
-  isLiveCallerShell,
   type McpInvocationScope,
   type McpThreadInvocationScope,
   requireThreadScope,
@@ -159,6 +161,7 @@ import {
   DEFAULT_WAIT_TIMEOUT_MS,
   MAX_WAIT_TIMEOUT_MS,
   assertTargetWithinLimits,
+  isLiveCallerShell,
   readableDelegatedTaskId,
   threadNotFound,
   validateThreadWaitTimeoutMs,
@@ -3819,34 +3822,29 @@ const make = Effect.gen(function* () {
               ) {
                 const currentParent = (yield* loadThreadRecords(scope.thread.threadId, [])).thread;
                 const refused = yield* Ref.make<DispatchModeRefusal | undefined>(undefined);
+                // fork(orchestration) mcp-launch-command
+                const commandId = stableCommandId({
+                  scope,
+                  requestKey: key,
+                  operation: "dispatch-thread",
+                  index,
+                });
                 yield* threadManagement
                   .dispatch({
                     ...initialMessage,
                     type: "message.dispatch",
                     createdBy: "agent",
                     creationSource: "mcp",
-                    commandId: stableCommandId({
-                      scope,
-                      requestKey: key,
-                      operation: "dispatch-thread",
-                      index,
-                    }),
+                    // fork(orchestration) mcp-launch-command-id
+                    commandId,
                     threadId,
                     modelSelection: resolvedModelSelection,
                     dispatchMode: { type: "start_immediately" },
                   })
                   .pipe(
+                    // fork(orchestration) mcp-launch-origin
                     withDispatchOrigin(
-                      {
-                        commandId: stableCommandId({
-                          scope,
-                          requestKey: key,
-                          operation: "dispatch-thread",
-                          index,
-                        }),
-                        threadId,
-                        messageId: initialMessage.messageId,
-                      },
+                      { commandId, threadId, messageId: initialMessage.messageId },
                       "fresh",
                     ),
                     Effect.provideService(DispatchModeLimit, {
@@ -4019,12 +4017,9 @@ const make = Effect.gen(function* () {
       } satisfies OrchestratorMcpThreadListResult;
     }),
     readThread: Effect.fn("OrchestratorMcpService.readThread")(function* (scope, input) {
-      if (scope.sandboxReadOnly === true && scope.thread?.threadId !== input.threadId) {
-        return yield* new OrchestratorMcpFailure({
-          code: "capability_denied",
-          message: "An OpenShell sandbox can only read its own thread.",
-        });
-      }
+      // fork(orchestration) sandbox-thread-read
+      const denied = SandboxAccess.threadReadFailure(scope, input.threadId);
+      if (denied !== undefined) return yield* denied;
       const requestedRunLimit =
         input.runLimit ??
         (input.itemId !== undefined || input.afterPosition !== undefined
@@ -4039,7 +4034,8 @@ const make = Effect.gen(function* () {
       const limit = input.limit ?? DEFAULT_THREAD_READ_LIMIT;
       const maxChars = input.maxCharsPerItem ?? DEFAULT_THREAD_ITEM_MAX_CHARS;
       const newestFirst = input.beforePosition !== undefined || input.afterPosition === undefined;
-      const timeline = yield* threadManagement
+      // fork(orchestration) sandbox-timeline-source
+      const unfiltered = yield* threadManagement
         .getTimelinePage(shell.id, {
           ...(input.afterPosition === undefined ? {} : { afterPosition: input.afterPosition }),
           ...(newestFirst
@@ -4050,12 +4046,10 @@ const make = Effect.gen(function* () {
           ...(input.itemId === undefined ? {} : { itemId: input.itemId }),
         })
         .pipe(Effect.mapError(threadManagementFailure));
+      // fork(orchestration) sandbox-timeline-filter
+      const timeline = SandboxAccess.readableTimeline(scope, input.threadId, unfiltered);
       const messageIdsByThread = new Map<ThreadId, Array<MessageId>>();
-      const readableItems =
-        scope.sandboxReadOnly === true
-          ? timeline.items.filter((row) => row.sourceThreadId === input.threadId)
-          : timeline.items;
-      for (const row of readableItems) {
+      for (const row of timeline.items) {
         if (row.item.type !== "user_message" && row.item.type !== "assistant_message") continue;
         const ids = messageIdsByThread.get(row.sourceThreadId) ?? [];
         ids.push(row.item.messageId);
@@ -4101,7 +4095,7 @@ const make = Effect.gen(function* () {
           ...(timeline.hasEarlier ? { earlierPosition: 0 } : {}),
           note: THREAD_READ_TRUNCATED_NOTE,
         },
-        readableItems.map((row) => ({
+        timeline.items.map((row) => ({
           row,
           maxChars,
           messagesByThreadId,
@@ -4109,7 +4103,7 @@ const make = Effect.gen(function* () {
         })),
         newestFirst,
       );
-      const page = readableItems.slice(start, start + items.length);
+      const page = timeline.items.slice(start, start + items.length);
       const returnedRunIds = new Set(
         page.filter((row) => row.sourceThreadId === target.thread.id).map((row) => row.item.runId),
       );
@@ -4160,22 +4154,19 @@ const make = Effect.gen(function* () {
           }
         }
       }
+      // fork(orchestration) sandbox-earlier-cursor
       const earlierPosition =
         timeline.hasEarlier || start > 0
-          ? (items[0]?.position ??
-            (scope.sandboxReadOnly === true ? timeline.items[0]?.position : undefined) ??
-            null)
+          ? (items[0]?.position ?? timeline.firstPosition ?? null)
           : null;
       if (!readPastEnd) observe?.(view === "messages" ? "agentMessages" : "agentActivity", page);
       return {
         thread,
         recentRuns,
         items,
-        nextPosition:
-          items.at(-1)?.position ??
-          (scope.sandboxReadOnly === true ? timeline.items.at(-1)?.position : undefined) ??
-          null,
-        hasMore: timeline.hasMore || (!newestFirst && items.length < readableItems.length),
+        // fork(orchestration) sandbox-next-cursor
+        nextPosition: items.at(-1)?.position ?? timeline.lastPosition ?? null,
+        hasMore: timeline.hasMore || (!newestFirst && items.length < timeline.items.length),
         ...(earlierPosition === null ? {} : { earlierPosition }),
         ...(items.some((item) => item.textTruncated) ? { note: THREAD_READ_TRUNCATED_NOTE } : {}),
       } satisfies OrchestratorMcpThreadReadResult;

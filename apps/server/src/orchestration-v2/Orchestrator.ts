@@ -1,6 +1,7 @@
-import * as VoiceHandoffAdoption from "./VoiceHandoffAdoption.ts";
+// fork(orchestration) shared-run-ordinal
 import { nextRunOrdinal } from "./runOrdinal.ts";
-import { DispatchOrigin, dispatchProvenance } from "./dispatchProvenance.ts";
+// fork(orchestration) dispatch-provenance-import
+import { DispatchOrigin, runProvenance } from "./dispatchProvenance.ts";
 import { graphemeSegmenter } from "../utils/graphemePrefix.ts";
 
 import type {
@@ -40,7 +41,7 @@ import {
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
   MessageId,
-  NodeId,
+  type NodeId,
   type ModelSelection,
   OrchestrationV2Command,
   type OrchestrationV2InternalCommand,
@@ -131,7 +132,8 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
+// fork(orchestration) run-cleanup-import
+import * as SandboxPermissions from "../sandboxPermissions/SandboxPermissions.ts";
 import * as Exit from "effect/Exit";
 import * as FiberMap from "effect/FiberMap";
 import * as FiberSet from "effect/FiberSet";
@@ -204,7 +206,6 @@ import { withCommandMetrics } from "../observability/Metrics.ts";
 import type { OrchestrationEffectRequestV2, PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
-import type { RunExecutionServiceV2StartRootRunInput } from "./RunExecutionService.ts";
 import {
   DispatchModeLimit,
   exceededDispatchModeLimit,
@@ -496,9 +497,6 @@ export interface OrchestratorV2DispatchResult {
 }
 
 export interface OrchestratorV2Shape {
-  readonly adoptVoiceHandoff: (
-    input: VoiceHandoffAdoption.Input,
-  ) => Effect.Effect<RunExecutionServiceV2StartRootRunInput | undefined, OrchestratorDispatchError>;
   readonly resumeQueuedRuns: Effect.Effect<number, OrchestratorV2Error>;
   readonly recoverDelegatedTasks: Effect.Effect<void>;
   readonly recoverDelegatedTask: (
@@ -1896,7 +1894,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const commandPolicy = yield* CommandPolicyV2;
   const contextHandoffService = yield* ContextHandoffServiceV2;
   const eventSink = yield* EventSinkV2;
-  const sandboxPermissions = Option.getOrUndefined(yield* Effect.serviceOption(SandboxPermissions));
+  // fork(orchestration) run-cleanup-service
+  const onRunTerminated = yield* SandboxPermissions.onRunTerminated;
   const commandReceipts = yield* CommandReceiptStoreV2;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const projects = yield* ProjectStore.ProjectStoreV2;
@@ -8186,8 +8185,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+    // fork(orchestration) dispatch-origin-kind
     originKind?: NonNullable<OrchestrationV2Run["dispatchProvenance"]>["kind"],
   ) {
+    // fork(orchestration) dispatch-origin-context
     const origin = yield* DispatchOrigin;
     yield* ensureWithinTurnInputLimit(command, command.text);
     const keepRunIds = [
@@ -8219,11 +8220,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
         : undefined,
     );
-    const provenance = dispatchProvenance(
-      command,
-      originKind === undefined ? origin : { ...command, kind: originKind },
-      projection.messages.some((message) => message.id === command.messageId),
-    );
+    // fork(orchestration) resolve-run-provenance
+    const provenance = runProvenance(command, origin, originKind, projection.messages);
     if (command.steerFollowUpOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.steerFollowUpOfRunId);
       if (
@@ -9253,6 +9251,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ) + 1;
       }
       const run: OrchestrationV2Run = {
+        // fork(orchestration) queued-run-provenance
         dispatchProvenance: provenance,
         id: runId,
         threadId: command.threadId,
@@ -9692,6 +9691,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               mapDispatchError(command),
             );
       const run: OrchestrationV2Run = {
+        // fork(orchestration) deferred-run-provenance
         dispatchProvenance: provenance,
         id: runId,
         threadId: command.threadId,
@@ -10556,6 +10556,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
       );
     const run: OrchestrationV2Run = {
+      // fork(orchestration) starting-run-provenance
       dispatchProvenance: provenance,
       id: runId,
       threadId: command.threadId,
@@ -11317,6 +11318,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ? { type: "start_immediately" }
             : { type: "defer_start", workspaceStrategy: command.workspaceStrategy },
       } satisfies Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>;
+      // fork(orchestration) child-dispatch-origin
       yield* dispatchMessage(childMessageCommand, events, effects, "fresh");
 
       const childProjection = yield* getProjectionWithPendingEvents(childThreadId, events);
@@ -13433,6 +13435,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ...(answerModel === undefined ? {} : { modelSelection: answerModel }),
           dispatchMode,
         };
+        // fork(orchestration) answer-dispatch-origin
         yield* dispatchMessage(answer, events, effects, "continuation");
         return yield* recordSubagentFollowup(answer, events).pipe(mapDispatchError(answer));
       }
@@ -18110,6 +18113,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             withoutGuestAttribution(initialMessage),
             events,
             effects,
+            // fork(orchestration) initial-dispatch-origin
             command.importedNativeThread === undefined ? "fresh" : "import",
           );
         }
@@ -18377,6 +18381,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         yield* dispatchThreadMutation(command, events, effects);
         if (continuation !== undefined) {
+          // fork(orchestration) continuation-dispatch-origin
           cancelUnsettledEffects = yield* dispatchMessage(
             continuation,
             events,
@@ -19364,9 +19369,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // while writing child events, so nesting parent inside child would invert the order.
       // The keyed semaphores are neither reentrant nor deadlock-aware.
       const terminal = delegatedTaskTerminalStatus(run.status) !== null;
-      if (terminal && sandboxPermissions !== undefined) {
-        yield* sandboxPermissions.cancelRun(threadId, run.id);
-      }
+      // fork(orchestration) terminal-run-cleanup
+      if (terminal) yield* onRunTerminated(threadId, run.id);
       if (terminal) checkedSteers.delete(threadId);
       const awaitingCapture = terminal && (yield* awaitsCheckpointCapture(run));
       if (awaitingCapture) yield* reactAfterFailedCapture(stored);
@@ -19899,8 +19903,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const shellProjectionError = (cause: unknown) =>
     new OrchestratorProjectionError({ threadId: ThreadId.make("thread:shell"), cause });
 
-  const adoptVoiceHandoff = yield* VoiceHandoffAdoption.make;
-
   const streamDomainEventsFrom: OrchestratorV2Shape["streamDomainEventsFrom"] = (afterSequence) =>
     eventSink.stream({ afterSequence }).pipe(
       Stream.map((stored) => stored.event),
@@ -19908,13 +19910,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     );
 
   return OrchestratorV2.of({
-    adoptVoiceHandoff: Effect.fn("OrchestratorV2.adoptVoiceHandoff")(
-      adoptVoiceHandoff,
-      Effect.mapError(
-        ({ commandId, cause }) =>
-          new OrchestratorDispatchError({ commandId, commandType: "voice.handoff.adopt", cause }),
-      ),
-    ),
     resumeQueuedRuns,
     recoverDelegatedTasks,
     recoverDelegatedTask,

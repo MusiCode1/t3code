@@ -1,4 +1,3 @@
-import { withDispatchOrigin } from "./dispatchProvenance.ts";
 import {
   CommandId,
   EventId,
@@ -23,6 +22,8 @@ import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+// fork(orchestration) thread-import-origin-import
+import { withDispatchOrigin } from "./dispatchProvenance.ts";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ImportedHistory from "./importedHistory.ts";
@@ -264,6 +265,7 @@ const make = Effect.gen(function* () {
             creationSource: "mcp",
           })
           .pipe(
+            // fork(orchestration) thread-import-origin
             withDispatchOrigin(
               {
                 commandId: CommandId.make(`command:thread-import:${threadId}:continue`),

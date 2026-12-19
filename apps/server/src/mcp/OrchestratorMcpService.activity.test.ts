@@ -940,6 +940,55 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
       }),
   );
 
+  // fork(orchestration) sandbox-read-boundaries-test
+  it.effect("sandbox reads skip inherited messages and advance across an empty page", () =>
+    Effect.gen(function* () {
+      const scope = { ...makeScope(), sandboxReadOnly: true };
+      const shell = makeShell({ threadId: parentThreadId, title: "Own thread" });
+      const projection = makeProjection(shell);
+      const inherited = [7, 8].map((position) =>
+        makeAssistantMessageTimelineRow({
+          position,
+          sourceThreadId: childThreadId,
+          sourceItemId: TurnItemId.make(`inherited-${position}`),
+          messageId: MessageId.make(`foreign-${position}`),
+          text: "Inherited",
+        }),
+      );
+      const layer = layerService({
+        getThreadRecords: (threadId) =>
+          threadId === parentThreadId
+            ? Effect.succeed(projection)
+            : Effect.die("Sandbox loaded a foreign message"),
+        getProjectThreadRecords: () => Effect.succeed(projection),
+        getThreadShell: (threadId) =>
+          threadId === parentThreadId
+            ? Effect.succeed(shell)
+            : Effect.die("Sandbox looked up another thread"),
+        getRunCount: () => Effect.succeed(0),
+        getTimelinePage: () =>
+          Effect.succeed({ items: inherited, totalItems: 10, hasMore: true, hasEarlier: true }),
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        const denied = yield* service
+          .readThread(scope, { threadId: childThreadId })
+          .pipe(Effect.flip);
+        expect(denied.code).toBe("capability_denied");
+        const page = yield* service.readThread(scope, {
+          threadId: parentThreadId,
+          afterPosition: 6,
+        });
+        expect(page).toMatchObject({
+          items: [],
+          earlierPosition: 7,
+          nextPosition: 8,
+          hasMore: true,
+        });
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
   it.effect("readThread and sendToThread reach threads in other projects", () =>
     Effect.gen(function* () {
       let parentShell: OrchestrationV2ThreadShell | null = null;
