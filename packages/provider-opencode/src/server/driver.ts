@@ -2,7 +2,6 @@ import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/sna
 import {
   ProviderDriverKind,
   settingsSecretLiteral,
-  TextGenerationError,
   type ServerProviderModel,
 } from "@t3tools/contracts";
 import { OpenCodeSettings } from "../settings.ts";
@@ -39,9 +38,8 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import type * as OpenCodeAdapter from "./adapter.ts";
 import { OpenCode2ProviderCapabilities, OpenCodeProviderCapabilities } from "./capabilities.ts";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
-import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { openCodeUsageReader, type OpenCodeUsageReaderEnv } from "./usage.ts";
 import { withUsageAccess } from "@t3tools/provider-core/server/usageLimits";
@@ -66,7 +64,8 @@ import {
 } from "./status.ts";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
-import * as OpenCodeSandbox from "./OpenCodeSandbox.ts";
+// fork(providers) opencode-driver-import
+import * as OpenCodeSandboxDriver from "./OpenCodeSandboxDriver.ts";
 import {
   makeOpenCodeRuntimeProbe,
   probeOpenCodeRuntime,
@@ -190,6 +189,7 @@ function selectOpenCodeRuntimeAdapter(input: {
   return {
     instanceId: input.v1.instanceId,
     driver: DRIVER_KIND,
+    // fork(providers) opencode-host-launch-support
     sandboxLaunch: OpenCodeRuntime.OPEN_CODE_SANDBOX_UNAVAILABLE,
     preload: Effect.flatMap(input.probe.lastSuccess, (probed) =>
       Option.isSome(probed)
@@ -295,8 +295,6 @@ export const OpenCodeDriver: ProviderDriver<
     const pathService = yield* Path.Path;
     const openCodeRuntime = yield* OpenCodeRuntime.OpenCodeRuntime;
     const agentScope = yield* AgentScope;
-    const sandboxActive = agentScope.sandboxActive === true;
-    const random = yield* SecureRandom.SecureRandom;
     const httpClient = yield* HttpClient.HttpClient;
     const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
     const digest = yield* Digest.Digest;
@@ -320,29 +318,12 @@ export const OpenCodeDriver: ProviderDriver<
       // The instance registry has already read a referenced password from its secret provider.
       serverPassword: settingsSecretLiteral(config.serverPassword),
     } satisfies OpenCodeSettings;
-    const pinnedVersion =
-      sandboxActive && pathService.isAbsolute(effectiveConfig.binaryPath)
-        ? agentScope.sandboxOpenCode?.pinnedVersion(effectiveConfig.binaryPath)
-        : undefined;
-    const pinnedGeneration =
-      pinnedVersion === undefined ? undefined : OpenCodeSandbox.generationOf(pinnedVersion);
-    const sandboxLaunch =
-      effectiveConfig.serverUrl.trim().length > 0
-        ? "OpenShell OpenCode cannot connect to a configured server URL."
-        : agentScope.sandboxOpenCode === undefined
-          ? OpenCodeRuntime.OPEN_CODE_SANDBOX_UNAVAILABLE
-          : pinnedGeneration === undefined
-            ? "OpenShell has no compatible OpenCode binary pinned at the configured path."
-            : true;
-    const noSandboxProbe = Effect.fail(
-      new OpenCodeRuntime.OpenCodeRuntimeError({
-        operation: "probeOpenCodeRuntime",
-        detail: OpenCodeRuntime.OPEN_CODE_SANDBOX_UNAVAILABLE,
-      }),
-    );
+    // fork(providers) opencode-driver-policy
+    const sandbox = yield* OpenCodeSandboxDriver.make(effectiveConfig);
     const probeRuntime = (probeEnv: NodeJS.ProcessEnv) =>
-      sandboxActive
-        ? noSandboxProbe
+      // fork(providers) opencode-passive-probe
+      sandbox.active
+        ? sandbox.noSandboxProbe
         : probeOpenCodeRuntime(effectiveConfig, probeEnv).pipe(
             Effect.provideService(HttpClient.HttpClient, httpClient),
             Effect.provideService(OpenCodeRuntime.OpenCodeRuntime, openCodeRuntime),
@@ -350,9 +331,8 @@ export const OpenCodeDriver: ProviderDriver<
     const runtimeProbe = yield* makeOpenCodeRuntimeProbe(
       probeRuntime(providerProbeEnvironment(processEnv)),
     );
-    if (sandboxLaunch === true && pinnedGeneration !== undefined && pinnedVersion !== undefined) {
-      yield* runtimeProbe.record({ generation: pinnedGeneration, version: pinnedVersion });
-    }
+    // fork(providers) opencode-pinned-version
+    if (sandbox.pinned !== undefined) yield* runtimeProbe.record(sandbox.pinned);
     // A mise shim cannot install OpenCode offline; a session or text generation the user started
     // may, so without a cached result it probes once online and caches what mise installed.
     const resolveHostRuntime =
@@ -401,7 +381,8 @@ export const OpenCodeDriver: ProviderDriver<
       ),
     );
     const resolveMaintenance = (options?: { readonly fresh?: boolean }) =>
-      sandboxActive || !effectiveConfig.enabled
+      // fork(providers) opencode-maintenance
+      sandbox.active || !effectiveConfig.enabled
         ? Effect.succeed(noUpdate)
         : options?.fresh === true
           ? runtimeProbe.refresh.pipe(
@@ -425,6 +406,7 @@ export const OpenCodeDriver: ProviderDriver<
           config: effectiveConfig,
         }),
     });
+    // fork(providers) opencode-client
     const openCode2Client = yield* OpenCode2Client.makeLazy.pipe(
       Effect.provideService(HttpClient.HttpClient, httpClient),
     );
@@ -445,6 +427,7 @@ export const OpenCodeDriver: ProviderDriver<
       }).pipe(Effect.orElseSucceed(() => true)),
     }).pipe(
       Effect.provideService(OpenCodeRuntime.OpenCodeRuntime, openCodeRuntime),
+      // fork(providers) opencode-client-service
       Effect.provideService(OpenCode2Client.OpenCode2Client, openCode2Client),
     );
     const openCodeV2Adapter = yield* makeLazyProviderAdapter({
@@ -454,6 +437,7 @@ export const OpenCodeDriver: ProviderDriver<
       planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
       loadModule: () => import("./v2/adapter.ts"),
       create: ({ make }) =>
+        // fork(providers) opencode-client-adapter
         make(instanceId, openCode2Client).pipe(
           Effect.provideService(OpenCode2Server.OpenCode2Server, openCode2Server),
         ),
@@ -464,57 +448,13 @@ export const OpenCodeDriver: ProviderDriver<
       v1: openCodeV1Adapter,
       v2: openCodeV2Adapter,
     });
-    const orchestrationAdapter: ProviderAdapter.ProviderAdapter["Service"] = sandboxActive
-      ? {
-          ...hostAdapter,
-          sandboxLaunch,
-          getCapabilities: () =>
-            hostAdapter.getCapabilities().pipe(Effect.map(OpenCodeSandbox.restrictCapabilities)),
-          openSession: Effect.fn("OpenCodeDriver.openSandboxSession")(function* (input) {
-            if (sandboxLaunch !== true) {
-              return yield* new ProviderAdapter.ProviderAdapterOpenSessionError({
-                driver: DRIVER_KIND,
-                providerSessionId: input.providerSessionId,
-                cause: sandboxLaunch,
-              });
-            }
-            const scope = yield* Scope.fork(yield* Scope.Scope);
-            return yield* Effect.gen(function* () {
-              const sandbox = yield* OpenCodeSandbox.acquire({
-                threadId: input.threadId,
-                cwd: input.runtimePolicy.cwd,
-                binaryPath: effectiveConfig.binaryPath,
-              }).pipe(
-                Effect.provideService(AgentScope, agentScope),
-                Effect.provideService(Path.Path, pathService),
-                Effect.provideService(SecureRandom.SecureRandom, random),
-                Effect.mapError(
-                  (cause) =>
-                    new ProviderAdapter.ProviderAdapterOpenSessionError({
-                      driver: DRIVER_KIND,
-                      providerSessionId: input.providerSessionId,
-                      cause,
-                    }),
-                ),
-              );
-              const adapter = sandbox.generation === "v1" ? openCodeV1Adapter : openCodeV2Adapter;
-              const session = yield* adapter.openSession(input).pipe(
-                Effect.provideService(OpenCodeSandbox.Session, sandbox),
-                Effect.onError(() => sandbox.revoke),
-              );
-              yield* Effect.addFinalizer(() => sandbox.revoke);
-              yield* runtimeProbe.record({
-                generation: sandbox.generation,
-                version: sandbox.version,
-              });
-              return session;
-            }).pipe(
-              Effect.provideService(Scope.Scope, scope),
-              Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
-            );
-          }),
-        }
-      : hostAdapter;
+    // fork(providers) opencode-isolated-session
+    const orchestrationAdapter = sandbox.wrapAdapter(
+      hostAdapter,
+      openCodeV1Adapter,
+      openCodeV2Adapter,
+      runtimeProbe.record,
+    );
     const catalogWatch = yield* makeOpenCode2CatalogWatch(processEnv);
     // An external server may not have the host's cwd; without a location it uses its own default.
     const machineDirectory = (connection: OpenCode2Server.OpenCode2Connection) =>
@@ -659,15 +599,9 @@ export const OpenCodeDriver: ProviderDriver<
       ...(effectiveConfig.serverPassword ? { serverPassword: effectiveConfig.serverPassword } : {}),
       environment: processEnv,
     });
-    const textGeneration = sandboxActive
-      ? TextGenerationOperations.fromRunner("OpenCodeSandbox", (input) =>
-          Effect.fail(
-            new TextGenerationError({
-              operation: input.operation,
-              detail: "OpenCode cannot generate text outside an isolated thread.",
-            }),
-          ),
-        )
+    // fork(providers) opencode-text-generation
+    const textGeneration = sandbox.active
+      ? OpenCodeSandboxDriver.textGeneration
       : selectOpenCodeRuntimeTextGeneration(
           resolveHostRuntime,
           yield* makeLazyProviderTextGeneration({
@@ -708,16 +642,8 @@ export const OpenCodeDriver: ProviderDriver<
     );
     let unsupportedUsageVersion: string | undefined;
     const checkUsageLimits = Effect.gen(function* () {
-      if (sandboxActive) {
-        return {
-          checkedAt: DateTime.formatIso(yield* DateTime.now),
-          windows: [],
-          unavailable: {
-            reason: "unsupported" as const,
-            message: "OpenCode usage is unavailable without an isolated thread.",
-          },
-        };
-      }
+      // fork(providers) opencode-usage
+      if (sandbox.active) return yield* OpenCodeSandboxDriver.usage;
       if (!effectiveConfig.enabled) return yield* legacyUsageLimits;
       const runtime = yield* runtimeProbe.get;
       if (runtime.generation === "v1" || runtime.version === unsupportedUsageVersion)
@@ -744,23 +670,8 @@ export const OpenCodeDriver: ProviderDriver<
         })),
       ),
     );
-    const passiveSandboxSnapshot = makePendingOpenCodeProvider(effectiveConfig).pipe(
-      Effect.map((draft) =>
-        stampIdentity(
-          !effectiveConfig.enabled
-            ? draft
-            : sandboxLaunch === true
-              ? {
-                  ...draft,
-                  installed: true,
-                  version: pinnedVersion ?? null,
-                  message:
-                    "OpenCode checks its server and credentials when an isolated thread opens.",
-                }
-              : { ...draft, message: sandboxLaunch },
-        ),
-      ),
-    );
+    // fork(providers) opencode-passive-snapshot
+    const passiveSandboxSnapshot = sandbox.snapshot.pipe(Effect.map(stampIdentity));
     const checkHostProvider = Effect.all(
       {
         // A configured loopback server reports its running version. Probe the local
@@ -800,7 +711,8 @@ export const OpenCodeDriver: ProviderDriver<
       Effect.provideService(OpenCodeServerOwner.OpenCodeServerOwner, serverOwner),
       Effect.provideService(OpenCodeRuntime.OpenCodeRuntime, openCodeRuntime),
     );
-    const checkProvider = sandboxActive ? passiveSandboxSnapshot : checkHostProvider;
+    // fork(providers) opencode-status
+    const checkProvider = sandbox.active ? passiveSandboxSnapshot : checkHostProvider;
     // The CLI writes its full JSON inventory to stdout, but the Bun-compiled binary does not
     // flush more than one 64KB pipe buffer to a non-TTY stdout, so the piped output arrives
     // truncated and unparseable — which degrades to an empty skill list and poisons the workspace
@@ -920,7 +832,8 @@ export const OpenCodeDriver: ProviderDriver<
         snapshot.status !== "ready" &&
         snapshot.auth.status === "unknown",
       initialSnapshot: (settings) =>
-        sandboxActive
+        // fork(providers) opencode-initial-snapshot
+        sandbox.active
           ? passiveSandboxSnapshot
           : makePendingOpenCodeProvider(settings.provider).pipe(Effect.map(stampIdentity)),
       checkProvider,
@@ -1005,7 +918,8 @@ export const OpenCodeDriver: ProviderDriver<
       // A scan never installs OpenCode: without an offline probe result it fails and keeps the
       // last inventory rather than guessing 1.x.
       snapshotForCwd: (cwd) =>
-        sandboxActive || !effectiveConfig.enabled
+        // fork(providers) opencode-workspace-snapshot
+        sandbox.active || !effectiveConfig.enabled
           ? snapshot.getSnapshot
           : runtimeProbe.get.pipe(
               Effect.mapError(

@@ -49,6 +49,7 @@ import { resolveSpawnCommand } from "@t3tools/shared/shell";
 const encodeUnknownJsonStringExit = Schema.encodeUnknownExit(Schema.fromJsonString(Schema.Unknown));
 const OPENCODE_EMPTY_CONFIG_CONTENT = "{}";
 
+// fork(providers) opencode-unavailable
 export const OPEN_CODE_SANDBOX_UNAVAILABLE =
   "OpenShell requires a dedicated connection to an OpenCode server in this thread's sandbox.";
 
@@ -171,6 +172,7 @@ export const runOpenCodeSdk = <A>(
       new OpenCodeRuntimeError({ operation, detail: openCodeRuntimeErrorDetail(cause), cause }),
   }).pipe(Effect.withSpan(`opencode.${operation}`));
 
+// fork(providers) opencode-verify-version
 export const verifyOpenCodeServerVersion = Effect.fn("verifyOpenCodeServerVersion")(function* (
   client: OpencodeClient,
   environment?: NodeJS.ProcessEnv,
@@ -369,6 +371,7 @@ export class OpenCodeRuntime extends Context.Service<
       readonly baseUrl: string;
       readonly directory: string;
       readonly serverPassword?: string;
+      // fork(providers) opencode-fetch-option
       readonly fetch?: typeof globalThis.fetch;
     }) => Effect.Effect<OpencodeClient, OpenCodeRuntimeError>;
     readonly loadOpenCodeInventory: (
@@ -550,6 +553,7 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
     "OpenCodeRuntime.runOpenCodeCommand",
   )(
     function* (input) {
+      // fork(providers) opencode-command-guard
       if (agentScope.sandboxActive === true) {
         return yield* new OpenCodeRuntimeError({
           operation: "runOpenCodeCommand",
@@ -619,6 +623,7 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
     return createOpencodeClient({
       baseUrl: input.baseUrl,
       directory: input.directory,
+      // fork(providers) opencode-fetch
       ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
       ...(input.serverPassword
         ? {
@@ -850,6 +855,7 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
 
   const startOpenCodeServerProcess: OpenCodeRuntime["Service"]["startOpenCodeServerProcess"] =
     Effect.fn("OpenCodeRuntime.startOpenCodeServerProcess")(function* (input) {
+      // fork(providers) opencode-spawn-guard
       if (agentScope.sandboxActive === true) {
         return yield* new OpenCodeRuntimeError({
           operation: "startOpenCodeServerProcess",
@@ -877,6 +883,7 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
   const connectToOpenCodeServer: OpenCodeRuntime["Service"]["connectToOpenCodeServer"] = (
     input,
   ) => {
+    // fork(providers) opencode-connect-guard
     if (agentScope.sandboxActive === true) {
       return Effect.fail(
         new OpenCodeRuntimeError({

@@ -18,6 +18,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { createModelCapabilities } from "@t3tools/shared/model";
+// fork(providers) claude-provider-scope-import
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { parseCliArgs } from "@t3tools/shared/cliArgs";
@@ -878,8 +879,10 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
   const updateRequiredModels = resolveClaudeUpdateRequiredModels(modelCatalog, parsedVersion);
   const versionUpgradeMessage = formatClaudeVersionUpgradeMessage(modelCatalog, parsedVersion);
 
+  // fork(providers) claude-provider-scope
   const sandboxed = (yield* AgentScope).sandboxActive === true;
   const probeResult =
+    // fork(providers) claude-provider-probe
     !sandboxed && resolveCapabilities
       ? yield* resolveCapabilities(claudeSettings).pipe(Effect.result)
       : undefined;
@@ -906,6 +909,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
   const dedupedSlashCommands = dedupeSlashCommands(slashCommands);
 
   if (!capabilities) {
+    // fork(providers) claude-provider-message
     const message = sandboxed
       ? versionUpgradeMessage
       : probeFailure
@@ -924,6 +928,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
       probe: {
         installed: true,
         version: parsedVersion,
+        // fork(providers) claude-provider-status
         status: sandboxed ? "ready" : "warning",
         auth: { status: "unknown" },
         ...(message === undefined ? {} : { message }),

@@ -1,4 +1,5 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
+// fork(providers) opencode-v2-server-scope-import
 import { AgentScope } from "@t3tools/shared/AgentScope";
 // One OpenCode 2 process serves all directories; share it across instance threads.
 import type { OpenCodeClient } from "@opencode/client/effect";
@@ -16,7 +17,6 @@ import * as Stream from "effect/Stream";
 import * as HttpClientError from "effect/http/HttpClientError";
 
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
-import * as OpenCodeSandbox from "../OpenCodeSandbox.ts";
 import * as OpenCodeServerOwner from "../OpenCodeServerOwner.ts";
 import * as OpenCode2Client from "./OpenCode2ClientService.ts";
 
@@ -109,7 +109,8 @@ const describeInfoFailure = (cause: unknown) => {
 };
 
 /** Only server info proves readiness; keep credential-bearing failure details out of client text. */
-const verifyServer = (client: OpenCodeClient, environment?: NodeJS.ProcessEnv) =>
+// fork(providers) opencode-v2-version-verifier
+export const verifyServer = (client: OpenCodeClient, environment?: NodeJS.ProcessEnv) =>
   client.server.info().pipe(
     Effect.timeoutOrElse({
       duration: resolveProviderProbeTimeoutMs("opencode", INFO_TIMEOUT_MS, environment),
@@ -143,21 +144,6 @@ const verifyServer = (client: OpenCodeClient, environment?: NodeJS.ProcessEnv) =
     Effect.map((info) => info.version),
   );
 
-export const connectSandbox = Effect.fn("OpenCode2Server.connectSandbox")(function* (
-  sandbox: OpenCodeSandbox.OpenCodeSandboxConnection,
-  opencode: OpenCode2Client.OpenCode2Client["Service"],
-) {
-  const api = yield* opencode.connect({ baseUrl: sandbox.url, fetch: sandbox.fetch });
-  const version = yield* OpenCodeSandbox.verifyVersion(sandbox, verifyServer(api.client));
-  return {
-    ...api,
-    url: sandbox.url,
-    version,
-    external: false,
-    processExit: sandbox.lost,
-  } satisfies OpenCode2Connection;
-});
-
 export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
   readonly binaryPath: string;
   readonly serverUrl: string;
@@ -167,12 +153,14 @@ export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
   readonly disableBackgroundCompaction?: Effect.Effect<boolean>;
 }) {
   const opencode = yield* OpenCode2Client.OpenCode2Client;
+  // fork(providers) opencode-v2-server-scope
   const agentScope = yield* AgentScope;
   const connectTo = Effect.fn("OpenCode2Server.connectTo")(function* (
     url: string,
     password: Redacted.Redacted,
     external: boolean,
   ) {
+    // fork(providers) opencode-v2-server-host-guard
     if (agentScope.sandboxActive === true) {
       return yield* new OpenCodeRuntime.OpenCodeRuntimeError({
         operation: "connectToOpenCodeServer",
