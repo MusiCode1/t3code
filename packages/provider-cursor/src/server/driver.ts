@@ -2,7 +2,6 @@ import {
   ProviderDriverKind,
   ProviderSetupError,
   type ServerProviderModel,
-  TextGenerationError,
 } from "@t3tools/contracts";
 import { CursorSettings } from "../settings.ts";
 import type { SDKModel } from "@cursor/sdk";
@@ -21,7 +20,9 @@ import {
 } from "@t3tools/provider-core/server/lazyAdapter";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
+// fork(providers) cursor-sandbox-driver-import
+import * as CursorSandboxDriver from "./CursorSandboxDriver.ts";
+// fork(providers) cursor-driver-scope-import
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import type { CursorAdapterDriverEnv } from "./adapter.ts";
 import { CursorProviderCapabilities } from "./capabilities.ts";
@@ -108,6 +109,7 @@ export const CursorDriver: ProviderDriver<
     const path = yield* Path.Path;
     const httpClient = yield* HttpClient.HttpClient;
     const sdkRunner = yield* CursorAgentSdk.CursorAgentSdkRunner;
+    // fork(providers) cursor-driver-isolation
     const sandboxActive = (yield* AgentScope).sandboxActive === true;
     const continuationIdentity = defaultProviderContinuationIdentity({
       driverKind: DRIVER_KIND,
@@ -122,82 +124,20 @@ export const CursorDriver: ProviderDriver<
     });
     const effectiveConfig = { ...config, enabled } satisfies CursorSettings;
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
-    if (sandboxActive) {
-      const { makeCursorAdapter } = yield* Effect.promise(() => import("./adapter.ts"));
-      const orchestrationAdapter = yield* makeCursorAdapter({
-        instanceId,
-        environment: {},
-      }).pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProviderDriverError({
-              driver: DRIVER_KIND,
-              instanceId,
-              detail: "Failed to build Grok Build orchestration adapter.",
-              cause,
-            }),
-        ),
-      );
-      const launchConfigured = orchestrationAdapter.sandboxLaunch === true;
-      const sandboxSnapshot = buildInitialCursorProviderSnapshot(effectiveConfig).pipe(
-        Effect.map((draft) => {
-          if (!enabled) return stampIdentity(draft);
-          const models = draft.models.some((model) => model.slug === "auto")
-            ? draft.models
-            : [
-                { slug: "auto", name: "Auto", isCustom: false, capabilities: null },
-                ...draft.models,
-              ];
-          return stampIdentity({
-            ...draft,
-            installed: launchConfigured,
-            status: launchConfigured ? "ready" : "warning",
-            models: models.map((model) => ({ ...model, supportsTextGeneration: false })),
-            message:
-              typeof orchestrationAdapter.sandboxLaunch === "string"
-                ? orchestrationAdapter.sandboxLaunch
-                : "Grok Build checks credentials inside the OpenShell thread.",
-          });
-        }),
-      );
-      const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<CursorSettings>>({
-        resolveMaintenance: () => Effect.succeed(MAINTENANCE_CAPABILITIES),
-        getSettings: snapshotSettings.getSettings,
-        streamSettings: snapshotSettings.streamSettings,
-        haveSettingsChanged: haveProviderSnapshotSettingsChanged,
-        initialSnapshot: () => sandboxSnapshot,
-        checkProvider: sandboxSnapshot,
-      }).pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProviderDriverError({
-              driver: DRIVER_KIND,
-              instanceId,
-              detail: "Failed to build Grok Build snapshot.",
-              cause,
-            }),
-        ),
-      );
-      return {
+    // fork(providers) cursor-sandbox-driver
+    if (sandboxActive)
+      return yield* CursorSandboxDriver.create({
         instanceId,
         driverKind: DRIVER_KIND,
         continuationIdentity,
         displayName,
         accentColor,
         enabled,
-        snapshot,
-        snapshotForCwd: () => snapshot.getSnapshot,
-        orchestrationAdapter,
-        textGeneration: TextGenerationOperations.fromRunner("CursorSandbox", (input) =>
-          Effect.fail(
-            new TextGenerationError({
-              operation: input.operation,
-              detail: "Cursor SDK cannot generate text outside an isolated thread.",
-            }),
-          ),
-        ),
-      } satisfies ProviderInstance;
-    }
+        effectiveConfig,
+        stampIdentity,
+        snapshotSettings,
+        maintenance: MAINTENANCE_CAPABILITIES,
+      });
 
     const processEnv = yield* mergeProviderInstanceEnvironment(environment);
     const credentials = yield* CursorCredentialStore.makeCursorCredentialStore(

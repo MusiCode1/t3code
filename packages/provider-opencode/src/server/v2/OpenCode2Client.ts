@@ -10,6 +10,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Sse from "effect/encoding/Sse";
+// fork(providers) opencode-fetch-import
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
@@ -204,6 +205,7 @@ export const make: Effect.Effect<OpenCode2Client["Service"], never, HttpClient.H
     const httpClient = yield* HttpClient.HttpClient;
     const paths = yield* Path.Path.pipe(Effect.provide(Path.layer));
     return OpenCode2Client.of({
+      // fork(providers) opencode-client-transport
       connect: Effect.fn("OpenCode2Client.connect")(function* ({ baseUrl, password, fetch }) {
         const authenticated =
           fetch === undefined

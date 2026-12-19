@@ -12,7 +12,10 @@ import type {
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { formatReadToolLabel, formatSearchToolLabel } from "@t3tools/shared/toolActivity";
-import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
+// fork(providers) cursor-adapter-scope-import
+import { AgentScope } from "@t3tools/shared/AgentScope";
+// fork(providers) cursor-adapter-session-import
+import * as CursorSandboxSession from "./CursorSandboxSession.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   isOrchestrationV2WorkActive,
@@ -45,7 +48,6 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
@@ -124,11 +126,13 @@ const T3_MCP_SERVER = "t3-code";
 
 export function cursorMcpServers(
   session: McpProviderSession.McpProviderSessionConfig | undefined,
+  // fork(providers) cursor-mcp-input
   includeUserServers = true,
 ): Record<string, McpServerConfig> | undefined {
   if (session === undefined) {
     return undefined;
   }
+  // fork(providers) cursor-mcp-servers
   const servers = includeUserServers ? (session.tools?.servers ?? []) : [];
   return {
     ...Object.fromEntries(
@@ -995,6 +999,7 @@ const addCursorTurnUsage = (
 
 interface CursorLiveAgent {
   readonly nativeThreadId: string;
+  // fork(providers) cursor-live-workspace
   readonly cwd: string;
   readonly storeCwd: string;
   readonly session: CursorAgentSdk.CursorAgentSdkSession;
@@ -1019,9 +1024,11 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
   const host = yield* ProviderHost.ProviderHost;
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
+  // fork(providers) cursor-scope
   const agentScope = yield* AgentScope;
   const sandboxActive = agentScope.sandboxActive === true;
   const adapterOptions = options;
+  // fork(providers) cursor-host-key
   const apiKey = sandboxActive
     ? undefined
     : adapterOptions.environment.CURSOR_API_KEY?.trim() || undefined;
@@ -1029,11 +1036,8 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
   return ProviderAdapter.ProviderAdapter.of({
     instanceId: adapterOptions.instanceId,
     driver: CursorAgentSdk.CURSOR_PROVIDER,
-    sandboxLaunch:
-      agentScope.sandboxCursorWorker?.startsWith("/") &&
-      agentScope.sandboxProviderLaunch !== undefined
-        ? true
-        : "OpenShell requires a pinned Cursor SDK worker with in-box authentication.",
+    // fork(providers) cursor-launch-support
+    sandboxLaunch: CursorSandboxSession.launchSupport(agentScope),
     getCapabilities: Effect.fn("CursorAdapter.getCapabilities")(function () {
       return Effect.succeed(CursorProviderCapabilities);
     }),
@@ -1042,22 +1046,8 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
     }),
     openSession: Effect.fn("CursorAdapter.openSession")(
       function* (input: ProviderAdapter.ProviderAdapterOpenSessionInput) {
-        if (
-          sandboxActive &&
-          (!input.threadId.trim() || !path.isAbsolute(input.runtimePolicy.cwd ?? ""))
-        ) {
-          return yield* new SandboxProviderLaunchError({
-            message: "OpenShell requires a dedicated Cursor thread and absolute workspace path.",
-          });
-        }
-        const requireThreadOwner = (threadId: ThreadId | null) =>
-          sandboxActive && threadId !== input.threadId
-            ? Effect.fail(
-                new SandboxProviderLaunchError({
-                  message: "An OpenShell Cursor session cannot attach to a different thread.",
-                }),
-              )
-            : Effect.void;
+        // fork(providers) cursor-bind-session
+        const requireThreadOwner = yield* CursorSandboxSession.bind(sandboxActive, input, path);
         const sessionScope = yield* Effect.scope;
         const createdAt = yield* DateTime.now;
         const session = providerSession({
@@ -2772,6 +2762,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
           runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy,
         ) => {
           const { cwd } = runtimePolicy;
+          // fork(providers) cursor-workspace-mcp
           return sandboxActive || cwd === null
             ? Effect.succeed({})
             : cursorWorkspaceMcpServers(cwd, adapterOptions.environment, {
@@ -2792,6 +2783,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
 
         const openAgent = Effect.fnUntraced(function* (openInput: {
           readonly operation: "create" | "resume";
+          // fork(providers) cursor-owner-input
           readonly threadId: ThreadId | null;
           readonly modelSelection: ModelSelection;
           readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
@@ -2799,6 +2791,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
           readonly storeCwd?: string | undefined;
           readonly reportLaunch?: boolean;
         }) {
+          // fork(providers) cursor-check-open
           yield* requireThreadOwner(openInput.threadId);
           const threadId = openInput.threadId ?? input.threadId;
           const existing = yield* Ref.get(liveAgent);
@@ -2815,6 +2808,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
             existing !== null &&
             openInput.operation === "resume" &&
             existing.nativeThreadId === openInput.agentId &&
+            // fork(providers) cursor-reuse
             (!sandboxActive || existing.cwd === cwd) &&
             existing.session.isAlive?.() !== false
           ) {
@@ -2831,6 +2825,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
             sdkModels: adapterOptions.getSdkModels?.() ?? [],
             runtimePolicy: openInput.runtimePolicy,
             platform,
+            // fork(providers) cursor-options-thread
             threadId,
           });
           if (
@@ -2847,31 +2842,30 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
           if (openInput.reportLaunch === true) {
             yield* emitStartupPhase("launch");
           }
+          // fork(providers) cursor-sdk-open
           const sdkOpen = runner.open({
             operation: openInput.operation,
             ...(openInput.agentId === undefined ? {} : { agentId: openInput.agentId }),
             storeCwd,
+            // fork(providers) cursor-settings
             options: sandboxActive
               ? { ...options, local: { ...options.local, settingSources: [] } }
               : options,
             threadId,
             providerSessionId: input.providerSessionId,
           });
-          const sdkSession = yield* (
-            sandboxActive
-              ? Scope.provide(
-                  Effect.acquireRelease(sdkOpen, (opened) => opened.close.pipe(Effect.ignore), {
-                    interruptible: true,
-                  }),
-                  sessionScope,
-                )
-              : sdkOpen
+          // fork(providers) cursor-session-lifetime
+          const sdkSession = yield* CursorSandboxSession.scoped(
+            sandboxActive,
+            sessionScope,
+            sdkOpen,
           ).pipe(
             Effect.mapError(classifyCursorModelRejection(openInput.modelSelection)),
             Effect.onError(() => emitStartupPhase(undefined)),
           );
           const next = {
             nativeThreadId: sdkSession.agentId,
+            // fork(providers) cursor-session-workspace
             cwd,
             storeCwd,
             session: sdkSession,
@@ -2891,6 +2885,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
           rawText: string,
           cwd: string | undefined,
         ) {
+          // fork(providers) cursor-raw-text
           if (sandboxActive) return rawText;
           if (
             cursorSkills === undefined &&
@@ -3018,6 +3013,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
 
         const startTurn = Effect.fn("CursorAdapter.startTurn")(
           function* (turnInput: ProviderAdapter.ProviderAdapterTurnInput) {
+            // fork(providers) cursor-check-turn
             yield* requireThreadOwner(turnInput.providerThread.appThreadId);
             const current = yield* Ref.get(activeTurn);
             if (current !== null) {
@@ -3081,6 +3077,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
             let starting = true;
             // The message depends on which servers run, so a retry without blocked servers rebuilds it.
             const sendWithout = Effect.fnUntraced(function* (blocked: ReadonlySet<string>) {
+              // fork(providers) cursor-mcp-selection
               const mcpServers = blocked.has(T3_MCP_SERVER)
                 ? undefined
                 : cursorMcpServers(mcpSession, !sandboxActive);
@@ -3175,6 +3172,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
             } = yield* sendWithout(skipped).pipe(
               Effect.catch((error) => {
                 const servers = CursorAgentSdk.blockedInlineMcpServers(error);
+                // fork(providers) cursor-mcp-retry
                 if (servers.length === 0 || (sandboxActive && servers.includes(T3_MCP_SERVER))) {
                   return Effect.fail(error);
                 }
@@ -3466,6 +3464,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
                 operation: "resume",
                 agentId,
                 storeCwd: threadInput.providerThread.nativeMetadata?.cursorStoreCwd,
+                // fork(providers) cursor-resume-owner
                 threadId: threadInput.providerThread.appThreadId,
                 modelSelection: input.modelSelection,
                 runtimePolicy: input.runtimePolicy,
@@ -3501,6 +3500,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
               readonly providerThread: OrchestrationV2ProviderThread;
               readonly nativeTurnId: string;
             }) {
+              // fork(providers) cursor-check-kept
               yield* requireThreadOwner(keptInput.providerThread.appThreadId);
               // This session still holds the stopped request and replays it on the next turn itself.
               const interrupted = yield* Ref.get(interruptedPrompt);
@@ -3513,6 +3513,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
                 operation: "resume",
                 agentId: nativeThreadId(keptInput.providerThread),
                 storeCwd: keptInput.providerThread.nativeMetadata?.cursorStoreCwd,
+                // fork(providers) cursor-kept-owner
                 threadId: keptInput.providerThread.appThreadId,
                 modelSelection: input.modelSelection,
                 runtimePolicy: input.runtimePolicy,
@@ -3688,6 +3689,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
                 operation: "resume",
                 agentId: requestedAgentId,
                 storeCwd: snapshotInput.providerThread.nativeMetadata?.cursorStoreCwd,
+                // fork(providers) cursor-snapshot-owner
                 threadId: snapshotInput.providerThread.appThreadId,
                 modelSelection: input.modelSelection,
                 runtimePolicy: input.runtimePolicy,
@@ -3758,6 +3760,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
                   detail: `Cannot roll back Grok Build provider thread ${rollbackInput.providerThread.id} while turn ${current.providerTurnId} is active.`,
                 });
               }
+              // fork(providers) cursor-check-rollback
               yield* requireThreadOwner(rollbackInput.providerThread.appThreadId);
               const threadId = rollbackInput.providerThread.appThreadId ?? input.threadId;
               const { target } = rollbackInput;

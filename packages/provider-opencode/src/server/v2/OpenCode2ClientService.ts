@@ -123,6 +123,7 @@ export interface OpenCode2Api {
 export class OpenCode2Client extends Context.Service<
   OpenCode2Client,
   {
+    // fork(providers) opencode-client-input
     readonly connect: (
       input: { readonly baseUrl: string } & (
         | { readonly password: string | Redacted.Redacted; readonly fetch?: never }

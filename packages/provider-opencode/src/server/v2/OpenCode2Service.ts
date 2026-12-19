@@ -1,4 +1,5 @@
 import { Service } from "@opencode/client/effect/service";
+// fork(providers) opencode-service-scope-import
 import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -8,6 +9,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+// fork(providers) opencode-service-guard-import
 import { OPEN_CODE_SANDBOX_UNAVAILABLE } from "../OpenCodeRuntime.ts";
 import { probeOpenCodeBinary } from "../versionProbe.ts";
 
@@ -46,6 +48,7 @@ export const replaceOutdatedService = Effect.fn("OpenCode2Service.replaceOutdate
     readonly serverUrl: string;
     readonly environment: NodeJS.ProcessEnv;
   }) {
+    // fork(providers) opencode-service-guard
     const agentScope = yield* AgentScope;
     if (agentScope.sandboxActive === true) {
       return yield* new SandboxProviderLaunchError({ message: OPEN_CODE_SANDBOX_UNAVAILABLE });
@@ -70,6 +73,7 @@ export const replaceOutdatedService = Effect.fn("OpenCode2Service.replaceOutdate
     const executable = yield* resolveCommandPath(input.binaryPath, { env: input.environment });
     if (executable === null) return;
     // A scope of its own keeps the service alive when T3 Code's systemd unit stops.
+    // fork(providers) opencode-service-launch
     const launch = yield* agentScope.wrap({
       command: executable,
       args: ["serve", "--service"],
