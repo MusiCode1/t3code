@@ -351,6 +351,8 @@ const config: ExpoConfig = {
     favicon: variant.assets.appIcon,
   },
   plugins: [
+    // fork(voice-controls): register the Android overlay module.
+    "./plugins/withAndroidVoiceOverlay.cjs",
     "expo-asset",
     [
       "expo-font",
