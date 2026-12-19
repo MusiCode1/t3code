@@ -44,11 +44,16 @@ jobs:
             echo "result=current" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          git show HEAD:scripts/merge-fork-catalogs.py > "$RUNNER_TEMP/merge-catalogs.py"
           if ! git merge --no-edit -m "chore: merge ttv20 patched ($(git rev-parse --short "$incoming"))" "$incoming"; then
             git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt"
-            git merge --abort
-            echo "result=conflict" >> "$GITHUB_OUTPUT"
-            exit 0
+            if python3 -I "$RUNNER_TEMP/merge-catalogs.py"; then
+              git commit --no-edit
+            else
+              git merge --abort
+              echo "result=conflict" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
           if ! git push origin HEAD:patched; then
             echo "result=push-failed" >> "$GITHUB_OUTPUT"

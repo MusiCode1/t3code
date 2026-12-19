@@ -1,9 +1,71 @@
 # Installing the patched fork
 
 The `patched` branch in `ttv20/t3code` carries the changes described in
-`PATCH.md`. Upstream remains the local `origin` remote; `fork` points to
-`ttv20/t3code`. Merge upstream into `patched` and resolve overlapping features
-before pushing. The fork build runs on pushes to `patched` or manual dispatch.
+`PATCH.md`. This downstream fork takes updates from that branch. Use official
+upstream as a comparison target. Merging it separately can cause the same
+conflicts again when the RTL fork catches up.
+
+## Check a sync
+
+Fetch both targets into a full clone. From the repository root with the
+workspace dependencies installed, run:
+
+```sh
+git fetch https://github.com/pingdotgg/t3code.git main
+official=$(git rev-parse FETCH_HEAD)
+git fetch https://github.com/ttv20/t3code.git patched
+rtl=$(git rev-parse FETCH_HEAD)
+node scripts/fork-sync.ts --official "$official" --rtl "$rtl"
+```
+
+The report compares `--head` (default `HEAD`) with each target, prints
+ahead/behind counts, simulates both merges with Git's merge-tree and lists
+server migration numbers shared by different filenames. It leaves branches,
+the index and the working tree alone. Conflicts are findings. A failed Git
+command stops the report. The hashes beside paths identify previous conflicts
+from replaying the last three first-parent two-parent merges (`--history 0`
+skips replay).
+
+For comparable measurements, keep both targets and these four references
+fixed across runs. Update them together when changing the baseline:
+
+- `--rtl-base f06ec9f6f8` and `--fork-base e786d17ae4` identify the last RTL
+  input and the fork immediately before the direct upstream merge.
+- `--official-base 68d4f98606` is the official input to that merge.
+  The report counts existing TypeScript and TSX files with over 200 added
+  plus deleted lines against it, excluding paths containing `.test.`.
+- `--sync-base 619f10cc55` is the resulting merge commit.
+
+Classification estimates ownership by path. Catalogs and generated files
+come first. For the RTL target, conflicts between the two historical inputs
+count as double merges. Changes from RTL base to fork base or from sync base
+to head count as local. Remaining conflicts count as RTL.
+
+Save the pre-merge SHA. Resolve conflicts in a separate integration branch
+and review the result before executing any merged code. With the reviewed
+merge checked out, repeat the command with `--check-from <pre-merge-sha>`
+to run `vp run check:changed` against that commit, including affected package
+checks and nearby tests. Inspect migration collisions before publishing.
+
+## Fork hooks
+
+Mark each integration point with `// fork(feature) unique-name` or the
+equivalent JSX comment. Register the name under its feature and source
+path in `scripts/fork-hooks.json`. Both `vp run check` and
+`vp run check:changed` reject missing, repeated and unregistered markers.
+Run `node scripts/check-fork-hooks.ts` to check just the registry.
+
+## Daily sync
+
+The scheduled workflow merges ttv20 into `patched`. Before merging it saves
+the current branch's catalog helper outside the checkout. On conflict the
+helper runs in isolated Python without installing dependencies. It stages
+only unambiguous three-way merges by message key under desktop, mobile
+and web translation directories. Compiled messages (including arrays and
+plural forms) are compared as whole values. Duplicate keys, delete/edit
+conflicts, competing edits, ambiguous bases and other file conflicts
+require manual review. A failed resolution aborts the merge and reports the paths. A
+successful push starts the fork build.
 
 ## Install on another computer
 
