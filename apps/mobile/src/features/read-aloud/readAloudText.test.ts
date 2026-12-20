@@ -28,6 +28,30 @@ function setup() {
 }
 
 describe("read-aloud text processing", () => {
+  it("emits a stable Hebrew phrase before the rest of the sentence arrives", () => {
+    const { segments } = setup();
+    const prefix = "בשלב הראשון נבדוק שחלון ההקראה נפתח במצב הנכון,";
+    expect(segments(prefix)).toEqual([]);
+    const staged = prefix + " ונמ";
+    expect(segments(staged).map(({ text }) => text)).toEqual([prefix]);
+    expect(segments(staged)).toEqual([]);
+    expect(segments(staged + "שיך לבדיקת הניגון.", true).map(({ text }) => text)).toEqual([
+      "ונמשיך לבדיקת הניגון.",
+    ]);
+  });
+
+  it("uses a safe word boundary when the opening clause has no pause", () => {
+    const { segments } = setup();
+    const prefix =
+      "בשיחה הארוכה הזאת אפשר למדוד באופן עקבי מתי הנגן מקבל מספיק שמע כדי להתחיל להקריא";
+    const early = segments(prefix + " ול");
+    expect(early).toHaveLength(1);
+    const complete = prefix + " ולנגן את המשך התשובה.";
+    expect([...early, ...segments(complete, true)].map(({ text }) => text).join(" ")).toBe(
+      complete,
+    );
+  });
+
   it("uses the known raw prefix to emit only new content after replay and completion", () => {
     const { segments } = setup();
     expect(segments("The very first complete sentence")).toEqual([]);
@@ -106,6 +130,8 @@ describe("read-aloud text processing", () => {
 
   it.each([
     "המחיר 3.14 שקלים. זה משפט נוסף ללא סיום",
+    "בשלב הראשון נבדוק שחלון ההקראה נפתח במצב הנכון, ואז נמשיך עם שָׁלוֹם ו־3.14 שקלים.",
+    "בשלב הראשון נבדוק שחלון ההקראה נפתח *במצב הנכון, ואחר כך נסיים* עם [קישור](https://example.test/a.b).",
     "A real sentence ends here. Another sentence follows! A tail",
     "Dr. Smith visits https://example.test/a.b. שלום 😀 וסוף",
     "שלום בעברית. עוד משפט בעברית! זנב ללא פיסוק",

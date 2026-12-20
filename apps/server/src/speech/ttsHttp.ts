@@ -7,6 +7,7 @@ import {
   CloudTtsInputError,
   CloudTtsRateLimitError,
   CloudTtsSynthesisRequest,
+  CloudTtsStreamRequest,
   EnvironmentHttpApi,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -118,6 +119,19 @@ export const ttsHttpApiLayer = HttpApiBuilder.group(EnvironmentHttpApi, "cloudTt
               }),
             ),
         ),
+      )
+      .handleRaw(
+        "streamSynthesis",
+        Effect.fnUntraced(function* ({ endpoint, request }) {
+          yield* annotateEnvironmentRequest(endpoint.name);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          const input = yield* readJson(request, CloudTtsStreamRequest, MAX_VOICE_HTTP_BODY_BYTES);
+          const audio = yield* cloud.stream(input);
+          return HttpServerResponse.stream(audio, {
+            contentType: "audio/mpeg",
+            headers: { "cache-control": "no-store, no-transform", "x-accel-buffering": "no" },
+          });
+        }, withCloudTtsDeadline),
       );
   }),
 );

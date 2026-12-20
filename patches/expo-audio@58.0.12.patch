@@ -11,7 +11,7 @@ index cd195cb99ade25e2234f84ca5824fd6d01e7d936..d3c97b8a326501d9ea335ca0e21ce942
    implementation 'androidx.core:core-ktx:1.15.0'
  
 diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..4283babb8d8f4df021fc883c3c2023e500f1670f 100644
+index 6c81fce3dd..284d6dc8f4 100644
 --- a/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioModule.kt
 @@ -28,6 +28,7 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -22,7 +22,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..4283babb8d8f4df021fc883c3c2023e5
  import expo.modules.interfaces.permissions.Permissions
  import expo.modules.kotlin.Promise
  import expo.modules.kotlin.exception.Exceptions
-@@ -40,17 +41,27 @@ import kotlinx.coroutines.Dispatchers
+@@ -40,20 +41,32 @@ import kotlinx.coroutines.Dispatchers
  import kotlinx.coroutines.GlobalScope
  import kotlinx.coroutines.launch
  import kotlinx.coroutines.runBlocking
@@ -52,10 +52,23 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..4283babb8d8f4df021fc883c3c2023e5
  
    private val players = ConcurrentHashMap<String, AudioPlayer>()
    private val recorders = ConcurrentHashMap<String, AudioRecorder>()
-@@ -390,6 +401,10 @@ class AudioModule : Module() {
++  // fork(read-aloud-latency) progressive-playlist-source
++  private val readAloudStreams by lazy { ReadAloudStreamSources(context.cacheDir) }
+   private val playlists = ConcurrentHashMap<String, AudioPlaylist>()
+   private var shouldPlayInBackground = false
+   private var audioEnabled = true
+@@ -390,6 +403,18 @@ class AudioModule : Module() {
    override fun definition() = ModuleDefinition {
      Name("ExpoAudio")
  
++    // fork(read-aloud-latency) bridge-progressive-mp3
++    AsyncFunction("openReadAloudStream") { readAloudStreams.open() }
++    AsyncFunction("appendReadAloudStream") { uri: String, bytes: ByteArray ->
++      readAloudStreams.append(uri, bytes)
++    }
++    AsyncFunction("finishReadAloudStream") { uri: String -> readAloudStreams.finish(uri) }
++    AsyncFunction("removeReadAloudStream") { uri: String -> readAloudStreams.remove(uri) }
++
 +    AsyncFunction("btSpikeMark") { runId: String, marker: String ->
 +      BluetoothSpikeLog.mark(context, runId, marker)
 +    }.runOnQueue(Queues.MAIN)
@@ -63,7 +76,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..4283babb8d8f4df021fc883c3c2023e5
      OnCreate {
        audioManager = appContext.reactContext?.getSystemService(Context.AUDIO_SERVICE) as AudioManager
        context.registerReceiver(ringerModeReceiver, IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION))
-@@ -489,7 +504,9 @@ class AudioModule : Module() {
+@@ -489,7 +514,9 @@ class AudioModule : Module() {
        }
        if (!allowsBackgroundRecording) {
          recorders.values.forEach { recorder ->
@@ -74,7 +87,15 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..4283babb8d8f4df021fc883c3c2023e5
          }
        }
      }
-@@ -677,7 +694,7 @@ class AudioModule : Module() {
+@@ -521,6 +548,7 @@ class AudioModule : Module() {
+     }
+
+     OnDestroy {
++      readAloudStreams.clear()
+       context.unregisterReceiver(ringerModeReceiver)
+       GlobalScope.launch(Dispatchers.Main) {
+         audioSessionActivityKeepers.clear()
+@@ -677,7 +705,7 @@ class AudioModule : Module() {
          }
        }
  
@@ -83,7 +104,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..4283babb8d8f4df021fc883c3c2023e5
          runOnMain {
            player.isPaused = false
            player.ref.pause()
-@@ -824,10 +841,18 @@ class AudioModule : Module() {
+@@ -824,10 +852,18 @@ class AudioModule : Module() {
          return@Function recorder.getAvailableInputs(audioManager)
        }
  
@@ -103,7 +124,16 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..4283babb8d8f4df021fc883c3c2023e5
        Function("startRecordingAtTime") { recorder: AudioRecorder, seconds: Double ->
          checkRecordingPermission()
          if (recorder.isPrepared) {
-@@ -1111,6 +1136,35 @@ class AudioModule : Module() {
+@@ -904,7 +940,7 @@ class AudioModule : Module() {
+             appContext,
+             sources,
+             updateInterval,
+-            DefaultDataSource.Factory(context)
++            readAloudStreams.factory(DefaultDataSource.Factory(context))
+           )
+           playlist.loopMode = loop
+           playlist.setMediaItemCreator { source ->
+@@ -1111,6 +1147,35 @@ class AudioModule : Module() {
          }
        }
  
@@ -140,7 +170,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..4283babb8d8f4df021fc883c3c2023e5
          runOnMain {
            playlist.clearLockScreenControls()
 diff --git a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
-index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..fcb9d2b5a99e379a9d85090eb184a25c83c781b5 100644
+index bf3f9c5e55..00187fb0ac 100644
 --- a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 @@ -1,6 +1,7 @@
@@ -151,7 +181,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..fcb9d2b5a99e379a9d85090eb184a25c
  import androidx.media3.common.AudioAttributes
  import androidx.media3.common.MediaItem
  import androidx.media3.common.PlaybackException
-@@ -37,13 +38,73 @@ class AudioPlaylist(
+@@ -37,13 +38,74 @@ class AudioPlaylist(
  ),
    LockScreenPlayable {
    private var sources: MutableList<AudioSource> = initialSources.toMutableList()
@@ -165,6 +195,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..fcb9d2b5a99e379a9d85090eb184a25c
 +          "revision" to readAloudRevision,
 +          "uri" to sources.getOrNull(currentTrackIndex)?.uri,
 +          "ended" to (ref.playbackState == Player.STATE_ENDED),
++          "playing" to ref.isPlaying,
 +          "failed" to (ref.playerError != null)
 +        ))
 +      }
@@ -226,7 +257,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..fcb9d2b5a99e379a9d85090eb184a25c
    override val serviceConnection = AudioPlaybackServiceConnection(WeakReference(this), appContext)
    override val supportsNextTrack = true
    override val supportsPreviousTrack = true
-@@ -55,6 +116,7 @@ class AudioPlaylist(
+@@ -55,6 +117,7 @@ class AudioPlaylist(
  
    init {
      installPlayerListeners()
@@ -234,7 +265,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..fcb9d2b5a99e379a9d85090eb184a25c
      startUpdating()
    }
  
-@@ -198,7 +260,7 @@ class AudioPlaylist(
+@@ -198,7 +261,7 @@ class AudioPlaylist(
  
    override fun assignBasicMediaSession() {
      mediaSession.release()
@@ -243,7 +274,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..fcb9d2b5a99e379a9d85090eb184a25c
    }
  
    override fun currentStatus(): Map<String, Any?> {
-@@ -248,6 +310,7 @@ class AudioPlaylist(
+@@ -248,6 +311,7 @@ class AudioPlaylist(
    }
  
    override fun releasePlayer() {
@@ -1188,3 +1219,290 @@ index 3194a8ebd1b91793d03a1692c563b5d2e83c2738..acb278f923a1190b5115cd0da52e60e6
    /**
     * Initializes a new audio playlist instance.
     * @hidden
+diff --git a/android/src/main/java/expo/modules/audio/ReadAloudSpool.kt b/android/src/main/java/expo/modules/audio/ReadAloudSpool.kt
+new file mode 100644
+index 0000000000..a5a0adcc1d
+--- /dev/null
++++ b/android/src/main/java/expo/modules/audio/ReadAloudSpool.kt
+@@ -0,0 +1,65 @@
++package expo.modules.audio
++
++import java.io.Closeable
++import java.io.File
++import java.io.IOException
++import java.io.InterruptedIOException
++import java.io.RandomAccessFile
++import java.util.concurrent.locks.ReentrantLock
++import kotlin.concurrent.withLock
++
++internal class ReadAloudSpool(private val file: File) : Closeable {
++  private val lock = ReentrantLock()
++  private val updated = lock.newCondition()
++  private val writer = RandomAccessFile(file, "rw")
++  private var size = 0L
++  private var finished = false
++  private var closed = false
++
++  fun append(bytes: ByteArray) = lock.withLock {
++    check(!closed && !finished)
++    check(size + bytes.size <= 16L * 1024 * 1024)
++    writer.write(bytes)
++    size += bytes.size
++    updated.signalAll()
++  }
++
++  fun finish() = lock.withLock {
++    if (!closed && !finished) {
++      writer.close()
++      finished = true
++      updated.signalAll()
++    }
++  }
++
++  fun open() = lock.withLock {
++    if (closed) throw IOException("Read-aloud stream was removed")
++    RandomAccessFile(file, "r")
++  }
++
++  fun available(position: Long, length: Int): Int = lock.withLock {
++    while (!closed && !finished && position >= size) {
++      try {
++        updated.await()
++      } catch (_: InterruptedException) {
++        throw InterruptedIOException("Read-aloud playback interrupted")
++      }
++    }
++    if (closed) throw IOException("Read-aloud stream was removed")
++    (size - position).coerceIn(0, length.toLong()).toInt()
++  }
++
++  fun lengthAtEnd(): Long? = lock.withLock { if (finished) size else null }
++
++  override fun close() = lock.withLock {
++    if (!closed) {
++      closed = true
++      updated.signalAll()
++      try {
++        writer.close()
++      } finally {
++        file.delete()
++      }
++    }
++  }
++}
+diff --git a/android/src/main/java/expo/modules/audio/ReadAloudStreamSources.kt b/android/src/main/java/expo/modules/audio/ReadAloudStreamSources.kt
+new file mode 100644
+index 0000000000..59971481b0
+--- /dev/null
++++ b/android/src/main/java/expo/modules/audio/ReadAloudStreamSources.kt
+@@ -0,0 +1,132 @@
++package expo.modules.audio
++
++import android.net.Uri
++import androidx.media3.common.C
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.datasource.BaseDataSource
++import androidx.media3.datasource.DataSource
++import androidx.media3.datasource.DataSpec
++import androidx.media3.datasource.TransferListener
++import java.io.File
++import java.io.IOException
++import java.io.RandomAccessFile
++import java.util.UUID
++import java.util.concurrent.ConcurrentHashMap
++
++@UnstableApi
++internal class ReadAloudStreamSources(private val cache: File) {
++  private val files = ConcurrentHashMap<String, ReadAloudSpool>()
++
++  fun open(): String {
++    val uri = "t3-read-aloud://audio/${UUID.randomUUID()}.mp3"
++    val file = File.createTempFile("t3-read-aloud-", ".mp3", cache)
++    try {
++      files[uri] = ReadAloudSpool(file)
++    } catch (error: IOException) {
++      file.delete()
++      throw error
++    }
++    return uri
++  }
++
++  fun append(uri: String, bytes: ByteArray) =
++    requireNotNull(files[uri]).append(bytes)
++
++  fun finish(uri: String) {
++    files[uri]?.finish()
++  }
++
++  fun remove(uri: String) {
++    files.remove(uri)?.close()
++  }
++
++  fun clear() {
++    for (uri in files.keys) remove(uri)
++  }
++
++  fun factory(fallback: DataSource.Factory) = DataSource.Factory {
++    object : DataSource {
++      private val listeners = mutableListOf<TransferListener>()
++      private var source: DataSource? = null
++
++      override fun addTransferListener(listener: TransferListener) {
++        listeners.add(listener)
++        source?.addTransferListener(listener)
++      }
++
++      override fun open(dataSpec: DataSpec): Long {
++        val next = if (dataSpec.uri.scheme == "t3-read-aloud") {
++          val file = files[dataSpec.uri.toString()] ?: throw IOException("Read-aloud stream unavailable")
++          StreamDataSource(file)
++        } else {
++          fallback.createDataSource()
++        }
++        source = next
++        listeners.forEach(next::addTransferListener)
++        return next.open(dataSpec)
++      }
++
++      override fun getUri(): Uri? = source?.uri
++      override fun getResponseHeaders(): Map<String, List<String>> =
++        source?.responseHeaders ?: emptyMap()
++      override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
++        checkNotNull(source).read(buffer, offset, length)
++
++      override fun close() {
++        val previous = source
++        source = null
++        previous?.close()
++      }
++    }
++  }
++
++  private class StreamDataSource(private val spool: ReadAloudSpool) : BaseDataSource(false) {
++    private var uri: Uri? = null
++    private var reader: RandomAccessFile? = null
++    private var started = false
++    private var position = 0L
++    private var remaining = C.LENGTH_UNSET.toLong()
++
++    override fun open(dataSpec: DataSpec): Long {
++      transferInitializing(dataSpec)
++      uri = dataSpec.uri
++      position = dataSpec.position
++      reader = spool.open().also { it.seek(position) }
++      remaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.length
++      else spool.lengthAtEnd()?.let { (it - position).coerceAtLeast(0) } ?: C.LENGTH_UNSET.toLong()
++      started = true
++      transferStarted(dataSpec)
++      return remaining
++    }
++
++    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
++      if (length == 0) return 0
++      if (remaining == 0L) return C.RESULT_END_OF_INPUT
++      val limit = if (remaining < 0) length else minOf(remaining, length.toLong()).toInt()
++      val available = spool.available(position, limit)
++      if (available == 0) return C.RESULT_END_OF_INPUT
++      val read = checkNotNull(reader).read(buffer, offset, available)
++      if (read > 0) {
++        position += read
++        if (remaining >= 0) remaining -= read
++        bytesTransferred(read)
++      }
++      return read
++    }
++
++    override fun getUri(): Uri? = uri
++
++    override fun close() {
++      uri = null
++      try {
++        reader?.close()
++      } finally {
++        reader = null
++        if (started) {
++          started = false
++          transferEnded()
++        }
++      }
++    }
++  }
++}
+diff --git a/android/src/test/java/expo/modules/audio/ReadAloudSpoolTest.kt b/android/src/test/java/expo/modules/audio/ReadAloudSpoolTest.kt
+new file mode 100644
+index 0000000000..e3c7ca2ebd
+--- /dev/null
++++ b/android/src/test/java/expo/modules/audio/ReadAloudSpoolTest.kt
+@@ -0,0 +1,72 @@
++package expo.modules.audio
++
++import org.junit.Assert.*
++import org.junit.Test
++import java.io.File
++import java.io.IOException
++import java.util.concurrent.CountDownLatch
++import java.util.concurrent.Executors
++import java.util.concurrent.TimeUnit
++
++class ReadAloudSpoolTest {
++  @Test
++  fun readsInitialAudioBeforeUpstreamFinishesAndAllowsReplay() {
++    val file = File.createTempFile("t3-read-aloud-test-", ".mp3")
++    val reader = Executors.newSingleThreadExecutor()
++    try {
++      ReadAloudSpool(file).use { spool ->
++        val prefix = ByteArray(48 * 1024) { (it % 256).toByte() }
++        val tail = byteArrayOf(1, 2, 3)
++        val requested = CountDownLatch(1)
++        val heard = reader.submit<ByteArray> {
++          spool.open().use { input ->
++            requested.countDown()
++            val available = spool.available(0, prefix.size + tail.size)
++            ByteArray(available).also(input::readFully)
++          }
++        }
++        assertTrue(requested.await(5, TimeUnit.SECONDS))
++        spool.append(prefix)
++        assertArrayEquals(prefix, heard.get(5, TimeUnit.SECONDS))
++        assertNull(spool.lengthAtEnd())
++        spool.append(tail)
++        spool.finish()
++        assertEquals(0, spool.available((prefix.size + tail.size).toLong(), 1))
++        spool.open().use { input ->
++          val full = ByteArray(prefix.size + tail.size)
++          input.readFully(full)
++          assertArrayEquals(prefix + tail, full)
++        }
++      }
++      assertFalse(file.exists())
++    } finally {
++      reader.shutdownNow()
++    }
++  }
++
++  @Test
++  fun closeWakesABlockedReaderAndDeletesPartialAudio() {
++    val file = File.createTempFile("t3-read-aloud-test-", ".mp3")
++    val reader = Executors.newSingleThreadExecutor()
++    try {
++      ReadAloudSpool(file).use { spool ->
++        val requested = CountDownLatch(1)
++        val result = reader.submit<Boolean> {
++          requested.countDown()
++          try {
++            spool.available(0, 4)
++            false
++          } catch (_: IOException) {
++            true
++          }
++        }
++        assertTrue(requested.await(5, TimeUnit.SECONDS))
++        spool.close()
++        assertTrue(result.get(5, TimeUnit.SECONDS))
++      }
++      assertFalse(file.exists())
++    } finally {
++      reader.shutdownNow()
++    }
++  }
++}

@@ -246,6 +246,57 @@ it.effect(
       });
       expect((yield* synthesize(operator, "fixture")).status).toBe(422);
       expect(upstream).toHaveBeenCalledTimes(3);
+
+      const selected = {
+        provider: "elevenlabs",
+        voiceId: "FixtureVoice",
+        text: "שלום, זו בדיקה.",
+        requestId: "52f9151c-97e4-4d38-9f31-fdcb8e122f8a",
+      };
+      const stream = (token: string, body: unknown = selected) =>
+        call("synthesize/stream", token, { body });
+      yield* configure(editor, { voiceId: "NewVoice", key: "fake-api-key" });
+      expect((yield* stream(reader)).status).toBe(403);
+      const stale = yield* stream(operator);
+      expect(stale.status).toBe(422);
+      expect(yield* Effect.promise(() => stale.json())).toMatchObject({
+        reason: "configuration-changed",
+      });
+      expect(upstream).toHaveBeenCalledTimes(3);
+
+      const tail = Promise.withResolvers<void>();
+      upstream.mockResolvedValueOnce(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(audio);
+            },
+            async pull(controller) {
+              await tail.promise;
+              controller.enqueue(audio);
+              controller.close();
+            },
+          }),
+          { headers: { "content-type": "audio/mpeg" } },
+        ),
+      );
+      const streamed = yield* stream(operator, { ...selected, voiceId: "NewVoice" });
+      expect(streamed.status).toBe(200);
+      expect(streamed.headers.get("content-length")).toBeNull();
+      const downstream = streamed.body!.getReader();
+      const first = yield* Effect.promise(() => downstream.read());
+      expect(first.value).toEqual(audio);
+      tail.resolve();
+      expect((yield* Effect.promise(() => downstream.read())).value).toEqual(audio);
+      expect((yield* Effect.promise(() => downstream.read())).done).toBe(true);
+      expect((yield* stream(operator, { ...selected, voiceId: "NewVoice" })).status).toBe(400);
+      expect(upstream).toHaveBeenCalledTimes(4);
+      const [streamUrl, init] = upstream.mock.calls[3]!;
+      expect(String(streamUrl)).toContain("/NewVoice/stream?output_format=mp3_44100_128");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        text: selected.text,
+        model_id: "eleven_v3",
+      });
     }).pipe(
       Effect.scoped,
       Effect.provide(

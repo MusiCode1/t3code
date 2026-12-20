@@ -34,7 +34,13 @@ function deferred<A>() {
   return { promise, resolve, reject };
 }
 const flush = () => vi.advanceTimersByTimeAsync(0);
-function fixture(options: { delayedWrite?: boolean; delayedDetach?: boolean } = {}) {
+function fixture(
+  options: {
+    delayedWrite?: boolean;
+    delayedDetach?: boolean;
+    stream?: NonNullable<Parameters<typeof createReadAloudPlayback>[0]["stream"]>;
+  } = {},
+) {
   const events: string[] = [];
   const requests: Array<
     ReturnType<typeof deferred<Uint8Array>> & { signal: AbortSignal; text: string }
@@ -90,6 +96,25 @@ function fixture(options: { delayedWrite?: boolean; delayedDetach?: boolean } = 
       signal.addEventListener("abort", () => request.reject(signal.reason), { once: true });
       return request.promise;
     },
+    ...(options.stream
+      ? {
+          stream: options.stream,
+          async openStream() {
+            return {
+              uri: "t3-read-aloud://audio/fixture.mp3",
+              async append(bytes: Uint8Array) {
+                events.push(`append:${bytes.length}`);
+              },
+              async finish() {
+                events.push("stream-finished");
+              },
+              remove() {
+                events.push("stream-deleted");
+              },
+            };
+          },
+        }
+      : {}),
     async write() {
       const write = { ...deferred<void>(), uri: `file://${writes.length}.mp3` };
       writes.push(write);
@@ -152,6 +177,40 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("read-aloud HTTP/file/native playlist", () => {
+  it.each([false, true])(
+    "attaches the progressive source before its tail (cancel=%s)",
+    async (cancel) => {
+      const tail = deferred<void>();
+      let networkSignal: AbortSignal | undefined;
+      const h = fixture({
+        async stream(_text, signal, canSend, append) {
+          networkSignal = signal;
+          await append(mp3.slice(0, 417));
+          await tail.promise;
+          if (canSend()) await append(mp3.slice(417));
+        },
+      });
+      h.accept(h.segments("first", "The first segment.")[0]!);
+      await flush();
+      expect(h.events).toContain("add:t3-read-aloud://audio/fixture.mp3");
+      expect(h.events).toContain("select:0");
+      expect(h.events).toContain("append:417");
+      expect(h.events).not.toContain("stream-finished");
+      expect(h.requests).toHaveLength(0);
+      if (cancel) await h.playback.dispose();
+      tail.resolve();
+      await flush();
+      if (cancel) {
+        expect(networkSignal?.aborted).toBe(true);
+        expect(h.events.filter((event) => event.startsWith("append:"))).toEqual(["append:417"]);
+        expect(h.events).toContain("stream-deleted");
+      } else {
+        expect(h.events).toContain("stream-finished");
+        await h.playback.dispose();
+      }
+    },
+  );
+
   it.each(["first-ready", "late-next", "navigate"] as const)(
     "preserves native Pause before its delayed event across %s",
     async (phase) => {

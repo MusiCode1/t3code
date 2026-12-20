@@ -12,8 +12,10 @@ export function createGatewayFetch(registry: {
     input: Parameters<typeof expoFetch>[0],
     options: Parameters<typeof expoFetch>[1],
     values: Record<string, string>,
+    beforeSend?: () => void,
   ) => {
     const { fetch } = await import("expo/fetch");
+    beforeSend?.();
     if (Object.keys(values).length === 0) return fetch(input, options);
     const inputHeaders =
       typeof input !== "string" && !(input instanceof URL) ? input.headers : undefined;
@@ -22,8 +24,11 @@ export function createGatewayFetch(registry: {
     return fetch(input, { ...options, headers, redirect: "error" });
   };
 
-  const gateway: typeof expoFetch = async (input, options) =>
-    request(input, options, await registry.loadHeaders(inputUrl(input)));
+  const gateway = async (
+    input: Parameters<typeof expoFetch>[0],
+    options?: Parameters<typeof expoFetch>[1],
+    beforeSend?: () => void,
+  ) => request(input, options, await registry.loadHeaders(inputUrl(input)), beforeSend);
 
   const environment: typeof fetch = async (input, options) => {
     const values = await registry.loadHeaders(inputUrl(input));

@@ -124,6 +124,7 @@ function fixture(
     activation?: boolean;
     changed?: () => void;
     diagnostic?: ReadAloudDiagnostic;
+    streamingSynthesis?: boolean;
     environment?: string;
   } = {},
 ) {
@@ -134,6 +135,7 @@ function fixture(
   const configuration = deferred<CloudTtsConfiguration>();
   const activation = deferred<boolean>();
   const synth = deferred<Uint8Array>();
+  const tail = deferred<void>();
   const events: string[] = [];
   const checks = { access: 0, owns: 0, configurationIdentity: 0 };
   const signals: AbortSignal[] = [];
@@ -154,7 +156,11 @@ function fixture(
       label: "test",
       platform: { os: "linux", arch: "x64" },
       serverVersion: "test",
-      capabilities: { repositoryIdentity: false, cloudVoiceSynthesis: true },
+      capabilities: {
+        repositoryIdentity: false,
+        cloudVoiceSynthesis: true,
+        ...(options.streamingSynthesis ? { cloudVoiceSynthesisStream: true } : {}),
+      },
     },
   };
   const session = createReadAloudSession({
@@ -248,6 +254,37 @@ function fixture(
       events.push("synthesize");
       return synth.promise;
     },
+    ...(options.streamingSynthesis
+      ? {
+          stream: async (
+            selected: CloudTtsConfiguration,
+            _text: string,
+            signal: AbortSignal,
+            allowed: () => boolean,
+            append: (bytes: Uint8Array) => Promise<void>,
+          ) => {
+            signals.push(signal);
+            expect(selected.voiceId).toBe("test");
+            expect(allowed()).toBe(true);
+            events.push("stream-post");
+            await append(mp3.slice(0, 417));
+            await tail.promise;
+            if (allowed()) await append(mp3.slice(417));
+          },
+          openStream: async () => ({
+            uri: "t3-read-aloud://audio/session.mp3",
+            async append() {
+              events.push("stream-append");
+            },
+            async finish() {
+              events.push("stream-finish");
+            },
+            remove() {
+              events.push("stream-remove");
+            },
+          }),
+        }
+      : {}),
     write: async () => {
       events.push("write");
       return {
@@ -275,6 +312,7 @@ function fixture(
     configuration,
     activation,
     synth,
+    tail,
     native: (event: ReadAloudNativeEvent) => {
       if (event.kind === "intent") nativeRequested = event.requested;
       nativeListener?.(event);
@@ -317,6 +355,28 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("read-aloud session causal path", () => {
+  it("uses one configuration read when arming and revokes an already playing stream", async () => {
+    const h = fixture({ streamingSynthesis: true });
+    try {
+      await h.begin();
+      h.apply("live", 12, [runFact(h.thread), item(h.thread)]);
+      await flush();
+      expect(h.events.filter((event) => event === "configuration")).toHaveLength(1);
+      expect(h.events.filter((event) => event === "stream-post")).toHaveLength(1);
+      expect(h.events).toContain("add");
+      expect(h.events).not.toContain("stream-finish");
+      h.changeConfiguration();
+      h.tail.resolve();
+      await flush();
+      expect(h.signals.at(-1)?.aborted).toBe(true);
+      expect(h.events.filter((event) => event === "stream-append")).toHaveLength(1);
+      expect(h.events).toContain("stream-remove");
+      expect(h.session.getSnapshot().failure).toBe("configuration");
+    } finally {
+      h.close();
+    }
+  });
+
   it("keeps calls, outputs and cancellation identical with bounded diagnostics and a throwing writer", async () => {
     for (const route of ["fresh", "snapshot-first", "startup-cancel", "reentrant-exit"] as const) {
       const results: unknown[] = [];

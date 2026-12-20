@@ -21,6 +21,9 @@ on:
       publish_release:
         type: boolean
         default: true
+      read_aloud_diagnostics:
+        type: boolean
+        default: false
       version_code:
         type: string
         default: ""
@@ -42,6 +45,7 @@ jobs:
       MOBILE_VERSION_POLICY: appVersion
       EXPO_NO_DOTENV: "1"
       EXPO_NO_TELEMETRY: "1"
+      EXPO_PUBLIC_T3_READ_ALOUD_DIAGNOSTICS: ${{ !inputs.publish_release && inputs.read_aloud_diagnostics && '1' || '0' }}
       CI: "1"
       NODE_OPTIONS: --max-old-space-size=3072
       RELEASE_VERSION: ${{ inputs.version }}
@@ -124,6 +128,16 @@ jobs:
         run: >-
           ./gradlew :t3tools-gateway-auth-react-native:testReleaseUnitTest
           --tests 'expo.modules.t3accesshandoff.Gateway*Test'
+          -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false
+          -PreactNativeArchitectures="$ANDROID_ARCHITECTURE"
+          --no-daemon --max-workers=2 --stacktrace
+
+      - name: Test progressive Android audio source
+        if: inputs.publish_release == false && inputs.read_aloud_diagnostics
+        working-directory: apps/mobile/android
+        timeout-minutes: 20
+        run: >-
+          ./gradlew :expo-audio:testReleaseUnitTest --tests 'expo.modules.audio.ReadAloudSpoolTest'
           -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false
           -PreactNativeArchitectures="$ANDROID_ARCHITECTURE"
           --no-daemon --max-workers=2 --stacktrace

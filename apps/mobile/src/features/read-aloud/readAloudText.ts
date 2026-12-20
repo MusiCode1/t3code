@@ -3,6 +3,8 @@ import { splitIntoSentences } from "@t3tools/voice-kit/sentence-boundary";
 import { splitStreamable, toSpeakable, type SpeakableLabels } from "@t3tools/voice-kit/speakable";
 import { OrderAllocator, type OrderKey } from "@t3tools/voice-kit/tts-queue";
 import * as Schema from "effect/Schema";
+// fork(read-aloud-latency) first-phrase-policy
+import { firstReadAloudPhrase } from "./readAloudFirstPhrase";
 
 const MAX_CODE_POINTS = 5_000;
 const decodeTtsText = Schema.decodeSync(CloudTtsText);
@@ -87,13 +89,22 @@ function advanceText(
     locale,
     maxChars: Infinity,
   });
-  if (!snapshot.completed && sentences.length === 0 && !ready.includes("\n")) {
+  // fork(read-aloud-latency) emit-stable-first-phrase
+  const phrase =
+    !snapshot.completed && item.spokenOffset === 0 && sentences.length === 0
+      ? firstReadAloudPhrase(remaining, ready)
+      : 0;
+  if (!snapshot.completed && sentences.length === 0 && phrase === 0 && !ready.includes("\n")) {
     return { rawOffset: item.rawOffset, remaining: item.remaining, texts: [] };
   }
-  const units = snapshot.completed ? [...sentences, remaining.trim()] : sentences;
+  const units = snapshot.completed
+    ? [...sentences, remaining.trim()]
+    : phrase > 0
+      ? [remaining.slice(0, phrase).trim()]
+      : sentences;
   return {
     rawOffset: item.rawOffset + Math.max(0, ready.length - context.length),
-    remaining: snapshot.completed ? "" : remaining,
+    remaining: snapshot.completed ? "" : remaining.slice(phrase),
     texts: units.flatMap(splitTtsText),
   };
 }

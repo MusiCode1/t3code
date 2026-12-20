@@ -105,6 +105,9 @@ const events = [
   "synthesize-entered",
   "can-request",
   "native-intent",
+  "first-audio-byte",
+  "native-playing",
+  "audio-stream-complete",
   "app-intent",
 ] as const;
 const endReasons = [

@@ -33,6 +33,14 @@ export const CloudTtsText = Schema.String.check(
   }),
 );
 export const CloudTtsSynthesisRequest = Schema.Struct({ text: CloudTtsText });
+export const CloudTtsStreamRequest = Schema.Struct({
+  text: CloudTtsText,
+  requestId: Schema.String.check(Schema.isUUID()),
+  provider: CloudTtsProvider,
+  voiceId: CloudTtsVoiceId,
+});
+export type CloudTtsStreamRequest = typeof CloudTtsStreamRequest.Type;
+export const CLOUD_TTS_MP3_MAX_BYTES = 16 * 1024 * 1024;
 
 export class CloudTtsInputError extends Schema.TaggedError<CloudTtsInputError>()(
   "CloudTtsInputError",

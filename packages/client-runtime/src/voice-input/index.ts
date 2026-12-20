@@ -41,6 +41,7 @@ export {
 } from "./environment.ts";
 export { openSpeechStream } from "./stream.ts";
 export {
+  consumeCloudTtsStream,
   getCloudTtsConfiguration,
   synthesizeCloudTts,
   updateCloudTtsConfiguration,

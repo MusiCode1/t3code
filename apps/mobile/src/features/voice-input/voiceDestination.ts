@@ -133,13 +133,17 @@ export function runSpeech<A, E>(
     AtomRegistry.getResult(appAtomRegistry, connectionAtomRuntime).pipe(
       Effect.flatMap((context) =>
         effect.pipe(
-          Effect.provideService(FetchHttpClient.Fetch, async (url, options) => {
-            if (signal?.aborted || !canSend())
-              throw new VoiceTranscriptionError({
-                code: "cancelled",
-                ...translatableMessage(msg("Your transcription choice changed.")),
-              });
-            return expoFetch(url, { ...options, redirect: "error" });
+          Effect.provideService(FetchHttpClient.Fetch, (url, options) => {
+            const beforeSend = () => {
+              if (signal?.aborted || !canSend())
+                throw new VoiceTranscriptionError({
+                  code: "cancelled",
+                  ...translatableMessage(msg("Your transcription choice changed.")),
+                });
+            };
+            beforeSend();
+            // fork(read-aloud-latency) check-after-gateway-authentication
+            return expoFetch(url, { ...options, redirect: "error" }, beforeSend);
           }),
           Effect.provide(context),
         ),

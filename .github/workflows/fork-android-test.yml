@@ -7,6 +7,10 @@ on:
         description: Build the Linux test AppImage instead of the Android APK
         default: false
         type: boolean
+      read_aloud_diagnostics:
+        description: Record bounded read-aloud timing events on the test device
+        default: false
+        type: boolean
       source_sha:
         description: Exact source commit to build
         required: true
@@ -42,6 +46,7 @@ jobs:
       version: ${{ inputs.version }}
       version_code: ${{ inputs.version_code }}
       publish_release: false
+      read_aloud_diagnostics: ${{ inputs.read_aloud_diagnostics }}
     secrets:
       T3CODE_ANDROID_KEYSTORE_BASE64: ${{ secrets.T3CODE_ANDROID_KEYSTORE_BASE64 }}
       T3CODE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.T3CODE_ANDROID_KEYSTORE_PASSWORD }}
@@ -52,4 +57,8 @@ jobs:
     if: inputs.build_linux_appimage
     uses: ./.github/workflows/fork-desktop-test.yml
     with:
+      read_aloud_diagnostics:
+        description: Record bounded read-aloud timing events on the test device
+        default: false
+        type: boolean
       source_sha: ${{ inputs.source_sha }}

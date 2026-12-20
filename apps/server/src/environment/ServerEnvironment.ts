@@ -308,6 +308,8 @@ export const make = Effect.gen(function* () {
       cloudVoiceTranscription: true,
       ...(codexRealtimeVoice ? { codexRealtimeVoice: true } : {}),
       cloudVoiceSynthesis: true,
+      // fork(read-aloud-latency) advertise-checked-stream
+      cloudVoiceSynthesisStream: true,
       voicePcm16: true,
       ...(serverSelfUpdate === null ? {} : { serverSelfUpdate }),
       ...(serverInstallation === null ? {} : { serverInstallation }),

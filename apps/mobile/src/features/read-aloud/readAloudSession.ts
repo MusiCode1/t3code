@@ -14,6 +14,8 @@ import {
   type ReadAloudFile,
   type ReadAloudNative,
   type ReadAloudPlaybackState,
+  type ReadAloudStreamFile,
+  type ReadAloudStreamConsumer,
 } from "./readAloudPlayback";
 import type { ReadAloudCapture, ReadAloudDiagnostic } from "./readAloudDiagnostic";
 import type { SchedulePlaybackTask } from "@t3tools/voice-kit/tts-request-queue";
@@ -44,6 +46,11 @@ export function createReadAloudSession(
       signal: AbortSignal,
       canSend: () => boolean,
     ) => Promise<Uint8Array>;
+    readonly stream?: (
+      configuration: CloudTtsConfiguration,
+      ...args: Parameters<ReadAloudStreamConsumer>
+    ) => Promise<void>;
+    readonly openStream?: () => Promise<ReadAloudStreamFile>;
     readonly write: (bytes: Uint8Array) => Promise<ReadAloudFile>;
     readonly now: () => number;
     readonly schedule: SchedulePlaybackTask;
@@ -76,6 +83,7 @@ export function createReadAloudSession(
     let configurationIdentity: string | undefined;
     let native: ReadAloudNative | undefined;
     let suspended = false;
+    let streamSynthesis = false;
     const owns = () =>
       !disposed &&
       current === active &&
@@ -159,8 +167,20 @@ export function createReadAloudSession(
     };
     const preparePlayback = (generation: string) => {
       if (playback || !native || !owns()) return;
+      const stream = streamSynthesis ? ports.stream : undefined;
+      const configuration = configured!;
       const next = createReadAloudPlayback({
         ...ports,
+        stream:
+          stream &&
+          (async (text, signal, allowed, append) => {
+            const permitted = () => allowed() && canSend();
+            let waiting: Promise<void> | undefined;
+            while ((waiting = waitForReady(signal))) await waiting;
+            if (!permitted()) throw new ReadAloudFailure("authorization");
+            capture?.record("synthesize-entered");
+            await stream(configuration, text, signal, permitted, append);
+          }),
         capture,
         native: native!,
         generation: generation,
@@ -243,6 +263,11 @@ export function createReadAloudSession(
               });
             return;
           }
+          streamSynthesis =
+            initial.kind === "ready" &&
+            initial.environment.capabilities.cloudVoiceSynthesisStream === true &&
+            ports.stream !== undefined &&
+            ports.openStream !== undefined;
           token = acquire();
           if (!owns()) {
             if (current === active) stop("recording");

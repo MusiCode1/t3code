@@ -12,7 +12,14 @@ import type { ReadAloudSegment } from "./readAloudText";
 
 export type ReadAloudNativeEvent =
   | { kind: "intent"; requested: boolean; revision: number }
-  | { kind: "state"; revision: number; uri: string | null; ended: boolean; failed: boolean };
+  | {
+      kind: "state";
+      revision: number;
+      uri: string | null;
+      ended: boolean;
+      failed: boolean;
+      playing?: boolean;
+    };
 export type ReadAloudNative = {
   add(uri: string): void;
   select(index: number): void;
@@ -23,6 +30,16 @@ export type ReadAloudNative = {
   detach(): Promise<void>;
 };
 export type ReadAloudFile = { readonly uri: string; remove(): void };
+export type ReadAloudStreamFile = ReadAloudFile & {
+  append(bytes: Uint8Array): Promise<void>;
+  finish(): Promise<void>;
+};
+export type ReadAloudStreamConsumer = (
+  text: ReadAloudSegment["text"],
+  signal: AbortSignal,
+  canSend: () => boolean,
+  append: (bytes: Uint8Array) => Promise<void>,
+) => Promise<void>;
 export type ReadAloudPlaybackState = {
   readonly requested: boolean;
   readonly previous: boolean;
@@ -35,6 +52,7 @@ type Entry = PlaylistItem & {
   segment: ReadAloudSegment;
   abort: AbortController;
   file?: ReadAloudFile;
+  playingReported?: boolean;
 };
 
 export function createReadAloudPlayback(ports: {
@@ -50,6 +68,8 @@ export function createReadAloudPlayback(ports: {
     signal: AbortSignal,
     canSend: () => boolean,
   ) => Promise<Uint8Array>;
+  readonly stream?: ReadAloudStreamConsumer | undefined;
+  readonly openStream?: () => Promise<ReadAloudStreamFile>;
   readonly write: (bytes: Uint8Array) => Promise<ReadAloudFile>;
   readonly now: () => number;
   readonly schedule: SchedulePlaybackTask;
@@ -154,7 +174,9 @@ export function createReadAloudPlayback(ports: {
       }
     }
     if (!owns()) return;
-    queue.retainActive(current?.segmentId, entries[cursor + 1]?.segmentId);
+    // A partially downloaded entry is already billable and remains available for replay.
+    if (!ports.stream) queue.retainActive(current?.segmentId, entries[cursor + 1]?.segmentId);
+    else queue.pump();
     publish();
   };
   const removeFile = (file: ReadAloudFile) => {
@@ -182,6 +204,10 @@ export function createReadAloudPlayback(ports: {
     }
     const nativeEntry = attached.find((entry) => entry.file?.uri === event.uri);
     if (!nativeEntry || nativeEntry.abort.signal.aborted) return;
+    if (event.playing && !nativeEntry.playingReported) {
+      nativeEntry.playingReported = true;
+      ports.capture?.record("native-playing", { item: nativeEntry.bubbleId });
+    }
     const index = entries.indexOf(nativeEntry);
     if (index < 0 || (nativeEntry.state === "done" && selected !== nativeEntry)) return;
     if (event.ended) {
@@ -281,24 +307,55 @@ export function createReadAloudPlayback(ports: {
             const canSend = () => usable(entry, attempt.signal);
             try {
               if (!canSend()) return;
+              const reserveBytes = (length: number) => {
+                if (bytesWritten + length > 32 * 1024 * 1024) throw new ReadAloudFailure("cache");
+                bytesWritten += length;
+              };
+              const admit = async (file: ReadAloudFile) => {
+                if (!canSend()) {
+                  removeFile(file);
+                  return;
+                }
+                entry.file = file;
+                entry.state = "ready";
+                rateLimited = false;
+                await serialize(drive);
+              };
+              if (ports.stream && ports.openStream) {
+                let file: ReadAloudStreamFile | undefined;
+                const open = ports.openStream;
+                try {
+                  await ports.stream(segment.text, attempt.signal, canSend, async (chunk) => {
+                    if (!canSend()) throw new ReadAloudFailure("authorization");
+                    reserveBytes(chunk.byteLength);
+                    const first = file === undefined;
+                    file ??= await open();
+                    files.add(file);
+                    if (!canSend()) throw new ReadAloudFailure("authorization");
+                    await file.append(chunk);
+                    if (first) {
+                      ports.capture?.record("first-audio-byte", { item: segment.itemId });
+                      onAudio();
+                      await admit(file);
+                    }
+                  });
+                  if (file && canSend()) await file.finish();
+                } finally {
+                  if (file && entry.file !== file) removeFile(file);
+                }
+                if (file && canSend())
+                  ports.capture?.record("audio-stream-complete", { item: segment.itemId });
+                return;
+              }
               const bytes = await ports.synthesize(segment.text, attempt.signal, canSend);
               if (!canSend()) return;
               validateReadAloudMp3(bytes);
               onAudio();
               if (!canSend()) return;
-              if (bytesWritten + bytes.length > 32 * 1024 * 1024)
-                throw new ReadAloudFailure("cache");
-              bytesWritten += bytes.length;
+              reserveBytes(bytes.length);
               const file = await ports.write(bytes);
               files.add(file);
-              if (!canSend()) {
-                removeFile(file);
-                return;
-              }
-              entry.file = file;
-              entry.state = "ready";
-              rateLimited = false;
-              await serialize(drive);
+              await admit(file);
             } catch (error) {
               if (attempt.signal.aborted && usable(entry)) throw new ReadAloudFailure("timeout");
               throw error;

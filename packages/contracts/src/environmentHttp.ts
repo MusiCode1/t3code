@@ -30,6 +30,7 @@ import {
   CloudTtsInputError,
   CloudTtsRateLimitError,
   CloudTtsSynthesisRequest,
+  CloudTtsStreamRequest,
   CloudTtsTimeoutError,
   CloudTtsUnavailableError,
 } from "./cloudTts.ts";
@@ -965,6 +966,21 @@ export class EnvironmentCloudTtsHttpApi extends HttpApiGroup.make("cloudTts").ad
   HttpApiEndpoint.post("synthesize", "/api/voice/cloud/tts/synthesize", {
     headers: OptionalBearerHeaders,
     payload: CloudTtsSynthesisRequest,
+    success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "audio/mpeg" })),
+    error: [
+      ...EnvironmentScopedOperationErrors,
+      CloudTtsInputError,
+      CloudTtsBodyTooLargeError,
+      CloudTtsError,
+      CloudTtsRateLimitError,
+      CloudTtsUnavailableError,
+      CloudTtsTimeoutError,
+    ],
+  }).middleware(EnvironmentAuthenticatedAuth),
+  // fork(read-aloud-latency) checked-stream-route
+  HttpApiEndpoint.post("streamSynthesis", "/api/voice/cloud/tts/synthesize/stream", {
+    headers: OptionalBearerHeaders,
+    payload: CloudTtsStreamRequest,
     success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "audio/mpeg" })),
     error: [
       ...EnvironmentScopedOperationErrors,

@@ -1,5 +1,9 @@
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
-import { getCloudTtsConfiguration, synthesizeCloudTts } from "@t3tools/client-runtime/voice-input";
+import {
+  consumeCloudTtsStream,
+  getCloudTtsConfiguration,
+  synthesizeCloudTts,
+} from "@t3tools/client-runtime/voice-input";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import { ThreadSnapshotLoader } from "@t3tools/client-runtime/state/threads";
 import * as Effect from "effect/Effect";
@@ -26,6 +30,7 @@ import { createReadAloudDiagnostic } from "./readAloudDiagnostic";
 import type { ReadAloudAccess } from "./readAloudController";
 import { ReadAloudFailure } from "./readAloudFailure";
 import { createReadAloudSession } from "./readAloudSession";
+import { readAloudStreamFileFactory } from "./readAloudStreamFile";
 import type { SpeakableLabels } from "@t3tools/voice-kit/speakable";
 
 export function createEnvironmentReadAloudSession(options: {
@@ -69,6 +74,7 @@ export function createEnvironmentReadAloudSession(options: {
       throw new ReadAloudFailure("authorization");
     return connection;
   };
+  const openStream = readAloudStreamFileFactory();
   return createReadAloudSession({
     ...options,
     sessionId: uuidv4(),
@@ -116,6 +122,29 @@ export function createEnvironmentReadAloudSession(options: {
       runSpeech(getCloudTtsConfiguration(prepared()), signal, canSend),
     synthesize: (text, signal, canSend) =>
       runSpeech(synthesizeCloudTts(prepared(), text, canSend), signal, canSend),
+    ...(openStream === undefined ? {} : { openStream }),
+    stream(configuration, text, signal, canSend, append) {
+      const connection = prepared();
+      const current = () =>
+        canSend() && Option.getOrNull(appAtomRegistry.get(preparedAtom)) === connection;
+      const voiceId = configuration.voiceId;
+      if (
+        voiceId === null ||
+        connection.descriptor?.capabilities.cloudVoiceSynthesisStream === false
+      )
+        throw new ReadAloudFailure("configuration");
+      return runSpeech(
+        consumeCloudTtsStream(
+          connection,
+          { provider: configuration.provider, voiceId, text, requestId: uuidv4() },
+          signal,
+          current,
+          append,
+        ),
+        signal,
+        current,
+      );
+    },
     acquire(cancel) {
       const token = acquireAudioSession("playback", cancel);
       return {
