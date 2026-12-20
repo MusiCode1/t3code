@@ -57,8 +57,4 @@ jobs:
     if: inputs.build_linux_appimage
     uses: ./.github/workflows/fork-desktop-test.yml
     with:
-      read_aloud_diagnostics:
-        description: Record bounded read-aloud timing events on the test device
-        default: false
-        type: boolean
       source_sha: ${{ inputs.source_sha }}
