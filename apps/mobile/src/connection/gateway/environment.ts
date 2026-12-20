@@ -39,7 +39,7 @@ export async function forgetRemovedGatewayCertificates(
   await Promise.all(
     [...gatewayOrigins(entry)]
       .filter((origin) => !stillUsed.has(origin))
-      .map(forgetClientCertificate),
+      .map((origin) => forgetClientCertificate(origin)),
   );
 }
 
