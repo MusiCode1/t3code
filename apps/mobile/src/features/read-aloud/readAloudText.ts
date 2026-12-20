@@ -13,7 +13,8 @@ type ReadAloudSnapshot = {
   readonly completed: boolean;
 };
 
-type ReadAloudSegment = {
+// fork(voice-controls) export-causal-read-segment
+export type ReadAloudSegment = {
   readonly id: string;
   readonly itemId: string;
   readonly order: OrderKey;
@@ -68,9 +69,18 @@ function advanceText(
   const raw = context + rawTail;
   // An incomplete Markdown delimiter can become syntax when the next character arrives.
   const lookahead = /[\]*~_!]$/.test(raw) ? "[" : "";
-  const ready = snapshot.completed
+  // fork(voice-controls) preserve-unfinished-spoken-token
+  let ready = snapshot.completed
     ? raw
     : splitStreamable(raw + lookahead).ready.replace(/(^|\n)[ \t]{1,3}$/, "$1");
+  // Keep the unfinished raw token: punctuation can grow into a decimal, and a
+  // partial URL must reach toSpeakable together with its protocol and address.
+  if (!snapshot.completed) {
+    const tokenStart = ready.search(/\S+$/u);
+    if (tokenStart !== -1) {
+      ready = splitStreamable(ready.slice(0, tokenStart)).ready.replace(/(^|\n)[ \t]{1,3}$/, "$1");
+    }
+  }
   const speakable =
     item.remaining + toSpeakable(ready, labels, { stream: true }).slice(context.length);
   const { sentences, remaining } = splitIntoSentences(speakable, {

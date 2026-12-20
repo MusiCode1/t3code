@@ -444,6 +444,8 @@ export function SettingsVoiceAdvancedRouteScreen() {
   return (
     <SettingsScreen title={gt`Advanced`}>
       <ScrollView
+        // fork(voice-controls) handle-voice-settings-taps
+        keyboardShouldPersistTaps={Platform.OS === "android" ? "handled" : undefined}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"

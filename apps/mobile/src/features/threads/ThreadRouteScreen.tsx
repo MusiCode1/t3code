@@ -1632,6 +1632,14 @@ function ThreadRouteContent(
             />
           )
         }
+        // fork(voice-controls) enable-android-on-active-thread
+        voiceControlsEnabled={
+          Platform.OS === "android" &&
+          !props.inspectorPresentation &&
+          creationState === null &&
+          selectedThreadDetailRef?.environmentId === environmentId &&
+          selectedThreadDetailRef?.threadId === threadId
+        }
         canOperateThread={canOperateThread}
         selectedThread={selectedThreadWithDraftSettings ?? selectedThread}
         selectedThreadDetailRef={selectedThreadDetailRef}

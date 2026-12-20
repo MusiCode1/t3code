@@ -1,4 +1,5 @@
-import { codexVoiceFlag } from "../../environment/ExperimentalVoice.ts";
+// fork(voice-controls) adapter-voice-decision
+import { isCodexVoiceEnabled } from "../../voice-controls/codexVoice.ts";
 import * as Equal from "effect/Equal";
 import * as CodexSampleUsage from "../../usage/CodexSampleUsage.ts";
 import {
@@ -2391,7 +2392,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     threadId === null ? Effect.undefined : mcpSessions.read(threadId);
   const { clientFactory, digest, fileSystem, idAllocator, serverConfig } = adapterOptions;
   const continuationRequests = adapterOptions.continuationRequests;
-  const voiceEnabled = (yield* HostProcess.Environment)[codexVoiceFlag] === "1";
+  const voiceEnabled = yield* isCodexVoiceEnabled;
 
   return ProviderAdapter.ProviderAdapter.of({
     instanceId: adapterOptions.instanceId,

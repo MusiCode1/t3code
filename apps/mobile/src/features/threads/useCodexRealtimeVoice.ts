@@ -11,7 +11,7 @@ import {
   type ThreadId,
   type VoiceOperationError,
 } from "@t3tools/contracts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { MediaStream, RTCPeerConnection } from "react-native-webrtc";
 import { connectionAtomRuntime } from "../../connection/runtime";
@@ -46,13 +46,18 @@ const voiceEvents = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRun
   idleTtlMs: 0,
 });
 
-const signalingTimeoutMs = 35_000;
+// fork(voice-controls) separate-live-timeouts
+const offerTimeoutMs = 15_000;
+// Older servers can load the thread during voice.start before signaling.
+const startTimeoutMs = 100_000;
 const iceConnectionTimeoutMs = 15_000;
 
 type Phase =
   | "idle"
   | "microphone"
   | "signaling"
+  // fork(voice-controls) live-loading-phase
+  | "loading"
   | "connecting"
   | "connected"
   | "stopping"
@@ -101,7 +106,16 @@ function waitForIceGathering(peer: RTCPeerConnection, signal: AbortSignal): Prom
   });
 }
 
-export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: ThreadId) {
+export function useCodexRealtimeVoice(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  // fork(voice-controls) accept-live-overlay-lease
+  allowBackground?: () => boolean,
+  // fork(voice-controls) accept-live-connected-observer
+  onConnected?: () => void,
+) {
+  // fork(voice-controls) read-live-overlay-lease
+  const backgroundAllowed = useEffectEvent(() => allowBackground?.() === true);
   const language = useLocale();
   const canStart = useAtomValue(startVoice.permissionAtom(environmentId));
   const options = { reportFailure: false, reportDefect: false };
@@ -168,7 +182,8 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- responds to app lifecycle and releases native media
   useEffect(() => {
     const stopOnBackground = AppState.addEventListener("change", (state) => {
-      if (state === "background") void stop();
+      // fork(voice-controls) enforce-live-overlay-lease
+      if (state === "background" && !backgroundAllowed()) void stop();
     });
     return () => {
       stopOnBackground.remove();
@@ -219,7 +234,8 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
       call.microphone = microphone;
       failAt = "signaling";
       setPhase("signaling");
-      call.deadline = setTimeout(() => void stop("signaling"), signalingTimeoutMs);
+      // fork(voice-controls) limit-live-offer
+      call.deadline = setTimeout(() => void stop("signaling"), offerTimeoutMs);
       const peer = new webrtc.RTCPeerConnection();
       call.peer = peer;
       for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
@@ -244,6 +260,8 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
           clearTimeout(call.deadline);
           delete call.deadline;
           setPhase("connected");
+          // fork(voice-controls) report-live-connection
+          onConnected?.();
         } else if (ice === "disconnected") {
           if (call.deadline === undefined) {
             call.deadline = setTimeout(() => void stop("connection"), iceConnectionTimeoutMs);
@@ -261,7 +279,12 @@ export function useCodexRealtimeVoice(environmentId: EnvironmentId, threadId: Th
         await stop("signaling");
         return;
       }
+      // fork(voice-controls) show-live-warmup
+      setPhase("loading");
       call.startRequested = true;
+      // fork(voice-controls) limit-live-start
+      clearTimeout(call.deadline);
+      call.deadline = setTimeout(() => void stop("signaling"), startTimeoutMs);
       const result = await sendStart(
         { environmentId, input: { threadId, callId: call.callId, offer, language } },
         { signal: call.controller.signal },

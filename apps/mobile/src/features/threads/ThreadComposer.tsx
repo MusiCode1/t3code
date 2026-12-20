@@ -172,6 +172,9 @@ export interface ThreadComposerProps {
   readonly contentMaxWidth?: number;
   readonly draftControls?: ReactNode;
   readonly bottomInset?: number;
+  // fork(voice-controls) composer-height-prop
+  /** Room for the whole composer; only the editor shrinks to meet it. */
+  readonly maxHeight?: number;
   readonly connectionState: RemoteClientConnectionState;
   readonly environmentLabel: string | null;
   readonly selectedThread: EnvironmentThreadShell;
@@ -608,12 +611,27 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const [compactRowWidth, setCompactRowWidth] = useState(0);
   const compactAttachmentLimit = compactRowWidth >= 500 ? 3 : 1;
   const [editorEnlarged, setEditorEnlarged] = useState(false);
+  // fork(voice-controls) measure-composer-chrome
+  // Everything around the editor row; the row is the only part that shrinks under maxHeight.
+  const layoutHeights = useRef({ root: 0, row: 0 });
+  const [chromeHeight, setChromeHeight] = useState(0);
+  const measureChrome = (part: "root" | "row", height: number) => {
+    layoutHeights.current[part] = height;
+    const { root, row } = layoutHeights.current;
+    if (props.maxHeight === undefined || root === 0 || row === 0) return;
+    setChromeHeight((current) => (Math.abs(current - (root - row)) < 1 ? current : root - row));
+  };
   // Animate only while typing; a thread switch or restored draft lands in place.
   const compactEditor = useCompactComposerEditor(
     bodyText,
     draftMessage.length > 0 || offeredPromptSuggestion !== null,
     Platform.OS === "ios" && isFocused,
-    { expanded: isExpanded, maxLines: editorEnlarged ? 12 : 6 },
+    {
+      expanded: isExpanded,
+      maxLines: editorEnlarged ? 12 : 6,
+      // fork(voice-controls) reserve-voice-controls-height
+      maxRowHeight: props.maxHeight === undefined ? undefined : props.maxHeight - chromeHeight,
+    },
   );
   const nativePasteSubmit = useSubmitAfterNativeImages({
     draftKey: composerDraftKey,
@@ -898,7 +916,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
 
   return (
     <Animated.View
-      onLayout={(event) => props.onHeightChange?.(event.nativeEvent.layout.height)}
+      onLayout={(event) => {
+        props.onHeightChange?.(event.nativeEvent.layout.height);
+        // fork(voice-controls) measure-composer-root
+        measureChrome("root", event.nativeEvent.layout.height);
+      }}
       className="px-[12px]"
       style={{
         paddingTop: 6,
@@ -1025,6 +1047,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           <View
             onLayout={(event) => {
               compactEditor.onRowLayout(event);
+              // fork(voice-controls) measure-composer-editor
+              measureChrome("row", event.nativeEvent.layout.height);
               setCompactRowWidth(event.nativeEvent.layout.width);
             }}
           >

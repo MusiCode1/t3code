@@ -262,10 +262,17 @@ import {
 import { threadStreamHaptics } from "./threadStreamHaptics";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
+// fork(voice-controls) import-conversation-controls
+import {
+  AndroidThreadVoiceControls,
+  type VoiceMode,
+} from "../voice-controls/AndroidThreadVoiceControls";
 
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 
 export interface ThreadDetailScreenProps {
+  // fork(voice-controls) conversation-controls-prop
+  readonly voiceControlsEnabled?: boolean;
   readonly draftMode?: {
     /** viewportHeight excludes the composer so draft chrome can resize it without feedback. */
     readonly content: (
@@ -1184,14 +1191,33 @@ function ThreadDetailBody(
   // view translates, so it gets the full height while the keyboard is closed and never crosses
   // the header while the keyboard moves.
   const { height: keyboardTranslation } = useReanimatedKeyboardAnimation();
+  // fork(voice-controls) controls-inset
+  const readAloudControlsHeight = useSharedValue(0);
+  // fork(voice-controls) conversation-layout-state
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>("write");
+  const hasReadAloudControls = props.voiceControlsEnabled === true && !isProviderSubagent;
+  const voiceComposerHidden = hasReadAloudControls && voiceMode !== "write";
+  const [readAloudBarHeight, setReadAloudBarHeight] = useState(0);
+  // A tall draft must not push the playback bar above the visible room. The sticky view keeps
+  // the composer's bottom inset behind an open keyboard, so that inset is not part of the room.
+  const composerMaxHeight = hasReadAloudControls
+    ? draftViewportHeight -
+      controlInsets.bottom +
+      (isKeyboardVisible ? composerKeyboardOffset : 0) -
+      readAloudBarHeight -
+      (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0)
+    : undefined;
   const pendingUserInputMaxHeight = useDerivedValue(() =>
     derivePendingUserInputMaxHeight({
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
       navigationHeaderHeight,
       // An in-flow question shares the room above it with the floating control.
+      // fork(voice-controls) feed-controls-inset
       composerOverlapHeight:
         composerBottomInset +
+        // fork(voice-controls) question-controls-inset
+        (questionInFlow && hasReadAloudControls ? readAloudControlsHeight.value : 0) +
         (questionInFlow && showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0),
     }),
   );
@@ -1207,7 +1233,8 @@ function ThreadDetailBody(
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
       navigationHeaderHeight,
-      composerOverlapHeight,
+      composerOverlapHeight:
+        composerOverlapHeight + (hasReadAloudControls ? readAloudControlsHeight.value : 0),
     }),
     flexGrow: 0,
   }));
@@ -1354,6 +1381,11 @@ function ThreadDetailBody(
   const providerSubagentProvider = props.serverConfig?.providers.find(
     (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
   );
+  // fork(voice-controls) codex-live-capability
+  const canUseLive =
+    props.serverConfig?.environment.capabilities.codexRealtimeVoice === true &&
+    providerSubagentProvider?.driver === "codex" &&
+    !isProviderSubagent;
   const providerSubagentModelSlug = providerSubagentProvider
     ? resolveSelectableModel(
         providerSubagentProvider.driver,
@@ -1636,9 +1668,9 @@ function ThreadDetailBody(
       {Platform.OS === "android" &&
       showContent &&
       !props.draftMode &&
-      props.serverConfig?.environment.capabilities.codexRealtimeVoice === true &&
-      providerSubagentProvider?.driver === "codex" &&
-      !isProviderSubagent ? (
+      // fork(voice-controls) legacy-live-fallback
+      !hasReadAloudControls &&
+      canUseLive ? (
         <CodexRealtimeVoicePane
           key={selectedThreadKey}
           environmentId={props.environmentId}
@@ -1896,6 +1928,42 @@ function ThreadDetailBody(
                       });
                     }}
                   />
+                  {/* fork(voice-controls) mount-conversation-controls */}
+                  {hasReadAloudControls && props.selectedThreadDetailRef ? (
+                    <AndroidThreadVoiceControls
+                      key={`${props.selectedThreadDetailRef.environmentId}:${props.selectedThreadDetailRef.threadId}`}
+                      thread={props.selectedThread}
+                      threadRef={props.selectedThreadDetailRef}
+                      canOperate={props.canOperateThread}
+                      canRead={
+                        props.serverConfig?.environment.capabilities.cloudVoiceSynthesis === true &&
+                        props.serverConfig.runDispatchProvenance === true
+                      }
+                      canLive={canUseLive}
+                      connected={props.connectionStateLabel === "connected"}
+                      pendingRequest={Boolean(
+                        props.activePendingApproval || props.activePendingUserInput,
+                      )}
+                      blocked={Boolean(
+                        props.activePendingApproval ||
+                        props.activePendingUserInput ||
+                        props.activeThreadBusy ||
+                        props.selectedThreadQueueCount ||
+                        props.queuedRunEdit ||
+                        props.missingWorkspace,
+                      )}
+                      onModeChange={setVoiceMode}
+                      dismissKeyboard={collapseComposer}
+                      bottomInset={composerBottomInset}
+                      onLayout={(event) => {
+                        const height = event.nativeEvent.layout.height;
+                        readAloudControlsHeight.set(height);
+                        setReadAloudBarHeight((current) =>
+                          Math.abs(current - height) < 1 ? current : height,
+                        );
+                      }}
+                    />
+                  ) : null}
                   <ComposerPanels
                     className="w-full"
                     style={Platform.OS === "android" ? composerPanelsHeightStyle : undefined}
@@ -2024,10 +2092,13 @@ function ThreadDetailBody(
                         />
                       </Animated.View>
                     ) : null}
-                    <ReadAloudBar
-                      environmentId={props.environmentId}
-                      threadId={props.selectedThread.id}
-                    />
+                    {/* fork(voice-controls) hide-legacy-reader */}
+                    {!voiceComposerHidden ? (
+                      <ReadAloudBar
+                        environmentId={props.environmentId}
+                        threadId={props.selectedThread.id}
+                      />
+                    ) : null}
                     {props.activePendingApproval || props.activePendingUserInput ? (
                       <Animated.View
                         className="shrink-0 gap-3 px-4 pb-3"
@@ -2093,7 +2164,12 @@ function ThreadDetailBody(
                   </ComposerPanels>
                 </View>
 
-                <View style={composerSlotHidden ? { display: "none" } : undefined}>
+                <View
+                  style={
+                    // fork(voice-controls) preserve-composer-draft
+                    composerSlotHidden || voiceComposerHidden ? { display: "none" } : undefined
+                  }
+                >
                   {isProviderSubagent ? (
                     <View
                       className="self-center px-3 pt-1.5"
@@ -2209,7 +2285,8 @@ function ThreadDetailBody(
                             : props.followUpBehavior
                         }
                         canSteerActiveTurn={props.canSteerActiveTurn}
-                        hidden={composerSlotHidden}
+                        // fork(voice-controls) hide-composer-in-voice-mode
+                        hidden={composerSlotHidden || voiceComposerHidden}
                         queuedEdit={
                           props.queuedRunEdit === null
                             ? null
@@ -2220,6 +2297,8 @@ function ThreadDetailBody(
                               }
                         }
                         bottomInset={composerBottomInset}
+                        // fork(voice-controls) fit-composer-around-controls
+                        maxHeight={composerMaxHeight}
                         onChangeDraftMessage={props.onChangeDraftMessage}
                         onPickDraftMedia={props.onPickDraftMedia}
                         onPickDraftFiles={props.onPickDraftFiles}
