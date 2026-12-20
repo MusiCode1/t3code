@@ -1,3 +1,4 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Node X509Certificate parses the certificate object supplied by Electron.
 import * as NodeCrypto from "node:crypto";
 import {
   clientCertificateIssuers,

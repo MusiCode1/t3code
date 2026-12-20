@@ -2,7 +2,14 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { ChevronsLeftRightEllipsisIcon, PlusIcon, TerminalIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { T, useGT, useLocale, useMessages, Var } from "gt-react";
 // fork(gateway-auth): Offer desktop Access alongside pairing by code.
 import { GatewayAccessAction } from "@t3tools/gateway-auth-electron/renderer";
@@ -76,6 +83,12 @@ const EMPTY_DISCOVERED_SSH_HOSTS: ReadonlyArray<DesktopDiscoveredSshHost> = [];
 // host's port separate from the address; no portless known_hosts entry has that form.
 const sshHostSuggestionValue = (target: DesktopDiscoveredSshHost) =>
   target.port === null ? target.alias : `[${target.alias}]:${target.port}`;
+
+function GatewayActionButton(
+  props: Pick<ComponentProps<typeof Button>, "children" | "disabled" | "onClick">,
+) {
+  return <Button variant="outline" size="xs" {...props} />;
+}
 
 export function AddEnvironmentDialog({
   open,
@@ -528,7 +541,7 @@ export function AddEnvironmentDialog({
         locale={locale}
         url={savedBackendHost}
         disabled={isAddingSavedBackend}
-        renderButton={(props) => <Button variant="outline" size="xs" {...props} />}
+        button={GatewayActionButton}
         onConnect={async (id) => (await handleAddSavedBackend(id)) === true}
       />
       {error ? <p className="text-xs text-destructive">{error}</p> : null}

@@ -5,6 +5,7 @@ import {
 import { secureOrigin } from "@t3tools/gateway-auth-core/core";
 import { safeStorage } from "electron";
 import type * as Electron from "electron";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- the Electron main adapter generates opaque IPC attempt IDs using the OS source.
 import * as NodeCrypto from "node:crypto";
 import { type CredentialFile, createAccessCredentials } from "./accessCredentials.ts";
 import { createHandoff } from "./handoff.ts";

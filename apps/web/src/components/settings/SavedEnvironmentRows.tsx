@@ -11,7 +11,7 @@ import {
   RouteIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { type ComponentProps, useEffect, useEffectEvent, useState } from "react";
 import {
   AuthRelayWriteScope,
   type EnvironmentId,
@@ -93,6 +93,12 @@ type SavedBackendListRowProps = {
   /** The map's details open on a machine's routes; the list keeps them folded. */
   initialRoutesOpen?: boolean;
 };
+
+function GatewayActionButton(
+  props: Pick<ComponentProps<typeof Button>, "children" | "disabled" | "onClick">,
+) {
+  return <Button variant="outline" size="xs" {...props} />;
+}
 
 export function savedBackendStatus(
   environment: EnvironmentPresentation,
@@ -378,7 +384,7 @@ export function SavedBackendListRow({
               reconnect
               connected={isConnected}
               authenticationFailed={connectionState.lastFailure?.reason === "authentication"}
-              renderButton={(props) => <Button variant="outline" size="xs" {...props} />}
+              button={GatewayActionButton}
               onConnect={async (gatewayAttemptId) => {
                 const result = await gatewayPairing({
                   gatewayAttemptId,

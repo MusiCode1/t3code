@@ -1,6 +1,8 @@
 import { secureOrigin } from "@t3tools/gateway-auth-core/core";
+import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
 import { GTProvider, T, useGT } from "gt-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import en from "./translations/en.json" with { type: "json" };
 import he from "./translations/he.json" with { type: "json" };
 
@@ -27,7 +29,7 @@ interface AccessActionProps {
   readonly reconnect?: boolean;
   readonly connected?: boolean;
   readonly authenticationFailed?: boolean;
-  readonly renderButton: (props: ButtonProps) => ReactNode;
+  readonly button: ComponentType<ButtonProps>;
   readonly onConnect: (attemptId: string) => Promise<boolean>;
 }
 
@@ -42,11 +44,7 @@ export function GatewayAccessAction({ access, locale, url, ...props }: AccessAct
   if (access === undefined || origin === null) return null;
   const language = locale.toLowerCase().split("-")[0] === "he" ? "he" : "en";
   return (
-    <GTProvider
-      locale={language}
-      translations={language === "he" ? he : en}
-      _syncConditions={false}
-    >
+    <GTProvider locale={language} translations={{ en, he }} _syncConditions={false}>
       <AccessAction key={origin} {...props} access={access} origin={origin} />
     </GTProvider>
   );
@@ -59,7 +57,7 @@ function AccessAction({
   reconnect,
   connected,
   authenticationFailed,
-  renderButton,
+  button: Button,
   onConnect,
 }: Omit<AccessActionProps, "access" | "locale" | "url"> & {
   readonly access: AccessBridge;
@@ -73,6 +71,7 @@ function AccessAction({
   const pending = useRef<Attempt | null>(null);
   const mounted = useRef(false);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- release the native attempt when the renderer control unmounts.
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -83,25 +82,17 @@ function AccessAction({
     };
   }, [access]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- track expiry in Electron's credential store while the saved route is mounted.
   useEffect(() => {
     if (!reconnect) return;
-    let active = true;
-    const refresh = () => {
-      void access.status(origin).then(
-        (next) => {
-          if (active) setStatus(next);
-        },
-        () => {
-          if (active) setStatus(null);
-        },
-      );
-    };
-    refresh();
-    const timer = setInterval(refresh, 60_000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
+    const controller = new AbortController();
+    const refresh = Effect.tryPromise(() => access.status(origin)).pipe(
+      Effect.orElseSucceed(() => null),
+      Effect.tap((next) => Effect.sync(() => setStatus(next))),
+      Effect.repeat(Schedule.spaced("1 minute")),
+    );
+    void Effect.runPromise(refresh, { signal: controller.signal }).catch(() => undefined);
+    return () => controller.abort();
   }, [access, origin, reconnect]);
 
   async function begin() {
@@ -165,29 +156,21 @@ function AccessAction({
         </p>
       ) : null}
       {attempt === null ? (
-        renderButton({
-          children: reconnect
-            ? gt`Sign in to Cloudflare Access again`
-            : gt`Sign in with Cloudflare Access`,
-          disabled: disabled || busy,
-          onClick: () => void begin(),
-        })
+        <Button disabled={disabled || busy} onClick={() => void begin()}>
+          {reconnect ? gt`Sign in to Cloudflare Access again` : gt`Sign in with Cloudflare Access`}
+        </Button>
       ) : (
         <>
           <p>
             <T>Compare this code with the code shown in the sign-in window.</T>{" "}
             <code dir="ltr">{attempt.code}</code>
           </p>
-          {renderButton({
-            children: gt`Open sign-in window`,
-            disabled: disabled || busy,
-            onClick: () => void finish(true),
-          })}
-          {renderButton({
-            children: gt`Cancel`,
-            disabled: busy,
-            onClick: () => void finish(false),
-          })}
+          <Button disabled={disabled || busy} onClick={() => void finish(true)}>
+            {gt`Open sign-in window`}
+          </Button>
+          <Button disabled={busy} onClick={() => void finish(false)}>
+            {gt`Cancel`}
+          </Button>
         </>
       )}
       {failed ? (

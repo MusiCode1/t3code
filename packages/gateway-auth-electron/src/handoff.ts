@@ -1,3 +1,4 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- the Electron adapter implements the native handoff using Node's existing ECDH and AES-GCM APIs.
 import * as NodeCrypto from "node:crypto";
 import { accessTokenExpiry, callbackPayload } from "@t3tools/gateway-auth-cloudflare/client/driver";
 import { handoffPath } from "@t3tools/gateway-auth-core/core";
