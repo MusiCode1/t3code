@@ -14,15 +14,28 @@ function readIssuerFingerprint(certificate: Certificate): string | undefined {
   }
 }
 
-function createCertificateSelection(config: string | undefined, now: () => number) {
+export function createClientCertificateListener(
+  config: string | undefined,
+  now: () => number,
+  isMainRenderer: (contents: WebContents) => boolean,
+) {
   const issuers = clientCertificateIssuers(config);
   return (
     event: Event,
+    contents: WebContents | null,
     hostAndPort: string,
     certificates: Certificate[],
     callback: (certificate: Certificate) => void,
   ) => {
     event.preventDefault();
+    const continueRequest: (certificate?: Certificate) => void = callback as (
+      certificate?: Certificate,
+    ) => void;
+    if (contents !== null && !isMainRenderer(contents)) {
+      continueRequest();
+      return;
+    }
+
     // Electron emits Chromium's host_and_port for both app and WebContents.
     const origin = URL.parse(`https://${hostAndPort}`)?.origin ?? "";
     const candidates = issuers.has(origin)
@@ -43,34 +56,7 @@ function createCertificateSelection(config: string | undefined, now: () => numbe
       certificates: candidates,
       nowSeconds: now() / 1000,
     });
-    const continueRequest: (certificate?: Certificate) => void = callback as (
-      certificate?: Certificate,
-    ) => void;
     if (selected === undefined) continueRequest();
     else continueRequest(selected.cert);
-  };
-}
-
-export function installClientCertificateSelection(
-  contents: Pick<WebContents, "on">,
-  config: string | undefined,
-  now: () => number,
-) {
-  contents.on("select-client-certificate", createCertificateSelection(config, now));
-}
-
-export function createMainProcessClientCertificateListener(
-  config: string | undefined,
-  now: () => number,
-) {
-  const select = createCertificateSelection(config, now);
-  return (
-    event: Event,
-    contents: WebContents | null,
-    hostAndPort: string,
-    certificates: Certificate[],
-    callback: (certificate: Certificate) => void,
-  ) => {
-    if (contents === null) select(event, hostAndPort, certificates, callback);
   };
 }

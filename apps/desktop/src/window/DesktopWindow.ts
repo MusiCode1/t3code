@@ -59,10 +59,7 @@ import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { installRendererEditMenu, type EditMenuEntry } from "./RendererEditMenu.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 // fork(gateway-auth): restrict client certificates to configured gateway origins.
-import {
-  createMainProcessClientCertificateListener,
-  installClientCertificateSelection,
-} from "@t3tools/gateway-auth-electron/client-certificate";
+import { createClientCertificateListener } from "@t3tools/gateway-auth-electron/client-certificate";
 import { accessRequestHeaders } from "@t3tools/gateway-auth-electron/access";
 import { makeGatewayAccessStorage } from "./gatewayAccessStorage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
@@ -436,10 +433,15 @@ export const make = Effect.gen(function* () {
     Effect.orElseSucceed(() => undefined),
   );
   const clock = yield* Clock.Clock;
+  let remoteRequestHeaderOwner: Electron.BrowserWindow | null = null;
   yield* electronApp.on(
     "select-client-certificate",
-    createMainProcessClientCertificateListener(clientCertIssuers, () =>
-      clock.currentTimeMillisUnsafe(),
+    createClientCertificateListener(
+      clientCertIssuers,
+      () => clock.currentTimeMillisUnsafe(),
+      (contents) =>
+        remoteRequestHeaderOwner?.isDestroyed() === false &&
+        remoteRequestHeaderOwner.webContents === contents,
     ),
   );
   const backendReadyRef = yield* Ref.make(false);
@@ -455,7 +457,6 @@ export const make = Effect.gen(function* () {
     Effect.suspend(() => pendingMainReveals.get(window) ?? electronWindow.reveal(window)),
   );
   let flushMainWindowBounds: Effect.Effect<void> = Effect.void;
-  let remoteRequestHeaderOwner: Electron.BrowserWindow | null = null;
   // A thread pop-out is an empty window the main renderer draws into, so it shares that page's
   // process and state. One IPC call from the app's top frame buys one window with that name.
   const allowedThreadPopoutNames = new Set<string>();
@@ -1231,9 +1232,6 @@ export const make = Effect.gen(function* () {
 
     // Desktop IPC only answers the main window, so register it before its renderer can call in.
     yield* electronWindow.setMain(window);
-    installClientCertificateSelection(window.webContents, clientCertIssuers, () =>
-      clock.currentTimeMillisUnsafe(),
-    );
     yield* prepareGatewayAccessStorage;
     remoteRequestHeaderOwner = window;
     const detachRemoteRequestHeaders = installMainWindowRemoteRequestHeaderPolicy(

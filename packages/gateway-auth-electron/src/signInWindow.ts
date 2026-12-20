@@ -1,7 +1,6 @@
 import { handoffPath, secureOrigin } from "@t3tools/gateway-auth-core/core";
 import { BrowserWindow, session } from "electron";
 import type * as Electron from "electron";
-import { installClientCertificateSelection } from "./clientCertificate.ts";
 
 export async function openSignInWindow(
   parent: Electron.BrowserWindow,
@@ -28,7 +27,6 @@ export async function openSignInWindow(
   });
   const contents = browser.webContents;
   const contentsId = contents.id;
-  installClientCertificateSelection(contents, undefined, Date.now);
   const denyDownload = (event: Electron.Event) => event.preventDefault();
   browserSession.on("will-download", denyDownload);
   browserSession.setPermissionCheckHandler(() => false);
