@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.security.KeyChain
+import android.util.Log
 import android.webkit.ClientCertRequest
 import android.webkit.WebView
 import java.util.Collections
@@ -35,8 +36,11 @@ internal class GatewayClientCertificates(private val context: Context) {
   private val main = Handler(Looper.getMainLooper())
   private val pools = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<ConnectionPool, Boolean>()))
   private val dispatchers = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Dispatcher, Boolean>()))
-  private class Choice(val origin: GatewayOrigin)
-  private var choice: Choice? = null
+  private class Choice(val origin: GatewayOrigin, val complete: (Boolean) -> Unit) {
+    var saved = false
+  }
+  @Volatile private var choice: Choice? = null
+  private var webViewHasDecision = false
   private var webViewExpiresAt = Long.MAX_VALUE
   private val clearExpiredWebViewSelection = Runnable { clearWebViewSelection() }
 
@@ -66,131 +70,187 @@ internal class GatewayClientCertificates(private val context: Context) {
 
   fun choose(activity: Activity, url: String, replace: Boolean, complete: (Boolean) -> Unit) {
     val origin = GatewayOrigin.fromUrl(url)
-    if (origin == null || choice != null) {
+    if (origin == null) {
       complete(false)
       return
     }
 
-    val pending = Choice(origin)
-    choice = pending
     executor.execute {
-      val existing = !replace && loadIdentity(origin) != null
-      main.post {
-        if (choice !== pending) {
-          complete(false)
-        } else if (existing) {
-          choice = null
-          complete(true)
-        } else if (activity.isFinishing || activity.isDestroyed) {
-          choice = null
-          complete(false)
-        } else {
-          try {
-            KeyChain.choosePrivateKeyAlias(
-              activity,
-              { alias ->
-                executor.execute {
-                  val selected = alias?.let { loadIdentity(it) }
-                  main.post {
-                    if (choice !== pending) {
-                      complete(false)
-                    } else {
-                      choice = null
-                      if (alias != null && selected != null) {
-                        val binding = Binding(alias, selected.enrollmentPin)
-                        bindings[origin] = binding
-                        val encoded = JSONArray().put(binding.alias).put(binding.pin).toString()
-                        preferences.edit().putString(origin.url, encoded).apply()
-                        refreshConnections(origin) { complete(true) }
-                      } else {
-                        complete(false)
-                      }
-                    }
-                  }
-                }
-              },
-              arrayOf("RSA", "EC"),
-              null,
-              Uri.parse(origin.url),
-              bindings[origin]?.alias,
-            )
-          } catch (_: RuntimeException) {
-            choice = null
-            complete(false)
-          }
-        }
+      if (choice != null) {
+        main.post { complete(false) }
+        return@execute
+      }
+      val pending = Choice(origin, complete)
+      choice = pending
+      if (!replace && loadIdentity(origin) != null) {
+        finishChoice(pending, true)
+      } else {
+        main.post { showPicker(activity, pending) }
       }
     }
   }
 
-  fun forget(url: String, complete: () -> Unit) {
+  private fun showPicker(activity: Activity, pending: Choice) {
+    if (choice !== pending) return
+    if (activity.isFinishing || activity.isDestroyed) {
+      executor.execute { finishChoice(pending, false) }
+      return
+    }
+
+    val origin = pending.origin
+    try {
+      KeyChain.choosePrivateKeyAlias(
+        activity,
+        { alias -> executor.execute { saveChoice(pending, alias) } },
+        arrayOf("RSA", "EC"),
+        null,
+        Uri.parse(origin.url),
+        bindings[origin]?.alias,
+      )
+    } catch (_: RuntimeException) {
+      executor.execute { finishChoice(pending, false) }
+    }
+  }
+
+  // The executor serializes choice, persistence and native connection cleanup.
+  private fun saveChoice(pending: Choice, alias: String?) {
+    if (choice !== pending) return
+    val selected = alias?.let(::loadIdentity)
+    if (alias == null || selected == null || !selected.isValid()) {
+      finishChoice(pending, false)
+      return
+    }
+
+    val binding = Binding(alias, selected.enrollmentPin)
+    val origin = pending.origin
+    val encoded = JSONArray().put(binding.alias).put(binding.pin).toString()
+    if (!preferences.edit().putString(origin.url, encoded).commit()) {
+      finishChoice(pending, false)
+      return
+    }
+    pending.saved = true
+    synchronized(bindings) { bindings[origin] = binding }
+    refreshConnections(origin) { cleared ->
+      executor.execute { finishChoice(pending, cleared) }
+    }
+  }
+
+  private fun finishChoice(pending: Choice, success: Boolean) {
+    if (choice !== pending) return
+    choice = null
+    main.post { pending.complete(success) }
+  }
+
+  fun forget(url: String, complete: (Boolean) -> Unit) {
     val origin = GatewayOrigin.fromUrl(url)
     if (origin == null) {
-      complete()
+      complete(true)
       return
     }
-    if (choice?.origin == origin) choice = null
-    if (bindings.remove(origin) != null) {
-      preferences.edit().remove(origin.url).apply()
-      refreshConnections(origin, complete)
-    } else {
-      complete()
+    executor.execute {
+      choice?.takeIf { it.origin == origin && !it.saved }?.let { finishChoice(it, false) }
+      if (!bindings.containsKey(origin)) {
+        main.post { complete(true) }
+      } else if (preferences.edit().remove(origin.url).commit()) {
+        synchronized(bindings) { bindings.remove(origin) }
+        refreshConnections(origin, complete)
+      } else {
+        main.post { complete(false) }
+      }
     }
   }
 
-  private fun refreshConnections(origin: GatewayOrigin, complete: () -> Unit) {
-    // A healthy socket can keep using its original TLS identity until its call ends.
+  private fun refreshConnections(origin: GatewayOrigin, complete: (Boolean) -> Unit) {
+    // Cancel and evict on the executor: Conscrypt can write close_notify synchronously.
     val active = synchronized(dispatchers) { dispatchers.flatMap { it.runningCalls() } }
     active.filter { GatewayOrigin.fromUrl(it.request().url.toString()) == origin }.forEach { it.cancel() }
-    synchronized(pools) { pools.forEach(ConnectionPool::evictAll) }
-    clearWebViewSelection(complete)
+    val trackedPools = synchronized(pools) { pools.toList() }
+    trackedPools.forEach(ConnectionPool::evictAll)
+    main.post { clearWebViewSelection(force = true, complete = complete) }
   }
 
-  fun clearWebViewSelection(complete: () -> Unit = {}) {
-    if (webViewExpiresAt == Long.MAX_VALUE) {
-      complete()
+  fun clearWebViewSelection() {
+    clearWebViewSelection(force = false) {}
+  }
+
+  private fun clearWebViewSelection(force: Boolean, complete: (Boolean) -> Unit) {
+    if (!force && !webViewHasDecision) {
+      complete(true)
       return
     }
+
+    // WebView only exposes a process-wide clear, including the network TLS auth cache.
+    webViewHasDecision = false
     webViewExpiresAt = Long.MAX_VALUE
     main.removeCallbacks(clearExpiredWebViewSelection)
     try {
-      WebView.clearClientCertPreferences { complete() }
+      WebView.clearClientCertPreferences { complete(true) }
     } catch (_: RuntimeException) {
-      complete()
+      webViewHasDecision = true
+      complete(false)
     }
   }
 
   fun onWebViewRequest(request: ClientCertRequest) {
     val origin = GatewayOrigin.fromPeer(request.host, request.port)
-    val binding = origin?.let(bindings::get)
-    if (origin == null || binding == null) {
-      request.ignore()
+    if (origin == null) {
+      ignore(request, null, "invalid-origin")
       return
     }
-    val keyTypes = request.keyTypes
-    val principals = request.principals
+
+    synchronized(bindings) {
+      val binding = bindings[origin]
+      if (binding == null) ignore(request, origin, "no-binding")
+      else resolveWebViewRequest(request, origin, binding)
+    }
+  }
+
+  private fun resolveWebViewRequest(
+    request: ClientCertRequest,
+    origin: GatewayOrigin,
+    binding: Binding,
+  ) {
     executor.execute {
       val identity = loadIdentity(binding)
       main.post {
-        if (identity == null || bindings[origin] !== binding || !identity.matches(keyTypes, principals)) {
-          request.ignore()
-        } else {
-          request.proceed(identity.key, identity.chain)
-          // Chromium remembers proceed() for the lifetime of the app unless we clear it.
-          if (identity.expiresAt < webViewExpiresAt) {
-            webViewExpiresAt = identity.expiresAt
-            main.removeCallbacks(clearExpiredWebViewSelection)
-            val remaining = (identity.expiresAt - System.currentTimeMillis()).coerceAtLeast(0)
-            main.postDelayed(clearExpiredWebViewSelection, remaining)
+        synchronized(bindings) {
+          val current = bindings[origin]
+          when {
+            current == null -> ignore(request, origin, "binding-changed")
+            // Re-evaluate the same challenge with the new binding so it cannot cache a
+            // negative decision solely because KeyChain was reading the previous alias.
+            current !== binding -> resolveWebViewRequest(request, origin, current)
+            identity == null -> ignore(request, origin, "identity-unavailable")
+            else -> {
+              val reason = identity.rejectionReason(request.keyTypes, request.principals)
+              if (reason == null) proceed(request, identity) else ignore(request, origin, reason)
+            }
           }
         }
       }
     }
   }
 
+  private fun ignore(request: ClientCertRequest, origin: GatewayOrigin?, reason: String) {
+    webViewHasDecision = true
+    Log.i("T3GatewayCert", "WebView client certificate ignored for ${origin?.host ?: "<invalid-host>"}:${request.port} ($reason)")
+    request.ignore()
+  }
+
+  private fun proceed(request: ClientCertRequest, identity: ClientIdentity) {
+    webViewHasDecision = true
+    request.proceed(identity.key, identity.chain)
+    if (identity.expiresAt < webViewExpiresAt) {
+      webViewExpiresAt = identity.expiresAt
+      main.removeCallbacks(clearExpiredWebViewSelection)
+      val remaining = (identity.expiresAt - System.currentTimeMillis()).coerceAtLeast(0)
+      main.postDelayed(clearExpiredWebViewSelection, remaining)
+    }
+  }
+
   private fun loadIdentity(origin: GatewayOrigin): ClientIdentity? {
     val binding = bindings[origin] ?: return null
-    return loadIdentity(binding)?.takeIf { bindings[origin] === binding }
+    return loadIdentity(binding)?.takeIf { it.isValid() && bindings[origin] === binding }
   }
 
   private fun loadIdentity(binding: Binding): ClientIdentity? =

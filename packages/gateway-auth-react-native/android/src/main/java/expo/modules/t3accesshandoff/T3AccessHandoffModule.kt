@@ -47,7 +47,10 @@ class T3AccessHandoffModule : Module() {
     AsyncFunction("forgetClientCertificate") { url: String, promise: Promise ->
       val certificates = GatewayTransport.certificates
       if (certificates == null) promise.resolve(null)
-      else certificates.forget(url) { promise.resolve(null) }
+      else certificates.forget(url) { success ->
+        if (success) promise.resolve(null)
+        else promise.reject("ERR_CLIENT_CERTIFICATE", "Could not finish removing the client certificate", null)
+      }
     }.runOnQueue(Queues.MAIN)
 
     Function("setTransportToken") { url: String, token: String?, expiresAt: Double ->

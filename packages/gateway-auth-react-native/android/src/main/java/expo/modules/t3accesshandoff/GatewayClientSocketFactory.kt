@@ -69,10 +69,18 @@ internal class ClientIdentity private constructor(
 
   fun matchesPin(pin: String): Boolean = pin == issuerFingerprint || pin == leafPin
 
+  fun isValid(): Boolean = System.currentTimeMillis() in validFrom until expiresAt
+
   fun matches(keyTypes: Array<out String>?, issuers: Array<out Principal>?): Boolean =
-    System.currentTimeMillis() in validFrom until expiresAt &&
-      (keyTypes == null || keyTypes.any { it == key.algorithm }) &&
-      (issuers.isNullOrEmpty() || chain.any { it.issuerX500Principal in issuers })
+    rejectionReason(keyTypes, issuers) == null
+
+  fun rejectionReason(keyTypes: Array<out String>?, issuers: Array<out Principal>?): String? =
+    when {
+      !isValid() -> "validity"
+      keyTypes != null && keyTypes.none { it == key.algorithm } -> "key-type"
+      !issuers.isNullOrEmpty() && chain.none { it.issuerX500Principal in issuers } -> "issuer"
+      else -> null
+    }
 
   companion object {
     fun fromChain(key: PrivateKey, chain: Array<X509Certificate>): ClientIdentity? {
@@ -82,7 +90,6 @@ internal class ClientIdentity private constructor(
         leaf.publicKey.algorithm != key.algorithm || leaf.keyUsage?.getOrNull(0) == false ||
         leaf.extendedKeyUsage?.none { it == "1.3.6.1.5.5.7.3.2" || it == "2.5.29.37.0" } == true
       ) return null
-      chain.forEach(X509Certificate::checkValidity)
       if (issuer != null) {
         if (issuer.basicConstraints < 0 || leaf.issuerX500Principal != issuer.subjectX500Principal) return null
         leaf.verify(issuer.publicKey)
