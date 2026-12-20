@@ -38,10 +38,11 @@ class T3VoiceOverlayModule : Module() {
       appContext.reactContext?.let(Settings::canDrawOverlays) == true
     }
     AsyncFunction("requestOverlayPermission") {
-      val activity = appContext.currentActivity ?: return@AsyncFunction
-      activity.startActivity(
-        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}"))
-      )
+      appContext.currentActivity?.let { activity ->
+        activity.startActivity(
+          Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}"))
+        )
+      }
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("start") { snapshot: Map<String, Any?>, promise: Promise ->
       val activity = appContext.currentActivity
