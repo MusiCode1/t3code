@@ -5,13 +5,18 @@ interface GatewayPairingBridge {
   finish(id: string, paired: boolean): Promise<boolean | null>;
 }
 
-export function pairThroughGateway<A, E, R, GatewayError>(
+export const pairThroughGateway = Effect.fn("gatewayAuth.pairThroughGateway")(function* <
+  A,
+  E,
+  R,
+  GatewayError,
+>(
   access: GatewayPairingBridge,
   id: string,
   pair: (host: string, code: string) => Effect.Effect<A, E, R>,
   gatewayError: () => GatewayError,
 ) {
-  return Effect.gen(function* () {
+  return yield* Effect.gen(function* () {
     const handoff = yield* Effect.tryPromise({
       try: () => access.open(id),
       catch: gatewayError,
@@ -33,4 +38,4 @@ export function pairThroughGateway<A, E, R, GatewayError>(
       ),
     ),
   );
-}
+});

@@ -86,7 +86,10 @@ function AccessAction({
   useEffect(() => {
     if (!reconnect) return;
     const controller = new AbortController();
-    const refresh = Effect.tryPromise(() => access.status(origin)).pipe(
+    const refresh = Effect.tryPromise({
+      try: () => access.status(origin),
+      catch: () => "unavailable" as const,
+    }).pipe(
       Effect.orElseSucceed(() => null),
       Effect.tap((next) => Effect.sync(() => setStatus(next))),
       Effect.repeat(Schedule.spaced("1 minute")),
