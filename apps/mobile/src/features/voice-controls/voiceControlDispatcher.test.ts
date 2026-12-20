@@ -93,6 +93,16 @@ function fakeRecording() {
 }
 
 describe("shared conversation voice controls", () => {
+  it("dismisses the write editor before entering either voice mode", () => {
+    const state = { ...ready, mode: "write" as const };
+    const read = fakeVoiceSurface();
+    const live = fakeVoiceSurface();
+    dispatchVoiceEvent(state, { type: "select", mode: "read" }, read.adapters);
+    dispatchVoiceEvent(state, { type: "select", mode: "live" }, live.adapters);
+    expect(read.events).toEqual(["dismissKeyboard", "stopManualPlayback", "enableReading", "read"]);
+    expect(live.events).toEqual(["dismissKeyboard", "disableReading", "live"]);
+  });
+
   it("uses the same command for the chat and overlay, and cancels a floating connection", () => {
     const { events, adapters } = fakeVoiceSurface();
     dispatchVoiceEvent(ready, { type: "control", action: "liveStart" }, adapters);

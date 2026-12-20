@@ -1953,6 +1953,7 @@ function ThreadDetailBody(
                         props.missingWorkspace,
                       )}
                       onModeChange={setVoiceMode}
+                      dismissKeyboard={collapseComposer}
                       bottomInset={composerBottomInset}
                       onLayout={(event) => {
                         const height = event.nativeEvent.layout.height;

@@ -111,6 +111,8 @@ export function useCodexRealtimeVoice(
   threadId: ThreadId,
   // fork(voice-controls) accept-live-overlay-lease
   allowBackground?: () => boolean,
+  // fork(voice-controls) accept-live-connected-observer
+  onConnected?: () => void,
 ) {
   // fork(voice-controls) read-live-overlay-lease
   const backgroundAllowed = useEffectEvent(() => allowBackground?.() === true);
@@ -258,6 +260,8 @@ export function useCodexRealtimeVoice(
           clearTimeout(call.deadline);
           delete call.deadline;
           setPhase("connected");
+          // fork(voice-controls) report-live-connection
+          onConnected?.();
         } else if (ice === "disconnected") {
           if (call.deadline === undefined) {
             call.deadline = setTimeout(() => void stop("connection"), iceConnectionTimeoutMs);

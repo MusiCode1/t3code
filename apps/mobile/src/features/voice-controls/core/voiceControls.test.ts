@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { canSelectMode, canSubmitTranscript } from "./voiceControls";
+import { canSelectMode, canSubmitTranscript, formatLiveDuration } from "./voiceControls";
 
 describe("voice controls", () => {
   const thread = { environmentId: "environment", threadId: "thread" };
+
+  it("calculates Live duration from the original connection without intermediate ticks", () => {
+    expect(formatLiveDuration(1234, 1234)).toBe("0:00");
+    expect(formatLiveDuration(1234, 72_233)).toBe("1:10");
+  });
 
   it("requires stopping the current microphone owner before switching mode", () => {
     expect(

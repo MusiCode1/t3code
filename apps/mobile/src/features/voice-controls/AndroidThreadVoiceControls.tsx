@@ -1,9 +1,12 @@
 import { useGT } from "gt-react-native";
+import { useEffect, useState } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
 import { AppText, ContentText } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
+import { useControlTheme } from "../../components/ui/useControlTheme";
 import { useThreadVoiceControls, type ThreadVoiceControlsOptions } from "./useThreadVoiceControls";
-import type { VoiceControlIntent } from "./core/voiceControls";
+import { formatLiveDuration, type VoiceControlIntent } from "./core/voiceControls";
+import { liveClockNow } from "./io/androidVoiceOverlay";
 export type { VoiceMode } from "./core/voiceControls";
 
 const symbols: Record<VoiceControlIntent, AppSymbolName> = {
@@ -24,6 +27,16 @@ const symbols: Record<VoiceControlIntent, AppSymbolName> = {
   stopPlayback: "stop.fill",
 };
 
+function LiveDuration({ startedAtMs }: { readonly startedAtMs: number }) {
+  const [nowMs, setNowMs] = useState(liveClockNow);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refresh the visible label from the call clock
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(liveClockNow()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <AppText className="text-sm">{`· ${formatLiveDuration(startedAtMs, nowMs)}`}</AppText>;
+}
+
 export function AndroidThreadVoiceControls(
   props: ThreadVoiceControlsOptions & {
     readonly onLayout: (event: LayoutChangeEvent) => void;
@@ -31,6 +44,7 @@ export function AndroidThreadVoiceControls(
   },
 ) {
   const gt = useGT();
+  const { colors } = useControlTheme();
   const voice = useThreadVoiceControls(props);
   const modes = [
     { mode: "write", label: gt`Write` },
@@ -57,14 +71,14 @@ export function AndroidThreadVoiceControls(
       className={
         control.kind === "danger"
           ? "items-center justify-center rounded-full bg-red-600 active:opacity-70 disabled:opacity-40"
-          : "items-center justify-center rounded-full bg-muted active:opacity-70 disabled:opacity-40"
+          : "items-center justify-center rounded-full border border-secondary-border bg-secondary active:opacity-70 disabled:opacity-40"
       }
       style={{ width: control.size, height: control.size }}
     >
       <SymbolView
         name={symbols[control.intent]}
         size={control.size === 56 ? 23 : 36}
-        tintColorClassName={control.kind === "danger" ? "text-white" : "text-foreground"}
+        tintColor={control.kind === "danger" ? "#ffffff" : colors["--color-secondary-foreground"]}
       />
     </Pressable>
   );
@@ -84,7 +98,7 @@ export function AndroidThreadVoiceControls(
             onPress={() => voice.select(mode)}
             className={
               voice.mode === mode
-                ? "min-h-11 justify-center rounded-full bg-muted px-4"
+                ? "min-h-11 justify-center rounded-full bg-secondary px-4"
                 : "min-h-11 justify-center rounded-full px-4 disabled:opacity-40"
             }
           >
@@ -94,10 +108,14 @@ export function AndroidThreadVoiceControls(
       </View>
       {voice.mode !== "write" ? (
         <>
-          <AppText accessibilityLiveRegion="polite" className="text-center text-sm">
-            {voice.status}
-            {voice.duration ? ` · ${voice.duration}` : ""}
-          </AppText>
+          <View className="flex-row flex-wrap justify-center gap-x-1">
+            <AppText accessibilityLiveRegion="polite" className="text-center text-sm">
+              {voice.status}
+            </AppText>
+            {voice.liveStartedAtMs === undefined ? null : (
+              <LiveDuration key={voice.liveStartedAtMs} startedAtMs={voice.liveStartedAtMs} />
+            )}
+          </View>
           {voice.caption && !props.pendingRequest ? (
             <ContentText className="text-center text-sm" numberOfLines={2}>
               {voice.caption}

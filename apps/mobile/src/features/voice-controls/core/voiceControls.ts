@@ -271,3 +271,8 @@ export function recordingStep(input: {
 export function canOpenVoiceOverlay(state: VoiceControlState) {
   return state.permitted && state.mode !== "write" && !state.floating && !state.overlayOpening;
 }
+
+export function formatLiveDuration(startedAtMs: number, nowMs: number): string {
+  const seconds = Math.floor(Math.max(0, nowMs - startedAtMs) / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}

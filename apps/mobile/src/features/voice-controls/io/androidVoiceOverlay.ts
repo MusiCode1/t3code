@@ -19,7 +19,7 @@ export interface OverlaySnapshot {
   readonly microphone: "active" | "muted" | "off";
   readonly microphoneLabel: string;
   readonly caption?: string;
-  readonly duration?: string;
+  readonly liveStartedAtMs?: number;
   readonly panelTitle: string;
   readonly collapseLabel: string;
   readonly openLabel: string;
@@ -31,6 +31,7 @@ type OverlayAction = VoiceControlAction | "open" | "end" | "lost";
 
 interface AndroidVoiceOverlay {
   isAvailable(): boolean;
+  elapsedRealtime?(): number;
   canDrawOverlays(): Promise<boolean>;
   requestOverlayPermission(): Promise<void>;
   start(snapshot: OverlaySnapshot): Promise<boolean>;
@@ -48,6 +49,10 @@ const nativeOverlay =
     : null;
 
 export const androidVoiceOverlay = nativeOverlay?.isAvailable() ? nativeOverlay : null;
+
+export function liveClockNow(): number {
+  return androidVoiceOverlay?.elapsedRealtime?.() ?? performance.now();
+}
 
 export async function prepareAndroidVoiceOverlay() {
   const overlay = androidVoiceOverlay;

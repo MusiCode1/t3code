@@ -4,7 +4,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { useGT } from "gt-react-native";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { AppState, Keyboard } from "react-native";
+import { AppState } from "react-native";
 
 import { readAloudController } from "../read-aloud/playback";
 import { readAloudEnabled } from "../read-aloud/readAloudThreadControls";
@@ -23,6 +23,7 @@ import {
 } from "./core/voiceControls";
 import {
   androidVoiceOverlay,
+  liveClockNow,
   prepareAndroidVoiceOverlay,
   type OverlaySnapshot,
 } from "./io/androidVoiceOverlay";
@@ -42,6 +43,7 @@ export interface ThreadVoiceControlsOptions {
   readonly blocked: boolean;
   readonly pendingRequest: boolean;
   readonly onModeChange: (mode: VoiceMode) => void;
+  readonly dismissKeyboard: () => void;
 }
 
 export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
@@ -56,7 +58,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const [overlayError, setOverlayError] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
+  const [liveStartedAtMs, setLiveStartedAtMs] = useState<number>();
   const [overlay] = useState(() =>
     createVoiceOverlayLease({
       prepare: prepareAndroidVoiceOverlay,
@@ -73,7 +75,15 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     latestRoute.current = options;
   }, [options]);
   const canBackground = useCallback(() => overlay.active(), [overlay]);
-  const live = useCodexRealtimeVoice(threadRef.environmentId, threadRef.threadId, canBackground);
+  const live = useCodexRealtimeVoice(
+    threadRef.environmentId,
+    threadRef.threadId,
+    canBackground,
+    () => {
+      const now = liveClockNow();
+      setLiveStartedAtMs((startedAtMs) => startedAtMs ?? now);
+    },
+  );
   const dictation = useGlobalVoiceInput();
   const { session } = dictation;
   const owner = JSON.stringify(["voice-controls", threadRef.environmentId, threadRef.threadId]);
@@ -163,7 +173,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     }
   };
   const adapters: Record<VoiceEffect, () => void> = {
-    dismissKeyboard: Keyboard.dismiss,
+    dismissKeyboard: options.dismissKeyboard,
     stopManualPlayback: () => readAloudController.stop(),
     enableReading: () => controls.getSnapshot()?.invoke("toggle"),
     disableReading: () => controls.getSnapshot()?.invoke("disable"),
@@ -172,7 +182,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     live: () => changeMode("live"),
     startLive() {
       if (voiceInputBlocksSubmission(session.getSnapshot().state)) return;
-      setElapsed(0);
+      setLiveStartedAtMs(undefined);
       void live.start();
     },
     stopLive: () => void live.stop(),
@@ -208,13 +218,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   useEffect(() => {
     if (options.blocked && recording.active() && !recording.isDispatching()) endCurrent();
   }, [options.blocked, recording]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- display the duration of a connected peer
-  useEffect(() => {
-    if (live.phase !== "connected") return;
-    const started = Date.now();
-    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
-    return () => clearInterval(timer);
-  }, [live.phase]);
   const labels: Record<VoiceControlIntent, string> = {
     stopPlayback: gt`Stop reading`,
     previous: gt`Previous segment`,
@@ -297,10 +300,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     );
     return () => listener?.remove();
   }, []);
-  const duration =
-    live.phase === "connected"
-      ? `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`
-      : undefined;
+  const startedAtMs = live.phase === "connected" ? liveStartedAtMs : undefined;
   const microphone =
     live.phase === "connected" && live.muted
       ? "muted"
@@ -322,7 +322,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           ? gt`Microphone active`
           : "",
     ...(caption && !options.pendingRequest ? { caption } : {}),
-    ...(duration === undefined ? {} : { duration }),
+    ...(startedAtMs === undefined ? {} : { liveStartedAtMs: startedAtMs }),
     panelTitle: mode === "live" ? gt`Codex Live` : gt`Read aloud`,
     collapseLabel: gt`Collapse voice controls`,
     openLabel: gt`Open conversation`,
@@ -422,7 +422,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   return {
     buttons,
     caption,
-    duration,
+    liveStartedAtMs: startedAtMs,
     status,
     mode,
     select: (next: VoiceMode) => dispatch({ type: "select", mode: next }),

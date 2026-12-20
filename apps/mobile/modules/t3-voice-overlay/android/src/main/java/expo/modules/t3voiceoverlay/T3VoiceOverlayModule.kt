@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
@@ -17,6 +18,7 @@ class T3VoiceOverlayModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("T3VoiceOverlay")
     Events("onAction")
+    Function("elapsedRealtime") { SystemClock.elapsedRealtime().toDouble() }
     OnCreate {
       VoiceOverlayService.emit = { sendEvent("onAction", mapOf("action" to it)) }
     }

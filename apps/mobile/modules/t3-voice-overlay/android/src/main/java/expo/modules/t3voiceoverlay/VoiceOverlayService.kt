@@ -30,6 +30,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.Chronometer
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -97,6 +98,7 @@ class VoiceOverlayService : Service() {
   private var view: View? = null
   private var handleView: Button? = null
   private var headingView: TextView? = null
+  private var liveClockView: Chronometer? = null
   private var params: WindowManager.LayoutParams? = null
   private var expanded = false
   private var intentional = false
@@ -178,8 +180,21 @@ class VoiceOverlayService : Service() {
     .filter(String::isNotBlank).distinct().joinToString(" · ")
 
   private fun panelHeading() = listOf(
-    label("title"), notificationStatus(), label("duration"), label("caption")
+    label("title"), notificationStatus(), label("caption")
   ).filter(String::isNotBlank).joinToString("\n")
+
+  private fun updateLiveClock() {
+    val clock = liveClockView ?: return
+    val startedAtMs = (snapshot["liveStartedAtMs"] as? Number)?.toLong()
+    if (startedAtMs == null) {
+      clock.stop()
+      clock.visibility = View.GONE
+    } else {
+      clock.base = startedAtMs
+      clock.visibility = View.VISIBLE
+      clock.start()
+    }
+  }
 
   private fun launchIntent(): Intent? = packageManager.getLaunchIntentForPackage(packageName)
     ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -212,6 +227,8 @@ class VoiceOverlayService : Service() {
   }
 
   private fun render() {
+    liveClockView?.stop()
+    liveClockView = null
     view?.let(windowManager::removeViewImmediate)
     view = null
     val outer = LinearLayout(windowContext).apply {
@@ -249,6 +266,13 @@ class VoiceOverlayService : Service() {
       }
       headingView = heading
       content.addView(heading)
+      val clock = Chronometer(windowContext).apply {
+        setTextColor(Color.WHITE)
+        textSize = 16f
+      }
+      liveClockView = clock
+      content.addView(clock)
+      updateLiveClock()
       @Suppress("UNCHECKED_CAST")
       val controls = snapshot["controls"] as? List<Map<String, Any?>> ?: emptyList()
       val mediaActions = setOf("stopPlayback", "previous", "pause", "next")
@@ -399,13 +423,14 @@ class VoiceOverlayService : Service() {
         notifications.notify(NOTIFICATION_ID, notification())
       }
       if ((old.keys + value.keys).any { key ->
-        key !in setOf("status", "microphone", "microphoneLabel", "duration", "caption", "title") &&
+        key !in setOf("status", "microphone", "microphoneLabel", "liveStartedAtMs", "caption", "title") &&
           old[key] != value[key]
       }) {
         render()
       } else {
         if (!expanded) handleView?.text = notificationStatus()
         headingView?.text = panelHeading()
+        if (old["liveStartedAtMs"] != value["liveStartedAtMs"]) updateLiveClock()
       }
     } catch (_: RuntimeException) {
       end("lost")
@@ -427,6 +452,7 @@ class VoiceOverlayService : Service() {
   private fun end(action: String) {
     if (intentional) return
     intentional = true
+    liveClockView?.stop()
     VoiceOverlayRecordingLease.active = false
     emit?.invoke(action)
     stopSelf()
@@ -439,6 +465,8 @@ class VoiceOverlayService : Service() {
 
   override fun onDestroy() {
     handler.removeCallbacksAndMessages(null)
+    liveClockView?.stop()
+    liveClockView = null
     if (instance === this) {
       instance = null
       VoiceOverlayRecordingLease.active = false

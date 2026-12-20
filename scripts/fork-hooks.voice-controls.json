@@ -40,6 +40,8 @@
       "separate-live-timeouts",
       "live-loading-phase",
       "accept-live-overlay-lease",
+      "accept-live-connected-observer",
+      "report-live-connection",
       "read-live-overlay-lease",
       "enforce-live-overlay-lease",
       "limit-live-offer",
