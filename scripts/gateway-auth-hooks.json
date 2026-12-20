@@ -4,7 +4,7 @@
       "apps/mobile/modules/t3-composer-editor/android/src/main/java/expo/modules/t3composereditor/T3ChipIcons.kt": "The Android composer fetches provider raster icons with the app OkHttp provider. Bundled icons and local content stay on their local path.",
       "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/SocksListener.kt": "The native preview tunnel dials the T3 gateway WebSocket using the app OkHttp provider and keeps its existing Access cookie fallback.",
       "apps/mobile/src/lib/gateway.ts": "T3 attachment, workspace, and speech downloads with an enrolled certificate use streaming Expo Fetch. Uncredentialed downloads keep the Expo FileSystem fast path.",
-      "packages/gateway-auth-react-native/android/src/main/java/expo/modules/t3accesshandoff/GatewayTransportPackage.kt": "Expo application startup installs React Native fetch and Blob, Expo Fetch, React Native WebSocket, Fresco and Expo Image through OkHttpClientProvider. WebSocket redirects remain disabled.",
+      "packages/gateway-auth-react-native/android/src/main/java/expo/modules/t3accesshandoff/GatewayTransportPackage.kt": "After Expo application listeners run, the gateway wraps the final OkHttp factory for React Native fetch and Blob, Expo Fetch, React Native WebSocket, Fresco and Expo Image. It also updates the provider’s cached client. WebSocket redirects remain disabled.",
       "patches/expo-audio@58.0.12.patch": "Expo Audio's HTTP Media3 data source uses the app OkHttp provider. Files and platform URI sources keep their own data sources.",
       "patches/expo-video@58.0.14.patch": "Expo Video's existing OkHttp provider hook covers HTTP Media3 sources, including ranges and adaptive streams.",
       "patches/react-native-webview@14.0.1.patch": "React Native WebView delegates client certificate challenges to the gateway module while Chromium verifies the server. Chromium caches a successful choice per host and port, so the module clears that cache at expiry, on resume, and on binding changes."
@@ -21,6 +21,7 @@
     "apps/desktop/src/ipc/DesktopIpcHandlers.ts": "Register the Access operation with the desktop IPC router.",
     "apps/desktop/src/ipc/channels.ts": "Declare the dedicated Access IPC channel.",
     "apps/desktop/src/preload.ts": "Expose gateway operations without exposing the Access token.",
+    "apps/mobile/app.config.ts": "Add the Expo plugin that installs the gateway transport after the application lifecycle dispatcher.",
     "apps/mobile/src/connection/catalog.ts": "Forget credentials after removing saved environments and certificates after removing their last origin reference.",
     "apps/mobile/src/connection/gateway/environment.ts": "Use the provider registry for saved environment probes, reconnect and credential cleanup.",
     "apps/mobile/src/features/settings/EnvironmentRoutesSection.tsx": "Manage certificates for every distinct saved HTTPS origin in the routes list.",

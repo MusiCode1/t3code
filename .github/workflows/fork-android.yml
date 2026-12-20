@@ -117,6 +117,15 @@ jobs:
         working-directory: apps/mobile
         run: vp exec expo prebuild --clean --platform android --no-install
 
+      - name: Test Android gateway transport installation
+        if: inputs.publish_release == false
+        working-directory: apps/mobile/android
+        timeout-minutes: 20
+        run: >-
+          ./gradlew :t3tools-gateway-auth-react-native:testReleaseUnitTest
+          -PreactNativeArchitectures="$ANDROID_ARCHITECTURE"
+          --no-daemon --max-workers=2 --stacktrace
+
       - name: Build standalone release APK
         working-directory: apps/mobile/android
         timeout-minutes: 45

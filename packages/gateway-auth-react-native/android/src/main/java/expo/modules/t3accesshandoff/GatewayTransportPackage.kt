@@ -3,22 +3,22 @@ package expo.modules.t3accesshandoff
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import com.facebook.react.modules.network.OkHttpClientProvider
 import com.facebook.react.modules.websocket.WebSocketModule
 import com.reactnativecommunity.webview.RNCWebViewClient
 import expo.modules.core.interfaces.Package
-import expo.modules.core.interfaces.ApplicationLifecycleListener
 import expo.modules.core.interfaces.ReactActivityLifecycleListener
 import java.util.concurrent.ConcurrentHashMap
 import okhttp3.HttpUrl
 
 class GatewayTransportPackage : Package {
-  override fun createApplicationLifecycleListeners(context: Context): List<ApplicationLifecycleListener> =
-    listOf(object : ApplicationLifecycleListener {
-      override fun onCreate(application: Application) {
-        GatewayTransport.install(application)
-      }
-    })
+  companion object {
+    @JvmStatic
+    fun installTransport(application: Application) {
+      GatewayTransport.install(application)
+    }
+  }
 
   override fun createReactActivityLifecycleListeners(context: Context): List<ReactActivityLifecycleListener> =
     listOf(object : ReactActivityLifecycleListener {
@@ -40,24 +40,23 @@ internal object GatewayTransport {
   fun install(application: Application) {
     val clientCertificates = GatewayClientCertificates(application)
     certificates = clientCertificates
-    val cache = OkHttpClientProvider.createClientBuilder(application).build().cache
-    OkHttpClientProvider.setOkHttpClientFactory {
-      val builder = OkHttpClientProvider.createClientBuilder().cache(cache)
-        .addNetworkInterceptor { chain ->
-          val request = chain.request()
-          val originalOrigin = origin(chain.call().request().url)
-          val token = accessTokens[originalOrigin]
-          val sameOrigin = origin(request.url) == originalOrigin
-          if (sameOrigin && token == null) {
-            chain.proceed(request)
-          } else {
-            val authorized = request.newBuilder().removeHeader(accessHeader)
-            if (sameOrigin && token != null && token.expiresAt > System.currentTimeMillis()) {
-              authorized.header(accessHeader, token.value)
-            }
-            chain.proceed(authorized.build())
+    val defaultClient by lazy { OkHttpClientProvider.createClientBuilder(application).build() }
+    GatewayOkHttp.install(defaultClient = { defaultClient }) { client ->
+      val builder = client.newBuilder().addNetworkInterceptor { chain ->
+        val request = chain.request()
+        val originalOrigin = origin(chain.call().request().url)
+        val token = accessTokens[originalOrigin]
+        val sameOrigin = origin(request.url) == originalOrigin
+        if (sameOrigin && token == null) {
+          chain.proceed(request)
+        } else {
+          val authorized = request.newBuilder().removeHeader(accessHeader)
+          if (sameOrigin && token != null && token.expiresAt > System.currentTimeMillis()) {
+            authorized.header(accessHeader, token.value)
           }
+          chain.proceed(authorized.build())
         }
+      }
       clientCertificates.configure(builder)
       builder.build().also(clientCertificates::track)
     }
@@ -66,6 +65,7 @@ internal object GatewayTransport {
       builder.followRedirects(false).followSslRedirects(false)
     }
     RNCWebViewClient.setClientCertificateHandler(clientCertificates::onWebViewRequest)
+    Log.i("T3GatewayTransport", "Gateway client certificates installed in the final OkHttp factory")
   }
 
   fun setToken(url: HttpUrl, token: String?, expiresAt: Double) {
