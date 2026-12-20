@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
-index 80c68034b193a47bedb56ca527352de9548e8ac6..8f857ed02dd85e49a2683abb36edf5b02e07903d 100644
+index 80c68034b193a47bedb56ca527352de9548e8ac6..9abb8421e439e441feea090068f9afbffe895e5e 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
 +++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
 @@ -9,6 +9,7 @@ import android.view.Menu;
@@ -13,7 +13,7 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..8f857ed02dd85e49a2683abb36edf5b0
 @@ -122,14 +123,55 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
          cleanupCallbacksAndDestroy();
      }
-
+ 
 +    private float touchDownX;
 +    private float touchDownY;
 +    private float lastTouchY;
@@ -29,7 +29,7 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..8f857ed02dd85e49a2683abb36edf5b0
 +        requestDisallowInterceptTouchEvent(!shouldYieldToParent(event));
          return super.onTouchEvent(event);
      }
-
+ 
 +    // Keep horizontal drags through vertical drift. Only nested scrolling retains
 +    // vertical drags until the document's scroll edge. A nested document with no
 +    // vertical range keeps its gestures: an iframe may scroll inside it.
@@ -69,18 +69,45 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..8f857ed02dd85e49a2683abb36edf5b0
      @Override
      protected void onSizeChanged(int w, int h, int ow, int oh) {
          super.onSizeChanged(w, h, ow, oh);
-@@ -410,7 +452,8 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
+@@ -221,6 +263,8 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
+         if (client instanceof RNCWebViewClient) {
+             mRNCWebViewClient = (RNCWebViewClient) client;
+             mRNCWebViewClient.setProgressChangedFilter(progressChangedFilter);
++            RNCWebViewClient.GatewayHooks hooks = RNCWebViewClient.gatewayHooks;
++            if (hooks != null) hooks.clientInstalled(this);
+         }
      }
-
+ 
+@@ -410,12 +454,26 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
+     }
+ 
      protected void cleanupCallbacksAndDestroy() {
 -        setWebViewClient(null);
-+        // An in-flight TLS challenge can arrive before Chromium finishes destroying the view.
-+        setWebViewClient(RNCWebViewClient.TEARDOWN_CLIENT);
++        // fork(gateway-auth): keep the client installed until the app stops pending loads.
++        if (RNCWebViewClient.gatewayHooks == null) setWebViewClient(null);
          destroy();
      }
-
+ 
++    void t3GatewayNavigate(@Nullable String url, Runnable load) {
++        RNCWebViewClient.GatewayHooks hooks = RNCWebViewClient.gatewayHooks;
++        if (hooks == null) load.run();
++        else hooks.navigate(this, url, load);
++    }
++
++    void t3GatewayCancelNavigation() {
++        RNCWebViewClient.GatewayHooks hooks = RNCWebViewClient.gatewayHooks;
++        if (hooks != null) hooks.cancelNavigation(this);
++    }
++
+     @Override
+     public void destroy() {
++        RNCWebViewClient.GatewayHooks hooks = RNCWebViewClient.gatewayHooks;
++        if (hooks != null && !hooks.beforeDestroy(this)) return;
+         if (mWebChromeClient != null) {
+             mWebChromeClient.onHideCustomView();
+         }
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
-index 209b85525f0ceadae168b7575de00eafe4dba1d0..2f72b388e8b2108221c0544eea521a39fed0ac06 100644
+index 209b85525f0ceadae168b7575de00eafe4dba1d0..09374fb1f482a2a4ffd91e828e3bfcabb7242027 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
 +++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
 @@ -5,6 +5,7 @@ import android.net.http.SslError;
@@ -91,46 +118,81 @@ index 209b85525f0ceadae168b7575de00eafe4dba1d0..2f72b388e8b2108221c0544eea521a39
  import android.webkit.HttpAuthHandler;
  import android.webkit.RenderProcessGoneDetail;
  import android.webkit.SslErrorHandler;
-@@ -33,11 +34,42 @@ import com.reactnativecommunity.webview.events.TopShouldStartLoadWithRequestEven
- import android.webkit.CookieManager;
-
- import java.util.concurrent.atomic.AtomicReference;
-+import java.util.function.Consumer;
-
- public class RNCWebViewClient extends WebViewClient {
+@@ -38,6 +39,32 @@ public class RNCWebViewClient extends WebViewClient {
      private static String TAG = "RNCWebViewClient";
      protected static final int SHOULD_OVERRIDE_URL_LOADING_TIMEOUT = 250;
-
-+    // fork(gateway-auth): let the application handle TLS client credentials centrally.
-+    private static volatile Consumer<ClientCertRequest> clientCertificateHandler;
-+
-+    public static void setClientCertificateHandler(Consumer<ClientCertRequest> handler) {
-+        clientCertificateHandler = handler;
+ 
++    // fork(gateway-auth): delegate lifecycle and certificate events to the app.
++    public interface GatewayHooks {
++        void clientInstalled(RNCWebView view);
++        void navigate(RNCWebView view, @Nullable String url, Runnable load);
++        void cancelNavigation(RNCWebView view);
++        boolean beforeDestroy(RNCWebView view);
++        void pageStarted(WebView view, String url);
++        void clientCertificateRequested(WebView view, ClientCertRequest request);
 +    }
 +
-+    static final WebViewClient TEARDOWN_CLIENT = new WebViewClient() {
-+        @Override
-+        public void onReceivedClientCertRequest(WebView view, ClientCertRequest request) {
-+            handleClientCertRequest(request, true);
-+        }
-+    };
++    static volatile GatewayHooks gatewayHooks;
++
++    public static void setGatewayHooks(GatewayHooks hooks) {
++        gatewayHooks = hooks;
++    }
 +
 +    @Override
 +    public void onReceivedClientCertRequest(WebView view, ClientCertRequest request) {
-+        handleClientCertRequest(request, false);
-+    }
-+
-+    private static void handleClientCertRequest(ClientCertRequest request, boolean tearingDown) {
-+        Log.i("T3GatewayCert", "RNC WebView client certificate challenge for "
-+            + request.getHost() + ":" + request.getPort() + " (teardown=" + tearingDown + ")");
-+        Consumer<ClientCertRequest> handler = clientCertificateHandler;
-+        if (handler == null) {
++        GatewayHooks hooks = gatewayHooks;
++        if (hooks == null) {
 +            request.ignore();
 +        } else {
-+            handler.accept(request);
++            hooks.clientCertificateRequested(view, request);
 +        }
 +    }
 +
      protected boolean mLastLoadFailed = false;
      protected RNCWebView.ProgressChangedFilter progressChangedFilter = null;
      protected @Nullable RNCBasicAuthCredential basicAuthCredential = null;
+@@ -77,6 +104,8 @@ public class RNCWebViewClient extends WebViewClient {
+     @Override
+     public void onPageStarted(WebView webView, String url, Bitmap favicon) {
+       super.onPageStarted(webView, url, favicon);
++      GatewayHooks hooks = gatewayHooks;
++      if (hooks != null) hooks.pageStarted(webView, url);
+       mLastLoadFailed = false;
+ 
+       RNCWebView reactWebView = (RNCWebView) webView;
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
+index f83033b3597a425da159555233bacce250ccfce0..20744027c0d238d51c4841cf03c0d7bc71fb0f3a 100644
+--- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
++++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
+@@ -270,7 +270,9 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+ 
+     fun onAfterUpdateTransaction(viewWrapper: RNCWebViewWrapper) {
+         mPendingSource?.let { source ->
+-            loadSource(viewWrapper, source)
++            // fork(gateway-auth): submit source loads through the view lifecycle hook.
++            val url = if (!source.hasKey("html") && source.hasKey("uri")) source.getString("uri") else null
++            viewWrapper.webView.t3GatewayNavigate(url) { loadSource(viewWrapper, source) }
+         }
+         mPendingSource = null
+     }
+@@ -318,7 +320,10 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+         "goBack" -> webView.goBack()
+         "goForward" -> webView.goForward()
+         "reload" -> webView.reload()
+-        "stopLoading" -> webView.stopLoading()
++        "stopLoading" -> {
++          webView.t3GatewayCancelNavigation()
++          webView.stopLoading()
++        }
+         "postMessage" -> try {
+           val eventInitDict = JSONObject()
+           eventInitDict.put("data", args.getString(0))
+@@ -342,7 +347,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+         "loadUrl" -> {
+           val url = args?.getString(0) ?: throw RuntimeException("Arguments for loading an url are null!")
+           webView.progressChangedFilter.setWaitingForCommandLoadUrl(false)
+-          webView.loadUrl(url)
++          webView.t3GatewayNavigate(url) { webView.loadUrl(url) }
+         }
+         "requestFocus" -> webView.requestFocus()
+         "clearFormData" -> webView.clearFormData()

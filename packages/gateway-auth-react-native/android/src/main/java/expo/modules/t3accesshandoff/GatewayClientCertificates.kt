@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.security.KeyChain
 import android.util.Log
 import android.webkit.ClientCertRequest
@@ -42,7 +43,8 @@ internal class GatewayClientCertificates(private val context: Context) {
   @Volatile private var choice: Choice? = null
   private var webViewHasDecision = false
   private var webViewExpiresAt = Long.MAX_VALUE
-  private val clearExpiredWebViewSelection = Runnable { clearWebViewSelection() }
+  private var webViewClearId = 0L
+  private val clearExpiredWebViewSelection = Runnable { clearWebViewSelection("expiry") }
 
   private val platformClient = OkHttpClient()
   private val trustManager = checkNotNull(platformClient.x509TrustManager)
@@ -65,8 +67,10 @@ internal class GatewayClientCertificates(private val context: Context) {
 
   fun hasBinding(url: String): Boolean {
     val origin = GatewayOrigin.fromUrl(url) ?: return false
-    return bindings.containsKey(origin)
+    return hasBinding(origin)
   }
+
+  fun hasBinding(origin: GatewayOrigin): Boolean = bindings.containsKey(origin)
 
   fun choose(activity: Activity, url: String, replace: Boolean, complete: (Boolean) -> Unit) {
     val origin = GatewayOrigin.fromUrl(url)
@@ -166,14 +170,14 @@ internal class GatewayClientCertificates(private val context: Context) {
     active.filter { GatewayOrigin.fromUrl(it.request().url.toString()) == origin }.forEach { it.cancel() }
     val trackedPools = synchronized(pools) { pools.toList() }
     trackedPools.forEach(ConnectionPool::evictAll)
-    main.post { clearWebViewSelection(force = true, complete = complete) }
+    main.post { clearWebViewSelection("binding-change", force = true, complete = complete) }
   }
 
-  fun clearWebViewSelection() {
-    clearWebViewSelection(force = false) {}
+  fun clearWebViewSelection(reason: String) {
+    clearWebViewSelection(reason, force = false) {}
   }
 
-  private fun clearWebViewSelection(force: Boolean, complete: (Boolean) -> Unit) {
+  private fun clearWebViewSelection(reason: String, force: Boolean, complete: (Boolean) -> Unit) {
     if (!force && !webViewHasDecision) {
       complete(true)
       return
@@ -183,25 +187,35 @@ internal class GatewayClientCertificates(private val context: Context) {
     webViewHasDecision = false
     webViewExpiresAt = Long.MAX_VALUE
     main.removeCallbacks(clearExpiredWebViewSelection)
+    val clearId = ++webViewClearId
+    Log.i("T3GatewayWebView", "clear-start reset=$clearId reason=$reason at=${SystemClock.uptimeMillis()}")
     try {
-      WebView.clearClientCertPreferences { complete(true) }
+      WebView.clearClientCertPreferences {
+        Log.i("T3GatewayWebView", "clear-end reset=$clearId result=ok at=${SystemClock.uptimeMillis()}")
+        complete(true)
+      }
     } catch (_: RuntimeException) {
       webViewHasDecision = true
+      Log.i("T3GatewayWebView", "clear-end reset=$clearId result=error at=${SystemClock.uptimeMillis()}")
       complete(false)
     }
   }
 
-  fun onWebViewRequest(request: ClientCertRequest) {
+  fun onWebViewRequest(request: ClientCertRequest, trace: String, isLive: () -> Boolean) {
+    if (!isLive()) {
+      ignore(request, trace, "view-destroyed")
+      return
+    }
     val origin = GatewayOrigin.fromPeer(request.host, request.port)
     if (origin == null) {
-      ignore(request, null, "invalid-origin")
+      ignore(request, trace, "invalid-origin")
       return
     }
 
     synchronized(bindings) {
       val binding = bindings[origin]
-      if (binding == null) ignore(request, origin, "no-binding")
-      else resolveWebViewRequest(request, origin, binding)
+      if (binding == null) ignore(request, trace, "no-binding")
+      else resolveWebViewRequest(request, origin, binding, trace, isLive)
     }
   }
 
@@ -209,6 +223,8 @@ internal class GatewayClientCertificates(private val context: Context) {
     request: ClientCertRequest,
     origin: GatewayOrigin,
     binding: Binding,
+    trace: String,
+    isLive: () -> Boolean,
   ) {
     executor.execute {
       val identity = loadIdentity(binding)
@@ -216,14 +232,15 @@ internal class GatewayClientCertificates(private val context: Context) {
         synchronized(bindings) {
           val current = bindings[origin]
           when {
-            current == null -> ignore(request, origin, "binding-changed")
+            !isLive() -> ignore(request, trace, "view-destroyed")
+            current == null -> ignore(request, trace, "binding-changed")
             // Re-evaluate the same challenge with the new binding so it cannot cache a
             // negative decision solely because KeyChain was reading the previous alias.
-            current !== binding -> resolveWebViewRequest(request, origin, current)
-            identity == null -> ignore(request, origin, "identity-unavailable")
+            current !== binding -> resolveWebViewRequest(request, origin, current, trace, isLive)
+            identity == null -> ignore(request, trace, "identity-unavailable")
             else -> {
               val reason = identity.rejectionReason(request.keyTypes, request.principals)
-              if (reason == null) proceed(request, identity) else ignore(request, origin, reason)
+              if (reason == null) proceed(request, identity, trace) else ignore(request, trace, reason)
             }
           }
         }
@@ -231,16 +248,16 @@ internal class GatewayClientCertificates(private val context: Context) {
     }
   }
 
-  private fun ignore(request: ClientCertRequest, origin: GatewayOrigin?, reason: String) {
+  private fun ignore(request: ClientCertRequest, trace: String, reason: String) {
     webViewHasDecision = true
-    Log.i("T3GatewayCert", "WebView client certificate ignored for ${origin?.host ?: "<invalid-host>"}:${request.port} ($reason)")
+    Log.i("T3GatewayCert", "ignore $trace reason=$reason at=${SystemClock.uptimeMillis()}")
     request.ignore()
   }
 
-  private fun proceed(request: ClientCertRequest, identity: ClientIdentity) {
+  private fun proceed(request: ClientCertRequest, identity: ClientIdentity, trace: String) {
     webViewHasDecision = true
     request.proceed(identity.key, identity.chain)
-    Log.i("T3GatewayCert", "WebView client certificate proceed for ${request.host}:${request.port}")
+    Log.i("T3GatewayCert", "proceed $trace at=${SystemClock.uptimeMillis()}")
     if (identity.expiresAt < webViewExpiresAt) {
       webViewExpiresAt = identity.expiresAt
       main.removeCallbacks(clearExpiredWebViewSelection)

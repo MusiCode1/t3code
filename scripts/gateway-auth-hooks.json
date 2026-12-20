@@ -7,7 +7,7 @@
       "packages/gateway-auth-react-native/android/src/main/java/expo/modules/t3accesshandoff/GatewayTransportPackage.kt": "After Expo application listeners run, the gateway wraps the final OkHttp factory for React Native fetch and Blob, Expo Fetch, React Native WebSocket, Fresco and Expo Image. It also updates the provider’s cached client. WebSocket redirects remain disabled.",
       "patches/expo-audio@58.0.12.patch": "Expo Audio's HTTP Media3 data source uses the app OkHttp provider. Files and platform URI sources keep their own data sources.",
       "patches/expo-video@58.0.14.patch": "Expo Video's existing OkHttp provider hook covers HTTP Media3 sources, including ranges and adaptive streams.",
-      "patches/react-native-webview@14.0.1.patch": "React Native WebView delegates client certificate challenges to the gateway module while Chromium verifies the server. Chromium caches a successful choice per host and port, so the module clears that cache at expiry, on resume, and on binding changes. In-flight challenges during React Native WebView teardown also reach the gateway handler."
+      "patches/react-native-webview@14.0.1.patch": "React Native WebView delegates source navigation, client installation, teardown and client certificate callbacks to the Android gateway module. The adapter starts bound HTTPS navigations after attachment and the mounting turn, and cancels pending loads before destruction. Chromium verifies the server."
     },
     "uncovered": {
       "apps/mobile-nitro/package.json": "The separate Nitro client uses nitro-networking and does not load Expo modules. The fork Android APK builds apps/mobile.",

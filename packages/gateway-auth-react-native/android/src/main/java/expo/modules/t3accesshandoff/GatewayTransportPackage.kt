@@ -23,7 +23,7 @@ class GatewayTransportPackage : Package {
   override fun createReactActivityLifecycleListeners(context: Context): List<ReactActivityLifecycleListener> =
     listOf(object : ReactActivityLifecycleListener {
       override fun onResume(activity: Activity) {
-        GatewayTransport.certificates?.clearWebViewSelection()
+        GatewayTransport.certificates?.clearWebViewSelection("resume")
       }
     })
 }
@@ -66,7 +66,7 @@ internal object GatewayTransport {
       // OkHttp can copy custom handshake headers onto redirected requests.
       builder.followRedirects(false).followSslRedirects(false)
     }
-    RNCWebViewClient.setClientCertificateHandler(clientCertificates::onWebViewRequest)
+    RNCWebViewClient.setGatewayHooks(GatewayWebViewAdapter(clientCertificates))
     Log.i("T3GatewayTransport", "Gateway client certificates installed in the final OkHttp factory")
   }
 
