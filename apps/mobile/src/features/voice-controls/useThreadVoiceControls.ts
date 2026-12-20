@@ -156,7 +156,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     setPreparing(true);
     setSendFailed(false);
     session.setOwnerFocused(owner, true);
-    try {
+    const captureAndSend = async () => {
       if (read.state.playback?.requested) read.invoke("stopCurrent");
       if (!(await read.suspendForRecording()) || !isCurrent()) return;
       const target = createVoiceInputTarget(
@@ -193,18 +193,21 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       ) {
         setSendFailed(true);
       }
-    } catch {
-      if (isCurrent()) setSendFailed(true);
-    } finally {
-      session.setOwnerFocused(owner, false);
-      if (submission.current === operation) submission.current = null;
-      dispatching.current = false;
-      if (!disposed.current) {
-        setPreparing(false);
-        setSending(false);
-      }
-      if (!operation.signal.aborted) await read.resumeAfterRecording();
-    }
+    };
+    await captureAndSend()
+      .catch(() => {
+        if (isCurrent()) setSendFailed(true);
+      })
+      .finally(async () => {
+        session.setOwnerFocused(owner, false);
+        if (submission.current === operation) submission.current = null;
+        dispatching.current = false;
+        if (!disposed.current) {
+          setPreparing(false);
+          setSending(false);
+        }
+        if (!operation.signal.aborted) await read.resumeAfterRecording();
+      });
   };
 
   const select = (next: VoiceMode) => {
@@ -447,7 +450,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     overlayOpening.current = true;
     setOverlayPending(true);
     setOverlayError(false);
-    try {
+    const openOverlay = async () => {
       const prepared = await prepareAndroidVoiceOverlay();
       if (epoch !== overlayEpoch.current) return;
       if (prepared === "settings") {
@@ -470,14 +473,17 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       if (started && mode === "read" && currentRead && !readAloudEnabled(currentRead.state)) {
         currentRead.invoke("toggle");
       }
-    } catch {
-      if (epoch === overlayEpoch.current) setOverlayError(true);
-    } finally {
-      if (epoch === overlayEpoch.current) {
-        overlayOpening.current = false;
-        setOverlayPending(false);
-      }
-    }
+    };
+    await openOverlay()
+      .catch(() => {
+        if (epoch === overlayEpoch.current) setOverlayError(true);
+      })
+      .finally(() => {
+        if (epoch === overlayEpoch.current) {
+          overlayOpening.current = false;
+          setOverlayPending(false);
+        }
+      });
   };
   const onForeground = useEffectEvent(() => {
     const overlay = androidVoiceOverlay;
