@@ -60,10 +60,14 @@ private class ClientKeyManager(private val identity: ClientIdentity) : X509KeyMa
 internal class ClientIdentity private constructor(
   val key: PrivateKey,
   val chain: Array<X509Certificate>,
-  val issuerFingerprint: String,
+  private val issuerFingerprint: String?,
 ) {
   val expiresAt: Long = chain.minOf { it.notAfter.time }
   private val validFrom: Long = chain.maxOf { it.notBefore.time }
+  private val leafPin = "leaf:" + fingerprint(chain.first())
+  val enrollmentPin: String get() = issuerFingerprint ?: leafPin
+
+  fun matchesPin(pin: String): Boolean = pin == issuerFingerprint || pin == leafPin
 
   fun matches(keyTypes: Array<out String>?, issuers: Array<out Principal>?): Boolean =
     System.currentTimeMillis() in validFrom until expiresAt &&
@@ -73,16 +77,21 @@ internal class ClientIdentity private constructor(
   companion object {
     fun fromChain(key: PrivateKey, chain: Array<X509Certificate>): ClientIdentity? {
       val leaf = chain.firstOrNull() ?: return null
-      val issuer = chain.getOrNull(1) ?: return null
-      if (leaf.basicConstraints >= 0 || issuer.basicConstraints < 0 ||
-        leaf.issuerX500Principal != issuer.subjectX500Principal ||
+      val issuer = chain.getOrNull(1)
+      if (leaf.basicConstraints >= 0 ||
         leaf.publicKey.algorithm != key.algorithm || leaf.keyUsage?.getOrNull(0) == false ||
         leaf.extendedKeyUsage?.none { it == "1.3.6.1.5.5.7.3.2" || it == "2.5.29.37.0" } == true
       ) return null
-      val digest = MessageDigest.getInstance("SHA-256").digest(issuer.encoded)
       chain.forEach(X509Certificate::checkValidity)
-      leaf.verify(issuer.publicKey)
-      return ClientIdentity(key, chain, digest.joinToString("") { "%02x".format(it) })
+      if (issuer != null) {
+        if (issuer.basicConstraints < 0 || leaf.issuerX500Principal != issuer.subjectX500Principal) return null
+        leaf.verify(issuer.publicKey)
+      }
+      // KeyChain may return only the selected leaf. Bind that exact certificate when the issuer is unavailable.
+      return ClientIdentity(key, chain, issuer?.let(::fingerprint))
     }
+
+    private fun fingerprint(certificate: X509Certificate): String =
+      MessageDigest.getInstance("SHA-256").digest(certificate.encoded).joinToString("") { "%02x".format(it) }
   }
 }

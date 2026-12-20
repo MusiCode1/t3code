@@ -48,8 +48,23 @@ export const removeRoute = createRuntimeCommand(connectionAtomRuntime, {
     yield* registry.removeRoute(input.environmentId, input.routeId);
     const after = yield* SubscriptionRef.get(registry.entries);
     yield* Effect.tryPromise({
-      try: () => forgetRemovedGatewayCertificates(before ?? null, [...after.values()]),
+      try: () => forgetRemovedGatewayCertificates(before === undefined ? [] : [before], after.values()),
       catch: (cause) => new GatewayCredentialCleanupError({ cause }),
     });
   }),
+});
+
+export const removeRelayEnvironmentsAndForgetCertificates = Effect.fn(
+  "mobile.gateway.removeRelayEnvironmentsAndForgetCertificates",
+)(function* () {
+  const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+  const before = yield* SubscriptionRef.get(registry.entries);
+  const removal = yield* Effect.exit(registry.removeRelayEnvironments());
+  const after = yield* SubscriptionRef.get(registry.entries);
+  const cleanup = yield* Effect.exit(Effect.tryPromise({
+    try: () => forgetRemovedGatewayCertificates(before.values(), after.values()),
+    catch: (cause) => new GatewayCredentialCleanupError({ cause }),
+  }));
+  yield* removal;
+  yield* cleanup;
 });

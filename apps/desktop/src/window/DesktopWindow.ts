@@ -1,5 +1,4 @@
 import * as Clock from "effect/Clock";
-import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -59,7 +58,7 @@ import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { installRendererEditMenu, type EditMenuEntry } from "./RendererEditMenu.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 // fork(gateway-auth): restrict client certificates to configured gateway origins.
-import { createClientCertificateListener } from "@t3tools/gateway-auth-electron/client-certificate";
+import { desktopClientCertificatePolicy } from "@t3tools/gateway-auth-electron/client-certificate";
 import { accessRequestHeaders } from "@t3tools/gateway-auth-electron/access";
 import { makeGatewayAccessStorage } from "./gatewayAccessStorage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
@@ -429,15 +428,12 @@ export const make = Effect.gen(function* () {
   const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
   const electronApp = yield* ElectronApp.ElectronApp;
   const rendererHistory = yield* DesktopRendererHistory.DesktopRendererHistory;
-  const clientCertIssuers = yield* Config.String("T3CODE_GATEWAY_CLIENT_CERT_ISSUERS").pipe(
-    Effect.orElseSucceed(() => undefined),
-  );
+  const certificatePolicy = desktopClientCertificatePolicy();
   const clock = yield* Clock.Clock;
   let remoteRequestHeaderOwner: Electron.BrowserWindow | null = null;
   yield* electronApp.on(
     "select-client-certificate",
-    createClientCertificateListener(
-      clientCertIssuers,
+    certificatePolicy.listener(
       () => clock.currentTimeMillisUnsafe(),
       (contents) =>
         remoteRequestHeaderOwner?.isDestroyed() === false &&
@@ -1234,10 +1230,16 @@ export const make = Effect.gen(function* () {
     yield* electronWindow.setMain(window);
     yield* prepareGatewayAccessStorage;
     remoteRequestHeaderOwner = window;
+    const desktopOrigin = getDesktopOrigin(environment.isDevelopment);
+    const detachCertificateWarmup = certificatePolicy.installWebSocketWarmup(
+      window.webContents.session,
+      window.webContents,
+      desktopOrigin,
+    );
     const detachRemoteRequestHeaders = installMainWindowRemoteRequestHeaderPolicy(
       window.webContents.session,
       {
-        desktopOrigin: getDesktopOrigin(environment.isDevelopment),
+        desktopOrigin,
         mainWebContentsId: window.webContents.id,
         clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
         devServerOrigin: Option.getOrUndefined(
@@ -1266,6 +1268,7 @@ export const make = Effect.gen(function* () {
       clearBoundsPersist();
       if (remoteRequestHeaderOwner === window) {
         remoteRequestHeaderOwner = null;
+        detachCertificateWarmup();
         detachRemoteRequestHeaders();
       }
       void runPromise(electronWindow.clearMain(Option.some(window)));

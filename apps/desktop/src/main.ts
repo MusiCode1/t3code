@@ -18,6 +18,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
 import * as Electron from "electron";
+// fork(gateway-auth): Set the client-certificate transport policy before Electron is ready.
+import { configureDesktopClientCertificates } from "@t3tools/gateway-auth-electron/client-certificate";
 
 import * as NetService from "@t3tools/shared/Net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -93,6 +95,11 @@ if (process.argv.includes("--version")) {
   }
   Electron.app.exit(0);
 }
+
+configureDesktopClientCertificates(
+  Electron.app.commandLine,
+  process.env.T3CODE_GATEWAY_CLIENT_CERT_ISSUERS,
+);
 
 const layerDesktopEnvironment = Layer.unwrap(
   Effect.gen(function* () {

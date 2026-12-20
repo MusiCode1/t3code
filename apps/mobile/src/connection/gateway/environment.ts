@@ -31,15 +31,18 @@ function gatewayOrigins(entry: ConnectionCatalogEntry) {
 }
 
 export async function forgetRemovedGatewayCertificates(
-  entry: ConnectionCatalogEntry | null,
-  remaining: ReadonlyArray<ConnectionCatalogEntry>,
+  before: Iterable<ConnectionCatalogEntry>,
+  remaining: Iterable<ConnectionCatalogEntry>,
 ) {
-  if (entry === null) return;
-  const stillUsed = new Set(remaining.flatMap((candidate) => [...gatewayOrigins(candidate)]));
+  const removed = new Set<string>();
+  for (const entry of before) {
+    for (const origin of gatewayOrigins(entry)) removed.add(origin);
+  }
+  for (const entry of remaining) {
+    for (const origin of gatewayOrigins(entry)) removed.delete(origin);
+  }
   await Promise.all(
-    [...gatewayOrigins(entry)]
-      .filter((origin) => !stillUsed.has(origin))
-      .map((origin) => forgetClientCertificate(origin)),
+    [...removed].map((origin) => forgetClientCertificate(origin)),
   );
 }
 
@@ -95,7 +98,7 @@ export async function forgetEnvironmentGateways(
 ) {
   if (entry) {
     await Promise.all([
-      forgetRemovedGatewayCertificates(entry, remaining),
+      forgetRemovedGatewayCertificates([entry], remaining),
       ...[...gatewayOrigins(entry)].map(gatewayAuth.forget),
     ]);
   }

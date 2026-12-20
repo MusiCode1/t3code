@@ -182,10 +182,10 @@ describe("gateway access across saved routes", () => {
 
   it("keeps the certificate while another saved route uses its origin", async () => {
     fixture.forgetCertificate.mockClear();
-    await forgetRemovedGatewayCertificates(originalEntry, [entryWithTailnetRoute()]);
+    await forgetRemovedGatewayCertificates([originalEntry], [entryWithTailnetRoute()]);
     expect(fixture.forgetCertificate).not.toHaveBeenCalled();
 
-    await forgetRemovedGatewayCertificates(originalEntry, []);
+    await forgetRemovedGatewayCertificates([originalEntry], []);
     expect(fixture.forgetCertificate).toHaveBeenCalledExactlyOnceWith(gatewayUrl);
   });
 
@@ -212,7 +212,7 @@ describe("gateway access across saved routes", () => {
       },
     ]);
 
-    await forgetRemovedGatewayCertificates(before, []);
+    await forgetRemovedGatewayCertificates([before, originalEntry], []);
 
     expect(fixture.forgetCertificate.mock.calls.flat()).toEqual([gatewayUrl, `${gatewayUrl}:8443`]);
   });

@@ -6,6 +6,8 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { msg, plural, part } from "gt-react-native";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
+// fork(gateway-auth): Clean up certificates for routes removed at T3 Connect sign-out.
+import { removeRelayEnvironmentsAndForgetCertificates } from "../../connection/gateway/routeRemoval";
 import { markedTextEnglish, type MarkedText } from "@t3tools/client-runtime/errors";
 import { archiveCloudComposerDrafts } from "../../state/use-composer-drafts";
 
@@ -57,6 +59,6 @@ export const removeCloudEnvironments = createRuntimeCommand(connectionAtomRuntim
           cause,
         }),
     });
-    yield* registry.removeRelayEnvironments();
+    yield* removeRelayEnvironmentsAndForgetCertificates();
   }),
 });

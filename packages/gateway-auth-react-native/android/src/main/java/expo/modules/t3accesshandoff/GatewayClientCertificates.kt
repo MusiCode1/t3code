@@ -23,7 +23,7 @@ import org.json.JSONException
 
 internal class GatewayClientCertificates(private val context: Context) {
   private val preferences = context.getSharedPreferences("t3.gateway-client-certificates", Context.MODE_PRIVATE)
-  private class Binding(val alias: String, val issuerFingerprint: String)
+  private class Binding(val alias: String, val pin: String)
   private val bindings = ConcurrentHashMap<GatewayOrigin, Binding>().apply {
     for ((url, value) in preferences.all) {
       val origin = GatewayOrigin.fromUrl(url)?.takeIf { it.url == url } ?: continue
@@ -97,9 +97,9 @@ internal class GatewayClientCertificates(private val context: Context) {
                     } else {
                       choice = null
                       if (alias != null && selected != null) {
-                        val binding = Binding(alias, selected.issuerFingerprint)
+                        val binding = Binding(alias, selected.enrollmentPin)
                         bindings[origin] = binding
-                        val encoded = JSONArray().put(binding.alias).put(binding.issuerFingerprint).toString()
+                        val encoded = JSONArray().put(binding.alias).put(binding.pin).toString()
                         preferences.edit().putString(origin.url, encoded).apply()
                         refreshConnections(origin) { complete(true) }
                       } else {
@@ -194,7 +194,7 @@ internal class GatewayClientCertificates(private val context: Context) {
   }
 
   private fun loadIdentity(binding: Binding): ClientIdentity? =
-    loadIdentity(binding.alias)?.takeIf { it.issuerFingerprint == binding.issuerFingerprint }
+    loadIdentity(binding.alias)?.takeIf { it.matchesPin(binding.pin) }
 
   private fun loadIdentity(alias: String): ClientIdentity? {
     return try {
@@ -213,9 +213,9 @@ internal class GatewayClientCertificates(private val context: Context) {
     return try {
       val fields = JSONArray(value)
       val alias = fields.opt(0) as? String ?: return null
-      val fingerprint = fields.opt(1) as? String ?: return null
-      if (alias.isBlank() || !fingerprint.matches(Regex("[0-9a-f]{64}"))) return null
-      Binding(alias, fingerprint)
+      val pin = fields.opt(1) as? String ?: return null
+      if (alias.isBlank() || !pin.matches(Regex("(leaf:)?[0-9a-f]{64}"))) return null
+      Binding(alias, pin)
     } catch (_: JSONException) {
       null
     }
