@@ -1,5 +1,5 @@
 import { useClientCertificateControls } from "@t3tools/gateway-auth-react-native/client-certificate-controls";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -12,7 +12,7 @@ export function GatewayClientCertificateActions(props: {
   readonly disabled?: boolean;
   readonly onChange?: () => void;
 }) {
-  if (Platform.OS !== "android" || props.origin === null) return null;
+  if (props.origin === null) return null;
   return <CertificateActions key={props.origin} {...props} origin={props.origin} />;
 }
 

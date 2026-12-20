@@ -14,6 +14,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const fixture = vi.hoisted(() => ({
+  forgetCertificate: vi.fn(async (_origin: string) => {}),
   grants: new Map<string, number>(),
   signIn: vi.fn(),
   fetch: vi.fn(),
@@ -45,7 +46,7 @@ vi.mock("../lib/gateway", async () => {
   );
   return {
     gatewayAuth,
-    forgetGatewayAuthorization: gatewayAuth.forget,
+    forgetClientCertificate: fixture.forgetCertificate,
     hasClientCertificateBinding: () => false,
     probeGatewayTransport: gatewayAuth.probe,
   };
@@ -53,6 +54,7 @@ vi.mock("../lib/gateway", async () => {
 
 import {
   forgetEnvironmentGateways,
+  forgetUnusedGatewayCertificate,
   preparedGatewayUrl,
   reconnectEnvironmentGateway,
 } from "./gateway/environment";
@@ -174,8 +176,17 @@ describe("gateway access across saved routes", () => {
   });
 
   it("removes the expired grant on the alternate public route", async () => {
-    await forgetEnvironmentGateways(entryWithTailnetRoute());
+    await forgetEnvironmentGateways(entryWithTailnetRoute(), []);
     expect(fixture.grants.has(gatewayUrl)).toBe(false);
+  });
+
+  it("keeps the certificate while another saved route uses its origin", async () => {
+    fixture.forgetCertificate.mockClear();
+    await forgetUnusedGatewayCertificate(gatewayUrl, [entryWithTailnetRoute()]);
+    expect(fixture.forgetCertificate).not.toHaveBeenCalled();
+
+    await forgetUnusedGatewayCertificate(gatewayUrl, []);
+    expect(fixture.forgetCertificate).toHaveBeenCalledExactlyOnceWith(gatewayUrl);
   });
 
   it("keeps the gateway URL visible while a working direct connection needs no sign-in", async () => {

@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import javax.net.ssl.HostnameVerifier
 import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -33,6 +34,7 @@ internal class GatewayClientCertificates(private val context: Context) {
   private val executor = Executors.newSingleThreadExecutor()
   private val main = Handler(Looper.getMainLooper())
   private val pools = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<ConnectionPool, Boolean>()))
+  private val dispatchers = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Dispatcher, Boolean>()))
   private class Choice(val origin: GatewayOrigin)
   private var choice: Choice? = null
   private var webViewExpiresAt = Long.MAX_VALUE
@@ -52,8 +54,9 @@ internal class GatewayClientCertificates(private val context: Context) {
     builder.sslSocketFactory(socketFactory, trustManager).hostnameVerifier(hostnameVerifier)
   }
 
-  fun track(pool: ConnectionPool) {
-    pools.add(pool)
+  fun track(client: OkHttpClient) {
+    pools.add(client.connectionPool)
+    dispatchers.add(client.dispatcher)
   }
 
   fun hasBinding(url: String): Boolean {
@@ -98,7 +101,7 @@ internal class GatewayClientCertificates(private val context: Context) {
                         bindings[origin] = binding
                         val encoded = JSONArray().put(binding.alias).put(binding.issuerFingerprint).toString()
                         preferences.edit().putString(origin.url, encoded).apply()
-                        refreshConnections { complete(true) }
+                        refreshConnections(origin) { complete(true) }
                       } else {
                         complete(false)
                       }
@@ -129,13 +132,16 @@ internal class GatewayClientCertificates(private val context: Context) {
     if (choice?.origin == origin) choice = null
     if (bindings.remove(origin) != null) {
       preferences.edit().remove(origin.url).apply()
-      refreshConnections(complete)
+      refreshConnections(origin, complete)
     } else {
       complete()
     }
   }
 
-  private fun refreshConnections(complete: () -> Unit) {
+  private fun refreshConnections(origin: GatewayOrigin, complete: () -> Unit) {
+    // A healthy socket can keep using its original TLS identity until its call ends.
+    val active = synchronized(dispatchers) { dispatchers.flatMap { it.runningCalls() } }
+    active.filter { GatewayOrigin.fromUrl(it.request().url.toString()) == origin }.forEach { it.cancel() }
     synchronized(pools) { pools.forEach(ConnectionPool::evictAll) }
     clearWebViewSelection(complete)
   }

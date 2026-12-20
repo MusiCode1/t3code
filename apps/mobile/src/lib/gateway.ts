@@ -34,13 +34,9 @@ export function probeGatewayTransport(url: string) {
   });
 }
 
-export { hasClientCertificateBinding };
+export { forgetClientCertificate, hasClientCertificateBinding };
 
 export const probeGatewayForPairing = probeGatewayTransport;
-
-export async function forgetGatewayAuthorization(url: string) {
-  await Promise.all([gatewayAuth.forget(url), forgetClientCertificate(url)]);
-}
 
 export async function downloadEnvironmentFile(url: string, file: ExpoFile, signal: AbortSignal) {
   if (

@@ -65,7 +65,7 @@ vi.mock("@effect/atom-react", () => ({ useAtomValue: () => null }));
 vi.mock("@clerk/expo", () => ({ useAuth: () => ({ isLoaded: false, isSignedIn: false }) }));
 vi.mock("expo", () => ({
   requireOptionalNativeModule: () => ({
-    supportsClientCertificateEnrollment: () => true,
+    supportsClientCertificateEnrollment: () => harness.android,
     hasClientCertificateBinding: (origin: string) => harness.certificates.has(origin),
     chooseClientCertificate: harness.chooseCertificate,
     forgetClientCertificate: harness.forgetCertificate,

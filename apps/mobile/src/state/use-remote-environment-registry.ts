@@ -1,9 +1,5 @@
 import { approveGatewayCode } from "../connection/gateway/approveCode";
-import {
-  forgetEnvironmentGateways,
-  preparedGatewayUrl,
-  reconnectEnvironmentGateway,
-} from "../connection/gateway/environment";
+import { preparedGatewayUrl, reconnectEnvironmentGateway } from "../connection/gateway/environment";
 import { buildPairingUrl } from "../features/connection/pairing";
 import * as Dialog from "../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -240,17 +236,9 @@ export function useRemoteConnections() {
       text: m(msg("Remove")),
       style: "destructive",
       onPress: () => {
-        const entry = appAtomRegistry.get(
-          environmentPresentations.presentationAtom(environmentId),
-        )?.entry;
-        void controller
-          .removeEnvironment(environmentId)
-          .then(async (result) => {
-            if (AsyncResult.isSuccess(result)) await forgetEnvironmentGateways(entry ?? null);
-          })
-          .catch(() => {
-            Dialog.alert(m(msg("Could not remove the environment.")));
-          });
+        void controller.removeEnvironment(environmentId).catch(() => {
+          Dialog.alert(m(msg("Could not remove the environment.")));
+        });
       },
     } as const;
     if (environment.isRelayManaged) {

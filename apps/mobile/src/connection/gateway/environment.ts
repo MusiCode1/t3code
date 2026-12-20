@@ -2,12 +2,13 @@ import {
   connectionRoutes,
   routeHttpBaseUrl,
   type ConnectionCatalogEntry,
+  type ConnectionRoute,
   type PreparedConnection,
 } from "@t3tools/client-runtime/connection";
 import type * as Option from "effect/Option";
 
 import { secureOrigin, type GatewayAuth } from "./GatewayAuth";
-import { forgetGatewayAuthorization, gatewayAuth, probeGatewayTransport } from "../../lib/gateway";
+import { forgetClientCertificate, gatewayAuth, probeGatewayTransport } from "../../lib/gateway";
 
 interface EnvironmentGatewayContext {
   readonly entry: ConnectionCatalogEntry | null;
@@ -15,27 +16,29 @@ interface EnvironmentGatewayContext {
   readonly connectedUrl: string | null;
 }
 
+export function gatewayRouteOrigin(route: ConnectionRoute) {
+  const url = routeHttpBaseUrl(route);
+  return url === null ? null : secureOrigin(url);
+}
+
 function gatewayOrigins(entry: ConnectionCatalogEntry) {
   const origins = new Set<string>();
   for (const route of connectionRoutes(entry)) {
-    const url = routeHttpBaseUrl(route);
-    const origin = url && secureOrigin(url);
-    if (origin) origins.add(origin);
+    const origin = gatewayRouteOrigin(route);
+    if (origin !== null) origins.add(origin);
   }
   return origins;
 }
 
-export function savedCertificateOrigin(
-  entry: ConnectionCatalogEntry | null,
-  ...preferredUrls: readonly (string | null)[]
-): string | null {
-  if (!entry) return null;
-  const origins = gatewayOrigins(entry);
-  for (const url of preferredUrls) {
-    const origin = url && secureOrigin(url);
-    if (origin && origins.has(origin)) return origin;
+export async function forgetUnusedGatewayCertificate(
+  origin: string | null,
+  remaining: Iterable<ConnectionCatalogEntry>,
+) {
+  if (origin === null) return;
+  for (const entry of remaining) {
+    if (gatewayOrigins(entry).has(origin)) return;
   }
-  return origins.size === 1 ? (origins.values().next().value ?? null) : null;
+  await forgetClientCertificate(origin);
 }
 
 export function preparedGatewayUrl(prepared: Option.Option<PreparedConnection>) {
@@ -84,8 +87,16 @@ export async function reconnectEnvironmentGateway<A>(
   return true;
 }
 
-export async function forgetEnvironmentGateways(entry: ConnectionCatalogEntry | null) {
+export async function forgetEnvironmentGateways(
+  entry: ConnectionCatalogEntry | null,
+  remaining: ReadonlyArray<ConnectionCatalogEntry>,
+) {
   if (entry) {
-    await Promise.all([...gatewayOrigins(entry)].map(forgetGatewayAuthorization));
+    await Promise.all(
+      [...gatewayOrigins(entry)].flatMap((origin) => [
+        gatewayAuth.forget(origin),
+        forgetUnusedGatewayCertificate(origin, remaining),
+      ]),
+    );
   }
 }

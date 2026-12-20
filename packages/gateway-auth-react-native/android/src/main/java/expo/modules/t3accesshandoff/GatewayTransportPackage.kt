@@ -59,7 +59,7 @@ internal object GatewayTransport {
           }
         }
       clientCertificates.configure(builder)
-      builder.build().also { clientCertificates.track(it.connectionPool) }
+      builder.build().also(clientCertificates::track)
     }
     WebSocketModule.setCustomClientBuilder { builder ->
       // OkHttp can copy custom handshake headers onto redirected requests.

@@ -30,7 +30,7 @@ import {
 } from "@t3tools/shared/authScopeOptions";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 
@@ -39,12 +39,15 @@ import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { environmentCatalog } from "../../connection/catalog";
+// fork(gateway-auth): Manage certificates for each saved HTTPS origin.
+import { gatewayRouteOrigin } from "../../connection/gateway/environment";
 import { pairRouteDirectly } from "../../connection/onboarding";
 import { cn } from "../../lib/cn";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentSession } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { connectionTone } from "../connection/connectionTone";
+import { GatewayClientCertificateActions } from "../connection/GatewayClientCertificateActions";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsSection } from "./components/SettingsSection";
 
@@ -81,6 +84,7 @@ export function EnvironmentRoutesSection({
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const reorder = useAtomCommand(environmentCatalog.reorderRoutes, "route reorder");
   const removeRoute = useAtomCommand(environmentCatalog.removeRoute, "route removal");
+  const retryNow = useAtomCommand(environmentCatalog.retryNow, "environment retry");
   const pairDirectly = useAtomCommand(pairRouteDirectly, "direct pairing");
   const [pairingRouteId, setPairingRouteId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -163,6 +167,7 @@ export function EnvironmentRoutesSection({
 
   const dragFrom = drag === null ? -1 : order.indexOf(drag.id);
   const dragTo = drag === null ? -1 : dropIndex(dragFrom, drag.translation);
+  const shownCertificateOrigins = new Set<string>();
 
   return (
     <SettingsSection
@@ -222,6 +227,9 @@ export function EnvironmentRoutesSection({
       ) : null}
       {routes.map((route, index) => {
         const id = connectionRouteId(route.target);
+        const origin = gatewayRouteOrigin(route);
+        const showCertificate = !editing && origin !== null && !shownCertificateOrigins.has(origin);
+        if (showCertificate) shownCertificateOrigins.add(origin);
         const lifted = drag === null ? 0 : (heights.get(drag.id) ?? 0);
         const shift =
           dragFrom === -1 || index === dragFrom
@@ -232,37 +240,47 @@ export function EnvironmentRoutesSection({
                 ? lifted
                 : 0;
         return (
-          <RouteRow
-            key={`${id}:${drops}`}
-            route={route}
-            position={index + 1}
-            count={routes.length}
-            inUse={id === activeRouteId}
-            refused={refusedRouteIds.includes(id)}
-            editing={editing}
-            offset={index === dragFrom ? (drag?.translation ?? 0) : shift}
-            lifted={index === dragFrom}
-            onHeight={(height) =>
-              setHeights((current) =>
-                current.get(id) === height ? current : new Map(current).set(id, height),
-              )
-            }
-            onDragStart={() => setDrag({ id, translation: 0 })}
-            onDragMove={(translation) => setDrag({ id, translation })}
-            onDragEnd={(translation, cancelled) => {
-              setDrag(null);
-              setDrops((count) => count + 1);
-              if (!cancelled) move(index, dropIndex(index, translation));
-            }}
-            onStep={(direction) => move(index, direction === "up" ? index - 1 : index + 1)}
-            onRemove={canRemoveRoute(routes, route) ? () => confirmRemove(route) : undefined}
-            pairingRouteId={pairingRouteId}
-            onPairDirectly={
-              canMintDirectPairing && isRelayLearnedRoute(route)
-                ? () => void pairRouteAndReport(id)
-                : undefined
-            }
-          />
+          <Fragment key={`${id}:${drops}`}>
+            <RouteRow
+              route={route}
+              position={index + 1}
+              count={routes.length}
+              inUse={id === activeRouteId}
+              refused={refusedRouteIds.includes(id)}
+              editing={editing}
+              offset={index === dragFrom ? (drag?.translation ?? 0) : shift}
+              lifted={index === dragFrom}
+              onHeight={(height) =>
+                setHeights((current) =>
+                  current.get(id) === height ? current : new Map(current).set(id, height),
+                )
+              }
+              onDragStart={() => setDrag({ id, translation: 0 })}
+              onDragMove={(translation) => setDrag({ id, translation })}
+              onDragEnd={(translation, cancelled) => {
+                setDrag(null);
+                setDrops((count) => count + 1);
+                if (!cancelled) move(index, dropIndex(index, translation));
+              }}
+              onStep={(direction) => move(index, direction === "up" ? index - 1 : index + 1)}
+              onRemove={canRemoveRoute(routes, route) ? () => confirmRemove(route) : undefined}
+              pairingRouteId={pairingRouteId}
+              onPairDirectly={
+                canMintDirectPairing && isRelayLearnedRoute(route)
+                  ? () => void pairRouteAndReport(id)
+                  : undefined
+              }
+            />
+            {showCertificate ? (
+              <GatewayClientCertificateActions
+                origin={origin}
+                className="px-4 pb-3"
+                onChange={() => {
+                  if (!connected) void retryNow(environmentId);
+                }}
+              />
+            ) : null}
+          </Fragment>
         );
       })}
       <SettingsActionRow icon="plus" label={gt`Add route`} onPress={onAddRoute} />
