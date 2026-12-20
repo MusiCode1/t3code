@@ -1,3 +1,4 @@
+// fork(gateway-auth): Read the confirmation message from the gateway catalog.
 import { confirmGatewayCode } from "@t3tools/gateway-auth-react-native/messages";
 import { getMessages, msg } from "gt-react-native";
 

@@ -3,6 +3,7 @@ import { useAuth } from "@clerk/expo";
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+// fork(gateway-auth): Resolve the gateway sign-in hint using the interface locale.
 import { gatewaySignInRequired } from "@t3tools/gateway-auth-react-native/messages";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { CameraView, useCameraPermissions } from "expo-camera";

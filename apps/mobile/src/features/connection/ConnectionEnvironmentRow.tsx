@@ -103,6 +103,7 @@ export function ConnectionEnvironmentRow(props: {
     enabled && (hasConnectionFailure || props.environment.connectionState === "error"),
   );
   const needsAccessReconnect = enabled && gateway?.required === true;
+  // fork(gateway-auth): Manage the client certificate for the saved route.
   const retryEnvironment = useRetryEnvironment();
   const certificateOrigin = savedCertificateOrigin(
     presentation?.entry ?? null,
