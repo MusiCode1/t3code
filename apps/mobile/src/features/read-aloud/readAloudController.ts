@@ -402,6 +402,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
             seenItems.add(key);
             let item = items.get(key);
             if (item === undefined) {
+              if (fact.continuationOnly) continue;
               const rejectionReason = !firstSeen
                 ? "first-seen"
                 : !local

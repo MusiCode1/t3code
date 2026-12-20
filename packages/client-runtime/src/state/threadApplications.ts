@@ -23,6 +23,8 @@ export type ThreadApplicationFact =
       readonly row: OrchestrationV2ProjectedTurnItem;
       /** Null for an omitted body or a non-assistant item. */
       readonly text: string | null;
+      /** A compact delta can update an existing item but cannot establish its admission. */
+      readonly continuationOnly?: true;
     };
 
 export type ThreadApplication = {

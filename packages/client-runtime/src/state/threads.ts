@@ -5,6 +5,8 @@ import {
   turnItemApplicationFact,
   type ThreadApplicationFact,
 } from "./threadApplications.ts";
+// fork(read-aloud-latency) import-text-delta-application-facts
+import { textDeltaApplicationFacts } from "./threadTextDeltaApplications.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import {
@@ -811,6 +813,11 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
             current = next;
             committedSequence = item.sequence;
             applied = true;
+            // fork(read-aloud-latency) observe-applied-text-deltas
+            if (observed && Option.isSome(current.data)) {
+              const facts = textDeltaApplicationFacts(item, current.data.value);
+              if (facts.length > 0) appliedFacts.push({ sequence: item.sequence, facts });
+            }
             continue;
           }
           const [step, next] = applyEvent(current, item);

@@ -4,6 +4,8 @@ import {
   CloudTtsUnavailableError,
   CommandId,
   EnvironmentId,
+  EventId,
+  ORCHESTRATION_V2_WS_METHODS,
   MessageId,
   ProviderInstanceId,
   ProviderDriverKind,
@@ -12,11 +14,38 @@ import {
   TurnItemId,
   type CloudTtsConfiguration,
   type OrchestrationV2Run,
+  type OrchestrationV2ThreadProjection,
+  type OrchestrationV2ThreadStreamItem,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import type { ThreadApplicationFact } from "@t3tools/client-runtime/state/threads";
+import {
+  makeEnvironmentThreadState,
+  onThreadApplication,
+  ThreadSnapshotLoader,
+  type ThreadApplicationFact,
+} from "@t3tools/client-runtime/state/threads";
+import {
+  AVAILABLE_CONNECTION_STATE,
+  PrimaryConnectionTarget,
+  type PreparedConnection,
+  type SupervisorConnectionState,
+} from "../../../../../packages/client-runtime/src/connection/model";
+import { EnvironmentSupervisor } from "../../../../../packages/client-runtime/src/connection/supervisor";
+import { EnvironmentCacheStore } from "../../../../../packages/client-runtime/src/platform/persistence";
+import type { WsRpcProtocolClient } from "../../../../../packages/client-runtime/src/rpc/protocol";
+import type { RpcSession } from "../../../../../packages/client-runtime/src/rpc/session";
+import {
+  v2Projection,
+  v2ThreadId,
+} from "../../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures";
 import * as DateTime from "effect/DateTime";
-import { beforeEach, afterEach, describe, expect, it, vi } from "vite-plus/test";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import { describe, expect, it } from "@effect/vitest";
+import { beforeEach, afterEach, vi } from "vite-plus/test";
 import { makeThreadApplicationPublisher } from "../../../../../packages/client-runtime/src/state/threadApplications";
 import { createReadAloudSession } from "./readAloudSession";
 import type { ReadAloudDiagnostic } from "./readAloudDiagnostic";
@@ -91,7 +120,7 @@ function item(thread: ScopedThreadRef, options: ItemOptions = {}): ThreadApplica
         status: options.streaming === true ? "running" : "completed",
         title: null,
         startedAt: now,
-        completedAt: now,
+        completedAt: options.streaming ? null : now,
         updatedAt: now,
         messageId: MessageId.make("answer"),
         text,
@@ -126,17 +155,19 @@ function fixture(
     diagnostic?: ReadAloudDiagnostic;
     streamingSynthesis?: boolean;
     environment?: string;
+    clientThread?: ScopedThreadRef;
   } = {},
 ) {
-  const thread = ref(options.environment);
-  const publisher = makeThreadApplicationPublisher(thread, 0);
-  publisher.progress(0, true, true);
+  const thread = options.clientThread ?? ref(options.environment);
+  const publisher = options.clientThread ? undefined : makeThreadApplicationPublisher(thread, 0);
+  publisher?.progress(0, true, true);
   const marker = deferred<{ ref: ScopedThreadRef; snapshotSequence: number }>();
   const configuration = deferred<CloudTtsConfiguration>();
   const activation = deferred<boolean>();
   const synth = deferred<Uint8Array>();
   const tail = deferred<void>();
   const events: string[] = [];
+  const streamTexts: string[] = [];
   const checks = { access: 0, owns: 0, configurationIdentity: 0 };
   const signals: AbortSignal[] = [];
   const listeners = new Set<() => void>();
@@ -258,7 +289,7 @@ function fixture(
       ? {
           stream: async (
             selected: CloudTtsConfiguration,
-            _text: string,
+            text: string,
             signal: AbortSignal,
             allowed: () => boolean,
             append: (bytes: Uint8Array) => Promise<void>,
@@ -267,6 +298,7 @@ function fixture(
             expect(selected.voiceId).toBe("test");
             expect(allowed()).toBe(true);
             events.push("stream-post");
+            streamTexts.push(text);
             await append(mp3.slice(0, 417));
             await tail.promise;
             if (allowed()) await append(mp3.slice(417));
@@ -307,6 +339,7 @@ function fixture(
     watchers: () => listeners.size,
     thread,
     events,
+    streamTexts,
     marker,
     signals,
     configuration,
@@ -334,27 +367,273 @@ function fixture(
       return access;
     },
     apply(source: "live" | "http-snapshot", sequence: number, facts: ThreadApplicationFact[]) {
-      publisher.applied(source, sequence, facts);
-      publisher.progress(sequence, true, true);
+      publisher?.applied(source, sequence, facts);
+      publisher?.progress(sequence, true, true);
     },
     async begin() {
       session.toggle();
       await flush();
       marker.resolve({ ref: thread, snapshotSequence: 10 });
       await flush();
-      publisher.progress(10, true, true);
+      publisher?.progress(10, true, true);
     },
     close() {
       session.dispose();
-      publisher.close();
+      publisher?.close();
     },
   };
 }
+
+const clientThreadStream = Effect.fnUntraced(function* (
+  thread: ScopedThreadRef,
+  cached: OrchestrationV2ThreadProjection,
+) {
+  const inputs = yield* Queue.unbounded<OrchestrationV2ThreadStreamItem>();
+  const target = new PrimaryConnectionTarget({
+    environmentId: thread.environmentId,
+    label: "Test environment",
+    httpBaseUrl: "https://environment.example.test",
+    wsBaseUrl: "wss://environment.example.test",
+  });
+  const requestedSnapshot = deferred<void>();
+  const client = {
+    [ORCHESTRATION_V2_WS_METHODS.subscribeThread]: (input: { afterSequence?: number }) => {
+      if (input.afterSequence === undefined) requestedSnapshot.resolve(undefined);
+      return Stream.fromQueue(inputs);
+    },
+  } as unknown as WsRpcProtocolClient;
+  const session = {
+    client,
+    initialConfig: Effect.succeed({} as never),
+    subscribeServerConfig: () => Stream.empty,
+    ready: Effect.void,
+    probe: Effect.void,
+    inboundFrames: Effect.succeed(0),
+    awaitingReply: Effect.succeed(false),
+    closed: Effect.never,
+  } satisfies RpcSession;
+  const supervisor = EnvironmentSupervisor.of({
+    target,
+    state: yield* SubscriptionRef.make<SupervisorConnectionState>({
+      ...AVAILABLE_CONNECTION_STATE,
+      desired: true,
+      network: "online",
+      phase: "connected",
+    }),
+    session: yield* SubscriptionRef.make<Option.Option<RpcSession>>(Option.some(session)),
+    prepared: yield* SubscriptionRef.make<Option.Option<PreparedConnection>>(Option.none()),
+    connect: Effect.void,
+    disconnect: Effect.void,
+    retryNow: Effect.void,
+  });
+  const cache = EnvironmentCacheStore.of({
+    loadShell: () => Effect.succeedNone,
+    saveShell: () => Effect.void,
+    loadThread: () => Effect.succeedSome({ snapshotSequence: 10, projection: cached }),
+    saveThread: () => Effect.void,
+    removeThread: () => Effect.void,
+    loadServerConfig: () => Effect.succeedNone,
+    saveServerConfig: () => Effect.void,
+    loadVcsRefs: () => Effect.succeedNone,
+    saveVcsRefs: () => Effect.void,
+    removeVcsRefs: () => Effect.void,
+    clearVcsRefs: () => Effect.void,
+    clear: () => Effect.void,
+  });
+  const state = yield* makeEnvironmentThreadState(thread.threadId).pipe(
+    Effect.provideService(EnvironmentSupervisor, supervisor),
+    Effect.provideService(EnvironmentCacheStore, cache),
+    Effect.provideService(ThreadSnapshotLoader, {
+      load: () => Effect.die("Unexpected HTTP snapshot load"),
+    }),
+  );
+  return {
+    projection: () => Option.getOrThrow(SubscriptionRef.getUnsafe(state).data),
+    async mismatch(delta: OrchestrationV2ThreadStreamItem) {
+      Queue.offerUnsafe(inputs, delta);
+      await requestedSnapshot.promise;
+    },
+    async send(cursor: number, ...events: OrchestrationV2ThreadStreamItem[]) {
+      const applied = deferred<void>();
+      const stop = onThreadApplication(thread, (application) => {
+        if (
+          application.kind === "progress" &&
+          application.synchronized &&
+          application.cursor === cursor
+        )
+          applied.resolve(undefined);
+      });
+      try {
+        Queue.offerAllUnsafe(inputs, events);
+        await applied.promise;
+        await flush();
+      } finally {
+        stop();
+      }
+    },
+  };
+});
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("read-aloud session causal path", () => {
+  it.effect.each([
+    "mirrored",
+    "direct",
+    "stopped",
+    "codex-unknown-phase",
+    "repaired",
+    "rewritten",
+    "cached-only",
+  ] as const)("delivers compact thread updates to Android synthesis in order (%s)", (route) =>
+    Effect.gen(function* () {
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      const thread = { ...ref("compact-stream"), threadId: v2ThreadId };
+      const h = yield* Effect.acquireRelease(
+        Effect.sync(() => fixture({ clientThread: thread, streamingSynthesis: true })),
+        (h) => Effect.sync(() => h.close()),
+      );
+      const phrase = "Here are several useful words for the first phrase,";
+      const head = route === "direct" ? "Here" : phrase + " ";
+      const follow = (route === "direct" ? phrase.slice(head.length) + " " : "") + "and the rest";
+      const tail = " follows in order.";
+      const reply = item(thread, {
+        text: head,
+        streaming: true,
+        phase: route === "codex-unknown-phase" ? undefined : "final_answer",
+      });
+      if (reply.type !== "turn-item.updated" || reply.row.item.type !== "assistant_message")
+        throw new Error("Expected an assistant message");
+      const assistant = reply.row.item;
+      const event = (
+        sequence: number,
+        event: Extract<OrchestrationV2ThreadStreamItem, { kind: "event" }>["event"],
+      ) => ({ kind: "event", sequence, event }) as const;
+      const envelope = {
+        id: EventId.make("compact-stream"),
+        threadId: thread.threadId,
+        occurredAt: now,
+      };
+      const cachedOnly = route === "cached-only";
+      const issuedRun = run(thread);
+      const cached = cachedOnly
+        ? { ...v2Projection, turnItems: [assistant], visibleTurnItems: [reply.row] }
+        : v2Projection;
+      const delta =
+        route === "direct" || cachedOnly
+          ? ({ target: "turn-item", id: assistant.id } as const)
+          : ({ target: "message", id: assistant.messageId, mirrorItemId: assistant.id } as const);
+      const append = (sequence: number, offset: number, chunk: string, done?: true) =>
+        ({
+          ...delta,
+          kind: "text-delta",
+          sequence,
+          occurredAt: now,
+          offset,
+          chunk,
+          ...(done ? { done } : {}),
+        }) as const;
+      const stream = yield* clientThreadStream(thread, cached);
+      yield* Effect.promise(async () => {
+        await h.begin();
+        await stream.send(10, { kind: "synchronized", sequence: 10 });
+        await stream.send(
+          13,
+          event(11, { ...envelope, type: "run.created", payload: issuedRun }),
+          event(12, {
+            ...envelope,
+            type: "message.updated",
+            payload: {
+              id: assistant.messageId,
+              threadId: thread.threadId,
+              runId: assistant.runId,
+              nodeId: null,
+              role: "assistant",
+              text: head,
+              attachments: [],
+              streaming: true,
+              createdAt: now,
+              updatedAt: now,
+              createdBy: "agent",
+              creationSource: "provider",
+            },
+          }),
+          cachedOnly
+            ? { kind: "unknown-event", sequence: 13, eventType: "future.event" }
+            : event(13, { ...envelope, type: "turn-item.updated", payload: assistant }),
+        );
+        const early = !cachedOnly && route !== "codex-unknown-phase";
+        expect(h.streamTexts).toEqual(early && route !== "direct" ? [phrase] : []);
+        const continued = append(14, head.length, follow);
+        await stream.send(14, continued);
+        expect(h.streamTexts).toEqual(early ? [phrase] : []);
+        if (route === "stopped") h.session.stopCurrent();
+        if (route === "rewritten" || route === "repaired") {
+          const repairedText =
+            route === "rewritten" ? "A rewritten response." : head + follow + tail;
+          const repairedItem = {
+            ...assistant,
+            text: repairedText,
+            status: "completed",
+            completedAt: now,
+            streaming: false,
+          } as const;
+          await stream.mismatch(append(15, 0, "Invalid offset."));
+          await stream.send(
+            16,
+            {
+              kind: "snapshot",
+              snapshotSequence: 16,
+              projection: {
+                ...v2Projection,
+                runs: [issuedRun],
+                turnItems: [repairedItem],
+                visibleTurnItems: [{ ...reply.row, item: repairedItem }],
+              },
+            },
+            { kind: "synchronized", sequence: 16 },
+          );
+          h.tail.resolve();
+          await flush();
+          expect(stream.projection().turnItems).toContainEqual(repairedItem);
+          expect(h.streamTexts).toEqual(
+            route === "rewritten" ? [phrase] : [phrase, "and the rest" + tail],
+          );
+          if (route === "rewritten") expect(h.signals.at(-1)?.aborted).toBe(true);
+          return;
+        }
+        h.tail.resolve();
+        const finished = append(15, head.length + follow.length, tail);
+        const done = append(16, head.length + follow.length + tail.length, "", true);
+        await stream.send(17, continued, finished, done, done, {
+          kind: "unknown-event",
+          sequence: 17,
+          eventType: "future.event",
+        });
+        expect(stream.projection().turnItems).toContainEqual(
+          expect.objectContaining({
+            id: assistant.id,
+            text: phrase + " and the rest" + tail,
+            streaming: false,
+          }),
+        );
+        expect(h.streamTexts).toEqual(
+          cachedOnly
+            ? []
+            : route === "stopped"
+              ? [phrase]
+              : early
+                ? [phrase, "and the rest" + tail]
+                : [phrase + " and the rest" + tail],
+        );
+        expect(h.events.filter((entry) => entry === "configuration")).toHaveLength(1);
+        if (route === "stopped") expect(h.signals.at(-1)?.aborted).toBe(true);
+      });
+    }),
+  );
+
   it("uses one configuration read when arming and revokes an already playing stream", async () => {
     const h = fixture({ streamingSynthesis: true });
     try {
