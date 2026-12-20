@@ -14,18 +14,23 @@ export const pairThroughGateway = Effect.fn("gatewayAuth.pairThroughGateway")(fu
   access: GatewayPairingBridge,
   id: string,
   pair: (host: string, code: string) => Effect.Effect<A, E, R>,
-  gatewayError: () => GatewayError,
+  gatewayError: (failure: {
+    readonly reason: "authentication";
+    readonly detail: string;
+  }) => GatewayError,
 ) {
+  const handoffFailed = () =>
+    gatewayError({ reason: "authentication", detail: "Cloudflare Access operation failed" });
   return yield* Effect.gen(function* () {
     const handoff = yield* Effect.tryPromise({
       try: () => access.open(id),
-      catch: gatewayError,
+      catch: handoffFailed,
     });
     if (handoff === null) return yield* Effect.interrupt;
     const registered = yield* pair(handoff.origin, handoff.pairingCredential);
     const committed = yield* Effect.tryPromise({
       try: () => access.finish(id, true),
-      catch: gatewayError,
+      catch: handoffFailed,
     });
     return committed ? registered : yield* Effect.interrupt;
   }).pipe(
@@ -33,7 +38,7 @@ export const pairThroughGateway = Effect.fn("gatewayAuth.pairThroughGateway")(fu
       Effect.ignore(
         Effect.tryPromise({
           try: () => access.finish(id, false),
-          catch: gatewayError,
+          catch: handoffFailed,
         }),
       ),
     ),

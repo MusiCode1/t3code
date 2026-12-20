@@ -13,7 +13,7 @@
       "apps/mobile-nitro/package.json": "The separate Nitro client uses nitro-networking and does not load Expo modules. The fork Android APK builds apps/mobile.",
       "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/T3TunnelWebView.kt": "The isolated browser profile shows untrusted preview pages. Its T3 gateway traffic travels through the authenticated SOCKS WebSocket, and the profile has no T3 client certificate for direct page loads.",
       "apps/mobile/src/connection/accessHandoffNative.android.ts": "External Access Custom Tabs own browser TLS and KeyChain prompts. They remain the interactive Access fallback and cannot consume an app KeyChain grant.",
-      "packages/gateway-auth-react-native/android/src/main/java/expo/modules/t3accesshandoff/T3AccessHandoffModule.kt": "The legacy Access cookie in Android CookieManager is host-scoped and can be shared by HTTPS ports. This includes WebView and native transports that still consume that cookie.",
+      "packages/gateway-auth-react-native/android/src/main/java/expo/modules/t3accesshandoff/T3AccessHandoffModule.kt": "Give each gateway its own hostname. The legacy Access cookie in Android CookieManager is host-scoped and can be shared by HTTPS ports, including in WebView and native transports that consume that cookie.",
       "patches/react-native-webview@14.0.1.patch": "WebView-triggered file downloads are handed to the OS DownloadManager, which cannot use the app KeyChain grant. T3 downloads use downloadEnvironmentFile instead."
     }
   },
@@ -27,7 +27,7 @@
   },
   "apps/desktop/src/ipc/methods/gatewayAccess.ts": "Expose Access sign-in, session status and forgetting to the trusted desktop renderer.",
   "apps/desktop/src/ipc/methods/window.ts": "Authenticate desktop main-process media reads without forwarding gateway headers on redirects.",
-  "apps/desktop/src/preview/LoopbackTunnel.ts": "The Node preview tunnel WebSocket uses Access without following redirects. Its TLS stack cannot use the private key selected from the OS store by Electron.",
+  "apps/desktop/src/preview/LoopbackTunnel.ts": "For a gateway that requires a client certificate or Access, use Sign in with Cloudflare Access in Add Environment with the same gateway URL before opening preview. The Node tunnel attaches the Access credential without following redirects. It cannot use the private key selected by Electron.",
   "apps/desktop/src/window/DesktopWindow.ts": "Select client certificates by exact origin for the main window and Electron main-process requests, decline them for other renderers, and authenticate application HTTP, media and WebSocket requests.",
   "apps/desktop/src/window/gatewayAccessStorage.ts": "Adapt the desktop profile and atomic file writer to encrypted gateway storage.",
   "apps/mobile/src/connection/accessHandoffNative.ts": "Expose the Android handoff port on the mobile platform boundary.",

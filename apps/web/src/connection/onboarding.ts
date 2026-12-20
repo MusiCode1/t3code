@@ -33,11 +33,6 @@ export const connectPairing = createRuntimeCommand(connectionAtomRuntime, {
     const id = input.gatewayAttemptId;
     const access = window.desktopBridge?.gatewayAccess;
     if (access === undefined) return yield* Effect.interrupt;
-    const gatewayFailure = () =>
-      new ConnectionBlockedError({
-        reason: "authentication",
-        detail: "Cloudflare Access operation failed",
-      });
     return yield* pairThroughGateway(
       access,
       id,
@@ -51,7 +46,7 @@ export const connectPairing = createRuntimeCommand(connectionAtomRuntime, {
               : { expectedEnvironmentId: input.expectedEnvironmentId }),
           })
           .pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" })),
-      gatewayFailure,
+      (failure) => new ConnectionBlockedError(failure),
     );
   }),
 });
