@@ -210,6 +210,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.invoke(IpcChannels.DISMISS_SNAP_SHOT_ANIMATION_CHANNEL, id),
   acknowledgeSnapShot: (id) => ipcRenderer.invoke(IpcChannels.ACKNOWLEDGE_SNAP_SHOT_CHANNEL, id),
   getConnectionCatalog: () => ipcRenderer.invoke(IpcChannels.GET_CONNECTION_CATALOG_CHANNEL),
+  // fork(gateway-auth): Expose gateway operations without exposing the Access token.
   gatewayAccess: {
     status: (url) =>
       ipcRenderer.invoke(IpcChannels.GATEWAY_ACCESS_CHANNEL, { _tag: "status", url }),

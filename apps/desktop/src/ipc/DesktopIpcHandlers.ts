@@ -10,6 +10,7 @@ import {
 import * as DesktopIpc from "./DesktopIpc.ts";
 import { installNotificationBadge } from "./methods/notificationBadge.ts";
 import { getClientSettings, setClientSettings } from "./methods/clientSettings.ts";
+// fork(gateway-auth): Register the Access operation with the desktop IPC router.
 import { gatewayAccess } from "./methods/gatewayAccess.ts";
 import { getConnectionCatalog, setConnectionCatalog } from "./methods/connectionCatalog.ts";
 import {

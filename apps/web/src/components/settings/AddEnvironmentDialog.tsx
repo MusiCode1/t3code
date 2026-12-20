@@ -265,7 +265,7 @@ export function AddEnvironmentDialog({
       ...(expected ? { expectedEnvironmentId: expected.environmentId } : {}),
     });
     if (result._tag === "Failure") {
-      if (!isAtomCommandInterrupted(result)) {
+      if (gatewayAttemptId === undefined && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         const message =
           error instanceof Error

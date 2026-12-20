@@ -75,6 +75,7 @@ export const RESOLVE_SSH_HOST_CHANNEL = "desktop:resolve-ssh-host";
 export const RELEASE_SSH_TUNNEL_CLAIM_CHANNEL = "desktop:release-ssh-tunnel-claim";
 export const ENSURE_SSH_ENVIRONMENT_CHANNEL = "desktop:ensure-ssh-environment";
 export const DISCONNECT_SSH_ENVIRONMENT_CHANNEL = "desktop:disconnect-ssh-environment";
+// fork(gateway-auth): Declare the dedicated Access IPC channel.
 export const GATEWAY_ACCESS_CHANNEL = "desktop:gateway-access";
 export const FETCH_SSH_ENVIRONMENT_DESCRIPTOR_CHANNEL = "desktop:fetch-ssh-environment-descriptor";
 export const BOOTSTRAP_SSH_BEARER_SESSION_CHANNEL = "desktop:bootstrap-ssh-bearer-session";

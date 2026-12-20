@@ -26,6 +26,7 @@ interface AccessActionProps {
   readonly disabled?: boolean;
   readonly reconnect?: boolean;
   readonly connected?: boolean;
+  readonly authenticationFailed?: boolean;
   readonly renderButton: (props: ButtonProps) => ReactNode;
   readonly onConnect: (attemptId: string) => Promise<boolean>;
 }
@@ -57,6 +58,7 @@ function AccessAction({
   disabled,
   reconnect,
   connected,
+  authenticationFailed,
   renderButton,
   onConnect,
 }: Omit<AccessActionProps, "access" | "locale" | "url"> & {
@@ -148,7 +150,10 @@ function AccessAction({
     }
   }
 
-  if (reconnect && attempt === null && status !== "expired" && (connected || status !== "active")) {
+  const canReconnect =
+    status === "expired" ||
+    (!connected && (status === "active" || (status === "missing" && authenticationFailed)));
+  if (reconnect && attempt === null && !canReconnect) {
     return null;
   }
 

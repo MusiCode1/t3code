@@ -5,9 +5,10 @@ import * as NodePath from "node:path";
 import ts from "typescript-legacy";
 
 const root = NodePath.resolve(import.meta.dirname, "..");
-const { $androidTransports, ...manifest } = JSON.parse(
+const { $androidTransports, $wiring, ...manifest } = JSON.parse(
   NodeFS.readFileSync(NodePath.resolve(root, "scripts/gateway-auth-hooks.json"), "utf8"),
 ) as Record<string, string> & {
+  $wiring: Record<string, string>;
   $androidTransports: {
     covered: Record<string, string>;
     uncovered: Record<string, string>;
@@ -65,6 +66,17 @@ for (const paths of [$androidTransports.covered, $androidTransports.uncovered]) 
     if (!NodeFS.existsSync(NodePath.resolve(root, file)) || reason.trim() === "") {
       failures.push(`${file}: invalid Android gateway transport entry`);
     }
+  }
+}
+
+for (const [file, reason] of Object.entries($wiring)) {
+  const fullPath = NodePath.resolve(root, file);
+  if (
+    !NodeFS.existsSync(fullPath) ||
+    !NodeFS.readFileSync(fullPath, "utf8").includes("// fork(gateway-auth):") ||
+    reason.trim() === ""
+  ) {
+    failures.push(`${file}: invalid gateway wiring entry`);
   }
 }
 

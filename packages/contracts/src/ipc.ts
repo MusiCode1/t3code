@@ -1179,6 +1179,7 @@ export interface DesktopBridge {
   setClientSettings: (settings: ClientSettings) => Promise<void>;
   getConnectionCatalog: () => Promise<string | null>;
   setConnectionCatalog: (catalog: string, sshTunnelClaim?: string) => Promise<boolean>;
+  // fork(gateway-auth): Describe the renderer-facing bridge without returning a gateway token.
   gatewayAccess?: {
     status(url: string): Promise<"missing" | "active" | "expired" | "unavailable" | null>;
     forget(url: string): Promise<boolean | null>;

@@ -31,6 +31,7 @@ export function preparedGatewayUrl(prepared: Option.Option<PreparedConnection>) 
     : null;
 }
 
+// fork(gateway-auth): Use the provider registry for saved environment probes, reconnect and credential cleanup.
 export async function findEnvironmentGateway({
   entry,
   connected,

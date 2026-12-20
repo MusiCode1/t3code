@@ -62,7 +62,10 @@ function beginSignIn(url: string, parent: Electron.BrowserWindow) {
   credentials.assertAvailable();
   const handoff = createHandoff(origin);
   const contents = parent.webContents;
-  const cancel = () => endSignIn(current);
+  const cancel = () => {
+    // Once persistence starts, complete it even if the window closes or the deadline passes.
+    if (current.phase !== "committing") endSignIn(current);
+  };
   const onNavigation = (details: { isMainFrame: boolean; isSameDocument: boolean }) => {
     if (details.isMainFrame && !details.isSameDocument) cancel();
   };

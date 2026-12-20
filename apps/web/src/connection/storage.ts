@@ -536,6 +536,7 @@ function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
         try: () => bridge.getConnectionCatalog(),
         catch: (cause) => catalogError("load", cause),
       }),
+      // fork(gateway-auth): Forget origins whose last saved bearer profile was removed.
       forgetRemovedAccess: (previous, next) => {
         const access = bridge.gatewayAccess;
         if (access === undefined || previous.profiles === next.profiles) return Effect.void;

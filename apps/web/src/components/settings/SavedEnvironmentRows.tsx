@@ -377,6 +377,7 @@ export function SavedBackendListRow({
               url={url}
               reconnect
               connected={isConnected}
+              authenticationFailed={connectionState.lastFailure?.reason === "authentication"}
               renderButton={(props) => <Button variant="outline" size="xs" {...props} />}
               onConnect={async (gatewayAttemptId) => {
                 const result = await gatewayPairing({
