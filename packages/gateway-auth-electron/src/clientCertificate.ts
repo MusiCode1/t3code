@@ -1,30 +1,33 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Node X509Certificate checks the PEM chain supplied by Electron.
-import { X509Certificate } from "node:crypto";
+import * as NodeCrypto from "node:crypto";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Load public trust anchors before Electron starts its network service.
-import { readFileSync } from "node:fs";
+import * as NodeFS from "node:fs";
 import {
   clientCertificateIssuerPaths,
   selectClientCertificate,
 } from "@t3tools/gateway-auth-client-cert/core";
 import type { App, Certificate, Event, Session, WebContents } from "electron";
 
-function isCurrent(certificate: X509Certificate, now: number): boolean {
+function isCurrent(certificate: NodeCrypto.X509Certificate, now: number): boolean {
   return certificate.validFromDate.getTime() <= now && now < certificate.validToDate.getTime();
 }
 
-function issuedBy(certificate: X509Certificate, issuer: X509Certificate): boolean {
+function issuedBy(
+  certificate: NodeCrypto.X509Certificate,
+  issuer: NodeCrypto.X509Certificate,
+): boolean {
   return certificate.checkIssued(issuer) && certificate.verify(issuer.publicKey);
 }
 
-function chainsTo(certificate: Certificate, ca: X509Certificate, now: number): boolean {
+function chainsTo(certificate: Certificate, ca: NodeCrypto.X509Certificate, now: number): boolean {
   try {
-    let child = new X509Certificate(certificate.data);
+    let child = new NodeCrypto.X509Certificate(certificate.data);
     if (child.ca || !isCurrent(child, now) || !isCurrent(ca, now)) return false;
     let intermediate: Certificate | undefined = certificate.issuerCert;
     // Chromium omits the requested CA from issuerCert, including on directly signed leaves.
     while (!issuedBy(child, ca)) {
       if (!intermediate) return false;
-      const issuer = new X509Certificate(intermediate.data);
+      const issuer = new NodeCrypto.X509Certificate(intermediate.data);
       if (
         !issuer.ca ||
         !isCurrent(issuer, now) ||
@@ -43,10 +46,10 @@ function chainsTo(certificate: Certificate, ca: X509Certificate, now: number): b
 
 export function createClientCertificatePolicy(config: string | undefined) {
   const paths = clientCertificateIssuerPaths(config);
-  const authorities = new Map<string, X509Certificate>();
+  const authorities = new Map<string, NodeCrypto.X509Certificate>();
   for (const [origin, path] of paths) {
     try {
-      const ca = new X509Certificate(readFileSync(path));
+      const ca = new NodeCrypto.X509Certificate(NodeFS.readFileSync(path));
       if (ca.ca) authorities.set(origin, ca);
     } catch {
       // Unusable policies never select a certificate. Access remains available.

@@ -1,7 +1,6 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- These tests read public synthetic PEM fixtures.
-import { readFileSync } from "node:fs";
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- Resolve fixture paths for the production policy loader on every platform.
-import { fileURLToPath } from "node:url";
+import * as NodeFS from "node:fs";
+import * as NodeURL from "node:url";
 import type { Certificate, Event } from "electron";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -10,11 +9,11 @@ import { createClientCertificatePolicy } from "./clientCertificate.ts";
 const origin = "https://gateway.example.test";
 const fixtureTime = Date.parse("2027-01-01T00:00:00Z");
 const fixturePath = (name: string) =>
-  fileURLToPath(new URL(`./testFixtures/${name}.pem`, import.meta.url));
+  NodeURL.fileURLToPath(new URL(`./testFixtures/${name}.pem`, import.meta.url));
 
 function certificate(name: string, issuerCert?: Certificate): Certificate {
   return {
-    data: readFileSync(fixturePath(name), "utf8"),
+    data: NodeFS.readFileSync(fixturePath(name), "utf8"),
     fingerprint: name,
     issuerName: "Gateway Fixture CA",
     issuer: {
