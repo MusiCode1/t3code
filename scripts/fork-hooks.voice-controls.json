@@ -68,6 +68,10 @@
       "test-fresh-segmenter-loader",
       "confirm-bootstrap-child"
     ],
+    "apps/server/src/environment/ServerEnvironment.ts": ["server-voice-decision"],
+    "apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts": ["adapter-voice-decision"],
+    "apps/server/src/provider/Drivers/CodexDriver.ts": ["lazy-codex-voice"],
+    "apps/server/src/provider/Drivers/CodexManagedProvider.ts": ["lazy-managed-codex-voice"],
     "apps/mobile/src/lib/audioSession.ts": [
       "read-playback-platform",
       "track-background-playback",

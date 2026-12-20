@@ -127,6 +127,35 @@ const silentParentWatcher = (_path: string, ready: Deferred.Deferred<void>) =>
   Stream.unwrap(Deferred.succeed(ready, undefined).pipe(Effect.as(Stream.never)));
 
 it.layer(layerTest)("CodexDriver", (it) => {
+  it.effect.each(["1", "0", undefined] as const)(
+    "advertises Live on local and managed Codex before opening a session (flag %s)",
+    (flag) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-codex-voice-" });
+        for (const setupMode of ["existing", "managed"] as const) {
+          const instance = yield* CodexDriver.create({
+            instanceId: ProviderInstanceId.make(`voice-${setupMode}`),
+            displayName: "Codex voice test",
+            enabled: false,
+            environment: [],
+            config: {
+              ...CodexDriver.defaultConfig(),
+              setupMode,
+              homePath: path.join(cwd, setupMode),
+            },
+          });
+          expect(instance.orchestrationAdapter.supportsRealtimeVoice, setupMode).toBe(flag === "1");
+        }
+      }).pipe(
+        Effect.provideService(
+          HostProcess.Environment,
+          flag === undefined ? {} : { T3CODE_EXPERIMENTAL_CODEX_VOICE: flag },
+        ),
+      ),
+  );
+
   const checkManagedAccount = (replacementTiming: "unchanged" | "during-probe") =>
     Effect.gen(function* () {
       const instanceId = ProviderInstanceId.make("restored-managed-account");

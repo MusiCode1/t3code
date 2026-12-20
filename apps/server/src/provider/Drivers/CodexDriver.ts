@@ -1,3 +1,5 @@
+// fork(voice-controls) lazy-codex-voice
+import { withCodexVoice } from "../../voice-controls/codexVoice.ts";
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
 import { CodexSettings, ProviderDriverKind } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -319,7 +321,7 @@ export const CodexDriver: ProviderDriver<
             compatibility: installation.compatibility,
           },
         ),
-    });
+    }).pipe(Effect.flatMap(withCodexVoice));
 
     // Kick the TTL-gated manifest refresh in the background and classify with the in-memory
     // manifest, so a slow or hung fetch never delays the provider check.
