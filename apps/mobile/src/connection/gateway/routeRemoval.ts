@@ -1,8 +1,4 @@
-import {
-  connectionRouteId,
-  connectionRoutes,
-  EnvironmentRegistry,
-} from "@t3tools/client-runtime/connection";
+import { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import {
   createAtomCommandScheduler,
   createRuntimeCommand,
@@ -12,11 +8,7 @@ import * as Effect from "effect/Effect";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { connectionAtomRuntime } from "../runtime";
-import {
-  forgetEnvironmentGateways,
-  forgetUnusedGatewayCertificate,
-  gatewayRouteOrigin,
-} from "./environment";
+import { forgetEnvironmentGateways, forgetRemovedGatewayCertificates } from "./environment";
 
 const scheduler = createAtomCommandScheduler();
 const concurrency = { mode: "serial", key: () => "gateway-route-removal" } as const;
@@ -46,16 +38,10 @@ export const removeRoute = createRuntimeCommand(connectionAtomRuntime, {
   }) {
     const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
     const before = (yield* SubscriptionRef.get(registry.entries)).get(input.environmentId);
-    const route = before
-      ? connectionRoutes(before).find(
-          (candidate) => connectionRouteId(candidate.target) === input.routeId,
-        )
-      : undefined;
     yield* registry.removeRoute(input.environmentId, input.routeId);
-    if (route === undefined) return;
     const after = yield* SubscriptionRef.get(registry.entries);
     yield* Effect.tryPromise(() =>
-      forgetUnusedGatewayCertificate(gatewayRouteOrigin(route), after.values()),
+      forgetRemovedGatewayCertificates(before ?? null, [...after.values()]),
     );
   }),
 });

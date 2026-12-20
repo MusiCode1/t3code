@@ -54,7 +54,7 @@ vi.mock("../lib/gateway", async () => {
 
 import {
   forgetEnvironmentGateways,
-  forgetUnusedGatewayCertificate,
+  forgetRemovedGatewayCertificates,
   preparedGatewayUrl,
   reconnectEnvironmentGateway,
 } from "./gateway/environment";
@@ -182,11 +182,39 @@ describe("gateway access across saved routes", () => {
 
   it("keeps the certificate while another saved route uses its origin", async () => {
     fixture.forgetCertificate.mockClear();
-    await forgetUnusedGatewayCertificate(gatewayUrl, [entryWithTailnetRoute()]);
+    await forgetRemovedGatewayCertificates(originalEntry, [entryWithTailnetRoute()]);
     expect(fixture.forgetCertificate).not.toHaveBeenCalled();
 
-    await forgetUnusedGatewayCertificate(gatewayUrl, []);
+    await forgetRemovedGatewayCertificates(originalEntry, []);
     expect(fixture.forgetCertificate).toHaveBeenCalledExactlyOnceWith(gatewayUrl);
+  });
+
+  it("cleans up every removed origin, including a different HTTPS port", async () => {
+    fixture.forgetCertificate.mockClear();
+    const alternateTarget = new BearerConnectionTarget({
+      environmentId: target.environmentId,
+      label: target.label,
+      connectionId: "alternate-gateway",
+    });
+    const before = entryWithRoutes(originalEntry, [
+      ...connectionRoutes(originalEntry),
+      {
+        target: alternateTarget,
+        profile: Option.some(
+          new BearerConnectionProfile({
+            connectionId: alternateTarget.connectionId,
+            environmentId: alternateTarget.environmentId,
+            label: alternateTarget.label,
+            httpBaseUrl: `${gatewayUrl}:8443`,
+            wsBaseUrl: "wss://gateway.example.test:8443",
+          }),
+        ),
+      },
+    ]);
+
+    await forgetRemovedGatewayCertificates(before, []);
+
+    expect(fixture.forgetCertificate.mock.calls.flat()).toEqual([gatewayUrl, `${gatewayUrl}:8443`]);
   });
 
   it("keeps the gateway URL visible while a working direct connection needs no sign-in", async () => {
