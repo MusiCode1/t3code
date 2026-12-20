@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { connectionAtomRuntime } from "../runtime";
@@ -12,6 +13,11 @@ import { forgetEnvironmentGateways, forgetRemovedGatewayCertificates } from "./e
 
 const scheduler = createAtomCommandScheduler();
 const concurrency = { mode: "serial", key: () => "gateway-route-removal" } as const;
+
+class GatewayCredentialCleanupError extends Schema.TaggedError<GatewayCredentialCleanupError>()(
+  "GatewayCredentialCleanupError",
+  { cause: Schema.Defect() },
+) {}
 
 export const removeEnvironment = createRuntimeCommand(connectionAtomRuntime, {
   label: "environment-catalog:remove",
@@ -22,9 +28,10 @@ export const removeEnvironment = createRuntimeCommand(connectionAtomRuntime, {
     const before = yield* SubscriptionRef.get(registry.entries);
     yield* registry.remove(environmentId);
     const after = yield* SubscriptionRef.get(registry.entries);
-    yield* Effect.tryPromise(() =>
-      forgetEnvironmentGateways(before.get(environmentId) ?? null, [...after.values()]),
-    );
+    yield* Effect.tryPromise({
+      try: () => forgetEnvironmentGateways(before.get(environmentId) ?? null, [...after.values()]),
+      catch: (cause) => new GatewayCredentialCleanupError({ cause }),
+    });
   }),
 });
 
@@ -40,8 +47,9 @@ export const removeRoute = createRuntimeCommand(connectionAtomRuntime, {
     const before = (yield* SubscriptionRef.get(registry.entries)).get(input.environmentId);
     yield* registry.removeRoute(input.environmentId, input.routeId);
     const after = yield* SubscriptionRef.get(registry.entries);
-    yield* Effect.tryPromise(() =>
-      forgetRemovedGatewayCertificates(before ?? null, [...after.values()]),
-    );
+    yield* Effect.tryPromise({
+      try: () => forgetRemovedGatewayCertificates(before ?? null, [...after.values()]),
+      catch: (cause) => new GatewayCredentialCleanupError({ cause }),
+    });
   }),
 });

@@ -28,7 +28,7 @@ initializeGT({
   defaultLocale: DEFAULT_LOCALE,
   locales: [...SUPPORTED_LOCALES],
   loadTranslations: async (locale: string) => {
-    const catalog = { ...CATALOGS[locale]?.(), ...(await gatewayAuthCatalog(locale)) };
+    const catalog = { ...CATALOGS[locale]?.(), ...gatewayAuthCatalog(locale) };
     registerUiTranslationCatalog(locale, catalog);
     return catalog;
   },
