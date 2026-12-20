@@ -167,7 +167,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           );
           yield* EnvironmentAuth.make.pipe(
             Effect.provide(
-              Layer.merge(localAuth, layerGatewayPairingPolicy.pipe(Layer.provide(disabledConfig))),
+              Layer.merge(
+                localAuth,
+                Layer.fresh(layerGatewayPairingPolicy).pipe(Layer.provide(disabledConfig)),
+              ),
             ),
           );
 
