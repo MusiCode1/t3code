@@ -1,0 +1,82 @@
+{
+  "voice-controls": {
+    "apps/mobile/app.config.ts": ["register-android-overlay"],
+    "apps/mobile/src/components/ComposerSurface.tsx": [
+      "composer-editor-height-option",
+      "limit-editor-to-available-height"
+    ],
+    "apps/mobile/src/features/read-aloud/readAloudText.ts": [
+      "export-causal-read-segment",
+      "preserve-unfinished-spoken-token"
+    ],
+    "apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx": [
+      "handle-voice-settings-taps"
+    ],
+    "apps/mobile/src/features/threads/CodexRealtimeVoicePane.tsx": ["show-live-loading"],
+    "apps/mobile/src/features/threads/ThreadComposer.tsx": [
+      "composer-height-prop",
+      "measure-composer-chrome",
+      "reserve-voice-controls-height",
+      "measure-composer-root",
+      "measure-composer-editor"
+    ],
+    "apps/mobile/src/features/threads/ThreadDetailScreen.tsx": [
+      "import-conversation-controls",
+      "conversation-controls-prop",
+      "controls-inset",
+      "conversation-layout-state",
+      "feed-controls-inset",
+      "question-controls-inset",
+      "codex-live-capability",
+      "legacy-live-fallback",
+      "mount-conversation-controls",
+      "hide-legacy-reader",
+      "preserve-composer-draft",
+      "hide-composer-in-voice-mode",
+      "fit-composer-around-controls"
+    ],
+    "apps/mobile/src/features/threads/ThreadRouteScreen.tsx": ["enable-android-on-active-thread"],
+    "apps/mobile/src/features/threads/useCodexRealtimeVoice.ts": [
+      "separate-live-timeouts",
+      "live-loading-phase",
+      "accept-live-overlay-lease",
+      "read-live-overlay-lease",
+      "enforce-live-overlay-lease",
+      "limit-live-offer",
+      "show-live-warmup",
+      "limit-live-start"
+    ],
+    "apps/mobile/src/features/voice-input/VoiceInputProvider.tsx": [
+      "preserve-leased-dictation",
+      "select-recording-route",
+      "choose-overlay-recording-destination",
+      "create-overlay-eligible-recorder",
+      "check-leased-microphone-permission"
+    ],
+    "apps/mobile/src/features/voice-input/lazyVoiceRecorder.ts": ["distinguish-overlay-recorder"],
+    "apps/mobile/src/features/voice-input/voiceInputSession.test.ts": [
+      "mock-android-audio-platform",
+      "verify-background-audio-ownership"
+    ],
+    "apps/mobile/src/features/voice-input/voiceInputSession.ts": [
+      "accept-dictation-lease",
+      "expose-dictation-lease"
+    ],
+    "apps/mobile/src/i18n/intl-polyfills.test.ts": [
+      "import-isolated-bootstrap-test",
+      "prepare-bootstrap-child",
+      "test-fresh-segmenter-loader",
+      "confirm-bootstrap-child"
+    ],
+    "apps/mobile/src/lib/audioSession.ts": [
+      "read-playback-platform",
+      "track-background-playback",
+      "allow-android-spoken-playback",
+      "clear-background-mode-for-video",
+      "select-spoken-playback-mode",
+      "apply-background-playback",
+      "remember-background-playback",
+      "clear-background-mode-on-release"
+    ]
+  }
+}

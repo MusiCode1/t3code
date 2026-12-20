@@ -3,16 +3,23 @@ import { Pressable, View, type LayoutChangeEvent } from "react-native";
 import { AppText, ContentText } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { useThreadVoiceControls, type ThreadVoiceControlsOptions } from "./useThreadVoiceControls";
-import type { VoiceControlAction } from "./io/androidVoiceOverlay";
+import type { VoiceControlIntent } from "./core/voiceControls";
+export type { VoiceMode } from "./core/voiceControls";
 
-const symbols: Record<VoiceControlAction, AppSymbolName> = {
+const symbols: Record<VoiceControlIntent, AppSymbolName> = {
   liveStart: "play.fill",
   liveEnd: "xmark.circle",
+  cancelLive: "xmark.circle",
   mute: "mic",
+  unmute: "slash.circle",
   record: "mic",
+  sendRecording: "arrow.up.circle",
+  sendingRecording: "ellipsis.circle",
+  openingMicrophone: "ellipsis.circle",
   cancelRecording: "xmark.circle",
   previous: "arrow.left",
   pause: "pause.fill",
+  resumeReading: "play.fill",
   next: "arrow.right",
   stopPlayback: "stop.fill",
 };
@@ -55,13 +62,7 @@ export function AndroidThreadVoiceControls(
       style={{ width: control.size, height: control.size }}
     >
       <SymbolView
-        name={
-          control.action === "pause" && control.label === gt`Resume reading`
-            ? "play.fill"
-            : control.action === "mute" && control.label === gt`Unmute microphone`
-              ? "mic"
-              : symbols[control.action]
-        }
+        name={symbols[control.intent]}
         size={control.size === 56 ? 23 : 36}
         tintColorClassName={control.kind === "danger" ? "text-white" : "text-foreground"}
       />

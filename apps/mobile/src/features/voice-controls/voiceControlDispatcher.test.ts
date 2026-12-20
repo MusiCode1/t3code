@@ -1,0 +1,263 @@
+import { describe, expect, it, vi } from "vite-plus/test";
+
+import { voiceButtons, type VoiceControlState, type VoiceEffect } from "./core/voiceControls";
+import { createVoiceOverlayLease } from "./io/voiceOverlayLease";
+import { createVoiceRecording } from "./io/voiceRecording";
+import { dispatchVoiceEvent } from "./voiceControlDispatcher";
+
+const ready: VoiceControlState = {
+  mode: "live",
+  liveBusy: false,
+  recordingBusy: false,
+  canRead: true,
+  canLive: true,
+  permitted: true,
+  blocked: false,
+  audioInputBusy: false,
+  canStartLive: true,
+  liveConnected: false,
+  liveStopping: false,
+  muted: false,
+  recording: false,
+  recordingPreparing: false,
+  recordingSending: false,
+  canRecord: true,
+  readEnabled: false,
+  floating: false,
+  overlayOpening: false,
+};
+
+function fakeVoiceSurface() {
+  const events: string[] = [];
+  const track = (effect: VoiceEffect) => () => {
+    events.push(effect);
+  };
+  const adapters = {
+    dismissKeyboard: track("dismissKeyboard"),
+    stopManualPlayback: track("stopManualPlayback"),
+    enableReading: track("enableReading"),
+    disableReading: track("disableReading"),
+    write: track("write"),
+    read: track("read"),
+    live: track("live"),
+    startLive: track("startLive"),
+    stopLive: track("stopLive"),
+    toggleMute: track("toggleMute"),
+    startRecording: track("startRecording"),
+    finishRecording: track("finishRecording"),
+    cancelRecording: track("cancelRecording"),
+    cancelAndResumeRecording: track("cancelAndResumeRecording"),
+    previous: track("previous"),
+    next: track("next"),
+    pause: track("pause"),
+    play: track("play"),
+    stopCurrent: track("stopCurrent"),
+    stopOverlay: track("stopOverlay"),
+  };
+  return { adapters, events };
+}
+
+function fakeRecording() {
+  const events: string[] = [];
+  const target = { environmentId: "environment", threadId: "conversation" };
+  const access = { target, connection: {}, authorized: true, focused: true, blocked: false };
+  const ports = {
+    access: () => access,
+    playbackRequested: true,
+    stopCurrent: () => {
+      events.push("stop");
+    },
+    suspend: async () => {
+      events.push("suspend");
+      return true;
+    },
+    resume: async () => {
+      events.push("resume");
+    },
+    capture: async (_signal: AbortSignal, _current: () => boolean) => {
+      events.push("capture");
+      return "message";
+    },
+    send: vi.fn(async (_text: string, _signal: AbortSignal) => {
+      events.push("send");
+      return true;
+    }),
+    started: () => {},
+    sending: () => {},
+    failed: () => {},
+    finished: () => {
+      events.push("finish");
+    },
+  };
+  return { events, access, ports, controller: createVoiceRecording() };
+}
+
+describe("shared conversation voice controls", () => {
+  it("uses the same command for the chat and overlay, and cancels a floating connection", () => {
+    const { events, adapters } = fakeVoiceSurface();
+    dispatchVoiceEvent(ready, { type: "control", action: "liveStart" }, adapters);
+    const connecting = { ...ready, floating: true, liveBusy: true };
+    dispatchVoiceEvent(connecting, { type: "background" }, adapters);
+    dispatchVoiceEvent(connecting, { type: "control", action: "liveEnd" }, adapters);
+    dispatchVoiceEvent({ ...ready, mode: "write" }, { type: "control", action: "mute" }, adapters);
+    expect(events).toEqual([
+      "stopManualPlayback",
+      "startLive",
+      "cancelRecording",
+      "disableReading",
+      "stopLive",
+      "stopOverlay",
+      "write",
+    ]);
+  });
+
+  it("keeps a floating Live session while muting and enforces audio ownership and eligibility", () => {
+    const { events, adapters } = fakeVoiceSurface();
+    const connected = { ...ready, liveBusy: true, liveConnected: true, floating: true };
+    dispatchVoiceEvent(connected, { type: "control", action: "mute" }, adapters);
+    dispatchVoiceEvent(connected, { type: "select", mode: "read" }, adapters);
+    dispatchVoiceEvent(
+      { ...ready, permitted: false },
+      { type: "control", action: "liveStart" },
+      adapters,
+    );
+    expect(events).toEqual(["toggleMute"]);
+    expect(voiceButtons({ ...connected, muted: true })[0]?.intent).toBe("unmute");
+    expect(voiceButtons({ ...ready, mode: "read", recording: true }).at(-1)?.intent).toBe(
+      "sendRecording",
+    );
+  });
+
+  it("resumes reading before each one-shot submission across two recordings", async () => {
+    const { events, ports, controller } = fakeRecording();
+    await controller.start(ports);
+    await controller.start(ports);
+    expect(events).toEqual([
+      "stop",
+      "suspend",
+      "capture",
+      "resume",
+      "send",
+      "resume",
+      "finish",
+      "stop",
+      "suspend",
+      "capture",
+      "resume",
+      "send",
+      "resume",
+      "finish",
+    ]);
+    expect(ports.send).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["thread", "permission", "blocked", "connection"] as const)(
+    "revalidates %s after resuming playback",
+    async (change) => {
+      const { access, ports, controller } = fakeRecording();
+      await controller.start({
+        ...ports,
+        resume: async () => {
+          if (change === "thread") access.target = { ...access.target, threadId: "another" };
+          if (change === "permission") access.authorized = false;
+          if (change === "blocked") access.blocked = true;
+          if (change === "connection") access.connection = {};
+        },
+      });
+      expect(ports.send).not.toHaveBeenCalled();
+    },
+  );
+
+  it("ignores a transcript arriving after cancellation and holds a single capture until cleanup", async () => {
+    const { ports, controller } = fakeRecording();
+    const captured = Promise.withResolvers<string>();
+    const receiving = Promise.withResolvers<void>();
+    const pending = controller.start({
+      ...ports,
+      capture: () => {
+        receiving.resolve();
+        return captured.promise;
+      },
+    });
+    await receiving.promise;
+    controller.cancel();
+    await controller.start(ports);
+    captured.resolve("late transcript");
+    await pending;
+    expect(ports.send).not.toHaveBeenCalled();
+    expect(controller.active()).toBe(false);
+  });
+});
+
+describe("floating voice lease", () => {
+  const snapshot = {
+    title: "Conversation",
+    status: "Listening",
+    microphone: "active",
+    microphoneLabel: "Mic",
+    panelTitle: "Voice",
+    collapseLabel: "Collapse",
+    openLabel: "Open",
+    endLabel: "End",
+    controls: [],
+  } as const;
+
+  it("does not grant a late overlay start after ending the conversation", async () => {
+    const nativeStarted = Promise.withResolvers<boolean>();
+    const received = Promise.withResolvers<void>();
+    const stop = vi.fn(async () => {});
+    const lease = createVoiceOverlayLease({
+      prepare: async () => "ready",
+      canDraw: async () => true,
+      start: () => {
+        received.resolve();
+        return nativeStarted.promise;
+      },
+      stop,
+    });
+    const ready = vi.fn();
+    const open = lease.open({ snapshot, valid: () => true, ready, changed: () => {} });
+    await received.promise;
+    lease.stop();
+    nativeStarted.resolve(true);
+    await open;
+    expect(stop).toHaveBeenCalledOnce();
+    expect(ready).not.toHaveBeenCalled();
+    expect(lease.active()).toBe(false);
+  });
+
+  it("releases a native start completing after the route loses permission", async () => {
+    let allowed = true;
+    const stop = vi.fn(async () => {});
+    const lease = createVoiceOverlayLease({
+      prepare: async () => "ready",
+      canDraw: async () => true,
+      start: async () => {
+        allowed = false;
+        return true;
+      },
+      stop,
+    });
+    const ready = vi.fn();
+    await lease.open({ snapshot, valid: () => allowed, ready, changed: () => {} });
+    expect(stop).toHaveBeenCalledOnce();
+    expect(ready).not.toHaveBeenCalled();
+    expect(lease.active()).toBe(false);
+  });
+
+  it("leaves the conversation usable when overlay permission is declined", async () => {
+    const start = vi.fn(async () => true);
+    const lease = createVoiceOverlayLease({
+      prepare: async () => "settings",
+      canDraw: async () => false,
+      start,
+      stop: async () => {},
+    });
+    await lease.open({ snapshot, valid: () => true, ready: () => {}, changed: () => {} });
+    expect(lease.opening()).toBe(true);
+    expect(await lease.settingsResult()).toBe(false);
+    expect(lease.opening()).toBe(false);
+    expect(start).not.toHaveBeenCalled();
+    expect(lease.active()).toBe(false);
+  });
+});

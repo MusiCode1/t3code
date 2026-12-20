@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/voice-input";
 
 type Subscription = { remove(): void };
-// fork(voice-controls)
+// fork(voice-controls) distinguish-overlay-recorder
 type RecordingDestination = "local" | "environment" | "overlay-environment";
 
 export interface VoiceRecordingInput {

@@ -2,16 +2,7 @@ import { requireOptionalNativeModule } from "expo";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 
-export type VoiceControlAction =
-  | "liveStart"
-  | "liveEnd"
-  | "mute"
-  | "record"
-  | "cancelRecording"
-  | "previous"
-  | "pause"
-  | "next"
-  | "stopPlayback";
+import type { VoiceControlAction } from "../core/voiceControls";
 
 export interface VoiceControl {
   readonly action: VoiceControlAction;

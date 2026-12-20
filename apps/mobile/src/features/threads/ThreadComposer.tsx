@@ -172,6 +172,7 @@ export interface ThreadComposerProps {
   readonly contentMaxWidth?: number;
   readonly draftControls?: ReactNode;
   readonly bottomInset?: number;
+  // fork(voice-controls) composer-height-prop
   /** Room for the whole composer; only the editor shrinks to meet it. */
   readonly maxHeight?: number;
   readonly connectionState: RemoteClientConnectionState;
@@ -610,6 +611,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const [compactRowWidth, setCompactRowWidth] = useState(0);
   const compactAttachmentLimit = compactRowWidth >= 500 ? 3 : 1;
   const [editorEnlarged, setEditorEnlarged] = useState(false);
+  // fork(voice-controls) measure-composer-chrome
   // Everything around the editor row; the row is the only part that shrinks under maxHeight.
   const layoutHeights = useRef({ root: 0, row: 0 });
   const [chromeHeight, setChromeHeight] = useState(0);
@@ -627,6 +629,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     {
       expanded: isExpanded,
       maxLines: editorEnlarged ? 12 : 6,
+      // fork(voice-controls) reserve-voice-controls-height
       maxRowHeight: props.maxHeight === undefined ? undefined : props.maxHeight - chromeHeight,
     },
   );
@@ -915,6 +918,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     <Animated.View
       onLayout={(event) => {
         props.onHeightChange?.(event.nativeEvent.layout.height);
+        // fork(voice-controls) measure-composer-root
         measureChrome("root", event.nativeEvent.layout.height);
       }}
       className="px-[12px]"
@@ -1043,6 +1047,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           <View
             onLayout={(event) => {
               compactEditor.onRowLayout(event);
+              // fork(voice-controls) measure-composer-editor
               measureChrome("row", event.nativeEvent.layout.height);
               setCompactRowWidth(event.nativeEvent.layout.width);
             }}

@@ -26,7 +26,7 @@ export type VoiceInputTarget = {
   /** Editable drafts can change text during dictation, but a reset still invalidates the recording. */
   readonly readResetGeneration?: (() => number) | undefined;
   readonly commitDraft: VoiceInputControllerDependencies["commitDraft"];
-  // fork(voice-controls)
+  // fork(voice-controls) accept-dictation-lease
   readonly allowBackground?: () => boolean;
   readonly recordingHandler?: VoiceRecordingHandler | null;
 };
@@ -223,7 +223,7 @@ export class VoiceInputSession {
     });
   }
 
-  // fork(voice-controls)
+  // fork(voice-controls) expose-dictation-lease
   supportsOverlayRecording(): boolean {
     return this.target?.allowBackground !== undefined;
   }

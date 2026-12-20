@@ -1632,6 +1632,7 @@ function ThreadRouteContent(
             />
           )
         }
+        // fork(voice-controls) enable-android-on-active-thread
         voiceControlsEnabled={
           Platform.OS === "android" &&
           !props.inspectorPresentation &&

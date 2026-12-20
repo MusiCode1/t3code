@@ -38,3 +38,236 @@ export function canSubmitTranscript(input: {
     !input.cancelled
   );
 }
+
+export type VoiceControlAction =
+  | "liveStart"
+  | "liveEnd"
+  | "mute"
+  | "record"
+  | "cancelRecording"
+  | "previous"
+  | "pause"
+  | "next"
+  | "stopPlayback";
+
+export type VoiceControlIntent =
+  | VoiceControlAction
+  | "cancelLive"
+  | "unmute"
+  | "sendRecording"
+  | "sendingRecording"
+  | "openingMicrophone"
+  | "resumeReading";
+
+export interface VoiceControlState extends ModeContext {
+  readonly permitted: boolean;
+  readonly blocked: boolean;
+  readonly audioInputBusy: boolean;
+  readonly canStartLive: boolean;
+  readonly liveConnected: boolean;
+  readonly liveStopping: boolean;
+  readonly muted: boolean;
+  readonly recording: boolean;
+  readonly recordingPreparing: boolean;
+  readonly recordingSending: boolean;
+  readonly canRecord: boolean;
+  readonly readEnabled: boolean;
+  readonly playback?:
+    | {
+        readonly previous: boolean;
+        readonly next: boolean;
+        readonly requested: boolean;
+      }
+    | undefined;
+  readonly floating: boolean;
+  readonly overlayOpening: boolean;
+}
+
+export interface VoiceButton {
+  readonly action: VoiceControlAction;
+  readonly intent: VoiceControlIntent;
+  readonly enabled: boolean;
+  readonly size: 56 | 88 | 110;
+  readonly kind?: "primary" | "danger";
+}
+
+export function voiceButtons(state: VoiceControlState): readonly VoiceButton[] {
+  if (state.mode === "write") return [];
+  if (state.mode === "live") {
+    if (!state.liveBusy) {
+      return [
+        {
+          action: "liveStart",
+          intent: "liveStart",
+          enabled: state.permitted && state.canStartLive && !state.blocked && !state.audioInputBusy,
+          size: 88,
+          kind: "primary",
+        },
+      ];
+    }
+    return [
+      {
+        action: "mute",
+        intent: state.muted ? "unmute" : "mute",
+        enabled: state.liveConnected,
+        size: 88,
+      },
+      {
+        action: "liveEnd",
+        intent: state.liveConnected ? "liveEnd" : "cancelLive",
+        enabled: !state.liveStopping,
+        size: 88,
+        kind: "danger",
+      },
+    ];
+  }
+  const playback = state.playback;
+  return [
+    { action: "stopPlayback", intent: "stopPlayback", enabled: Boolean(playback), size: 56 },
+    { action: "previous", intent: "previous", enabled: playback?.previous === true, size: 56 },
+    {
+      action: "pause",
+      intent: playback?.requested ? "pause" : "resumeReading",
+      enabled: Boolean(playback),
+      size: 56,
+    },
+    { action: "next", intent: "next", enabled: playback?.next === true, size: 56 },
+    {
+      action: "record",
+      intent: state.recording
+        ? "sendRecording"
+        : state.recordingSending
+          ? "sendingRecording"
+          : state.recordingPreparing
+            ? "openingMicrophone"
+            : "record",
+      enabled:
+        state.recording ||
+        (state.permitted &&
+          state.canRecord &&
+          !state.blocked &&
+          !state.recordingBusy &&
+          !state.audioInputBusy),
+      size: 110,
+      kind: "danger",
+    },
+    ...(state.recordingBusy
+      ? [{ action: "cancelRecording", intent: "cancelRecording", enabled: true, size: 56 } as const]
+      : []),
+  ];
+}
+
+export type VoiceEvent =
+  | { readonly type: "select"; readonly mode: VoiceMode }
+  | { readonly type: "control"; readonly action: VoiceControlAction }
+  | { readonly type: "end" | "background" | "overlayReady" };
+
+export type VoiceEffect =
+  | "dismissKeyboard"
+  | "stopManualPlayback"
+  | "enableReading"
+  | "disableReading"
+  | "write"
+  | "read"
+  | "live"
+  | "startLive"
+  | "stopLive"
+  | "toggleMute"
+  | "startRecording"
+  | "finishRecording"
+  | "cancelRecording"
+  | "cancelAndResumeRecording"
+  | "previous"
+  | "next"
+  | "pause"
+  | "play"
+  | "stopCurrent"
+  | "stopOverlay";
+
+const stopAudio = ["cancelRecording", "disableReading", "stopLive"] as const;
+const endVoice = [...stopAudio, "stopOverlay", "write"] as const;
+
+export function decideVoiceEvent(
+  state: VoiceControlState,
+  event: VoiceEvent,
+): readonly VoiceEffect[] {
+  switch (event.type) {
+    case "end":
+      return endVoice;
+    case "background":
+      return state.floating ? [] : state.overlayOpening ? stopAudio : endVoice;
+    case "overlayReady":
+      return state.mode === "read" && !state.readEnabled ? ["enableReading"] : [];
+    case "select": {
+      if (!canSelectMode(state, event.mode)) return [];
+      if (event.mode === state.mode) {
+        return event.mode === "read" && state.canRead && !state.readEnabled
+          ? ["enableReading"]
+          : [];
+      }
+      switch (event.mode) {
+        case "write":
+          return endVoice;
+        case "read":
+          return [
+            "dismissKeyboard",
+            "stopManualPlayback",
+            ...(state.readEnabled ? [] : (["enableReading"] as const)),
+            "read",
+          ];
+        case "live":
+          return ["dismissKeyboard", "disableReading", "live"];
+      }
+    }
+    case "control": {
+      if (!voiceButtons(state).some((button) => button.action === event.action && button.enabled)) {
+        return [];
+      }
+      switch (event.action) {
+        case "liveStart":
+          return ["stopManualPlayback", "startLive"];
+        case "liveEnd":
+          return state.floating || state.overlayOpening ? endVoice : ["stopLive"];
+        case "mute":
+          return ["toggleMute"];
+        case "record":
+          return [state.recording ? "finishRecording" : "startRecording"];
+        case "cancelRecording":
+          return ["cancelAndResumeRecording"];
+        case "previous":
+        case "next":
+          return [event.action];
+        case "pause":
+          return [state.playback?.requested ? "pause" : "play"];
+        case "stopPlayback":
+          return ["stopCurrent"];
+      }
+    }
+  }
+}
+
+export function recordingStep(input: {
+  readonly stage: "start" | "suspended" | "captured" | "resumed" | "cleanup";
+  readonly current: boolean;
+  readonly playbackRequested?: boolean;
+  readonly suspended?: boolean;
+  readonly transcript?: string | null;
+  readonly cancelled?: boolean;
+}): readonly ("stopCurrent" | "suspend" | "capture" | "resume" | "send")[] {
+  if (input.stage === "cleanup") return input.cancelled ? [] : ["resume"];
+  if (!input.current) return [];
+  switch (input.stage) {
+    case "start":
+      return input.playbackRequested ? ["stopCurrent", "suspend"] : ["suspend"];
+    case "suspended":
+      return input.suspended ? ["capture"] : [];
+    case "captured":
+      return input.transcript ? ["resume"] : [];
+    case "resumed":
+      return input.transcript ? ["send"] : [];
+  }
+}
+
+export function canOpenVoiceOverlay(state: VoiceControlState) {
+  return state.permitted && state.mode !== "write" && !state.floating && !state.overlayOpening;
+}

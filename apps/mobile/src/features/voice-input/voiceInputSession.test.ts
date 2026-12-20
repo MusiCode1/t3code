@@ -12,6 +12,7 @@ const audio = vi.hoisted(() => ({
   setMode: vi.fn(async (_mode: unknown) => {}),
   setActive: vi.fn(async (_active: boolean) => {}),
 }));
+// fork(voice-controls) mock-android-audio-platform
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-audio", () => ({
   AudioModule: {},
@@ -67,6 +68,7 @@ function createSession(
 describe("global voice input", () => {
   beforeEach(() => resetVoiceInputGlobalsForTests());
 
+  // fork(voice-controls) verify-background-audio-ownership
   it("scopes Android read-aloud background mode and restores defaults before recording or native playback", async () => {
     const readAloud = acquireAudioSession("playback");
     expect(await activateAudioSession(readAloud, { androidReadAloud: true })).toBe(true);

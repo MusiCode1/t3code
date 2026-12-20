@@ -131,15 +131,17 @@ export const voiceInputAtom = Atom.make((get) => {
   let audioToken: ReturnType<typeof acquireAudioSession> | null = null;
   let recordingMicrophoneOrder: ReadonlyArray<MicrophoneEntry> | null = null;
   const permission = createVoiceRecordingPermission(() => {
-    // fork(voice-controls)
+    // fork(voice-controls) preserve-leased-dictation
     if (!session.allowsBackground()) void session.controller.appMovedToBackground();
   });
   const recorder = createLazyVoiceRecorder({
+    // fork(voice-controls) select-recording-route
     getDestination: () => {
       if (!session.getSnapshot().rawAudio && registry.get(voiceRouteAtom) === null) return "local";
-      // fork(voice-controls)
+      // fork(voice-controls) choose-overlay-recording-destination
       return session.supportsOverlayRecording() ? "overlay-environment" : "environment";
     },
+    // fork(voice-controls) create-overlay-eligible-recorder
     create: (destination) => {
       if (destination === "local") return createVoiceRecorder(VOICE_RECORDING_OPTIONS);
       const recorder = new AudioModule.AudioRecorder(VOICE_RECORDING_OPTIONS);
@@ -183,7 +185,7 @@ export const voiceInputAtom = Atom.make((get) => {
       const transcriber = registry.get(localVoiceTranscriberAtom);
       return transcriber === "checking" ? null : transcriber;
     },
-    // fork(voice-controls)
+    // fork(voice-controls) check-leased-microphone-permission
     requestPermission: () =>
       session.allowsBackground() ? getRecordingPermissionsAsync() : permission.requestPermission(),
     configureRecording: async () => {

@@ -1,3 +1,4 @@
+// fork(voice-controls) import-isolated-bootstrap-test
 import * as NodeChildProcess from "node:child_process";
 import * as NodeModule from "node:module";
 import * as NodeURL from "node:url";
@@ -16,6 +17,7 @@ const native = {
   segmenter: Object.getOwnPropertyDescriptor(Intl, "Segmenter"),
 };
 const timeZone = process.env.TZ;
+// fork(voice-controls) prepare-bootstrap-child
 const execFileAsync = NodeUtil.promisify(NodeChildProcess.execFile);
 
 function restoreIntlProperty(
@@ -64,6 +66,7 @@ describe("intl-polyfills", () => {
   });
 
   it("can read Hebrew immediately after bootstrapping without Segmenter and flushes once", async () => {
+    // fork(voice-controls) test-fresh-segmenter-loader
     const testName = expect.getState().currentTestName;
     if (testName === undefined) throw new Error("Missing test name");
     // Node keeps required ESM evaluated after require.cache eviction; each bootstrap needs a fresh loader.
@@ -139,6 +142,7 @@ describe("intl-polyfills", () => {
       expect(normalize(emitted.join(" "))).toBe(normalize(text.replace(/\u200f/g, "")));
       expect(emitted.join(" ")).toContain("3.14");
       expect(emitted.join(" ")).toContain("👨‍👩‍👧‍👦");
+      // fork(voice-controls) confirm-bootstrap-child
       process.stdout.write("SEGMENTER_BOOTSTRAP_VERIFIED\n");
     } finally {
       restoreIntlProperty("Segmenter", descriptor);

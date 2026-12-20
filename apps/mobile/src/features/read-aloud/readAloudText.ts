@@ -13,6 +13,7 @@ type ReadAloudSnapshot = {
   readonly completed: boolean;
 };
 
+// fork(voice-controls) export-causal-read-segment
 export type ReadAloudSegment = {
   readonly id: string;
   readonly itemId: string;
@@ -68,6 +69,7 @@ function advanceText(
   const raw = context + rawTail;
   // An incomplete Markdown delimiter can become syntax when the next character arrives.
   const lookahead = /[\]*~_!]$/.test(raw) ? "[" : "";
+  // fork(voice-controls) preserve-unfinished-spoken-token
   let ready = snapshot.completed
     ? raw
     : splitStreamable(raw + lookahead).ready.replace(/(^|\n)[ \t]{1,3}$/, "$1");

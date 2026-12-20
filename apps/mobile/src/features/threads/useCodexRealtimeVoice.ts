@@ -46,6 +46,7 @@ const voiceEvents = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRun
   idleTtlMs: 0,
 });
 
+// fork(voice-controls) separate-live-timeouts
 const offerTimeoutMs = 15_000;
 // Older servers can load the thread during voice.start before signaling.
 const startTimeoutMs = 100_000;
@@ -55,6 +56,7 @@ type Phase =
   | "idle"
   | "microphone"
   | "signaling"
+  // fork(voice-controls) live-loading-phase
   | "loading"
   | "connecting"
   | "connected"
@@ -107,8 +109,10 @@ function waitForIceGathering(peer: RTCPeerConnection, signal: AbortSignal): Prom
 export function useCodexRealtimeVoice(
   environmentId: EnvironmentId,
   threadId: ThreadId,
+  // fork(voice-controls) accept-live-overlay-lease
   allowBackground?: () => boolean,
 ) {
+  // fork(voice-controls) read-live-overlay-lease
   const backgroundAllowed = useEffectEvent(() => allowBackground?.() === true);
   const language = useLocale();
   const canStart = useAtomValue(startVoice.permissionAtom(environmentId));
@@ -176,7 +180,7 @@ export function useCodexRealtimeVoice(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- responds to app lifecycle and releases native media
   useEffect(() => {
     const stopOnBackground = AppState.addEventListener("change", (state) => {
-      // fork(voice-controls): only a live native overlay lease permits background audio.
+      // fork(voice-controls) enforce-live-overlay-lease
       if (state === "background" && !backgroundAllowed()) void stop();
     });
     return () => {
@@ -228,6 +232,7 @@ export function useCodexRealtimeVoice(
       call.microphone = microphone;
       failAt = "signaling";
       setPhase("signaling");
+      // fork(voice-controls) limit-live-offer
       call.deadline = setTimeout(() => void stop("signaling"), offerTimeoutMs);
       const peer = new webrtc.RTCPeerConnection();
       call.peer = peer;
@@ -270,9 +275,10 @@ export function useCodexRealtimeVoice(
         await stop("signaling");
         return;
       }
-      // fork(voice-controls)
+      // fork(voice-controls) show-live-warmup
       setPhase("loading");
       call.startRequested = true;
+      // fork(voice-controls) limit-live-start
       clearTimeout(call.deadline);
       call.deadline = setTimeout(() => void stop("signaling"), startTimeoutMs);
       const result = await sendStart(

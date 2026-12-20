@@ -49,6 +49,7 @@ export function useCompactComposerEditor(
   text: ScaledTextRole,
   hasContent: boolean,
   animate: boolean,
+  // fork(voice-controls) composer-editor-height-option
   options: { expanded?: boolean; maxLines?: number; maxRowHeight?: number } = {},
 ) {
   const [contentSize, setContentSize] = useState({ width: 0, height: 0 });
@@ -68,6 +69,7 @@ export function useCompactComposerEditor(
     (hasContent &&
       (contentHeight > text.lineHeight * 1.5 ||
         (compactWidth > 0 && contentSize.width > compactWidth)));
+  // fork(voice-controls) limit-editor-to-available-height
   const minimum = Math.max(
     INLINE_EDITOR_HEIGHT,
     Math.ceil(text.lineHeight) * (options.expanded ? 2 : 1) + 2 * inset,
