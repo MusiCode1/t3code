@@ -26,6 +26,7 @@ vi.mock("@react-navigation/native", () => ({
     replaceParams: (params: object) => ({ type: "REPLACE_PARAMS", payload: { params } }),
   },
 }));
+vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
 vi.mock("../../state/use-remote-environment-registry", () => ({
   pairEnvironment: harness.pair,
 }));
