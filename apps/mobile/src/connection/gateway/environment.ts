@@ -41,9 +41,7 @@ export async function forgetRemovedGatewayCertificates(
   for (const entry of remaining) {
     for (const origin of gatewayOrigins(entry)) removed.delete(origin);
   }
-  await Promise.all(
-    [...removed].map((origin) => forgetClientCertificate(origin)),
-  );
+  await Promise.all([...removed].map((origin) => forgetClientCertificate(origin)));
 }
 
 export function preparedGatewayUrl(prepared: Option.Option<PreparedConnection>) {

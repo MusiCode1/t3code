@@ -25,8 +25,13 @@ function chainsTo(certificate: Certificate, ca: X509Certificate, now: number): b
     while (!issuedBy(child, ca)) {
       if (!intermediate) return false;
       const issuer = new X509Certificate(intermediate.data);
-      if (!issuer.ca || !isCurrent(issuer, now) || !issuedBy(child, issuer) ||
-          issuer.fingerprint256 === child.fingerprint256) return false;
+      if (
+        !issuer.ca ||
+        !isCurrent(issuer, now) ||
+        !issuedBy(child, issuer) ||
+        issuer.fingerprint256 === child.fingerprint256
+      )
+        return false;
       child = issuer;
       intermediate = intermediate.issuerCert;
     }

@@ -9,16 +9,31 @@ import { createClientCertificatePolicy } from "./clientCertificate.ts";
 
 const origin = "https://gateway.example.test";
 const fixtureTime = Date.parse("2027-01-01T00:00:00Z");
-const fixturePath = (name: string) => fileURLToPath(new URL(`./testFixtures/${name}.pem`, import.meta.url));
+const fixturePath = (name: string) =>
+  fileURLToPath(new URL(`./testFixtures/${name}.pem`, import.meta.url));
 
 function certificate(name: string, issuerCert?: Certificate): Certificate {
   return {
     data: readFileSync(fixturePath(name), "utf8"),
     fingerprint: name,
     issuerName: "Gateway Fixture CA",
-    issuer: { commonName: "Gateway Fixture CA", organizations: [], organizationUnits: [], locality: "", state: "", country: "" },
+    issuer: {
+      commonName: "Gateway Fixture CA",
+      organizations: [],
+      organizationUnits: [],
+      locality: "",
+      state: "",
+      country: "",
+    },
     subjectName: name,
-    subject: { commonName: name, organizations: [], organizationUnits: [], locality: "", state: "", country: "" },
+    subject: {
+      commonName: name,
+      organizations: [],
+      organizationUnits: [],
+      locality: "",
+      state: "",
+      country: "",
+    },
     serialNumber: "01",
     validStart: fixtureTime / 1000 - 10,
     validExpiry: fixtureTime / 1000 + 10,
@@ -30,13 +45,10 @@ function select(certificate: Certificate, hostAndPort = "gateway.example.test:44
   const preventDefault = vi.fn();
   const callback = vi.fn();
   const policy = createClientCertificatePolicy(JSON.stringify({ [origin]: fixturePath(ca) }));
-  policy.listener(() => fixtureTime, () => false)(
-    { preventDefault } as unknown as Event,
-    null,
-    hostAndPort,
-    [certificate],
-    callback,
-  );
+  policy.listener(
+    () => fixtureTime,
+    () => false,
+  )({ preventDefault } as unknown as Event, null, hostAndPort, [certificate], callback);
   expect(preventDefault).toHaveBeenCalledOnce();
   expect(callback).toHaveBeenCalledOnce();
   return callback.mock.calls[0]?.[0];
@@ -64,7 +76,9 @@ describe("desktop gateway client certificate policy", () => {
     const appendSwitch = vi.fn();
     createClientCertificatePolicy(undefined).configure({ appendSwitch });
     expect(appendSwitch).not.toHaveBeenCalled();
-    createClientCertificatePolicy(JSON.stringify({ [origin]: fixturePath("root") })).configure({ appendSwitch });
+    createClientCertificatePolicy(JSON.stringify({ [origin]: fixturePath("root") })).configure({
+      appendSwitch,
+    });
     expect(appendSwitch).toHaveBeenCalledExactlyOnceWith("disable-quic");
   });
 });

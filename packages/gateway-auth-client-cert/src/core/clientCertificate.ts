@@ -4,7 +4,9 @@ export interface ClientCertificate {
   readonly validExpiry: number;
 }
 
-export function clientCertificateIssuerPaths(value: string | undefined): ReadonlyMap<string, string> {
+export function clientCertificateIssuerPaths(
+  value: string | undefined,
+): ReadonlyMap<string, string> {
   const issuers = new Map<string, string>();
   if (value === undefined) return issuers;
 
@@ -17,7 +19,12 @@ export function clientCertificateIssuerPaths(value: string | undefined): Readonl
   if (!entries || typeof entries !== "object" || Array.isArray(entries)) return issuers;
   for (const [site, path] of Object.entries(entries)) {
     const url = URL.parse(site);
-    if (url?.protocol === "https:" && url.origin === site && typeof path === "string" && path.trim()) {
+    if (
+      url?.protocol === "https:" &&
+      url.origin === site &&
+      typeof path === "string" &&
+      path.trim()
+    ) {
       issuers.set(url.origin, path);
     }
   }
