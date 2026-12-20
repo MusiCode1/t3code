@@ -40,8 +40,10 @@ internal object GatewayTransport {
   fun install(application: Application) {
     val clientCertificates = GatewayClientCertificates(application)
     certificates = clientCertificates
-    val defaultClient by lazy { OkHttpClientProvider.createClientBuilder(application).build() }
-    GatewayOkHttp.install(defaultClient = { defaultClient }) { client ->
+    val cache by lazy { OkHttpClientProvider.createClientBuilder(application).build().cache }
+    GatewayOkHttp.install(
+      defaultClient = { OkHttpClientProvider.createClientBuilder().cache(cache).build() },
+    ) { client ->
       val builder = client.newBuilder().addNetworkInterceptor { chain ->
         val request = chain.request()
         val originalOrigin = origin(chain.call().request().url)
