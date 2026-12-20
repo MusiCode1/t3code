@@ -1,5 +1,6 @@
 import type { NavigationState, PartialState } from "@react-navigation/native";
-import { gatewayAuth } from "./gateway";
+// fork(gateway-auth): Recognize the Access callback before starting native gateway services.
+import { isCloudflareAccessCallback } from "@t3tools/gateway-auth-cloudflare/client/driver";
 
 /**
  * The Expo dev client launches the app via
@@ -13,7 +14,7 @@ export function shouldHandleAppLink(url: string, cloudConfigured: boolean): bool
   return (
     !route.includes("://expo-development-client") &&
     !route.includes("://expo-sharing") &&
-    !gatewayAuth.isCallback(route) &&
+    !isCloudflareAccessCallback(route) &&
     !/^t3code(-dev|-preview)?:\/*$/.test(url) &&
     (cloudConfigured || !CLOUD_ONLY_LINK_PATH.test(route))
   );

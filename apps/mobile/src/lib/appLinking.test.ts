@@ -12,8 +12,6 @@ import {
   updateLinkedRoute,
 } from "./appLinking";
 
-vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
-
 describe("shouldHandleAppLink", () => {
   it.each(["t3code://"])("ignores scheme-only URL %s", (url) => {
     expect(shouldHandleAppLink(url, true)).toBe(false);

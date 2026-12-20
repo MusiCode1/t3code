@@ -40,6 +40,7 @@
   "apps/mobile/src/features/connection/GatewayClientCertificateActions.tsx": "Render the package's enrollment actions with mobile UI components.",
   "apps/mobile/src/features/connection/GatewayConnectionForm.tsx": "Render the Android certificate action and address validation alongside Access.",
   "apps/mobile/src/i18n/initializeI18n.ts": "Load translations from the gateway package in the active mobile interface locale.",
+  "apps/mobile/src/lib/appLinking.ts": "Recognize the Access callback in the deep-link filter independently of the native gateway runtime.",
   "apps/mobile/src/lib/gateway.ts": "Install the gateway provider with the Android ports and localized messages.",
   "apps/mobile/src/lib/runtime.ts": "Attach gateway credentials to mobile HTTP transport.",
   "apps/server/src/auth/http.test.ts": "Exercise real gateway handoff and session creation through the server application.",

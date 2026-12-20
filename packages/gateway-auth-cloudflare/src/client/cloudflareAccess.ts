@@ -49,7 +49,7 @@ function matchesCallback(target: URL) {
   );
 }
 
-function isCallback(url: string) {
+export function isCloudflareAccessCallback(url: string) {
   try {
     return matchesCallback(new URL(url));
   } catch {
@@ -219,7 +219,7 @@ export function createCloudflareAccess<Message>(
     cookies: syncAccessCookie,
     expiry: accessSessionExpiry,
     forget: forgetAccessSession,
-    isCallback,
+    isCallback: isCloudflareAccessCallback,
     messages,
   };
 }
