@@ -4,18 +4,23 @@ import * as NodeCrypto from "node:crypto";
 import * as CloudflareAccess from "@t3tools/gateway-auth-cloudflare/server/driver";
 import * as ExternalIdentity from "@t3tools/gateway-auth-core/server/identity";
 import * as Handoff from "@t3tools/gateway-auth-core/server/handoff";
-import { handoffRoutes as makeHandoffRoutes } from "@t3tools/gateway-auth-definitions/server/registry";
+import {
+  handoffRoutes as makeHandoffRoutes,
+  layerGatewayPairingPolicy,
+} from "@t3tools/gateway-auth-definitions/server/registry";
 import { requestUrl } from "../requestUrl.ts";
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   AuthTokenExchangeGrantType,
+  AuthAccessTokenResult,
   AuthEnvironmentBootstrapTokenType,
   AuthAccessTokenType,
   EnvironmentHttpApi,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -87,6 +92,7 @@ const makeAuthRoutes = (providers: ReadonlyArray<ExternalIdentity.Provider>) =>
 const layerRoutes = makeAuthRoutes([]);
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const decodeAccessToken = Schema.decodeUnknownSync(AuthAccessTokenResult);
 const postJson = (path: string, body: unknown, headers?: Readonly<Record<string, string>>) =>
   new Request(`http://127.0.0.1${path}`, {
     method: "POST",
@@ -424,7 +430,20 @@ it.live("requires approval and delivers a one-time credential only to the reques
     );
     return yield* Effect.acquireUseRelease(
       Effect.sync(() =>
-        HttpRouter.toWebHandler(Layer.merge(layerRoutes, handoffRoutes), { disableLogger: true }),
+        HttpRouter.toWebHandler(
+          Layer.merge(layerRoutes, handoffRoutes).pipe(
+            Layer.provide(layerGatewayPairingPolicy),
+            Layer.provide(
+              ConfigProvider.layer(
+                ConfigProvider.fromUnknown({
+                  T3CODE_CLOUDFLARE_ACCESS_TEAM_DOMAIN: "example.cloudflareaccess.com",
+                  T3CODE_CLOUDFLARE_ACCESS_AUD: audience,
+                }),
+              ),
+            ),
+          ),
+          { disableLogger: true },
+        ),
       ),
       ({ handler }) =>
         Effect.promise(async () => {
@@ -515,18 +534,45 @@ it.live("requires approval and delivers a one-time credential only to the reques
           const decoded = decrypt(keys.privateKey);
           expect(decoded.accessToken).toBe(assertion);
           expect(typeof decoded.pairingCredential).toBe("string");
-          const bearerRequest = () =>
-            new Request(`${origin}/oauth/token`, {
-              method: "POST",
-              body: new URLSearchParams({
-                grant_type: AuthTokenExchangeGrantType,
-                subject_token_type: AuthEnvironmentBootstrapTokenType,
-                subject_token: decoded.pairingCredential,
-                requested_token_type: AuthAccessTokenType,
+          const dpop = makeDpopKey();
+          const tokenUrl = `${origin}/oauth/token`;
+          const exchange = (
+            token: string,
+            type: typeof AuthEnvironmentBootstrapTokenType | typeof AuthAccessTokenType,
+          ) =>
+            handler(
+              new Request(tokenUrl, {
+                method: "POST",
+                headers: {
+                  host: "t3.example.com",
+                  "x-forwarded-proto": "https",
+                  dpop: dpop.sign({ method: "POST", url: tokenUrl, token: "", iat: now }),
+                },
+                body: new URLSearchParams({
+                  grant_type: AuthTokenExchangeGrantType,
+                  subject_token_type: type,
+                  subject_token: token,
+                  requested_token_type: AuthAccessTokenType,
+                }),
               }),
-            });
-          expect((await handler(bearerRequest(), requestContext)).status).toBe(200);
-          expect((await handler(bearerRequest(), requestContext)).status).toBe(401);
+              requestContext,
+            );
+          const paired = await exchange(
+            decoded.pairingCredential,
+            AuthEnvironmentBootstrapTokenType,
+          );
+          const pairedPayload = await paired.json();
+          expect(paired.status, JSON.stringify(pairedPayload)).toBe(200);
+          const { access_token } = decodeAccessToken(pairedPayload);
+          const renewed = await exchange(access_token, AuthAccessTokenType);
+          expect(renewed.status).toBe(200);
+          const renewal = decodeAccessToken(await renewed.json());
+          expect(renewal.token_type).toBe("DPoP");
+          expect(renewal.expires_in).toBeGreaterThanOrEqual(3590);
+          expect(renewal.expires_in).toBeLessThanOrEqual(3600);
+          expect(
+            (await exchange(decoded.pairingCredential, AuthEnvironmentBootstrapTokenType)).status,
+          ).toBe(401);
           expect((await post(csrf)).status).toBe(403);
           expect((await get({ pub, state })).status).toBe(409);
           expect((await get({ pub, state }, accessHeaders, alias)).status).toBe(409);

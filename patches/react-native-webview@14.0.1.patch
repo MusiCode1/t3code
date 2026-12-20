@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
-index 80c68034b193a47bedb56ca527352de9548e8ac6..1fac4b40c9f376a4f6d6b7fa60e4d247e8ef8550 100644
+index 80c68034b193a47bedb56ca527352de9548e8ac6..8f857ed02dd85e49a2683abb36edf5b02e07903d 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
 +++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
 @@ -9,6 +9,7 @@ import android.view.Menu;
@@ -13,7 +13,7 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..1fac4b40c9f376a4f6d6b7fa60e4d247
 @@ -122,14 +123,55 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
          cleanupCallbacksAndDestroy();
      }
- 
+
 +    private float touchDownX;
 +    private float touchDownY;
 +    private float lastTouchY;
@@ -29,7 +29,7 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..1fac4b40c9f376a4f6d6b7fa60e4d247
 +        requestDisallowInterceptTouchEvent(!shouldYieldToParent(event));
          return super.onTouchEvent(event);
      }
- 
+
 +    // Keep horizontal drags through vertical drift. Only nested scrolling retains
 +    // vertical drags until the document's scroll edge. A nested document with no
 +    // vertical range keeps its gestures: an iframe may scroll inside it.
@@ -69,8 +69,18 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..1fac4b40c9f376a4f6d6b7fa60e4d247
      @Override
      protected void onSizeChanged(int w, int h, int ow, int oh) {
          super.onSizeChanged(w, h, ow, oh);
+@@ -410,7 +452,8 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
+     }
+
+     protected void cleanupCallbacksAndDestroy() {
+-        setWebViewClient(null);
++        // An in-flight TLS challenge can arrive before Chromium finishes destroying the view.
++        setWebViewClient(RNCWebViewClient.TEARDOWN_CLIENT);
+         destroy();
+     }
+
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
-index 209b855..4fb14fc 100644
+index 209b85525f0ceadae168b7575de00eafe4dba1d0..2f72b388e8b2108221c0544eea521a39fed0ac06 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
 +++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
 @@ -5,6 +5,7 @@ import android.net.http.SslError;
@@ -81,7 +91,7 @@ index 209b855..4fb14fc 100644
  import android.webkit.HttpAuthHandler;
  import android.webkit.RenderProcessGoneDetail;
  import android.webkit.SslErrorHandler;
-@@ -33,11 +34,29 @@ import com.reactnativecommunity.webview.events.TopShouldStartLoadWithRequestEven
+@@ -33,11 +34,42 @@ import com.reactnativecommunity.webview.events.TopShouldStartLoadWithRequestEven
  import android.webkit.CookieManager;
 
  import java.util.concurrent.atomic.AtomicReference;
@@ -98,11 +108,24 @@ index 209b855..4fb14fc 100644
 +        clientCertificateHandler = handler;
 +    }
 +
++    static final WebViewClient TEARDOWN_CLIENT = new WebViewClient() {
++        @Override
++        public void onReceivedClientCertRequest(WebView view, ClientCertRequest request) {
++            handleClientCertRequest(request, true);
++        }
++    };
++
 +    @Override
 +    public void onReceivedClientCertRequest(WebView view, ClientCertRequest request) {
++        handleClientCertRequest(request, false);
++    }
++
++    private static void handleClientCertRequest(ClientCertRequest request, boolean tearingDown) {
++        Log.i("T3GatewayCert", "RNC WebView client certificate challenge for "
++            + request.getHost() + ":" + request.getPort() + " (teardown=" + tearingDown + ")");
 +        Consumer<ClientCertRequest> handler = clientCertificateHandler;
 +        if (handler == null) {
-+            super.onReceivedClientCertRequest(view, request);
++            request.ignore();
 +        } else {
 +            handler.accept(request);
 +        }

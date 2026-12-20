@@ -240,6 +240,7 @@ internal class GatewayClientCertificates(private val context: Context) {
   private fun proceed(request: ClientCertRequest, identity: ClientIdentity) {
     webViewHasDecision = true
     request.proceed(identity.key, identity.chain)
+    Log.i("T3GatewayCert", "WebView client certificate proceed for ${request.host}:${request.port}")
     if (identity.expiresAt < webViewExpiresAt) {
       webViewExpiresAt = identity.expiresAt
       main.removeCallbacks(clearExpiredWebViewSelection)

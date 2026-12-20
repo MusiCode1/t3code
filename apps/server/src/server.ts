@@ -206,6 +206,7 @@ import * as AuthHttp from "./auth/http.ts";
 import {
   handoffRoutes,
   layerExternalIdentity,
+  layerGatewayPairingPolicy,
 } from "@t3tools/gateway-auth-definitions/server/registry";
 import * as ReplayMarkers from "./auth/replayMarkers.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
@@ -642,6 +643,7 @@ const layerServerEnvironment = ServerEnvironment.layer.pipe(
 );
 
 const layerAuth = EnvironmentAuth.layer.pipe(
+  Layer.provide(layerGatewayPairingPolicy),
   Layer.provideMerge(layerPersistence),
   Layer.provide(layerServerEnvironment),
   Layer.provide(ServerSecretStore.layer),
