@@ -123,6 +123,8 @@ jobs:
         timeout-minutes: 20
         run: >-
           ./gradlew :t3tools-gateway-auth-react-native:testReleaseUnitTest
+          --tests expo.modules.t3accesshandoff.GatewayOkHttpTest
+          -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false
           -PreactNativeArchitectures="$ANDROID_ARCHITECTURE"
           --no-daemon --max-workers=2 --stacktrace
 
