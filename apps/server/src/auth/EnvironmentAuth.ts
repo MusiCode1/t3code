@@ -27,6 +27,8 @@ import {
   type EnvironmentAuthCredentialFailureReason as EnvironmentAuthCredentialFailureReasonType,
   mcpClientScopes,
 } from "@t3tools/contracts";
+// fork(gateway-auth): apply gateway pairing renewal and revocation policy.
+import { GatewayPairingPolicy } from "@t3tools/gateway-auth-definitions/server/registry";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
 import * as Context from "effect/Context";
@@ -863,6 +865,7 @@ export const make = Effect.gen(function* () {
   const descriptor = yield* policy.getDescriptor();
   const config = yield* ServerConfig.ServerConfig;
   const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
+  const gatewayPairing = yield* GatewayPairingPolicy;
   const devAuth = resolveReusableDevAuth(config);
 
   const authenticateToken = (
@@ -1199,12 +1202,11 @@ export const make = Effect.gen(function* () {
               if (grantedScopes.length === 0) {
                 return yield* new ServerAuthScopeNotGrantedError({});
               }
-              // Only plain pairing links renew. T3 Connect, CLI, desktop and peer sessions keep
-              // their own lifetimes, so unlinking Connect or rotating a credential still cuts off.
               const renewable =
                 input?.proofKeyThumbprint !== undefined &&
                 grant.method === "one-time-token" &&
-                grant.subject === PAIRING_LINK_SUBJECT;
+                (grant.subject === PAIRING_LINK_SUBJECT ||
+                  gatewayPairing.renewableSubjects.has(grant.subject));
               if (renewable && input?.consumeProof !== undefined) {
                 yield* input.consumeProof;
               }
@@ -1801,7 +1803,7 @@ export const make = Effect.gen(function* () {
       Effect.withSpan("EnvironmentAuth.consumeMcpApprovalCode"),
     );
 
-  yield* revokePairedClientsThePolicyDisallows(managedPolicy, {
+  yield* revokePairedClientsThePolicyDisallows(managedPolicy, gatewayPairing, {
     sessions,
     pairingLinks: bootstrapCredentials,
   });
@@ -1867,14 +1869,18 @@ const revokePairedClientsThePolicyDisallows = Effect.fn(
   "EnvironmentAuth.revokePairedClientsThePolicyDisallows",
 )(function* (
   policy: ManagedPolicy.ManagedPolicy["Service"],
+  gatewayPairing: Effect.Success<typeof GatewayPairingPolicy>,
   stores: {
     readonly sessions: SessionStore.SessionStore["Service"];
     readonly pairingLinks: PairingGrantStore.PairingGrantStore["Service"];
   },
 ) {
   const remoteAllowed = ManagedLimits.allowsRemoteClients(policy);
-  const disallowed = new Set<string>();
-  if (!remoteAllowed) disallowed.add(LINK_PAIRED_SUBJECTS.link);
+  const disallowed = new Set(gatewayPairing.disabledSubjects);
+  if (!remoteAllowed) {
+    disallowed.add(LINK_PAIRED_SUBJECTS.link);
+    for (const subject of gatewayPairing.renewableSubjects) disallowed.add(subject);
+  }
   if (!ManagedLimits.allowsConnect(policy)) disallowed.add(LINK_PAIRED_SUBJECTS.connect);
   if (disallowed.size === 0) return;
   const sessions = (yield* stores.sessions.listActive()).filter(

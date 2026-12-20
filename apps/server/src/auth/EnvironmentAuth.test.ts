@@ -1,7 +1,10 @@
+// fork(gateway-auth): exercise the server's gateway pairing policy.
+import { layerGatewayPairingPolicy } from "@t3tools/gateway-auth-definitions/server/registry";
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { AuthAdministrativeClientScopes, connectDeviceVerificationCode } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -133,6 +136,88 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
             devUrl: new URL("http://127.0.0.1:5173"),
             devAuthToken: Redacted.make("reusable-dev-auth-token-that-is-long-enough"),
           }),
+        ),
+      ),
+    );
+
+    it.effect("renews an external handoff session after its original DPoP token expires", () =>
+      Effect.gen(function* () {
+        const auth = yield* EnvironmentAuth.EnvironmentAuth;
+        const sessions = yield* SessionStore.SessionStore;
+        const key = makeDpopKey();
+        const handoff = yield* auth.createPairingLink({
+          subject: "cloudflare-access",
+          scopes: ["orchestration:read"],
+        });
+        const paired = yield* auth.exchangeBootstrapCredentialForAccessToken(
+          handoff.credential,
+          undefined,
+          requestMetadata,
+          { proofKeyThumbprint: key.thumbprint },
+        );
+        const issuedAt = (yield* DateTime.now).epochMilliseconds;
+        const window = 30 * 24 * 60 * 60 * 1000;
+        expect(paired).toMatchObject({ token_type: "DPoP", expires_in: 3600 });
+        const session = yield* sessions.verify(paired.access_token);
+        expect(session.subject).toBe("cloudflare-access");
+        expect(yield* sessions.listActive()).toContainEqual(
+          expect.objectContaining({
+            sessionId: session.sessionId,
+            expiresAt: DateTime.makeUnsafe(issuedAt + window),
+          }),
+        );
+
+        const bearerHandoff = yield* auth.createPairingLink({ subject: "cloudflare-access" });
+        const bearer = yield* auth.exchangeBootstrapCredentialForAccessToken(
+          bearerHandoff.credential,
+          undefined,
+          requestMetadata,
+        );
+        expect(bearer.token_type).toBe("Bearer");
+        expect(
+          yield* auth
+            .renewAccessToken(bearer.access_token, key.thumbprint, Effect.void)
+            .pipe(Effect.flip),
+        ).toMatchObject({ _tag: "ServerAuthInvalidCredentialError" });
+
+        yield* TestClock.adjust("61 minutes");
+        expect(yield* sessions.verify(paired.access_token).pipe(Effect.flip)).toMatchObject({
+          _tag: "SessionTokenExpiredError",
+        });
+        const renewed = yield* auth.renewAccessToken(
+          paired.access_token,
+          key.thumbprint,
+          Effect.void,
+        );
+        expect(renewed).toMatchObject({
+          token_type: "DPoP",
+          expires_in: 3600,
+          scope: "orchestration:read",
+        });
+        expect(yield* sessions.verify(renewed.access_token)).toMatchObject({
+          sessionId: session.sessionId,
+          subject: "cloudflare-access",
+          proofKeyThumbprint: key.thumbprint,
+        });
+        expect(yield* sessions.listActive()).toContainEqual(
+          expect.objectContaining({
+            sessionId: session.sessionId,
+            expiresAt: DateTime.makeUnsafe(issuedAt + 61 * 60 * 1000 + window),
+          }),
+        );
+      }).pipe(
+        Effect.provide(
+          layerEnvironmentAuth().pipe(
+            Layer.provide(layerGatewayPairingPolicy),
+            Layer.provide(
+              ConfigProvider.layer(
+                ConfigProvider.fromUnknown({
+                  T3CODE_CLOUDFLARE_ACCESS_TEAM_DOMAIN: "example.cloudflareaccess.com",
+                  T3CODE_CLOUDFLARE_ACCESS_AUD: "synthetic-access-audience",
+                }),
+              ),
+            ),
+          ),
         ),
       ),
     );

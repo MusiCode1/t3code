@@ -1,7 +1,10 @@
+// fork(gateway-auth): exercise the server's gateway pairing policy.
+import { layerGatewayPairingPolicy } from "@t3tools/gateway-auth-definitions/server/registry";
 import { type ManagedPolicyDocument } from "@t3tools/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -125,6 +128,82 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         assert.include(remaining, phone.sessionId);
         assert.notInclude(remaining, connect.sessionId);
       }).pipe(Effect.provide(layerEnvironmentAuth())),
+    );
+
+    it.effect(
+      "revokes external handoff sessions and unused links when their provider is disabled",
+      () =>
+        Effect.gen(function* () {
+          const auth = yield* EnvironmentAuth.EnvironmentAuth;
+          const sessions = yield* SessionStore.SessionStore;
+          const links = yield* PairingGrantStore.PairingGrantStore;
+          const key = "test-proof-key";
+          const exchanged = yield* auth
+            .createPairingLink({ subject: "cloudflare-access" })
+            .pipe(
+              Effect.flatMap((link) =>
+                auth.exchangeBootstrapCredentialForAccessToken(
+                  link.credential,
+                  undefined,
+                  { deviceType: "mobile" },
+                  { proofKeyThumbprint: key },
+                ),
+              ),
+            );
+          const external = yield* sessions.verify(exchanged.access_token);
+          const unused = yield* auth.createPairingLink({ subject: "cloudflare-access" });
+          const paired = yield* sessions.issue({ subject: "one-time-token" });
+
+          const disabledConfig = ConfigProvider.layer(ConfigProvider.fromUnknown({}));
+          const localAuth = Layer.mergeAll(
+            ManagedPolicy.layerTest(),
+            layerServerConfig(),
+            disabledConfig,
+          );
+          // A separate CLI invocation may lack the running server's provider environment.
+          yield* EnvironmentAuth.make.pipe(Effect.provide(localAuth));
+          expect((yield* sessions.verify(exchanged.access_token)).sessionId).toBe(
+            external.sessionId,
+          );
+          yield* EnvironmentAuth.make.pipe(
+            Effect.provide(
+              Layer.merge(
+                localAuth,
+                Layer.fresh(layerGatewayPairingPolicy).pipe(Layer.provide(disabledConfig)),
+              ),
+            ),
+          );
+
+          expect(yield* sessions.verify(exchanged.access_token).pipe(Effect.flip)).toMatchObject({
+            _tag: "SessionTokenRevokedError",
+          });
+          expect(
+            yield* auth
+              .renewAccessToken(exchanged.access_token, key, Effect.void)
+              .pipe(Effect.flip),
+          ).toMatchObject({
+            credentialFailureReason: "session_revoked",
+          });
+          expect((yield* sessions.listActive()).map((session) => session.sessionId)).toEqual([
+            paired.sessionId,
+          ]);
+          expect(external.subject).toBe("cloudflare-access");
+          expect((yield* links.listActive()).map((link) => link.id)).not.toContain(unused.id);
+        }).pipe(
+          Effect.provide(
+            layerEnvironmentAuth().pipe(
+              Layer.provide(layerGatewayPairingPolicy),
+              Layer.provide(
+                ConfigProvider.layer(
+                  ConfigProvider.fromUnknown({
+                    T3CODE_CLOUDFLARE_ACCESS_TEAM_DOMAIN: "example.cloudflareaccess.com",
+                    T3CODE_CLOUDFLARE_ACCESS_AUD: "synthetic-access-audience",
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
     );
 
     it.effect("creates, lists, and revokes client pairing links", () =>

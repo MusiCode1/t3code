@@ -147,11 +147,17 @@ export const make = Effect.fn("CloudflareAccess.make")(function* (
 const readSetting = (name: string) =>
   Config.String(name).pipe(Config.option, Config.map(Option.getOrUndefined));
 
-export const fromConfig = Effect.gen(function* () {
-  const raw = {
+const readSettings = Effect.gen(function* () {
+  return {
     teamDomain: yield* readSetting(CLOUDFLARE_ACCESS_TEAM_DOMAIN_ENV),
     audiences: yield* readSetting(CLOUDFLARE_ACCESS_AUDIENCE_ENV),
   };
+});
+
+export const settingsFromConfig = readSettings.pipe(Effect.map(parseCloudflareAccessSettings));
+
+export const fromConfig = Effect.gen(function* () {
+  const raw = yield* readSettings;
   const settings = parseCloudflareAccessSettings(raw);
   if (settings !== undefined) return Option.some(yield* make(settings));
   if (Object.values(raw).some((value) => value !== undefined)) {
