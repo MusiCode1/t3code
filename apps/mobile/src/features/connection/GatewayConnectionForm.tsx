@@ -1,3 +1,4 @@
+import { invalidGatewayAddress } from "@t3tools/gateway-auth-react-native/messages";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { useGT, useMessages } from "gt-react-native";
@@ -12,6 +13,7 @@ import { secureOrigin, type GatewayAuth } from "../../connection/gateway/Gateway
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { ConnectionInputRow } from "./ConnectionInputRow";
+import { GatewayClientCertificateActions } from "./GatewayClientCertificateActions";
 import { buildPairingUrl } from "./pairing";
 
 export function GatewayConnectionForm({
@@ -37,13 +39,14 @@ export function GatewayConnectionForm({
   const [error, setError] = useState<string | null>(null);
   const disabled = isSubmitting || hostInput.trim() === "";
 
+  const address = hostInput.trim();
+  const url = address.includes("://") ? address : `https://${address}`;
+  const origin = /^https:\/\//i.test(url) ? secureOrigin(url) : null;
+
   const submit = async () => {
     if (disabled) return;
-    const address = hostInput.trim();
-    const url = address.includes("://") ? address : `https://${address}`;
-    const origin = /^https:\/\//i.test(url) ? secureOrigin(url) : null;
     if (origin === null || !gateway.supports(origin)) {
-      setError(gt`Enter a valid HTTPS address to sign in through the gateway.`);
+      setError(resolve(invalidGatewayAddress));
       return;
     }
 
@@ -112,6 +115,7 @@ export function GatewayConnectionForm({
             {error}
           </AppText>
         ) : null}
+        <GatewayClientCertificateActions origin={origin} disabled={isSubmitting} />
         <ListRow
           label={gt`Change connection method`}
           disabled={isSubmitting}

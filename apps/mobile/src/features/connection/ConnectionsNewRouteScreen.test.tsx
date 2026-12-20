@@ -14,6 +14,15 @@ const { Children, harness } = vi.hoisted(() => ({
     session: vi.fn(),
     available: vi.fn(),
     cloudConfigured: false,
+    android: false,
+    certificates: new Set<string>(),
+    chooseCertificate: vi.fn(async (origin: string, _replace: boolean) => {
+      harness.certificates.add(origin);
+      return true;
+    }),
+    forgetCertificate: vi.fn(async (origin: string) => {
+      harness.certificates.delete(origin);
+    }),
     isFocused: true,
     navigation: {
       canGoBack: () => true,
@@ -27,7 +36,11 @@ const { Children, harness } = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({
-  Platform: { OS: "ios" },
+  Platform: {
+    get OS() {
+      return harness.android ? "android" : "ios";
+    },
+  },
   ActivityIndicator: () => null,
   View: Children,
   Pressable: Children,
@@ -50,6 +63,29 @@ vi.mock("@react-navigation/native", () => ({
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => null }));
 vi.mock("@clerk/expo", () => ({ useAuth: () => ({ isLoaded: false, isSignedIn: false }) }));
+vi.mock("expo", () => ({
+  requireOptionalNativeModule: () => ({
+    supportsClientCertificateEnrollment: () => true,
+    hasClientCertificateBinding: (origin: string) => harness.certificates.has(origin),
+    chooseClientCertificate: harness.chooseCertificate,
+    forgetClientCertificate: harness.forgetCertificate,
+  }),
+}));
+vi.mock("../../components/ui/Button", () => ({
+  Button: ({
+    label,
+    disabled,
+    onPress,
+  }: {
+    readonly label: string;
+    readonly disabled?: boolean;
+    readonly onPress: () => void;
+  }) => (
+    <button disabled={disabled} onClick={onPress}>
+      {label}
+    </button>
+  ),
+}));
 vi.mock("expo-camera", () => ({
   CameraView: () => null,
   useCameraPermissions: () => [null, vi.fn()],
@@ -189,6 +225,10 @@ beforeEach(() => {
   vi.stubGlobal("__DEV__", false);
   harness.pendingConnectionError = null;
   harness.cloudConfigured = false;
+  harness.android = false;
+  harness.certificates.clear();
+  harness.chooseCertificate.mockClear();
+  harness.forgetCertificate.mockClear();
   harness.available.mockReset().mockReturnValue([]);
   harness.probe.mockReset().mockResolvedValue(null);
   harness.session.mockReset();
@@ -338,6 +378,31 @@ it("passes a pairing code through the normal pairing flow when the gateway accep
     "https://gateway.example.test/#token=manual-code",
     undefined,
   );
+});
+
+it("enrolls and removes a client certificate explicitly for the entered HTTPS origin", async () => {
+  harness.android = true;
+  harness.connectPress.mockResolvedValue({ ok: false, error: "Pairing refused" });
+  render();
+  enter("Address", "http://gateway.example.test:8443");
+  expect(container.textContent).not.toContain("Choose client certificate");
+  enter("Address", "https://gateway.example.test:8443");
+  enter("Code", "manual-code");
+  await press("Add environment");
+  expect(harness.chooseCertificate).not.toHaveBeenCalled();
+
+  await press("Choose client certificate");
+  expect(harness.chooseCertificate).toHaveBeenLastCalledWith(
+    "https://gateway.example.test:8443",
+    true,
+  );
+  expect(button("Change client certificate")).toBeDefined();
+  enter("Address", "https://gateway.example.test");
+  expect(button("Choose client certificate")).toBeDefined();
+  enter("Address", "https://gateway.example.test:8443");
+  await press("Remove client certificate");
+  expect(harness.forgetCertificate).toHaveBeenCalledWith("https://gateway.example.test:8443");
+  expect(button("Choose client certificate")).toBeDefined();
 });
 
 it("opens a pairing link directly in the code form and keeps production prefill gated", () => {

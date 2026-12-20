@@ -2087,6 +2087,16 @@ importers:
       expo:
         specifier: 58.0.26
         version: 58.0.26(21442c6c0c06fd7f99a2e39b76bd3d1b)
+      gt-react-native:
+        specifier: 12.0.0-samsara.21
+        version: 12.0.0-samsara.21(@types/react@19.3.0)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(typescript@6.0.3)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.0
+    devDependencies:
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
 
   packages/issue-tracker-jira:
     dependencies:

@@ -18,7 +18,7 @@ import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
-import { preparedGatewayUrl } from "../../connection/gateway/environment";
+import { preparedGatewayUrl, savedCertificateOrigin } from "../../connection/gateway/environment";
 import { useAccessReconnect } from "../../connection/useAccessReconnect";
 import { environmentPresentations } from "../../state/presentation";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
@@ -27,6 +27,8 @@ import { environmentSession } from "../../state/session";
 import { ConnectionDiagnosisDetails, useConnectionDiagnosis } from "./ConnectionDiagnosisDetails";
 import { ConnectionFormField } from "./ConnectionFormField";
 import { ConnectionStatusDot } from "./ConnectionStatusDot";
+import { GatewayClientCertificateActions } from "./GatewayClientCertificateActions";
+import { useRetryEnvironment } from "./useRetryEnvironment";
 import { environmentStatusText } from "./environmentStatusText";
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -101,6 +103,13 @@ export function ConnectionEnvironmentRow(props: {
     enabled && (hasConnectionFailure || props.environment.connectionState === "error"),
   );
   const needsAccessReconnect = enabled && gateway?.required === true;
+  const retryEnvironment = useRetryEnvironment();
+  const certificateOrigin = savedCertificateOrigin(
+    presentation?.entry ?? null,
+    gateway?.url ?? null,
+    connectedUrl,
+    props.environment.displayUrl,
+  );
   const displayUrl = gateway?.url ?? props.environment.displayUrl;
   const freeze = enabled
     ? hostFreezeNotice(props.environment.environmentLabel, serverConfig?.lastEventLoopStall, m)
@@ -270,6 +279,15 @@ export function ConnectionEnvironmentRow(props: {
             onPress={() => props.onReconnect(props.environment.environmentId)}
           />
         </View>
+      ) : null}
+      {needsAccessReconnect || props.expanded ? (
+        <GatewayClientCertificateActions
+          origin={certificateOrigin}
+          className="px-4 pb-3"
+          onChange={() => {
+            if (enabled) void retryEnvironment(props.environment.environmentId);
+          }}
+        />
       ) : null}
 
       {/* Opens in place without a resize or fade: those animations held the details back for

@@ -25,6 +25,19 @@ function gatewayOrigins(entry: ConnectionCatalogEntry) {
   return origins;
 }
 
+export function savedCertificateOrigin(
+  entry: ConnectionCatalogEntry | null,
+  ...preferredUrls: readonly (string | null)[]
+): string | null {
+  if (!entry) return null;
+  const origins = gatewayOrigins(entry);
+  for (const url of preferredUrls) {
+    const origin = url && secureOrigin(url);
+    if (origin && origins.has(origin)) return origin;
+  }
+  return origins.size === 1 ? (origins.values().next().value ?? null) : null;
+}
+
 export function preparedGatewayUrl(prepared: Option.Option<PreparedConnection>) {
   return prepared._tag === "Some" && prepared.value.target._tag === "BearerConnectionTarget"
     ? prepared.value.httpBaseUrl

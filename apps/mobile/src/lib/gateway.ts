@@ -7,10 +7,10 @@ import { accessHandoffNative } from "../connection/accessHandoffNative";
 import { createCloudflareAccess } from "@t3tools/gateway-auth-cloudflare/client/driver";
 import { createGatewayRegistry } from "@t3tools/gateway-auth-core/client/registry";
 import {
-  chooseClientCertificate,
   forgetClientCertificate,
   hasClientCertificateBinding,
 } from "@t3tools/gateway-auth-react-native/client-certificate";
+import { cloudflareAccessMessages } from "@t3tools/gateway-auth-react-native/messages";
 import { createGatewayFetch } from "@t3tools/gateway-auth-react-native/fetch";
 import { GatewayRegistry } from "../connection/gateway/registry";
 import type { Msg } from "gt-react-native";
@@ -18,13 +18,7 @@ import type { Msg } from "gt-react-native";
 // Own the native credentials once at the application boundary. UI callbacks and
 // the Effect transports share the same registry.
 export const gatewayAuth = createGatewayRegistry<Msg | string>(
-  [
-    createCloudflareAccess(accessHandoffNative, {
-      title: msg("Sign in with Cloudflare Access"),
-      code: (code) => msg`Cloudflare Access confirmation code: ${{ code }}`,
-      error: msg("Could not sign in with Cloudflare Access."),
-    }),
-  ],
+  [createCloudflareAccess(accessHandoffNative, cloudflareAccessMessages)],
   async (input, options) => {
     const { fetch } = await import("expo/fetch");
     return fetch(input, options);
@@ -42,10 +36,7 @@ export function probeGatewayTransport(url: string) {
 
 export { hasClientCertificateBinding };
 
-export async function probeGatewayForPairing(url: string) {
-  const hasCertificate = await chooseClientCertificate(url).catch(() => false);
-  return gatewayAuth.probe(url, { tryTransportWithExpiredSession: hasCertificate });
-}
+export const probeGatewayForPairing = probeGatewayTransport;
 
 export async function forgetGatewayAuthorization(url: string) {
   await Promise.all([gatewayAuth.forget(url), forgetClientCertificate(url)]);

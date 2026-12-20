@@ -6,24 +6,30 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.security.KeyChain
-import android.util.Base64
 import android.webkit.ClientCertRequest
 import android.webkit.WebView
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import javax.net.ssl.HostnameVerifier
 import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
-import org.json.JSONObject
+import org.json.JSONArray
+import org.json.JSONException
 
-internal class GatewayClientCertificates private constructor(
-  private val context: Context,
-  private val issuers: Map<GatewayOrigin, String>,
-) {
+internal class GatewayClientCertificates(private val context: Context) {
   private val preferences = context.getSharedPreferences("t3.gateway-client-certificates", Context.MODE_PRIVATE)
+  private class Binding(val alias: String, val issuerFingerprint: String)
+  private val bindings = ConcurrentHashMap<GatewayOrigin, Binding>().apply {
+    for ((url, value) in preferences.all) {
+      val origin = GatewayOrigin.fromUrl(url)?.takeIf { it.url == url } ?: continue
+      val binding = readBinding(value as? String ?: continue) ?: continue
+      put(origin, binding)
+    }
+  }
   private val executor = Executors.newSingleThreadExecutor()
   private val main = Handler(Looper.getMainLooper())
   private val pools = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<ConnectionPool, Boolean>()))
@@ -52,13 +58,12 @@ internal class GatewayClientCertificates private constructor(
 
   fun hasBinding(url: String): Boolean {
     val origin = GatewayOrigin.fromUrl(url) ?: return false
-    return origin in issuers && preferences.contains(origin.url)
+    return bindings.containsKey(origin)
   }
 
   fun choose(activity: Activity, url: String, replace: Boolean, complete: (Boolean) -> Unit) {
     val origin = GatewayOrigin.fromUrl(url)
-    val issuer = origin?.let(issuers::get)
-    if (origin == null || issuer == null || choice != null) {
+    if (origin == null || choice != null) {
       complete(false)
       return
     }
@@ -66,11 +71,11 @@ internal class GatewayClientCertificates private constructor(
     val pending = Choice(origin)
     choice = pending
     executor.execute {
-      val existing = loadIdentity(origin) != null
+      val existing = !replace && loadIdentity(origin) != null
       main.post {
         if (choice !== pending) {
           complete(false)
-        } else if (existing && !replace) {
+        } else if (existing) {
           choice = null
           complete(true)
         } else if (activity.isFinishing || activity.isDestroyed) {
@@ -82,14 +87,17 @@ internal class GatewayClientCertificates private constructor(
               activity,
               { alias ->
                 executor.execute {
-                  val selected = alias != null && loadIdentity(alias, issuer) != null
+                  val selected = alias?.let { loadIdentity(it) }
                   main.post {
                     if (choice !== pending) {
                       complete(false)
                     } else {
                       choice = null
-                      if (selected) {
-                        preferences.edit().putString(origin.url, alias).apply()
+                      if (alias != null && selected != null) {
+                        val binding = Binding(alias, selected.issuerFingerprint)
+                        bindings[origin] = binding
+                        val encoded = JSONArray().put(binding.alias).put(binding.issuerFingerprint).toString()
+                        preferences.edit().putString(origin.url, encoded).apply()
                         refreshConnections { complete(true) }
                       } else {
                         complete(false)
@@ -101,7 +109,7 @@ internal class GatewayClientCertificates private constructor(
               arrayOf("RSA", "EC"),
               null,
               Uri.parse(origin.url),
-              preferences.getString(origin.url, null),
+              bindings[origin]?.alias,
             )
           } catch (_: RuntimeException) {
             choice = null
@@ -114,12 +122,12 @@ internal class GatewayClientCertificates private constructor(
 
   fun forget(url: String, complete: () -> Unit) {
     val origin = GatewayOrigin.fromUrl(url)
-    if (origin == null || origin !in issuers) {
+    if (origin == null) {
       complete()
       return
     }
     if (choice?.origin == origin) choice = null
-    if (preferences.contains(origin.url)) {
+    if (bindings.remove(origin) != null) {
       preferences.edit().remove(origin.url).apply()
       refreshConnections(complete)
     } else {
@@ -148,30 +156,26 @@ internal class GatewayClientCertificates private constructor(
 
   fun onWebViewRequest(request: ClientCertRequest) {
     val origin = GatewayOrigin.fromPeer(request.host, request.port)
-    val issuer = origin?.let(issuers::get)
-    val alias = origin?.let { preferences.getString(it.url, null) }
-    if (origin == null || issuer == null || alias == null) {
+    val binding = origin?.let(bindings::get)
+    if (origin == null || binding == null) {
       request.ignore()
       return
     }
     val keyTypes = request.keyTypes
     val principals = request.principals
     executor.execute {
-      val identity = loadIdentity(alias, issuer)?.takeIf { it.matches(keyTypes, principals) }
+      val identity = loadIdentity(binding)
       main.post {
-        val expiresAt = identity?.chain?.minOf { it.notAfter.time }
-        val now = System.currentTimeMillis()
-        if (identity == null || expiresAt == null || expiresAt <= now ||
-          preferences.getString(origin.url, null) != alias
-        ) {
+        if (identity == null || bindings[origin] !== binding || !identity.matches(keyTypes, principals)) {
           request.ignore()
         } else {
           request.proceed(identity.key, identity.chain)
           // Chromium remembers proceed() for the lifetime of the app unless we clear it.
-          if (expiresAt < webViewExpiresAt) {
-            webViewExpiresAt = expiresAt
+          if (identity.expiresAt < webViewExpiresAt) {
+            webViewExpiresAt = identity.expiresAt
             main.removeCallbacks(clearExpiredWebViewSelection)
-            main.postDelayed(clearExpiredWebViewSelection, expiresAt - now)
+            val remaining = (identity.expiresAt - System.currentTimeMillis()).coerceAtLeast(0)
+            main.postDelayed(clearExpiredWebViewSelection, remaining)
           }
         }
       }
@@ -179,16 +183,18 @@ internal class GatewayClientCertificates private constructor(
   }
 
   private fun loadIdentity(origin: GatewayOrigin): ClientIdentity? {
-    val issuer = issuers[origin] ?: return null
-    val alias = preferences.getString(origin.url, null) ?: return null
-    return loadIdentity(alias, issuer)
+    val binding = bindings[origin] ?: return null
+    return loadIdentity(binding)?.takeIf { bindings[origin] === binding }
   }
 
-  private fun loadIdentity(alias: String, issuer: String): ClientIdentity? {
+  private fun loadIdentity(binding: Binding): ClientIdentity? =
+    loadIdentity(binding.alias)?.takeIf { it.issuerFingerprint == binding.issuerFingerprint }
+
+  private fun loadIdentity(alias: String): ClientIdentity? {
     return try {
       val key = KeyChain.getPrivateKey(context, alias) ?: return null
       val chain = KeyChain.getCertificateChain(context, alias) ?: return null
-      ClientIdentity.fromChain(key, chain, issuer)
+      ClientIdentity.fromChain(key, chain)
     } catch (_: InterruptedException) {
       Thread.currentThread().interrupt()
       null
@@ -197,22 +203,15 @@ internal class GatewayClientCertificates private constructor(
     }
   }
 
-  companion object {
-    fun fromBuildPolicy(context: Context): GatewayClientCertificates? {
-      val json = String(Base64.decode(BuildConfig.CLIENT_CERT_ISSUERS, Base64.NO_WRAP), Charsets.UTF_8)
-      val configured = try {
-        JSONObject(json)
-      } catch (_: org.json.JSONException) {
-        return null
-      }
-      val issuers = buildMap {
-        for (site in configured.keys()) {
-          val origin = GatewayOrigin.fromUrl(site)?.takeIf { it.url == site } ?: continue
-          val fingerprint = (configured.opt(site) as? String)?.replace(":", "")?.lowercase() ?: continue
-          if (fingerprint.matches(Regex("[0-9a-f]{64}"))) put(origin, fingerprint)
-        }
-      }
-      return if (issuers.isEmpty()) null else GatewayClientCertificates(context, issuers)
+  private fun readBinding(value: String): Binding? {
+    return try {
+      val fields = JSONArray(value)
+      val alias = fields.opt(0) as? String ?: return null
+      val fingerprint = fields.opt(1) as? String ?: return null
+      if (alias.isBlank() || !fingerprint.matches(Regex("[0-9a-f]{64}"))) return null
+      Binding(alias, fingerprint)
+    } catch (_: JSONException) {
+      null
     }
   }
 }

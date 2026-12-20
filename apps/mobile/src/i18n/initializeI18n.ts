@@ -1,4 +1,6 @@
 import { registerUiTranslationCatalog } from "@t3tools/client-runtime/i18n";
+// fork(gateway-auth): Load package messages in the same interface locale as the app.
+import { gatewayAuthCatalog } from "@t3tools/gateway-auth-react-native/catalog";
 import { initializeGT } from "gt-react-native";
 
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "./locales";
@@ -6,7 +8,7 @@ import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "./locales";
 // Committed catalogs, so forks and offline installs never reach GT's CDN. English is the source.
 // Required on demand: Metro runs every statically imported module at startup, and only one
 // locale's catalog is ever used.
-const CATALOGS: Readonly<Record<string, () => unknown>> = {
+const CATALOGS: Readonly<Record<string, () => Record<string, unknown>>> = {
   he: () => require("./translations/he.json"),
   ar: () => require("./translations/ar.json"),
   fa: () => require("./translations/fa.json"),
@@ -26,7 +28,7 @@ initializeGT({
   defaultLocale: DEFAULT_LOCALE,
   locales: [...SUPPORTED_LOCALES],
   loadTranslations: async (locale: string) => {
-    const catalog = CATALOGS[locale]?.() ?? {};
+    const catalog = { ...CATALOGS[locale]?.(), ...(await gatewayAuthCatalog(locale)) };
     registerUiTranslationCatalog(locale, catalog);
     return catalog;
   },

@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from "expo";
 
 interface AndroidClientCertificateModule {
+  supportsClientCertificateEnrollment?(): boolean;
   hasClientCertificateBinding?(url: string): boolean;
   chooseClientCertificate?(url: string, replace: boolean): Promise<boolean>;
   forgetClientCertificate?(url: string): Promise<void>;
@@ -8,6 +9,10 @@ interface AndroidClientCertificateModule {
 
 function native() {
   return requireOptionalNativeModule<AndroidClientCertificateModule>("T3AccessHandoff");
+}
+
+export function supportsClientCertificateEnrollment(): boolean {
+  return native()?.supportsClientCertificateEnrollment?.() === true;
 }
 
 export function hasClientCertificateBinding(url: string): boolean {

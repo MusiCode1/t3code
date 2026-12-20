@@ -1,3 +1,4 @@
+import { confirmGatewayCode } from "@t3tools/gateway-auth-react-native/messages";
 import { getMessages, msg } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
@@ -8,7 +9,7 @@ export async function approveGatewayCode(provider: GatewayAuth, code: string): P
   return new Promise((resolve) => {
     Dialog.alert(
       m(provider.messages.title),
-      m(msg`Only approve the request if the browser shows this code: ${{ code }}`),
+      m(confirmGatewayCode(code)),
       [
         { text: m(msg("Cancel")), style: "cancel", onPress: () => resolve(false) },
         { text: m(msg("Continue")), onPress: () => resolve(true) },

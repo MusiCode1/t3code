@@ -38,8 +38,8 @@ internal object GatewayTransport {
     private set
 
   fun install(application: Application) {
-    val policy = GatewayClientCertificates.fromBuildPolicy(application)
-    certificates = policy
+    val clientCertificates = GatewayClientCertificates(application)
+    certificates = clientCertificates
     val cache = OkHttpClientProvider.createClientBuilder(application).build().cache
     OkHttpClientProvider.setOkHttpClientFactory {
       val builder = OkHttpClientProvider.createClientBuilder().cache(cache)
@@ -58,14 +58,14 @@ internal object GatewayTransport {
             chain.proceed(authorized.build())
           }
         }
-      policy?.configure(builder)
-      builder.build().also { policy?.track(it.connectionPool) }
+      clientCertificates.configure(builder)
+      builder.build().also { clientCertificates.track(it.connectionPool) }
     }
     WebSocketModule.setCustomClientBuilder { builder ->
       // OkHttp can copy custom handshake headers onto redirected requests.
       builder.followRedirects(false).followSslRedirects(false)
     }
-    if (policy != null) RNCWebViewClient.setClientCertificateHandler(policy::onWebViewRequest)
+    RNCWebViewClient.setClientCertificateHandler(clientCertificates::onWebViewRequest)
   }
 
   fun setToken(url: HttpUrl, token: String?, expiresAt: Double) {

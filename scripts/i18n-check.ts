@@ -11,6 +11,7 @@ const CATALOGS = [
   ["apps/desktop", "apps/desktop"],
   // fork(gateway-auth): Check package-owned renderer copy with the web workspace's pinned GT.
   ["packages/gateway-auth-electron", "apps/web"],
+  ["packages/gateway-auth-react-native", "apps/mobile"],
 ] as const;
 const root = NodePath.resolve(import.meta.dirname, "..");
 let failed = false;

@@ -3,6 +3,7 @@ import { useAuth } from "@clerk/expo";
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { gatewaySignInRequired } from "@t3tools/gateway-auth-react-native/messages";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
@@ -18,7 +19,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { FrostedCutout } from "../../components/ui/FrostedCutout";
 import { ListRow } from "../../components/ui/ListRow";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import type { GatewayAuth } from "../../connection/gateway/GatewayAuth";
+import { secureOrigin, type GatewayAuth } from "../../connection/gateway/GatewayAuth";
 import { probeGatewayForPairing } from "../../lib/gateway";
 import { cn } from "../../lib/cn";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
@@ -36,7 +37,13 @@ import {
   pairingLinksAllowed,
 } from "./devAutoConnect";
 import { linkedEnvironmentPrefillAtom } from "./linkedEnvironmentPrefill";
-import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
+import { GatewayClientCertificateActions } from "./GatewayClientCertificateActions";
+import {
+  buildPairingUrl,
+  extractPairingUrlFromQrPayload,
+  pairingServerUrl,
+  parsePairingUrl,
+} from "./pairing";
 
 import { openAccount } from "../layout/account-presentation";
 
@@ -134,6 +141,13 @@ function PairingForm({
   const headerIconColor = useUniwindTheme()["--color-icon"];
 
   const connectDisabled = connecting || !hostInput.trim() || !codeInput.trim();
+  const certificateOrigin = (() => {
+    try {
+      return secureOrigin(pairingServerUrl(hostInput.trim()).href);
+    } catch {
+      return null;
+    }
+  })();
 
   const clearError = () => {
     setSubmitError(null);
@@ -339,10 +353,15 @@ function PairingForm({
           {suggestedGateway ? (
             <ListRow
               label={resolve(suggestedGateway.messages.title)}
-              description={gt`This address requires gateway sign-in.`}
+              description={resolve(gatewaySignInRequired)}
               onPress={() => onChooseGateway(suggestedGateway)}
             />
           ) : null}
+          <GatewayClientCertificateActions
+            origin={certificateOrigin}
+            disabled={connecting}
+            onChange={clearError}
+          />
           {onChooseMethod ? (
             <ListRow
               label={gt`Change connection method`}

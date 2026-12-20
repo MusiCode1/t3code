@@ -1,0 +1,10 @@
+{
+  "defaultLocale": "en",
+  "locales": ["es", "zh", "pt-BR", "fr", "de", "ja", "ko", "ru", "sv", "pl", "he", "ar", "fa"],
+  "src": ["src/**/*.{ts,tsx}", "!**/*.test.{ts,tsx}"],
+  "files": {
+    "gt": {
+      "output": "src/translations/[locale].json"
+    }
+  }
+}

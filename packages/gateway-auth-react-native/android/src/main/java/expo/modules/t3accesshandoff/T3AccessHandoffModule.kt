@@ -26,6 +26,10 @@ class T3AccessHandoffModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("T3AccessHandoff")
 
+    Function("supportsClientCertificateEnrollment") {
+      GatewayTransport.certificates != null
+    }
+
     Function("hasClientCertificateBinding") { url: String ->
       GatewayTransport.certificates?.hasBinding(url) == true
     }

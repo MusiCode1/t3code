@@ -57,13 +57,21 @@ private class ClientKeyManager(private val identity: ClientIdentity) : X509KeyMa
   override fun chooseServerAlias(type: String?, issuers: Array<out Principal>?, socket: Socket?): String? = null
 }
 
-internal class ClientIdentity private constructor(val key: PrivateKey, val chain: Array<X509Certificate>) {
+internal class ClientIdentity private constructor(
+  val key: PrivateKey,
+  val chain: Array<X509Certificate>,
+  val issuerFingerprint: String,
+) {
+  val expiresAt: Long = chain.minOf { it.notAfter.time }
+  private val validFrom: Long = chain.maxOf { it.notBefore.time }
+
   fun matches(keyTypes: Array<out String>?, issuers: Array<out Principal>?): Boolean =
-    (keyTypes == null || keyTypes.any { it == key.algorithm }) &&
+    System.currentTimeMillis() in validFrom until expiresAt &&
+      (keyTypes == null || keyTypes.any { it == key.algorithm }) &&
       (issuers.isNullOrEmpty() || chain.any { it.issuerX500Principal in issuers })
 
   companion object {
-    fun fromChain(key: PrivateKey, chain: Array<X509Certificate>, issuerFingerprint: String): ClientIdentity? {
+    fun fromChain(key: PrivateKey, chain: Array<X509Certificate>): ClientIdentity? {
       val leaf = chain.firstOrNull() ?: return null
       val issuer = chain.getOrNull(1) ?: return null
       if (leaf.basicConstraints >= 0 || issuer.basicConstraints < 0 ||
@@ -72,10 +80,9 @@ internal class ClientIdentity private constructor(val key: PrivateKey, val chain
         leaf.extendedKeyUsage?.none { it == "1.3.6.1.5.5.7.3.2" || it == "2.5.29.37.0" } == true
       ) return null
       val digest = MessageDigest.getInstance("SHA-256").digest(issuer.encoded)
-      if (digest.joinToString("") { "%02x".format(it) } != issuerFingerprint) return null
       chain.forEach(X509Certificate::checkValidity)
       leaf.verify(issuer.publicKey)
-      return ClientIdentity(key, chain)
+      return ClientIdentity(key, chain, digest.joinToString("") { "%02x".format(it) })
     }
   }
 }
