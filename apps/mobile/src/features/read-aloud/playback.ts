@@ -47,8 +47,10 @@ type PlaybackSettings = MobileReadAloudSettings & {
 
 function backgroundReadingAllowed(settings: ReadAloudSettings) {
   const ref = readOverlayPlaybackTarget();
-  return settings.backgroundPlayback ||
-    (ref !== null && messageInThread(ref, readAloudController.getSnapshot()) !== undefined);
+  return (
+    settings.backgroundPlayback ||
+    (ref !== null && messageInThread(ref, readAloudController.getSnapshot()) !== undefined)
+  );
 }
 
 function pauseInBackground(settings: ReadAloudSettings) {
