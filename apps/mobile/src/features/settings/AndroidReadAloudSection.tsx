@@ -102,10 +102,9 @@ function EnvironmentReadAloud({ environment }: { environment: EnvironmentPresent
       setDraft(undefined);
     } catch {
       setSaveError(true);
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
     }
+    savingRef.current = false;
+    setSaving(false);
   };
 
   const showSharedAccount =

@@ -157,9 +157,8 @@ export function VoiceCatalogEditor({
       }
     } catch {
       if (!request.signal.aborted) setKeyWrite({ prepared, status: "failed" });
-    } finally {
-      if (writeRequest.current === request) writeRequest.current = null;
     }
+    if (writeRequest.current === request) writeRequest.current = null;
   };
 
   return (
