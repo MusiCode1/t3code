@@ -331,6 +331,9 @@ patchedDependencies:
   # reconnect then opens but the tester keeps waiting on the dead attempt and fails after 60s.
   # https://github.com/vitest-dev/vitest/issues/10166
   "@vitest/browser@5.1.2": patches/@vitest__browser@5.1.2.patch
+  # Chrome keeps listing service workers of a closed Incognito window without a browser context.
+  # Connecting to such a Chrome threw outside any promise and took the whole server down.
+  playwright-core@1.64.1: patches/playwright-core@1.64.1.patch
   # Hermes cannot parse the computed import for optional external codecs. Built-in ZIP codecs still work.
   "@zip.js/zip.js@2.25.0": patches/@zip.js__zip.js@2.25.0.patch
   # Android: a color cache hit no longer deletes and re-adds its entry, which stalled renders of
