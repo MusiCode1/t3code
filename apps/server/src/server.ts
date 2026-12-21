@@ -72,6 +72,9 @@ import * as CloudSpeech from "./speech/CloudSpeech.ts";
 import * as CloudTts from "./speech/CloudTts.ts";
 import { speechHttpApiLayer } from "./speech/http.ts";
 import { ttsHttpApiLayer } from "./speech/ttsHttp.ts";
+// fork(cloud-tts-catalog)
+import * as CloudTtsCatalog from "./speech/catalog/CloudTtsCatalog.ts";
+import { catalogHttpApiLayer } from "./speech/catalog/catalogHttp.ts";
 import * as OpenRouterSignIn from "./speech/OpenRouterSignIn.ts";
 import { speechStreamRouteLayer } from "./speech/stream.ts";
 import * as SpeechSynthesisStreams from "./speech/synthesisStreams.ts";
@@ -1010,6 +1013,12 @@ const layerMakeRoutes = Layer.mergeAll(
       Layer.provide(ProjectHttp.layer),
       Layer.provide(speechHttpApiLayer),
       Layer.provide(ttsHttpApiLayer),
+      // fork(cloud-tts-catalog)
+      Layer.provide(
+        catalogHttpApiLayer.pipe(
+          Layer.provide(CloudTtsCatalog.layer.pipe(Layer.provide(SecretResolver.layer))),
+        ),
+      ),
       Layer.provide(ServerHttp.layerServerEnvironmentHttpApi),
       Layer.provide(WebhookRoute.layer.pipe(Layer.provide(RelayDeliveryProof.layer))),
       Layer.provide(AuthHttp.layerAuthenticatedAuth),

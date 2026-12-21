@@ -37,6 +37,8 @@ export * from "./sourceControl.ts";
 export * from "./projectClone.ts";
 export * from "./speech.ts";
 export * from "./cloudTts.ts";
+// fork(cloud-tts-catalog)
+export * from "./cloudTtsCatalog.ts";
 export * from "./pullRequest.ts";
 export * from "./pullRequestReviewGuide.ts";
 export * from "./issue.ts";

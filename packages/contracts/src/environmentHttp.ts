@@ -34,6 +34,14 @@ import {
   CloudTtsTimeoutError,
   CloudTtsUnavailableError,
 } from "./cloudTts.ts";
+// fork(cloud-tts-catalog)
+import {
+  CloudTtsCatalog,
+  CloudTtsCatalogConfiguration,
+  CloudTtsCatalogConfigurationUpdate,
+  CloudTtsCatalogQuery,
+  CloudTtsCatalogSynthesisRequest,
+} from "./cloudTtsCatalog.ts";
 
 import {
   AuthAccessTokenResult,
@@ -994,6 +1002,51 @@ export class EnvironmentCloudTtsHttpApi extends HttpApiGroup.make("cloudTts").ad
   }).middleware(EnvironmentAuthenticatedAuth),
 ) {}
 
+// fork(cloud-tts-catalog)
+export class EnvironmentCloudTtsCatalogHttpApi extends HttpApiGroup.make("cloudTtsCatalog").add(
+  HttpApiEndpoint.get("list", "/api/voice/cloud/tts/catalog", {
+    headers: OptionalBearerHeaders,
+    query: CloudTtsCatalogQuery,
+    success: CloudTtsCatalog,
+    error: [
+      ...EnvironmentScopedOperationErrors,
+      CloudTtsInputError,
+      CloudTtsError,
+      CloudTtsRateLimitError,
+      CloudTtsUnavailableError,
+      CloudTtsTimeoutError,
+    ],
+  }).middleware(EnvironmentAuthenticatedAuth),
+  HttpApiEndpoint.post("updateConfiguration", "/api/voice/cloud/tts/catalog/configuration", {
+    headers: OptionalBearerHeaders,
+    payload: CloudTtsCatalogConfigurationUpdate,
+    success: CloudTtsCatalogConfiguration,
+    error: [
+      ...EnvironmentScopedOperationErrors,
+      CloudTtsInputError,
+      CloudTtsBodyTooLargeError,
+      CloudTtsTimeoutError,
+    ],
+  }).middleware(EnvironmentAuthenticatedAuth),
+  HttpApiEndpoint.post("synthesize", "/api/voice/cloud/tts/catalog/synthesize", {
+    headers: OptionalBearerHeaders,
+    payload: CloudTtsCatalogSynthesisRequest,
+    success: [
+      Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "audio/mpeg" })),
+      Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "audio/wav" })),
+    ],
+    error: [
+      ...EnvironmentScopedOperationErrors,
+      CloudTtsInputError,
+      CloudTtsBodyTooLargeError,
+      CloudTtsError,
+      CloudTtsRateLimitError,
+      CloudTtsUnavailableError,
+      CloudTtsTimeoutError,
+    ],
+  }).middleware(EnvironmentAuthenticatedAuth),
+) {}
+
 export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
   .add(
     HttpApiEndpoint.get("synthesisModels", "/api/voice/synthesis/:provider/models", {
@@ -1364,6 +1417,8 @@ export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentProjectsHttpApi)
   .add(EnvironmentVoiceHttpApi)
   .add(EnvironmentCloudTtsHttpApi)
+  // fork(cloud-tts-catalog)
+  .add(EnvironmentCloudTtsCatalogHttpApi)
   .add(EnvironmentConnectHttpApi)
   .add(EnvironmentWebhooksHttpApi)
   .add(EnvironmentPeerLinkHttpApi) {}

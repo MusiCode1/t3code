@@ -253,7 +253,8 @@ function mapSecretFieldGroups(
     cloudTts: mapFields(
       settings.cloudTts,
       ttsSecretFields,
-      () => "voice-cloud-tts-elevenlabs",
+      // fork(cloud-tts-catalog) preserve the existing ElevenLabs secret slot.
+      (field) => (field === "geminiKey" ? "voice-cloud-tts-gemini" : "voice-cloud-tts-elevenlabs"),
     ) as ServerSettings["cloudTts"],
     providerInstances,
     sourceControlHosts,

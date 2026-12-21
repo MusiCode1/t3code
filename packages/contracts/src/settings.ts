@@ -1498,6 +1498,8 @@ export const CloudTtsSettings = Schema.Struct({
   ),
   voiceId: Schema.NullOr(CloudTtsVoiceId).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   key: CloudSpeechCredential,
+  // fork(cloud-tts-catalog)
+  geminiKey: Schema.optionalKey(SettingsSecretValue),
 });
 export const CodexMcpToolApproval = Schema.Struct({
   projectId: ProjectId,
@@ -2330,6 +2332,8 @@ export const ServerSettingsPatch = Schema.Struct({
     Schema.Struct({
       voiceId: Schema.optionalKey(Schema.NullOr(CloudTtsVoiceId)),
       key: Schema.optionalKey(SettingsSecretValue),
+      // fork(cloud-tts-catalog)
+      geminiKey: CloudTtsSettings.fields.geminiKey,
     }),
   ),
   speechModelId: Schema.optionalKey(Schema.String),

@@ -26,14 +26,15 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as Scope from "effect/Scope";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import { HttpClient } from "effect/http";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 
 import { createCloudTtsRequestAdmission } from "./cloudTtsRequestAdmission.ts";
 import { cloudTtsMp3Stream } from "./cloudTtsMp3Stream.ts";
 
-const ENDPOINT = "https://api.elevenlabs.io/v1/text-to-speech";
+// fork(cloud-tts-catalog) share the ElevenLabs transport with the catalog service.
+import { elevenLabsTtsRequest, executeTtsProviderRequest } from "./cloudTtsProviderHttp.ts";
 
 const isApiKey = Schema.is(CloudSpeechApiKey);
 const isText = Schema.is(CloudTtsText);
@@ -66,13 +67,6 @@ function configuration(settings: ServerSettings["cloudTts"]): CloudTtsConfigurat
     voiceId: settings.voiceId,
     configured: settings.voiceId !== null && Boolean(settings.key),
   };
-}
-
-function retryAfterMillis(value: string | undefined, now: number): number | undefined {
-  if (value === undefined) return undefined;
-  const trimmed = value.trim();
-  const delay = /^\d+$/.test(trimmed) ? Number(trimmed) * 1000 : Date.parse(trimmed) - now;
-  return Number.isSafeInteger(delay) ? Math.min(Math.max(0, delay), 15 * 60_000) : undefined;
 }
 
 const collectMp3 = Stream.runFold(
@@ -174,39 +168,13 @@ export const layer = Layer.effect(
       if (!matches(current)) return yield* changed;
       if (expected) yield* admit(expected.requestId);
 
-      const request = HttpClientRequest.post(
-        `${ENDPOINT}/${voiceId}${expected ? "/stream" : ""}?output_format=mp3_44100_128`,
-      ).pipe(
-        HttpClientRequest.setHeaders({
-          "xi-api-key": apiKey,
-          accept: "audio/mpeg",
-          "accept-encoding": "identity",
-        }),
-        HttpClientRequest.bodyJsonUnsafe({ text, model_id: "eleven_v3" }),
-      );
-      const fetchAudio = http.execute(request).pipe(
-        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
-        Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-        Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-        // oxlint-disable-next-line t3code/require-error-cause -- The HTTP cause can contain the API key and text.
-        Effect.mapError(() => new CloudTtsUnavailableError()),
+      const fetchAudio = executeTtsProviderRequest(
+        http,
+        elevenLabsTtsRequest(apiKey, voiceId, text, expected !== undefined),
       );
       const response = yield* invalidated
         ? Effect.raceFirst(Deferred.await(invalidated), fetchAudio)
         : fetchAudio;
-      if (response.status === 401 || response.status === 403) {
-        return yield* new CloudTtsError({ reason: "rejected-key" });
-      }
-      if (response.status === 429) {
-        const delay = retryAfterMillis(
-          response.headers["retry-after"],
-          yield* Clock.currentTimeMillis,
-        );
-        return yield* new CloudTtsRateLimitError(
-          delay === undefined ? {} : { retryAfterMillis: delay },
-        );
-      }
-      if (response.status !== 200) return yield* new CloudTtsUnavailableError();
       const audio = yield* cloudTtsMp3Stream(response, deadline);
       return invalidated ? audio.pipe(Stream.interruptWhen(Deferred.await(invalidated))) : audio;
     }, withCloudTtsDeadline);
