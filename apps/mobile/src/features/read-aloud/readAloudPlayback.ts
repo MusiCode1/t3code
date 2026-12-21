@@ -70,6 +70,7 @@ export function createReadAloudPlayback(ports: {
   ) => Promise<Uint8Array>;
   readonly stream?: ReadAloudStreamConsumer | undefined;
   readonly openStream?: () => Promise<ReadAloudStreamFile>;
+  readonly validateAudio?: (bytes: Uint8Array) => void;
   readonly write: (bytes: Uint8Array) => Promise<ReadAloudFile>;
   readonly now: () => number;
   readonly schedule: SchedulePlaybackTask;
@@ -349,7 +350,7 @@ export function createReadAloudPlayback(ports: {
               }
               const bytes = await ports.synthesize(segment.text, attempt.signal, canSend);
               if (!canSend()) return;
-              validateReadAloudMp3(bytes);
+              (ports.validateAudio ?? validateReadAloudMp3)(bytes);
               onAudio();
               if (!canSend()) return;
               reserveBytes(bytes.length);

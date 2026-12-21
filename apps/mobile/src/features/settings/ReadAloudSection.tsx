@@ -49,7 +49,10 @@ type EnvironmentSource = {
   selection: Pick<ReadAloudSettings, "provider" | "voice" | "model"> | undefined;
   saveSelection: (selection: Pick<ReadAloudSettings, "provider" | "voice" | "model">) => void;
   providerLabel: string;
-  cloudChoices: (close: () => void) => ReactNode;
+  cloudChoices: {
+    title: string;
+    rows: ReadonlyArray<{ key: string; label: string; selected: boolean; choose: () => void }>;
+  };
   cloudEditor: ReactNode;
   disabled: boolean;
 };
@@ -581,7 +584,19 @@ export function ReadAloudSection({ environmentSource }: { environmentSource?: En
                   ))}
                 </ListSection>
                 {environmentSource ? (
-                  environmentSource.cloudChoices(() => setSheet(null))
+                  <ListSection title={environmentSource.cloudChoices.title}>
+                    {environmentSource.cloudChoices.rows.map(({ key, label, selected, choose }) => (
+                      <ListChoiceRow
+                        key={key}
+                        label={label}
+                        selected={selected}
+                        onPress={() => {
+                          setSheet(null);
+                          choose();
+                        }}
+                      />
+                    ))}
+                  </ListSection>
                 ) : (
                   <>
                     {environments.length > 0 && (

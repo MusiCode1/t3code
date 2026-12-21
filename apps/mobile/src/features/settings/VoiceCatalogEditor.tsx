@@ -205,6 +205,9 @@ export function VoiceCatalogEditor({
             onPress={retry}
           />
         ) : null}
+        {ready && catalog.voices.length > 0 && (
+          <ListActionRow label={gt`Refresh`} disabled={keyState === "saving"} onPress={retry} />
+        )}
         {pending && ready && selection.voice && (
           <ListActionRow
             label={gt`Use this voice`}

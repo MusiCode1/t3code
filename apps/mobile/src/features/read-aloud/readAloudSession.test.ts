@@ -51,6 +51,11 @@ import { createReadAloudSession } from "./readAloudSession";
 import type { ReadAloudDiagnostic } from "./readAloudDiagnostic";
 import type { ReadAloudAccess } from "./readAloudController";
 import type { ReadAloudNativeEvent } from "./readAloudPlayback";
+import { validateReadAloudWav } from "./voiceCatalogWav";
+
+type SessionVoice = Awaited<
+  ReturnType<Parameters<typeof createReadAloudSession>[0]["configuration"]>
+>;
 const now = DateTime.makeUnsafe("2026-01-01T00:00:00Z");
 const provider = ProviderInstanceId.make("codex");
 const labels = { codeBlock: "Code", codeBlockWithLang: () => "Code", image: "Image", link: "Link" };
@@ -154,6 +159,7 @@ function fixture(
     changed?: () => void;
     diagnostic?: ReadAloudDiagnostic;
     streamingSynthesis?: boolean;
+    gemini?: boolean;
     environment?: string;
     clientThread?: ScopedThreadRef;
   } = {},
@@ -229,8 +235,9 @@ function fixture(
       signals.push(signal);
       if (!canSend()) throw new Error("Unpermitted request");
       events.push("configuration");
-      return options.configuration
-        ? configuration.promise
+      if (options.configuration) return configuration.promise;
+      return options.gemini
+        ? { provider: "gemini", configured: true, voiceId: "Kore", streaming: false }
         : { provider: "elevenlabs", configured: true, voiceId: "test" };
     },
     acquire(cancel) {
@@ -288,7 +295,7 @@ function fixture(
     ...(options.streamingSynthesis
       ? {
           stream: async (
-            selected: CloudTtsConfiguration,
+            selected: SessionVoice,
             text: string,
             signal: AbortSignal,
             allowed: () => boolean,
@@ -317,8 +324,9 @@ function fixture(
           }),
         }
       : {}),
+    ...(options.gemini ? { validateAudio: validateReadAloudWav } : {}),
     write: async () => {
-      events.push("write");
+      events.push(options.gemini ? "write-wav" : "write");
       return {
         uri: "file://audio.mp3",
         remove: () => {
@@ -478,6 +486,36 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("read-aloud session causal path", () => {
+  it("uses buffered WAV on a stream-capable environment and retires it when the voice changes", async () => {
+    const test = fixture({ gemini: true, streamingSynthesis: true });
+    try {
+      await test.begin();
+      test.apply("live", 11, [
+        { type: "run.created", run: run(test.thread) },
+        item(test.thread, { text: "שלום, התשובה מוכנה." }),
+      ]);
+      await flush();
+      test.synth.resolve(
+        new Uint8Array(
+          Buffer.from(
+            "524946462600000057415645666d74201000000001000100c05d000080bb00000200100064617461020000000000",
+            "hex",
+          ),
+        ),
+      );
+      await flush();
+      expect(test.events).toContain("write-wav");
+      expect(test.events).toContain("play");
+      expect(test.events).not.toContain("stream-post");
+      test.changeConfiguration();
+      await flush();
+      expect(test.events).toContain("delete");
+      expect(test.session.getSnapshot().failure).toBe("configuration");
+    } finally {
+      test.close();
+    }
+  });
+
   it.effect.each([
     "mirrored",
     "direct",

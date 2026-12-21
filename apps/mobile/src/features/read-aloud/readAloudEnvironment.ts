@@ -1,16 +1,15 @@
-import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import {
-  consumeCloudTtsStream,
-  getCloudTtsConfiguration,
-  synthesizeCloudTts,
-} from "@t3tools/client-runtime/voice-input";
+  AuthOrchestrationOperateScope,
+  DEFAULT_READ_ALOUD_SETTINGS,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
+import { getCloudTtsConfiguration } from "@t3tools/client-runtime/voice-input";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import { ThreadSnapshotLoader } from "@t3tools/client-runtime/state/threads";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { AtomRegistry, type Atom } from "effect/reactivity";
+import { AsyncResult, AtomRegistry, type Atom } from "effect/reactivity";
 import { createAudioPlaylist } from "expo-audio";
-import { File, Paths } from "expo-file-system";
 import { AppState } from "react-native";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import {
@@ -21,6 +20,7 @@ import {
 } from "../../lib/audioSession";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentSession, sessionHasScope } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
@@ -30,8 +30,24 @@ import { createReadAloudDiagnostic } from "./readAloudDiagnostic";
 import type { ReadAloudAccess } from "./readAloudController";
 import { ReadAloudFailure } from "./readAloudFailure";
 import { createReadAloudSession } from "./readAloudSession";
+import type { ReadAloudNativeEvent } from "./readAloudPlayback";
 import { readAloudStreamFileFactory } from "./readAloudStreamFile";
 import type { SpeakableLabels } from "@t3tools/voice-kit/speakable";
+// fork(voice-catalog) environment-scoped automatic playback
+import {
+  asLegacyServerVoice,
+  automaticAudioFormat,
+  automaticAudioValidator,
+  automaticVoiceConfiguration,
+  synthesizeAutomaticAudio,
+} from "./voiceCatalogAutomatic";
+import { writeReadAloudAudioFile } from "./voiceCatalogAudioFile";
+import { catalogVoice, selectionForEnvironment } from "./voiceCatalogSelection";
+import {
+  streamCatalogAudio,
+  streamLegacyServerAudio,
+  voiceCatalogCredentialRevision,
+} from "./voiceCatalogTransport";
 
 export function createEnvironmentReadAloudSession(options: {
   readonly ref: ScopedThreadRef;
@@ -41,9 +57,19 @@ export function createEnvironmentReadAloudSession(options: {
 }) {
   const { ref } = options;
   const preparedAtom = environmentSession.preparedConnectionValueAtom(ref.environmentId);
+  const credentialRevision = voiceCatalogCredentialRevision(ref.environmentId);
   const configAtom = serverEnvironment.configValueAtom(ref.environmentId);
   const sessionAtom = environmentSession.sessionStateAtom(ref.environmentId);
   const presentationAtom = environmentPresentations.presentationAtom(ref.environmentId);
+  const preference = () => {
+    const result = appAtomRegistry.get(mobilePreferencesAtom);
+    const preferences = AsyncResult.isSuccess(result) ? result.value : undefined;
+    return {
+      ready: AsyncResult.isSuccess(result) && !result.waiting,
+      selection: selectionForEnvironment(preferences?.voiceCatalogSelections, ref.environmentId),
+      settings: preferences?.readAloud ?? DEFAULT_READ_ALOUD_SETTINGS,
+    };
+  };
   const access = (): ReadAloudAccess => {
     const presentation = appAtomRegistry.get(presentationAtom);
     const session = appAtomRegistry.get(sessionAtom);
@@ -59,12 +85,16 @@ export function createEnvironmentReadAloudSession(options: {
     if (!config) return { kind: "unavailable", reason: "connection" };
     if (config.environment.environmentId !== ref.environmentId)
       return { kind: "unavailable", reason: "identity" };
+    const { selection, ready } = preference();
+    if (!ready) return { kind: "reconnecting" };
     return {
       kind: "ready",
       environment: config.environment,
       permitted: true,
       runDispatchProvenance: config.runDispatchProvenance,
-      configured: config.settings.cloudTts.voiceId !== null,
+      configured: selection
+        ? automaticVoiceConfiguration(selection).configured
+        : config.settings.cloudTts.voiceId !== null,
       drivers: new Map(config.providers.map((provider) => [provider.instanceId, provider.driver])),
     };
   };
@@ -84,9 +114,14 @@ export function createEnvironmentReadAloudSession(options: {
       appAtomRegistry.mount(environmentThreads.stateAtom(thread.environmentId, thread.threadId)),
     watchAccess(_thread, listener) {
       const cleanups = (
-        [preparedAtom, configAtom, sessionAtom, presentationAtom] as ReadonlyArray<
-          Atom.Atom<unknown>
-        >
+        [
+          preparedAtom,
+          configAtom,
+          sessionAtom,
+          presentationAtom,
+          mobilePreferencesAtom,
+          credentialRevision,
+        ] as ReadonlyArray<Atom.Atom<unknown>>
       ).map((atom) => appAtomRegistry.subscribe(atom, listener));
       return () => {
         for (const cleanup of cleanups) cleanup();
@@ -116,40 +151,61 @@ export function createEnvironmentReadAloudSession(options: {
         throw new ReadAloudFailure("failed");
       return { ref: thread, snapshotSequence: snapshot.snapshot.snapshotSequence };
     },
-    configurationIdentity: () =>
-      JSON.stringify(appAtomRegistry.get(configAtom)?.settings.cloudTts) ?? "null",
-    configuration: (signal, canSend) =>
-      runSpeech(getCloudTtsConfiguration(prepared()), signal, canSend),
-    synthesize: (text, signal, canSend) =>
-      runSpeech(synthesizeCloudTts(prepared(), text, canSend), signal, canSend),
+    configurationIdentity: () => {
+      const { selection, settings } = preference();
+      return JSON.stringify([
+        selection ?? appAtomRegistry.get(configAtom)?.settings.cloudTts,
+        appAtomRegistry.get(credentialRevision),
+        settings.language,
+        settings.backgroundPlayback,
+      ]);
+    },
+    configuration: (signal, canSend) => {
+      const { selection } = preference();
+      return selection
+        ? Promise.resolve(automaticVoiceConfiguration(selection))
+        : runSpeech(getCloudTtsConfiguration(prepared()), signal, canSend);
+    },
+    synthesize(text, signal, canSend) {
+      const connection = prepared();
+      const { selection, settings } = preference();
+      return synthesizeAutomaticAudio(
+        connection,
+        selection,
+        settings,
+        options.locale,
+        text,
+        signal,
+        () => canSend() && Option.getOrNull(appAtomRegistry.get(preparedAtom)) === connection,
+      );
+    },
     ...(openStream === undefined ? {} : { openStream }),
     stream(configuration, text, signal, canSend, append) {
       const connection = prepared();
       const current = () =>
         canSend() && Option.getOrNull(appAtomRegistry.get(preparedAtom)) === connection;
-      const voiceId = configuration.voiceId;
-      if (
-        voiceId === null ||
-        connection.descriptor?.capabilities.cloudVoiceSynthesisStream === false
-      )
-        throw new ReadAloudFailure("configuration");
-      return runSpeech(
-        consumeCloudTtsStream(
-          connection,
-          { provider: configuration.provider, voiceId, text, requestId: uuidv4() },
-          signal,
-          current,
-          append,
-        ),
+      const selection = preference().selection;
+      const voice = selection && catalogVoice(selection);
+      if (voice) return streamCatalogAudio(connection, voice, text, signal, current, append);
+      return streamLegacyServerAudio(
+        connection,
+        asLegacyServerVoice(configuration),
+        text,
         signal,
         current,
+        append,
       );
     },
+    validateAudio: (bytes) => automaticAudioValidator(preference().selection)(bytes),
     acquire(cancel) {
       const token = acquireAudioSession("playback", cancel);
       return {
         owns: () => isAudioSessionOwner(token),
-        activate: () => activateAudioSession(token, { androidReadAloud: true }),
+        activate: () =>
+          activateAudioSession(token, {
+            androidReadAloud: true,
+            backgroundPlayback: preference().settings.backgroundPlayback,
+          }),
         release: () => releaseAudioSession(token),
       };
     },
@@ -157,22 +213,49 @@ export function createEnvironmentReadAloudSession(options: {
       if (AppState.currentState !== "active") throw new ReadAloudFailure("audio");
       const playlist = createAudioPlaylist({ sources: [], loop: "none" });
       let detached: Promise<void> | undefined;
-      playlist.setActiveForLockScreen(
-        true,
-        { title: "T3 Code" },
-        { showNextTrack: true, showPreviousTrack: true },
-      );
+      playlist.playbackRate = preference().settings.speed;
+      const updateSpeed = appAtomRegistry.subscribe(mobilePreferencesAtom, () => {
+        playlist.playbackRate = preference().settings.speed;
+      });
+      if (preference().settings.backgroundPlayback)
+        playlist.setActiveForLockScreen(
+          true,
+          { title: "T3 Code" },
+          { showNextTrack: true, showPreviousTrack: true },
+        );
+      let lastRevision = 0;
+      let notify: ((event: ReadAloudNativeEvent) => void) | undefined;
+      const background = preference().settings.backgroundPlayback;
+      const visibility = AppState.addEventListener("change", (state) => {
+        if (background || state === "active") return;
+        playlist.setReadAloudPlayback(false, lastRevision);
+        notify?.({ kind: "intent", requested: false, revision: lastRevision });
+      });
       return {
         add: (uri) => playlist.add({ uri }),
         select: (index) => playlist.skipTo(index),
         remove: (index) => playlist.removeReadAloudSource(index),
-        requestPlay: (requested, revision) => playlist.setReadAloudPlayback(requested, revision),
+        requestPlay: (requested, revision) => {
+          lastRevision = revision;
+          playlist.setReadAloudPlayback(
+            requested && (background || AppState.currentState === "active"),
+            revision,
+          );
+        },
         continueRequested: () => playlist.continueReadAloudPlayback(),
         listen: (listener) => {
+          notify = listener;
           const subscription = playlist.addListener("readAloudStatus", listener);
-          return () => subscription.remove();
+          return () => {
+            notify = undefined;
+            subscription.remove();
+          };
         },
         detach() {
+          if (!detached) {
+            visibility.remove();
+            updateSpeed();
+          }
           detached ??= playlist.detachReadAloud().then(() => {
             playlist.release();
           });
@@ -180,21 +263,8 @@ export function createEnvironmentReadAloudSession(options: {
         },
       };
     },
-    async write(bytes) {
-      const file = new File(Paths.cache, `t3-read-aloud-${uuidv4()}.mp3`);
-      try {
-        await file.write(bytes);
-      } catch {
-        if (file.exists) file.delete();
-        throw new ReadAloudFailure("cache");
-      }
-      return {
-        uri: file.uri,
-        remove: () => {
-          if (file.exists) file.delete();
-        },
-      };
-    },
+    write: (bytes) =>
+      Promise.resolve(writeReadAloudAudioFile(bytes, automaticAudioFormat(preference().selection))),
     now: Date.now,
     schedule(callback, delay) {
       const timer = setTimeout(callback, delay);

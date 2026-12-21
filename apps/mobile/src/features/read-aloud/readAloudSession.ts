@@ -1,4 +1,4 @@
-import type { CloudTtsConfiguration, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   createReadAloudController,
   type ReadAloudPorts,
@@ -20,6 +20,13 @@ import {
 import type { ReadAloudCapture, ReadAloudDiagnostic } from "./readAloudDiagnostic";
 import type { SchedulePlaybackTask } from "@t3tools/voice-kit/tts-request-queue";
 
+type SessionVoice = {
+  readonly provider: string;
+  readonly voiceId: string | null;
+  readonly configured: boolean;
+  readonly streaming?: boolean;
+};
+
 export type ReadAloudSessionState = {
   readonly controller: ReadAloudState | { readonly kind: "starting" };
   readonly failure: ReadAloudFailureReason | "recording" | "rate-limited" | null;
@@ -31,10 +38,7 @@ export function createReadAloudSession(
     readonly diagnostic?: ReadAloudDiagnostic;
     readonly ref: ScopedThreadRef;
     readonly configurationIdentity: () => string;
-    readonly configuration: (
-      signal: AbortSignal,
-      canSend: () => boolean,
-    ) => Promise<CloudTtsConfiguration>;
+    readonly configuration: (signal: AbortSignal, canSend: () => boolean) => Promise<SessionVoice>;
     readonly acquire: (cancel: () => void) => {
       owns(): boolean;
       activate(): Promise<boolean>;
@@ -47,10 +51,11 @@ export function createReadAloudSession(
       canSend: () => boolean,
     ) => Promise<Uint8Array>;
     readonly stream?: (
-      configuration: CloudTtsConfiguration,
+      configuration: SessionVoice,
       ...args: Parameters<ReadAloudStreamConsumer>
     ) => Promise<void>;
     readonly openStream?: () => Promise<ReadAloudStreamFile>;
+    readonly validateAudio?: (bytes: Uint8Array) => void;
     readonly write: (bytes: Uint8Array) => Promise<ReadAloudFile>;
     readonly now: () => number;
     readonly schedule: SchedulePlaybackTask;
@@ -79,7 +84,7 @@ export function createReadAloudSession(
     let controller: ReturnType<typeof createReadAloudController> | undefined;
     let token: ReturnType<typeof ports.acquire> | undefined;
     let unwatch: (() => void) | undefined;
-    let configured: CloudTtsConfiguration | undefined;
+    let configured: SessionVoice | undefined;
     let configurationIdentity: string | undefined;
     let native: ReadAloudNative | undefined;
     let suspended = false;
@@ -167,7 +172,8 @@ export function createReadAloudSession(
     };
     const preparePlayback = (generation: string) => {
       if (playback || !native || !owns()) return;
-      const stream = streamSynthesis ? ports.stream : undefined;
+      const stream =
+        (configured?.streaming ?? streamSynthesis) && ports.openStream ? ports.stream : undefined;
       const configuration = configured!;
       const next = createReadAloudPlayback({
         ...ports,
@@ -332,6 +338,8 @@ export function createReadAloudSession(
             }
             controller = createReadAloudController({
               ...ports,
+              // Android limits system speech input in UTF-16 code units.
+              ...(configured.provider === "system" ? { maxSegmentCodePoints: 2_000 } : {}),
               capture,
               output(output) {
                 capture?.record("output", {

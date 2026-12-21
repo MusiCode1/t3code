@@ -1,0 +1,29 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { selectionForEnvironment, type VoiceCatalogSelection } from "./voiceCatalogSelection";
+
+export type { VoiceCatalogSelection } from "./voiceCatalogSelection";
+
+export function useVoiceCatalogSettings(environmentId: EnvironmentId | null) {
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const save = useAtomCommand(saveMobilePreferences);
+  const selection = AsyncResult.isSuccess(preferences)
+    ? selectionForEnvironment(preferences.value.voiceCatalogSelections, environmentId)
+    : undefined;
+  return {
+    selection,
+    async saveSelection(selection: VoiceCatalogSelection) {
+      if (!environmentId || !AsyncResult.isSuccess(preferences) || preferences.waiting)
+        throw new Error("Read-aloud preferences are unavailable.");
+      const result = await save({
+        transform: (current) => ({
+          voiceCatalogSelections: { ...current.voiceCatalogSelections, [environmentId]: selection },
+        }),
+      });
+      if (result._tag !== "Success") throw new Error("Could not save read-aloud preferences.");
+    },
+  };
+}

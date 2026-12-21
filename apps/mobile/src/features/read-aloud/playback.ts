@@ -14,14 +14,32 @@ import { File, Paths } from "expo-file-system";
 import * as Speech from "expo-speech";
 import * as Option from "effect/Option";
 import { AppState, Platform } from "react-native";
-import type { EnvironmentId, ReadAloudSettings } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  SPEECH_SYNTHESIS_MAX_TEXT,
+  type EnvironmentId,
+  type ReadAloudSettings,
+} from "@t3tools/contracts";
+import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
-import { environmentSession } from "../../state/session";
+import { environmentSession, readEnvironmentScope } from "../../state/session";
 import { createAudioPlaybackSession, disposeAudioPlayer } from "../../lib/audioSession";
 import { downloadEnvironmentFile } from "../../lib/gateway";
 import { uuidv4 } from "../../lib/uuid";
 import { runSpeech } from "../voice-input/voiceDestination";
+// fork(voice-catalog) manual playback adapter
+import { prepareCatalogPlayback } from "./voiceCatalogPlayback";
+import { voiceCatalogCredentialRevision } from "./voiceCatalogTransport";
+import {
+  catalogVoice,
+  selectionForEnvironment,
+  type MobileReadAloudSettings,
+} from "./voiceCatalogSelection";
+
+type PlaybackSettings = MobileReadAloudSettings & {
+  readonly previewConnection?: PreparedConnection;
+};
 
 function pauseInBackground(settings: ReadAloudSettings) {
   const shouldPause = !settings.backgroundPlayback && AppState.currentState !== "active";
@@ -147,11 +165,15 @@ export const warmReadAloud = environmentReadAloud.warm;
  * cannot run Speech Rule Engine, so the read-aloud environment reads them; without math rendering,
  * or without an environment, the reply's TeX is what is read.
  */
-function prepareReadAloudMath(markdown: string): Promise<SpeakMath> | undefined {
+function prepareReadAloudMath(
+  markdown: string,
+  settings: PlaybackSettings,
+): Promise<SpeakMath> | undefined {
+  if (settings.provider === "system" || settings.provider === "off") return undefined;
   const preferences = appAtomRegistry.get(mobilePreferencesAtom);
   if (!AsyncResult.isSuccess(preferences) || !preferences.value.mathRenderingEnabled)
     return undefined;
-  const environmentId = preferences.value.readAloud?.environmentId;
+  const environmentId = settings.environmentId;
   const prepared = environmentId ? connection(environmentId) : null;
   const formulas = markdownMathRanges(markdown);
   if (!prepared || formulas.length === 0) return undefined;
@@ -165,8 +187,56 @@ function prepareReadAloudMath(markdown: string): Promise<SpeakMath> | undefined 
   );
 }
 
-export const readAloudController = createReadAloudController(
+export const readAloudController = createReadAloudController<PlaybackSettings>(
   async (text, settings, signal, from) => {
+    // fork(voice-catalog) selected catalog voice or an untouched server-only setup
+    if ((settings.catalogVoice || settings.legacyServerVoice) && settings.environmentId) {
+      const prepared = settings.previewConnection ?? connection(settings.environmentId);
+      if (!prepared) throw new Error("Connect to the read-aloud environment.");
+      const id = prepared.environmentId;
+      const credentialRevision = voiceCatalogCredentialRevision(id);
+      const initialCredentialRevision = appAtomRegistry.get(credentialRevision);
+      const allowed = () => {
+        if (
+          connection(id) !== prepared ||
+          !readEnvironmentScope(id, AuthOrchestrationOperateScope) ||
+          appAtomRegistry.get(credentialRevision) !== initialCredentialRevision
+        )
+          return false;
+        if (settings.previewConnection) return true;
+        const preferences = appAtomRegistry.get(mobilePreferencesAtom);
+        if (!AsyncResult.isSuccess(preferences) || preferences.waiting) return false;
+        const selection = selectionForEnvironment(
+          preferences.value.voiceCatalogSelections,
+          prepared.environmentId,
+        );
+        if (!selection) return !preferences.value.readAloud && Boolean(settings.legacyServerVoice);
+        return JSON.stringify(catalogVoice(selection)) === JSON.stringify(settings.catalogVoice);
+      };
+      return prepareCatalogPlayback({
+        prepared,
+        text,
+        settings,
+        signal,
+        allowed,
+        watch(listener) {
+          const cleanups = [
+            appAtomRegistry.subscribe(mobilePreferencesAtom, listener),
+            appAtomRegistry.subscribe(credentialRevision, listener),
+            appAtomRegistry.subscribe(environmentSession.preparedConnectionValueAtom(id), listener),
+            appAtomRegistry.subscribe(environmentSession.sessionStateAtom(id), listener),
+          ];
+          return () => {
+            for (const cleanup of cleanups) cleanup();
+          };
+        },
+        ...(from === undefined ? {} : { from }),
+        paused: () => readAloudController.pause(),
+        resume: () => {
+          void readAloudController.resume();
+        },
+      });
+    }
     if (settings.provider === "system") {
       const voices =
         settings.voice || Platform.OS === "android" ? await Speech.getAvailableVoicesAsync() : [];
@@ -294,4 +364,10 @@ export const readAloudController = createReadAloudController(
   },
   getMessages,
   prepareReadAloudMath,
+  (settings) =>
+    settings.catalogVoice || settings.legacyServerVoice
+      ? 5_000
+      : settings.provider === "system"
+        ? undefined
+        : SPEECH_SYNTHESIS_MAX_TEXT,
 );

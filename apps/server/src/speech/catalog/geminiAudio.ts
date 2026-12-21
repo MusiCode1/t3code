@@ -1,12 +1,15 @@
+import { CLOUD_TTS_MP3_MAX_BYTES } from "@t3tools/contracts";
+
 export const GEMINI_SAMPLE_RATE = 24_000;
-export const GEMINI_MAX_PCM_BYTES = 16 * 1024 * 1024;
+const WAV_HEADER_BYTES = 44;
+export const GEMINI_MAX_PCM_BYTES = CLOUD_TTS_MP3_MAX_BYTES - WAV_HEADER_BYTES;
 
 export function geminiPcmToWav(pcm: Uint8Array): Uint8Array | undefined {
   const blockAlign = 2;
   if (pcm.length === 0 || pcm.length > GEMINI_MAX_PCM_BYTES || pcm.length % blockAlign !== 0) {
     return undefined;
   }
-  const wav = new Uint8Array(44 + pcm.length);
+  const wav = new Uint8Array(WAV_HEADER_BYTES + pcm.length);
   const header = new DataView(wav.buffer);
   header.setUint32(0, 0x52494646); // RIFF
   header.setUint32(4, wav.length - 8, true);
@@ -21,6 +24,6 @@ export function geminiPcmToWav(pcm: Uint8Array): Uint8Array | undefined {
   header.setUint16(34, 16, true);
   header.setUint32(36, 0x64617461); // data
   header.setUint32(40, pcm.length, true);
-  wav.set(pcm, 44);
+  wav.set(pcm, WAV_HEADER_BYTES);
   return wav;
 }

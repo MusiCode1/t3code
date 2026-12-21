@@ -41,7 +41,7 @@ const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidErro
 const isCloudSpeechError = Schema.is(CloudSpeechError);
 const isSpeechSynthesisError = Schema.is(SpeechSynthesisError);
 const isOpenRouterSignInError = Schema.is(OpenRouterSignInError);
-type VoiceEnvironmentGroup = "voice" | "auth" | "cloudTts";
+type VoiceEnvironmentGroup = "voice" | "auth" | "cloudTts" | "cloudTtsCatalog";
 type EnvironmentApiClient<G extends VoiceEnvironmentGroup> = Effect.Success<
   ReturnType<typeof makeEnvironmentHttpApiGroupClient<G>>
 >;
@@ -215,6 +215,7 @@ export const transcribeCloudPcm = (
     method: "POST",
     canSend,
     timeoutMs: 130_000,
+    ...(canSend === undefined ? {} : { canSend }),
     path: (urls) => urls.transcribeCloud({ params: { provider }, query }),
     run: ({ client, headers }) =>
       client.transcribeCloud({
@@ -490,6 +491,7 @@ export const startSpeechSynthesis = (
   prepared: PreparedConnection,
   provider: SpeechSynthesisProvider,
   payload: SpeechSynthesisRequest,
+  canSend?: () => boolean,
 ) => {
   let endpoint = prepared.httpBaseUrl;
   return request({
@@ -497,6 +499,7 @@ export const startSpeechSynthesis = (
     prepared,
     method: "POST",
     timeoutMs: 130_000,
+    ...(canSend === undefined ? {} : { canSend }),
     path: (urls) => {
       endpoint = urls.startSynthesis({ params: { provider } });
       return endpoint;

@@ -57,6 +57,7 @@ export type ReadAloudPorts = {
   readonly capture?: ReadAloudCapture;
   readonly locale: string;
   readonly labels: SpeakableLabels;
+  readonly maxSegmentCodePoints?: number;
   readonly mountThread: (ref: ScopedThreadRef) => () => void;
   readonly access: (ref: ScopedThreadRef) => ReadAloudAccess;
   readonly watchAccess: (ref: ScopedThreadRef, listener: () => void) => () => void;

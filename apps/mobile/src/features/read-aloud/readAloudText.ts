@@ -39,14 +39,17 @@ type ItemText =
     }
   | { readonly kind: "cancelled" };
 
-function splitTtsText(text: string): ReadonlyArray<typeof CloudTtsText.Type> {
+function splitTtsText(
+  text: string,
+  maxCodePoints: number,
+): ReadonlyArray<typeof CloudTtsText.Type> {
   if (!text.trim()) return [];
-  if (text.length <= MAX_CODE_POINTS) return [decodeTtsText(text)];
+  if (text.length <= maxCodePoints) return [decodeTtsText(text)];
   const characters = Array.from(text);
   const chunks: string[] = [];
   let start = 0;
   while (start < characters.length) {
-    const limit = Math.min(start + MAX_CODE_POINTS, characters.length);
+    const limit = Math.min(start + maxCodePoints, characters.length);
     let end = limit;
     if (limit < characters.length) {
       while (end > start && !/\s/.test(characters[end - 1]!)) end--;
@@ -64,6 +67,7 @@ function advanceText(
   snapshot: ReadAloudSnapshot,
   locale: string,
   labels: SpeakableLabels,
+  maxCodePoints: number,
 ) {
   const rawTail = snapshot.text.slice(item.rawOffset);
   // Preserve Markdown line anchors when the preceding text was drained mid-line.
@@ -105,13 +109,14 @@ function advanceText(
   return {
     rawOffset: item.rawOffset + Math.max(0, ready.length - context.length),
     remaining: snapshot.completed ? "" : remaining.slice(phrase),
-    texts: units.flatMap(splitTtsText),
+    texts: units.flatMap((text) => splitTtsText(text, maxCodePoints)),
   };
 }
 
 export function createReadAloudTextProcessor(options: {
   readonly locale: string;
   readonly labels: SpeakableLabels;
+  readonly maxSegmentCodePoints?: number;
 }) {
   const items = new Map<string, ItemText>();
   const order = new OrderAllocator();
@@ -134,7 +139,13 @@ export function createReadAloudTextProcessor(options: {
         return { kind: "segments", segments: [] };
       }
 
-      const next = advanceText(item, snapshot, options.locale, options.labels);
+      const next = advanceText(
+        item,
+        snapshot,
+        options.locale,
+        options.labels,
+        options.maxSegmentCodePoints ?? MAX_CODE_POINTS,
+      );
       let spokenOffset = item.spokenOffset;
       const segments = next.texts.map((text): ReadAloudSegment => {
         const start = spokenOffset;

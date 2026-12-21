@@ -1,3 +1,4 @@
+import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import {
   DEFAULT_READ_ALOUD_SETTINGS,
   EMPTY_SPEECH_SYNTHESIS_CATALOG,
@@ -11,6 +12,7 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 import { ReadAloudSection } from "./ReadAloudSection";
+import { VoiceCatalogEditor } from "./VoiceCatalogEditor";
 
 const mocks = vi.hoisted(() => ({
   settings: null as ReadAloudSettings | null,
@@ -19,6 +21,10 @@ const mocks = vi.hoisted(() => ({
   catalogError: "",
   connection: { environmentId: "voice-host" },
   playback: { id: null, status: "idle" },
+  loadVoices: vi.fn(),
+  playSample: vi.fn(),
+  saveVoice: vi.fn(),
+  stop: vi.fn(),
 }));
 vi.mock("@effect/atom-react", () => ({
   useAtomValue: () => AsyncResult.success({ readAloud: mocks.settings }),
@@ -103,7 +109,16 @@ vi.mock("../../components/ui/Button", () => ({
   ),
 }));
 vi.mock("../read-aloud/playback", () => ({
-  readAloudController: { subscribe: () => () => {}, getSnapshot: () => mocks.playback, stop() {} },
+  readAloudController: {
+    subscribe: () => () => {},
+    getSnapshot: () => mocks.playback,
+    stop: mocks.stop,
+  },
+}));
+vi.mock("../read-aloud/voiceCatalogClient", () => ({
+  loadVoiceCatalog: mocks.loadVoices,
+  readVoiceCatalogSample: mocks.playSample,
+  setVoiceCatalogKey: vi.fn(),
 }));
 vi.mock("@t3tools/client-runtime/voice-input", () => ({
   getSpeechSynthesisModels: () => "catalog",
@@ -128,7 +143,7 @@ vi.mock("../voice-input/voiceDestination", () => ({
   },
 }));
 
-async function mount() {
+async function mount(content: ReactNode = <ReadAloudSection />) {
   await using cleanup = new AsyncDisposableStack();
   const reactGlobal = globalThis as typeof globalThis & {
     IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -148,10 +163,11 @@ async function mount() {
       host.remove();
     }
   });
-  await act(async () => root.render(<ReadAloudSection />));
+  await act(async () => root.render(content));
   const owned = cleanup.move();
   return {
     host,
+    render: (next: ReactNode) => act(async () => root.render(next)),
     async [Symbol.asyncDispose]() {
       await owned.disposeAsync();
     },
@@ -222,3 +238,49 @@ it.each(["save", "remove"])(
     expect(screen.host.querySelector('[role="alert"]')).toBeNull();
   },
 );
+
+it("keeps a catalog and preview on the current environment when an old catalog finishes late", async () => {
+  const first = { environmentId: EnvironmentId.make("old-host") } as PreparedConnection;
+  const second = { environmentId: EnvironmentId.make("new-host") } as PreparedConnection;
+  const firstCatalog = Promise.withResolvers<{
+    voices: { id: string; name: string }[];
+    configured: boolean;
+  }>();
+  mocks.loadVoices.mockImplementation((prepared: PreparedConnection) =>
+    prepared === first
+      ? firstCatalog.promise
+      : Promise.resolve({ voices: [{ id: "Kore", name: "Kore" }], configured: true }),
+  );
+  mocks.playSample.mockClear();
+  const view = (prepared: PreparedConnection) => (
+    <VoiceCatalogEditor
+      selection={{ provider: "gemini", credential: "tts", voice: "Kore", model: "" }}
+      providerLabel="Gemini"
+      prepared={prepared}
+      unavailable=""
+      canManage={false}
+      saving={false}
+      speed={1}
+      pending={false}
+      onCancel={() => {}}
+      onSelect={mocks.saveVoice}
+    />
+  );
+  await using screen = await mount(view(first));
+  expect(screen.host.textContent).toContain("Loading voices");
+  await screen.render(view(second));
+  await act(async () => {
+    firstCatalog.resolve({ voices: [{ id: "Puck", name: "Stale voice" }], configured: true });
+    await firstCatalog.promise;
+  });
+  expect(screen.host.textContent).not.toContain("Stale voice");
+  expect(screen.host.querySelector('input[aria-label="Read-aloud API key"]')).toBeNull();
+  await click(screen.host, "Play preview");
+  expect(mocks.playSample).toHaveBeenCalledExactlyOnceWith(
+    second,
+    expect.objectContaining({ provider: "gemini", voice: "Kore", credential: "tts" }),
+    expect.any(String),
+    1,
+    expect.any(String),
+  );
+});

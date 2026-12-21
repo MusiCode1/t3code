@@ -5,7 +5,8 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { readAloudButtonAction, type ReadAloudHighlight } from "@t3tools/client-runtime/read-aloud";
 import { readAloudController, warmReadAloud } from "./playback";
-import { useReadAloudSettings } from "./useReadAloudSettings";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { useThreadReadAloudSettings } from "./useThreadReadAloudSettings";
 
 /**
  * The block and word being read in message `id` (the button's id), as markdown ranges of the
@@ -26,16 +27,18 @@ export function alertReadAloudError(id: string, title: string) {
 
 export function ReadAloudButton({
   id,
+  environmentId,
   text,
   buttonSize,
   iconSize,
 }: {
   id: string;
+  environmentId: EnvironmentId;
   text: string;
   buttonSize: number;
   iconSize: number;
 }) {
-  const settings = useReadAloudSettings();
+  const settings = useThreadReadAloudSettings(environmentId);
   const state = useSyncExternalStore(
     readAloudController.subscribe,
     readAloudController.getSnapshot,

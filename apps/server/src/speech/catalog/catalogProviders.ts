@@ -96,8 +96,8 @@ export const listElevenLabsVoices = Effect.fn("CloudTtsCatalog.listElevenLabsVoi
     for (const voice of data.voices) {
       voices.set(voice.voice_id, {
         id: voice.voice_id,
-        name: voice.name,
-        ...(voice.description ? { description: voice.description } : {}),
+        name: voice.name.slice(0, 256),
+        ...(voice.description ? { description: voice.description.slice(0, 1_024) } : {}),
       });
     }
     if (!data.has_more) return [...voices.values()];

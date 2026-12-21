@@ -16,7 +16,6 @@ import {
   requireEnvironmentScope,
 } from "../../auth/http.ts";
 import { withCloudTtsDeadline } from "../CloudTts.ts";
-import { MAX_VOICE_HTTP_BODY_BYTES } from "../bodyLimit.ts";
 import { cloudTtsRateLimitResponse, readTtsJson } from "../cloudTtsHttpCodec.ts";
 import { CloudTtsCatalog } from "./CloudTtsCatalog.ts";
 
@@ -68,7 +67,7 @@ export const catalogHttpApiLayer = HttpApiBuilder.group(
               const input = yield* readTtsJson(
                 request,
                 CloudTtsCatalogSynthesisRequest,
-                MAX_VOICE_HTTP_BODY_BYTES,
+                128 * 1024,
               );
               const result = yield* catalog.synthesize(input);
               return result.kind === "mp3"

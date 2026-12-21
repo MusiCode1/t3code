@@ -68,3 +68,8 @@ export {
   removeSpeechSynthesisModel,
   startSpeechSynthesis,
 } from "./environment.ts";
+export {
+  consumeCloudTtsCatalogAudio,
+  getCloudTtsVoiceCatalog,
+  updateCloudTtsCatalogKey,
+} from "./cloudTtsCatalog.ts";

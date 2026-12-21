@@ -42,6 +42,8 @@ import type { FollowUpBehavior } from "../lib/followUpBehavior";
 import type { ReviewDefaultSection } from "../features/review/reviewModel";
 import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
 import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
+// fork(voice-catalog) environment-scoped choice schema
+import { VoiceCatalogSelections } from "../features/read-aloud/voiceCatalogSelection";
 import * as MobileDatabase from "./mobile-database";
 import * as MobileSecureStorage from "./mobile-secure-storage";
 import { MobileStorageDecodeError, MobileStorageEncodeError } from "./mobile-storage";
@@ -155,6 +157,7 @@ export interface Preferences {
   readonly interfaceLanguage?: InterfaceLanguage;
   readonly interfaceDirection?: InterfaceDirection;
   readonly readAloud?: ReadAloudSettings;
+  readonly voiceCatalogSelections?: VoiceCatalogSelections;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
   /** Whether pull requests or issues last held the tab bar slot they share. */
@@ -286,6 +289,7 @@ export class MobilePreferencesStore extends Context.Service<
 >()("@t3tools/mobile/persistence/mobile-preferences/MobilePreferencesStore") {}
 
 const isReadAloudSettings = Schema.is(ReadAloudSettings);
+const isVoiceCatalogSelections = Schema.is(VoiceCatalogSelections);
 const isToolCallVisibility = Schema.is(ToolCallVisibility);
 const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
 
@@ -301,6 +305,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     interfaceLanguage?: InterfaceLanguage;
     interfaceDirection?: InterfaceDirection;
     readAloud?: ReadAloudSettings;
+    voiceCatalogSelections?: VoiceCatalogSelections;
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
     sharedSlotTab?: "pullRequests" | "issues";
@@ -385,6 +390,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.interfaceDirection = parsed.interfaceDirection;
   }
   if (isReadAloudSettings(parsed.readAloud)) preferences.readAloud = parsed.readAloud;
+  if (isVoiceCatalogSelections(parsed.voiceCatalogSelections))
+    preferences.voiceCatalogSelections = parsed.voiceCatalogSelections;
 
   if (Array.isArray(parsed.hiddenNavigationTabs)) {
     preferences.hiddenNavigationTabs = parsed.hiddenNavigationTabs.filter(

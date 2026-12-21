@@ -117,11 +117,11 @@ function EnvironmentReadAloud({ environment }: { environment: EnvironmentPresent
       case "local":
         return gt`Local model`;
       case "gemini":
-        return "Gemini";
+        return gt`Gemini`;
       case "elevenlabs":
         return value.credential === "tts"
-          ? gt`ElevenLabs — read-aloud key`
-          : gt`ElevenLabs — shared dictation key`;
+          ? gt`ElevenLabs (read-aloud key)`
+          : gt`ElevenLabs (shared dictation key)`;
       default:
         return READ_ALOUD_LABELS[value.provider];
     }
@@ -215,21 +215,15 @@ function EnvironmentReadAloud({ environment }: { environment: EnvironmentPresent
             ),
           providerLabel: selection ? named(selection) : gt`Choose a speech provider`,
           disabled: saving,
-          cloudChoices: (close) => (
-            <ListSection title={environment.label}>
-              {sources.map((value) => (
-                <ListChoiceRow
-                  key={`${value.provider}:${isCatalogSource(value) ? (value.credential ?? "") : ""}`}
-                  label={named(value)}
-                  selected={sameSource(value, active)}
-                  onPress={() => {
-                    close();
-                    choose(value);
-                  }}
-                />
-              ))}
-            </ListSection>
-          ),
+          cloudChoices: {
+            title: environment.label,
+            rows: sources.map((value) => ({
+              key: `${value.provider}:${isCatalogSource(value) ? (value.credential ?? "") : ""}`,
+              label: named(value),
+              selected: sameSource(value, active),
+              choose: () => choose(value),
+            })),
+          },
           cloudEditor: catalogSource ? (
             <VoiceCatalogEditor
               key={`${catalogSource.provider}:${catalogSource.credential}`}

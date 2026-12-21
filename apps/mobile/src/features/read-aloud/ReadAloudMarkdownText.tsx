@@ -11,7 +11,8 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import type { SelectableMarkdownTextProps } from "../../native/SelectableMarkdownText.types";
 import { alertReadAloudError, useReadAloudHighlight } from "./ReadAloudButton";
-import { useReadAloudSettings } from "./useReadAloudSettings";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { useThreadReadAloudSettings } from "./useThreadReadAloudSettings";
 import { followReadAloud } from "./readAloudFollow";
 import { readAloudSelectionSource, readAloudTapSource } from "./readAloudTap";
 import { readAloudController } from "./playback";
@@ -49,13 +50,14 @@ export function ReadAloudMarkdownText(
   props: SelectableMarkdownTextProps & {
     readonly readAloud: {
       readonly id: string;
+      readonly environmentId: EnvironmentId;
       readonly markdown: string;
       readonly readable: boolean;
     };
   },
 ) {
   const { readAloud, ...markdownProps } = props;
-  const settings = useReadAloudSettings();
+  const settings = useThreadReadAloudSettings(readAloud.environmentId);
   const highlight = useReadAloudHighlight(readAloud.id);
   const reading = useSyncExternalStore(readAloudController.subscribe, () =>
     readAloudController.isReading(readAloud.id),

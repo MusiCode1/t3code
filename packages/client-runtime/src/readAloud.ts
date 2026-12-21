@@ -364,18 +364,22 @@ export function readAloudButtonAction(state: ReadAloudState, id: string) {
   return state.status === "paused" ? ("resume" as const) : ("read" as const);
 }
 
-export function createReadAloudController(
+export function createReadAloudController<Settings extends ReadAloudSettings = ReadAloudSettings>(
   /** `from` is the offset in `text` where the audio should start, after a spoken lead-in. */
   prepare: (
     text: string,
-    settings: ReadAloudSettings,
+    settings: Settings,
     signal: AbortSignal,
     from?: number,
   ) => Promise<SpeechPlayback>,
   getMessages: () => Promise<M> = async () => mSource,
   /** Words for the reply's formulas when replies render them, so they are not read as TeX. */
-  prepareMath: (markdown: string) => SpeakMath | undefined | Promise<SpeakMath | undefined> = () =>
-    undefined,
+  prepareMath: (
+    markdown: string,
+    settings: Settings,
+  ) => SpeakMath | undefined | Promise<SpeakMath | undefined> = () => undefined,
+  maxText: (settings: Settings) => number | undefined = (settings) =>
+    settings.provider === "system" ? undefined : SPEECH_SYNTHESIS_MAX_TEXT,
 ) {
   let state: ReadAloudState = { id: null, status: "idle" };
   let active: AbortController | null = null;
@@ -443,7 +447,7 @@ export function createReadAloudController(
   let reading: {
     readonly id: string;
     readonly markdown: string;
-    readonly settings: ReadAloudSettings;
+    readonly settings: Settings;
     readonly words: ReadAloudWords;
   } | null = null;
   // Counts starts and user stops, so a start still waiting for its words knows it was superseded.
@@ -474,14 +478,14 @@ export function createReadAloudController(
   const start = async (
     id: string,
     markdown: string,
-    settings: ReadAloudSettings,
+    settings: Settings,
     from?: number,
     fromWord = false,
     keepPaused = false,
   ) => {
     const request = ++requests;
     // Only replies with formulas or emoji wait for their words, so others start in the same turn.
-    const pendingMath = prepareMath(markdown);
+    const pendingMath = prepareMath(markdown, settings);
     const pendingEmoji = prepareReadAloudEmoji(markdown);
     const words: ReadAloudWords = {
       math: pendingMath instanceof Promise ? await pendingMath.catch(() => undefined) : pendingMath,
@@ -509,10 +513,9 @@ export function createReadAloudController(
         ? readAloudSentenceStart(speech.text, offset)
         : offset;
     // Platform speech engines cap utterance length; environments stream a whole reply.
-    const chunks = splitReadAloudSpans(
-      speech.text.slice(leadIn),
-      settings.provider === "system" ? undefined : SPEECH_SYNTHESIS_MAX_TEXT,
-    ).map((chunk) => ({ ...chunk, start: leadIn + chunk.start }));
+    const chunks = splitReadAloudSpans(speech.text.slice(leadIn), maxText(settings)).map(
+      (chunk) => ({ ...chunk, start: leadIn + chunk.start }),
+    );
     if (!chunks.length) return;
     paused = startPaused;
     const owner = new AbortController();
@@ -641,7 +644,7 @@ export function createReadAloudController(
     },
     start,
     /** What message `id`'s read-aloud button does; see `readAloudButtonAction`. */
-    async toggle(id: string, markdown: string, settings: ReadAloudSettings) {
+    async toggle(id: string, markdown: string, settings: Settings) {
       const action = readAloudButtonAction(state, id);
       if (action === "stop" || action === "cancel") stop();
       else if (action === "resume") await controller.resume();
