@@ -12,6 +12,7 @@ import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import type { SelectableMarkdownTextProps } from "../../native/SelectableMarkdownText.types";
 import { alertReadAloudError, useReadAloudHighlight } from "./ReadAloudButton";
 import type { EnvironmentId } from "@t3tools/contracts";
+// fork(voice-controls) import-use-thread-read-aloud-settings
 import { useThreadReadAloudSettings } from "./useThreadReadAloudSettings";
 import { followReadAloud } from "./readAloudFollow";
 import { readAloudSelectionSource, readAloudTapSource } from "./readAloudTap";
@@ -57,7 +58,7 @@ export function ReadAloudMarkdownText(
   },
 ) {
   const { readAloud, ...markdownProps } = props;
-  const settings = useThreadReadAloudSettings(readAloud.environmentId);
+  const { settings, withVoice } = useThreadReadAloudSettings(readAloud.environmentId);
   const highlight = useReadAloudHighlight(readAloud.id);
   const reading = useSyncExternalStore(readAloudController.subscribe, () =>
     readAloudController.isReading(readAloud.id),
@@ -116,17 +117,17 @@ export function ReadAloudMarkdownText(
                 const from = readAloudSelectionSource(readAloud.markdown, shown, selection, {
                   math,
                 });
-                void (
-                  from === null
-                    ? readAloudController.start(readAloud.id, readAloud.markdown, settings)
-                    : readAloudController.start(
-                        readAloud.id,
-                        readAloud.markdown,
-                        settings,
-                        from,
-                        true,
-                      )
-                ).then(() => alertReadAloudError(readAloud.id, gt`Could not read aloud`));
+                withVoice((voice) => {
+                  void readAloudController
+                    .start(
+                      readAloud.id,
+                      readAloud.markdown,
+                      voice,
+                      from ?? undefined,
+                      from !== null,
+                    )
+                    .then(() => alertReadAloudError(readAloud.id, gt`Could not read aloud`));
+                });
               }
             : undefined
         }

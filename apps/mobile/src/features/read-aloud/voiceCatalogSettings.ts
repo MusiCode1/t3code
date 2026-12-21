@@ -15,6 +15,7 @@ export function useVoiceCatalogSettings(environmentId: EnvironmentId | null) {
     : undefined;
   return {
     selection,
+    legacy: AsyncResult.isSuccess(preferences) ? preferences.value.readAloud : undefined,
     async saveSelection(selection: VoiceCatalogSelection) {
       if (!environmentId || !AsyncResult.isSuccess(preferences) || preferences.waiting)
         throw new Error("Read-aloud preferences are unavailable.");

@@ -28,9 +28,11 @@ import { createAudioPlaybackSession, disposeAudioPlayer } from "../../lib/audioS
 import { downloadEnvironmentFile } from "../../lib/gateway";
 import { uuidv4 } from "../../lib/uuid";
 import { runSpeech } from "../voice-input/voiceDestination";
-// fork(voice-catalog) manual playback adapter
+// fork(voice-controls) import-voice-catalog-playback
 import { prepareCatalogPlayback } from "./voiceCatalogPlayback";
+// fork(voice-controls) import-voice-catalog-transport
 import { voiceCatalogCredentialRevision } from "./voiceCatalogTransport";
+// fork(voice-controls) import-voice-catalog-selection
 import {
   catalogVoice,
   selectionForEnvironment,

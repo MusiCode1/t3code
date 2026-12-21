@@ -42,6 +42,8 @@ import {
 } from "../voice-input/voiceDestination";
 import { EnvironmentVoiceStatus, LocalModelChoice, VoiceStatusRow } from "./VoiceModelSection";
 import { CloudVoiceChoice, CloudVoiceSheet, CloudVoiceStatus } from "./CloudVoiceSection";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
+// fork(voice-controls) import-android-read-aloud-section
 import { AndroidReadAloudSection } from "./AndroidReadAloudSection";
 import type { VoiceGrant } from "../voice-input/voiceGrantStorage";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
@@ -238,6 +240,10 @@ function useGrantEnvironment() {
 }
 
 export function SettingsVoiceRouteScreen() {
+  // fork(voice-catalog) keep speech output and microphone settings on separate tabs
+  const [section, setSection] = useState<"reading" | "dictation">(
+    Platform.OS === "android" ? "reading" : "dictation",
+  );
   const gt = useGT();
   const m = useMessages();
   const navigation = useNavigation();
@@ -279,113 +285,141 @@ export function SettingsVoiceRouteScreen() {
 
   return (
     <SettingsScreen title={gt`Voice`}>
+      {Platform.OS === "android" && (
+        <View className="px-5 pt-3">
+          <SegmentedControl
+            role="tab"
+            options={[
+              { value: "reading", label: gt`Read aloud` },
+              { value: "dictation", label: gt`Dictation` },
+            ]}
+            selected={section}
+            onSelect={setSection}
+          />
+        </View>
+      )}
       <ScrollView
+        key={section}
+        keyboardShouldPersistTaps={Platform.OS === "android" ? "handled" : undefined}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
         contentContainerClassName="gap-3 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        <SettingsSection>
-          <SettingsSwitchRow
-            label={gt`Enable dictation`}
-            value={
-              !AsyncResult.isSuccess(preferences) || preferences.value.dictationEnabled !== false
-            }
-            disabled={!AsyncResult.isSuccess(preferences) || preferences.waiting}
-            onValueChange={(dictationEnabled) => void savePreferences({ dictationEnabled })}
-          />
-        </SettingsSection>
-        <SettingsSection title={gt`Transcribe on`}>
-          <ListChoiceRow
-            label={gt`This device`}
-            description={gt`Audio stays on this device and is transcribed here.`}
-            selected={!grant && !sheetEnvironment}
-            onPress={() => {
-              setCloudSheet(null);
-              saveDestination(null, m);
-            }}
-          />
-          {hasEnvironmentVoiceCapture &&
-            environments.map((environment) => (
-              <EnvironmentChoice
-                key={environment.environmentId}
-                environment={environment}
-                selected={
-                  sheetEnvironment
-                    ? sheetEnvironment.environmentId === environment.environmentId
-                    : grant?.destination.environmentId === environment.environmentId
+        {section === "reading" ? (
+          <AndroidReadAloudSection />
+        ) : (
+          <>
+            <SettingsSection>
+              <SettingsSwitchRow
+                label={gt`Enable dictation`}
+                value={
+                  !AsyncResult.isSuccess(preferences) ||
+                  preferences.value.dictationEnabled !== false
                 }
-                onCloudOnly={() => setCloudSheet(environment.environmentId)}
+                disabled={!AsyncResult.isSuccess(preferences) || preferences.waiting}
+                onValueChange={(dictationEnabled) => void savePreferences({ dictationEnabled })}
               />
-            ))}
-          {isReady && grant && !grantEnvironment ? (
-            <ListChoiceRow
-              label={gt`Previously selected environment`}
-              description={gt`No longer paired`}
-              separated
-              selected
-              disabled
-              onPress={() => {}}
-            />
-          ) : null}
-        </SettingsSection>
-        {status ? (
-          <SettingsSection
-            footer={!grant && transcriber === null ? m(UNAVAILABLE_EXPLANATION) : undefined}
-          >
-            {status}
-          </SettingsSection>
-        ) : null}
-        {sheetEnvironment ? (
-          <CloudVoiceSheet
-            environment={sheetEnvironment}
-            active={
-              destination?.kind === "cloud" &&
-              destination.environmentId === sheetEnvironment.environmentId
-                ? destination
-                : null
-            }
-            onClose={() => setCloudSheet(null)}
-          />
-        ) : null}
-        {permission === "ask" || permission === "denied" ? (
-          <SettingsSection
-            title={gt`Microphone access`}
-            footer={
-              permission === "ask"
-                ? gt`Allow microphone access to record and to see your microphones.`
-                : gt`Turn on microphone access for ${{ product: "T3 Code" }} in Settings to use voice input.`
-            }
-          >
-            <SettingsActionRow
-              icon="mic"
-              label={permission === "ask" ? gt`Allow microphone access` : gt`Open Settings`}
-              onPress={permission === "ask" ? requestPermission : () => void Linking.openSettings()}
-            />
-          </SettingsSection>
-        ) : null}
-        {hasEnvironmentVoiceCapture ? (
-          <SettingsSection>
-            <SettingsSwitchRow
-              label={gt`Raw audio`}
-              subtitle={gt`Attach a recording instead of transcribing it when the model supports audio.`}
-              value={
-                AsyncResult.isSuccess(preferences) && preferences.value.rawAudioEnabled === true
-              }
-              disabled={!AsyncResult.isSuccess(preferences) || preferences.waiting}
-              onValueChange={(rawAudioEnabled) => void savePreferences({ rawAudioEnabled })}
-            />
-          </SettingsSection>
-        ) : null}
-        <SettingsSection>
-          <ListRow
-            icon="slider.horizontal.3"
-            label={gt`Advanced`}
-            description={gt`Models, cloud providers, microphones, and read aloud`}
-            onPress={() => navigation.navigate("SettingsVoiceAdvanced")}
-          />
-        </SettingsSection>
+            </SettingsSection>
+            <SettingsSection title={gt`Transcribe on`}>
+              <ListChoiceRow
+                label={gt`This device`}
+                description={gt`Audio stays on this device and is transcribed here.`}
+                selected={!grant && !sheetEnvironment}
+                onPress={() => {
+                  setCloudSheet(null);
+                  saveDestination(null, m);
+                }}
+              />
+              {hasEnvironmentVoiceCapture &&
+                environments.map((environment) => (
+                  <EnvironmentChoice
+                    key={environment.environmentId}
+                    environment={environment}
+                    selected={
+                      sheetEnvironment
+                        ? sheetEnvironment.environmentId === environment.environmentId
+                        : grant?.destination.environmentId === environment.environmentId
+                    }
+                    onCloudOnly={() => setCloudSheet(environment.environmentId)}
+                  />
+                ))}
+              {isReady && grant && !grantEnvironment ? (
+                <ListChoiceRow
+                  label={gt`Previously selected environment`}
+                  description={gt`No longer paired`}
+                  separated
+                  selected
+                  disabled
+                  onPress={() => {}}
+                />
+              ) : null}
+            </SettingsSection>
+            {status ? (
+              <SettingsSection
+                footer={!grant && transcriber === null ? m(UNAVAILABLE_EXPLANATION) : undefined}
+              >
+                {status}
+              </SettingsSection>
+            ) : null}
+            {sheetEnvironment ? (
+              <CloudVoiceSheet
+                environment={sheetEnvironment}
+                active={
+                  destination?.kind === "cloud" &&
+                  destination.environmentId === sheetEnvironment.environmentId
+                    ? destination
+                    : null
+                }
+                onClose={() => setCloudSheet(null)}
+              />
+            ) : null}
+            {permission === "ask" || permission === "denied" ? (
+              <SettingsSection
+                title={gt`Microphone access`}
+                footer={
+                  permission === "ask"
+                    ? gt`Allow microphone access to record and to see your microphones.`
+                    : gt`Turn on microphone access for ${{ product: "T3 Code" }} in Settings to use voice input.`
+                }
+              >
+                <SettingsActionRow
+                  icon="mic"
+                  label={permission === "ask" ? gt`Allow microphone access` : gt`Open Settings`}
+                  onPress={
+                    permission === "ask" ? requestPermission : () => void Linking.openSettings()
+                  }
+                />
+              </SettingsSection>
+            ) : null}
+            {hasEnvironmentVoiceCapture ? (
+              <SettingsSection>
+                <SettingsSwitchRow
+                  label={gt`Raw audio`}
+                  subtitle={gt`Attach a recording instead of transcribing it when the model supports audio.`}
+                  value={
+                    AsyncResult.isSuccess(preferences) && preferences.value.rawAudioEnabled === true
+                  }
+                  disabled={!AsyncResult.isSuccess(preferences) || preferences.waiting}
+                  onValueChange={(rawAudioEnabled) => void savePreferences({ rawAudioEnabled })}
+                />
+              </SettingsSection>
+            ) : null}
+            <SettingsSection>
+              <ListRow
+                icon="slider.horizontal.3"
+                label={gt`Advanced`}
+                description={
+                  Platform.OS === "android"
+                    ? gt`Transcription models and microphones`
+                    : gt`Models, cloud providers, microphones, and read aloud`
+                }
+                onPress={() => navigation.navigate("SettingsVoiceAdvanced")}
+              />
+            </SettingsSection>
+          </>
+        )}
       </ScrollView>
     </SettingsScreen>
   );
@@ -501,7 +535,7 @@ export function SettingsVoiceAdvancedRouteScreen() {
           })}
         </SettingsSection>
         {/* fork(read-aloud) Android uses one environment-scoped speech selection. */}
-        {Platform.OS === "android" ? <AndroidReadAloudSection /> : <ReadAloudSection />}
+        {Platform.OS !== "android" && <ReadAloudSection />}
       </ScrollView>
     </SettingsScreen>
   );

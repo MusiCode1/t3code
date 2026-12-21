@@ -42,7 +42,7 @@ import {
   synthesizeAutomaticAudio,
 } from "./voiceCatalogAutomatic";
 import { writeReadAloudAudioFile } from "./voiceCatalogAudioFile";
-import { catalogVoice, selectionForEnvironment } from "./voiceCatalogSelection";
+import { catalogVoice, playbackOptions, selectionForEnvironment } from "./voiceCatalogSelection";
 import {
   streamCatalogAudio,
   streamLegacyServerAudio,
@@ -67,7 +67,10 @@ export function createEnvironmentReadAloudSession(options: {
     return {
       ready: AsyncResult.isSuccess(result) && !result.waiting,
       selection: selectionForEnvironment(preferences?.voiceCatalogSelections, ref.environmentId),
-      settings: preferences?.readAloud ?? DEFAULT_READ_ALOUD_SETTINGS,
+      settings: {
+        ...(preferences?.readAloud ?? DEFAULT_READ_ALOUD_SETTINGS),
+        ...(preferences?.readAloudPlayback && playbackOptions(preferences.readAloudPlayback)),
+      },
     };
   };
   const access = (): ReadAloudAccess => {

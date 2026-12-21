@@ -6,7 +6,9 @@ import { useGT } from "gt-react-native";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
+import { useMessagePlayback } from "./useMessagePlayback";
 import { readAloudController } from "../read-aloud/playback";
+import { rememberReadingEnvironment } from "../read-aloud/readingEnvironment";
 import { readAloudEnabled } from "../read-aloud/readAloudThreadControls";
 import { useReadAloudThreadSession } from "../read-aloud/useReadAloudThreadSession";
 import { useCodexRealtimeVoice } from "../threads/useCodexRealtimeVoice";
@@ -52,6 +54,10 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const gt = useGT();
   const navigation = useNavigation();
   const focused = useIsFocused();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- open speech settings on the most recently focused conversation's server
+  useEffect(() => {
+    if (focused) rememberReadingEnvironment(threadRef.environmentId);
+  }, [focused, threadRef.environmentId]);
   const [mode, setMode] = useState<VoiceMode>("write");
   const [floating, setFloating] = useState(false);
   const [overlayPending, setOverlayPending] = useState(false);
@@ -91,10 +97,13 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const recordingBusy = dictation.ownerKey === owner && dictation.isBusy;
   const liveBusy = live.phase !== "idle" && live.phase !== "error";
   const permitted = focused && options.canOperate && options.connected;
-  const readEnabled = read !== null && readAloudEnabled(read.state);
+  const message = useMessagePlayback(threadRef);
+  const messageReading = message !== undefined;
+  const automatic = read !== null && readAloudEnabled(read.state);
+  const readEnabled = messageReading || automatic;
   const readReady = read?.state.controller.kind === "active";
   const [preparing, setPreparing] = useState(false);
-  const playback = read?.state.playback;
+  const playback = message?.playback ?? read?.state.playback;
   const voiceState: VoiceControlState = {
     mode,
     liveBusy,
@@ -111,7 +120,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     recording: recordingPhase === "recording",
     recordingPreparing: preparing,
     recordingSending: sending,
-    canRecord: Boolean(readReady && dictation.isAvailable),
+    canRecord: Boolean((readReady || messageReading) && dictation.isAvailable),
+    messageReading,
     readEnabled,
     playback: playback ?? undefined,
     floating,
@@ -124,6 +134,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const startRecording = () => {
     const currentRead = controls.getSnapshot();
     if (!currentRead || voiceInputBlocksSubmission(session.getSnapshot().state)) return;
+    if (message) message.invoke("stopCurrent");
     void recording.start({
       access() {
         const current = latestRoute.current;
@@ -138,7 +149,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       },
       playbackRequested: currentRead.state.playback?.requested === true,
       stopCurrent: () => currentRead.invoke("stopCurrent"),
-      suspend: currentRead.suspendForRecording,
+      suspend: message ? () => Promise.resolve(true) : currentRead.suspendForRecording,
       resume: currentRead.resumeAfterRecording,
       capture: (signal, isCurrent) =>
         captureVoiceInput(session, owner, signal, isCurrent, canBackground, () =>
@@ -172,6 +183,10 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       setOverlayPending(false);
     }
   };
+  const routePlayback = (action: "previous" | "next" | "pause" | "play" | "stopCurrent") => {
+    if (message) message.invoke(action);
+    else controls.getSnapshot()?.invoke(action);
+  };
   const adapters: Record<VoiceEffect, () => void> = {
     dismissKeyboard: options.dismissKeyboard,
     stopManualPlayback: () => readAloudController.stop(),
@@ -194,11 +209,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       const currentRead = controls.getSnapshot();
       void cancelRecording().then(() => currentRead?.resumeAfterRecording());
     },
-    previous: () => controls.getSnapshot()?.invoke("previous"),
-    next: () => controls.getSnapshot()?.invoke("next"),
-    pause: () => controls.getSnapshot()?.invoke("pause"),
-    play: () => controls.getSnapshot()?.invoke("play"),
-    stopCurrent: () => controls.getSnapshot()?.invoke("stopCurrent"),
+    previous: () => routePlayback("previous"),
+    next: () => routePlayback("next"),
+    pause: () => routePlayback("pause"),
+    play: () => routePlayback("play"),
+    stopCurrent: () => routePlayback("stopCurrent"),
     stopOverlay,
   };
   const dispatch = (event: VoiceEvent) =>
@@ -218,6 +233,23 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   useEffect(() => {
     if (options.blocked && recording.active() && !recording.isDispatching()) endCurrent();
   }, [options.blocked, recording]);
+  const resumeReading = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- give one player exclusive ownership of the Android audio session
+  useLayoutEffect(() => {
+    if (mode !== "read" || !permitted) {
+      resumeReading.current = false;
+      return;
+    }
+    const current = controls.getSnapshot();
+    if (!current) return;
+    if (messageReading) {
+      resumeReading.current = true;
+      if (automatic && readAloudEnabled(current.state)) current.invoke("disable");
+    } else if (resumeReading.current && !preparing && !recordingBusy && !sending) {
+      resumeReading.current = false;
+      if (!readAloudEnabled(current.state)) current.invoke("toggle");
+    }
+  }, [controls, mode, permitted, messageReading, automatic, preparing, recordingBusy, sending]);
   const labels: Record<VoiceControlIntent, string> = {
     stopPlayback: gt`Stop reading`,
     previous: gt`Previous segment`,
@@ -271,7 +303,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
             ? gt`Opening microphone`
             : !readEnabled
               ? gt`Read aloud is unavailable for this thread`
-              : !readReady || playback?.waiting
+              : (!messageReading && !readReady) || playback?.waiting
                 ? gt`Preparing speech`
                 : playback && !playback.requested
                   ? gt`Read aloud paused`
@@ -385,7 +417,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         dispatchVoiceEvent(
           {
             ...voiceState,
-            readEnabled: currentRead !== null && readAloudEnabled(currentRead.state),
+            readEnabled:
+              messageReading || (currentRead !== null && readAloudEnabled(currentRead.state)),
           },
           { type: "overlayReady" },
           adapters,

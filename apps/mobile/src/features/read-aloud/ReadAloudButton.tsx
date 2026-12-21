@@ -6,6 +6,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { readAloudButtonAction, type ReadAloudHighlight } from "@t3tools/client-runtime/read-aloud";
 import { readAloudController, warmReadAloud } from "./playback";
 import type { EnvironmentId } from "@t3tools/contracts";
+// fork(voice-controls) import-use-thread-read-aloud-settings
 import { useThreadReadAloudSettings } from "./useThreadReadAloudSettings";
 
 /**
@@ -38,7 +39,7 @@ export function ReadAloudButton({
   buttonSize: number;
   iconSize: number;
 }) {
-  const settings = useThreadReadAloudSettings(environmentId);
+  const { settings, withVoice } = useThreadReadAloudSettings(environmentId);
   const state = useSyncExternalStore(
     readAloudController.subscribe,
     readAloudController.getSnapshot,
@@ -64,9 +65,13 @@ export function ReadAloudButton({
       accessibilityState={{ selected: reading }}
       className="items-center justify-center"
       style={{ width: buttonSize, height: buttonSize }}
-      onPress={async () => {
-        await readAloudController.toggle(id, text, settings);
-        alertReadAloudError(id, gt`Could not read aloud`);
+      onPress={() => {
+        const run = (voice: typeof settings) =>
+          void readAloudController
+            .toggle(id, text, voice)
+            .then(() => alertReadAloudError(id, gt`Could not read aloud`));
+        if (reading) run(settings);
+        else withVoice(run);
       }}
     >
       {/* The same speaker as web; the player above the composer shows what is being read. */}

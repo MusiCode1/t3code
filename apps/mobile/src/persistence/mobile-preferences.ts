@@ -42,8 +42,11 @@ import type { FollowUpBehavior } from "../lib/followUpBehavior";
 import type { ReviewDefaultSection } from "../features/review/reviewModel";
 import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
 import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
-// fork(voice-catalog) environment-scoped choice schema
-import { VoiceCatalogSelections } from "../features/read-aloud/voiceCatalogSelection";
+// fork(voice-controls) import-voice-catalog-selection
+import {
+  PlaybackOptions,
+  VoiceCatalogSelections,
+} from "../features/read-aloud/voiceCatalogSelection";
 import * as MobileDatabase from "./mobile-database";
 import * as MobileSecureStorage from "./mobile-secure-storage";
 import { MobileStorageDecodeError, MobileStorageEncodeError } from "./mobile-storage";
@@ -157,6 +160,7 @@ export interface Preferences {
   readonly interfaceLanguage?: InterfaceLanguage;
   readonly interfaceDirection?: InterfaceDirection;
   readonly readAloud?: ReadAloudSettings;
+  readonly readAloudPlayback?: PlaybackOptions;
   readonly voiceCatalogSelections?: VoiceCatalogSelections;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
@@ -289,6 +293,7 @@ export class MobilePreferencesStore extends Context.Service<
 >()("@t3tools/mobile/persistence/mobile-preferences/MobilePreferencesStore") {}
 
 const isReadAloudSettings = Schema.is(ReadAloudSettings);
+const isPlaybackOptions = Schema.is(PlaybackOptions);
 const isVoiceCatalogSelections = Schema.is(VoiceCatalogSelections);
 const isToolCallVisibility = Schema.is(ToolCallVisibility);
 const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
@@ -305,6 +310,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     interfaceLanguage?: InterfaceLanguage;
     interfaceDirection?: InterfaceDirection;
     readAloud?: ReadAloudSettings;
+    readAloudPlayback?: PlaybackOptions;
     voiceCatalogSelections?: VoiceCatalogSelections;
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
@@ -390,6 +396,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.interfaceDirection = parsed.interfaceDirection;
   }
   if (isReadAloudSettings(parsed.readAloud)) preferences.readAloud = parsed.readAloud;
+  if (isPlaybackOptions(parsed.readAloudPlayback))
+    preferences.readAloudPlayback = parsed.readAloudPlayback;
   if (isVoiceCatalogSelections(parsed.voiceCatalogSelections))
     preferences.voiceCatalogSelections = parsed.voiceCatalogSelections;
 

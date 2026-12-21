@@ -41,6 +41,8 @@ import * as Dialog from "../../components/ui/Dialog";
 import { OpenRouterSignIn } from "./OpenRouterSignIn";
 import { CatalogPicker } from "./CatalogPicker";
 import { runSpeech } from "../voice-input/voiceDestination";
+// fork(voice-controls) import-voice-catalog-selection
+import { playbackOptions } from "../read-aloud/voiceCatalogSelection";
 import { readAloudController } from "../read-aloud/playback";
 import { useReadAloudSettings } from "../read-aloud/useReadAloudSettings";
 
@@ -134,7 +136,9 @@ export function ReadAloudSection({ environmentSource }: { environmentSource?: En
         return;
       }
       void savePreferences({
-        transform: (current) => ({ readAloud: { ...(current.readAloud ?? legacy), ...patch } }),
+        transform: (current) => ({
+          readAloudPlayback: playbackOptions({ ...legacy, ...current.readAloudPlayback, ...patch }),
+        }),
       });
       return;
     }
@@ -345,25 +349,6 @@ export function ReadAloudSection({ environmentSource }: { environmentSource?: En
             )}
           </>
         )}
-        {(environmentSource || settings.provider !== "off") && (
-          <>
-            <ListActionRow
-              label={gt`Speed`}
-              detail={gt`${{ speed: speedFormat.format(settings.speed) }}×`}
-              onPress={() => setSheet("speed")}
-            />
-            <ListToggleRow
-              label={gt`Background playback`}
-              value={settings.backgroundPlayback}
-              onValueChange={(backgroundPlayback) => change({ backgroundPlayback })}
-            />
-            <ListToggleRow
-              label={gt`Skip code blocks`}
-              value={settings.skipCodeBlocks}
-              onValueChange={(skipCodeBlocks) => change({ skipCodeBlocks })}
-            />
-          </>
-        )}
         {settings.provider !== "off" && (
           <ListActionRow
             label={
@@ -384,6 +369,25 @@ export function ReadAloudSection({ environmentSource }: { environmentSource?: En
         )}
       </ListSection>
       {environmentSource?.cloudEditor}
+      {(environmentSource || settings.provider !== "off") && (
+        <ListSection title={gt`Playback`}>
+          <ListActionRow
+            label={gt`Speed`}
+            detail={gt`${{ speed: speedFormat.format(settings.speed) }}×`}
+            onPress={() => setSheet("speed")}
+          />
+          <ListToggleRow
+            label={gt`Background playback`}
+            value={settings.backgroundPlayback}
+            onValueChange={(backgroundPlayback) => change({ backgroundPlayback })}
+          />
+          <ListToggleRow
+            label={gt`Skip code blocks`}
+            value={settings.skipCodeBlocks}
+            onValueChange={(skipCodeBlocks) => change({ skipCodeBlocks })}
+          />
+        </ListSection>
+      )}
       {install && prepared && selectedModel && (
         <ListSection
           title={gt`Local model`}

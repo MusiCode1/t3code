@@ -1,3 +1,6 @@
+import { createReadAloudController } from "@t3tools/client-runtime/read-aloud";
+import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts";
+import { messageInThread, messagePlayback, messageSegments } from "./core/messagePlayback";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { voiceButtons, type VoiceControlState, type VoiceEffect } from "./core/voiceControls";
@@ -101,6 +104,79 @@ describe("shared conversation voice controls", () => {
     dispatchVoiceEvent(state, { type: "select", mode: "live" }, live.adapters);
     expect(read.events).toEqual(["dismissKeyboard", "stopManualPlayback", "enableReading", "read"]);
     expect(live.events).toEqual(["dismissKeyboard", "disableReading", "live"]);
+  });
+
+  it("keeps Read from here scoped to its message and routes the transport while automatic reading is idle", async () => {
+    const id = "server:thread:message";
+    const text = "משפט ראשון. משפט שני!\n\nמשפט אחרון.";
+    const finished = Promise.withResolvers<void>();
+    const playing = Promise.withResolvers<void>();
+    const player = createReadAloudController(async () => ({
+      play: () => Promise.resolve(),
+      pause() {},
+      stop: () => finished.resolve(),
+      finished: finished.promise,
+    }));
+    const unsubscribe = player.subscribe(() => {
+      if (player.getSnapshot().status === "playing") playing.resolve();
+    });
+    const run = player.start(
+      id,
+      text,
+      { ...DEFAULT_READ_ALOUD_SETTINGS, provider: "system" },
+      text.indexOf("שני"),
+      true,
+    );
+    try {
+      await playing.promise;
+      const snapshot = player.getSnapshot();
+      const route = { environmentId: "server", threadId: "thread" };
+      expect(messageInThread(route, snapshot)).toBe(id);
+      expect(messageInThread({ ...route, threadId: "other" }, snapshot)).toBeUndefined();
+      expect(messageInThread({ ...route, environmentId: "other" }, snapshot)).toBeUndefined();
+      expect(messageInThread(route, { id: "preview", status: "playing" })).toBeUndefined();
+      const segments = messageSegments(player.getReadingSpeech(id)!);
+      const position = segments.findLastIndex(
+        (segment) => segment.at <= player.getSpokenOffset(id)!,
+      );
+      const playback = messagePlayback(snapshot, segments, position);
+      expect(playback).toMatchObject({ previous: true, next: true, currentText: "משפט שני!" });
+      const { events, adapters } = fakeVoiceSurface();
+      const state = {
+        ...ready,
+        mode: "read" as const,
+        readEnabled: true,
+        messageReading: true,
+        playback,
+      };
+      dispatchVoiceEvent({ ...state, mode: "write" }, { type: "select", mode: "read" }, adapters);
+      for (const action of ["previous", "next", "pause", "stopPlayback"] as const)
+        dispatchVoiceEvent(state, { type: "control", action }, adapters);
+      player.pause();
+      dispatchVoiceEvent(
+        { ...state, playback: messagePlayback(player.getSnapshot(), segments, position) },
+        { type: "control", action: "pause" },
+        adapters,
+      );
+      expect(events).toEqual([
+        "dismissKeyboard",
+        "read",
+        "previous",
+        "next",
+        "pause",
+        "stopCurrent",
+        "play",
+      ]);
+      const background = fakeVoiceSurface();
+      dispatchVoiceEvent(state, { type: "background" }, background.adapters);
+      expect(background.events).not.toContain("stopCurrent");
+      dispatchVoiceEvent(state, { type: "end" }, background.adapters);
+      expect(background.events).toContain("stopCurrent");
+    } finally {
+      unsubscribe();
+      player.stop();
+      await run;
+    }
   });
 
   it("uses the same command for the chat and overlay, and cancels a floating connection", () => {

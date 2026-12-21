@@ -12,6 +12,7 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 import { ReadAloudSection } from "./ReadAloudSection";
+// fork(voice-controls) import-voice-catalog-editor
 import { VoiceCatalogEditor } from "./VoiceCatalogEditor";
 
 const mocks = vi.hoisted(() => ({
@@ -48,6 +49,7 @@ vi.mock("../../state/session", () => ({
   usePreparedConnection: () => Option.some(mocks.connection),
 }));
 vi.mock("react-native", () => ({
+  Platform: { OS: "android" },
   View: (props: { children?: ReactNode }) => <div>{props.children}</div>,
   ScrollView: (props: { children?: ReactNode }) => <div>{props.children}</div>,
   TextInput: ({
@@ -279,6 +281,7 @@ it("keeps a catalog and preview on the current environment when an old catalog f
   await screen.render(view(second, true));
   const keyField = () => screen.host.querySelector('input[aria-label="Read-aloud API key"]');
   expect(keyField()).toBeNull();
+  await click(screen.host, "Manage server key");
   await click(screen.host, "Replace saved API key");
   expect(keyField()).not.toBeNull();
   await click(screen.host, "Cancel");

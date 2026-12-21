@@ -68,8 +68,10 @@ export function playbackSettings(
   legacy: ReadAloudSettings | undefined,
   selection?: VoiceCatalogSelection,
   serverVoice?: string | null,
+  options?: PlaybackOptions,
 ): MobileReadAloudSettings {
-  const settings = legacy ?? DEFAULT_READ_ALOUD_SETTINGS;
+  const base = legacy ?? DEFAULT_READ_ALOUD_SETTINGS;
+  const settings = options ? { ...base, ...playbackOptions(options) } : base;
   if (!selection) {
     if (legacy || !serverVoice) return settings;
     return { ...settings, environmentId, provider: "elevenlabs", legacyServerVoice: serverVoice };
@@ -83,4 +85,52 @@ export function playbackSettings(
     model: selection.model,
     ...(voice ? { catalogVoice: voice } : {}),
   };
+}
+
+export function serverSelection(
+  voice: string | null | undefined,
+): VoiceCatalogSelection | undefined {
+  return voice ? { provider: "elevenlabs", credential: "tts", voice, model: "" } : undefined;
+}
+
+export function inheritedSelection(
+  environmentId: EnvironmentId,
+  legacy: ReadAloudSettings | undefined,
+  serverVoice: string | null | undefined,
+): VoiceCatalogSelection | undefined {
+  if (!legacy) return serverSelection(serverVoice);
+  if (
+    legacy.environmentId &&
+    legacy.environmentId !== environmentId &&
+    legacy.provider !== "system" &&
+    legacy.provider !== "off"
+  )
+    return undefined;
+  const { provider, model, voice } = legacy;
+  return provider === "elevenlabs"
+    ? { provider, model, voice, credential: "legacy-speech" }
+    : { provider, model, voice };
+}
+
+export function messageVoiceConflict(
+  legacy: ReadAloudSettings | undefined,
+  selection: VoiceCatalogSelection | undefined,
+  voice: string | null | undefined,
+) {
+  if (selection || legacy?.provider !== "system" || !voice) return undefined;
+  return {
+    server: serverSelection(voice)!,
+    device: { provider: "system", model: legacy.model, voice: legacy.voice } as const,
+  };
+}
+
+export const PlaybackOptions = Schema.Struct({
+  speed: Schema.Number.check(Schema.isBetween({ minimum: 0.7, maximum: 1.5 })),
+  skipCodeBlocks: Schema.Boolean,
+  backgroundPlayback: Schema.Boolean,
+});
+export type PlaybackOptions = typeof PlaybackOptions.Type;
+
+export function playbackOptions({ speed, skipCodeBlocks, backgroundPlayback }: PlaybackOptions) {
+  return { speed, skipCodeBlocks, backgroundPlayback };
 }

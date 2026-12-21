@@ -72,6 +72,7 @@ export interface VoiceControlState extends ModeContext {
   readonly recordingSending: boolean;
   readonly canRecord: boolean;
   readonly readEnabled: boolean;
+  readonly messageReading?: boolean;
   readonly playback?:
     | {
         readonly previous: boolean;
@@ -191,9 +192,11 @@ export function decideVoiceEvent(
   state: VoiceControlState,
   event: VoiceEvent,
 ): readonly VoiceEffect[] {
+  const stopMessage =
+    state.mode === "read" && state.messageReading ? (["stopCurrent"] as const) : [];
   switch (event.type) {
     case "end":
-      return endVoice;
+      return [...stopMessage, ...endVoice];
     case "background":
       return state.floating ? [] : state.overlayOpening ? stopAudio : endVoice;
     case "overlayReady":
@@ -207,16 +210,16 @@ export function decideVoiceEvent(
       }
       switch (event.mode) {
         case "write":
-          return endVoice;
+          return [...stopMessage, ...endVoice];
         case "read":
           return [
             "dismissKeyboard",
-            "stopManualPlayback",
+            ...(state.messageReading ? [] : (["stopManualPlayback"] as const)),
             ...(state.readEnabled ? [] : (["enableReading"] as const)),
             "read",
           ];
         case "live":
-          return ["dismissKeyboard", "disableReading", "live"];
+          return ["dismissKeyboard", ...stopMessage, "disableReading", "live"];
       }
     }
     case "control": {

@@ -10,7 +10,8 @@
       "preserve-unfinished-spoken-token"
     ],
     "apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx": [
-      "handle-voice-settings-taps"
+      "handle-voice-settings-taps",
+      "import-android-read-aloud-section"
     ],
     "apps/mobile/src/features/threads/CodexRealtimeVoicePane.tsx": ["show-live-loading"],
     "apps/mobile/src/features/threads/ThreadComposer.tsx": [
@@ -83,6 +84,28 @@
       "apply-background-playback",
       "remember-background-playback",
       "clear-background-mode-on-release"
-    ]
+    ],
+    "packages/client-runtime/src/readAloud.ts": [
+      "retain-message-position",
+      "expose-message-position"
+    ],
+    "apps/mobile/src/features/read-aloud/ReadAloudBar.tsx": ["import-voice-catalog-selection"],
+    "apps/mobile/src/features/read-aloud/ReadAloudButton.tsx": [
+      "import-use-thread-read-aloud-settings"
+    ],
+    "apps/mobile/src/features/read-aloud/ReadAloudMarkdownText.tsx": [
+      "import-use-thread-read-aloud-settings"
+    ],
+    "apps/mobile/src/features/read-aloud/playback.ts": [
+      "import-voice-catalog-selection",
+      "import-voice-catalog-transport",
+      "import-voice-catalog-playback"
+    ],
+    "apps/mobile/src/features/read-aloud/useReadAloudSettings.ts": [
+      "import-voice-catalog-selection"
+    ],
+    "apps/mobile/src/features/settings/ReadAloudSection.test.tsx": ["import-voice-catalog-editor"],
+    "apps/mobile/src/features/settings/ReadAloudSection.tsx": ["import-voice-catalog-selection"],
+    "apps/mobile/src/persistence/mobile-preferences.ts": ["import-voice-catalog-selection"]
   }
 }

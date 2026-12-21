@@ -1,11 +1,8 @@
 import { useIsFocused } from "@react-navigation/native";
-import type { PreparedConnection } from "@t3tools/client-runtime/connection";
-import { getCloudTtsConfiguration } from "@t3tools/client-runtime/voice-input";
 import {
   AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
   READ_ALOUD_LABELS,
-  type EnvironmentId,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { useGT } from "gt-react-native";
@@ -27,7 +24,11 @@ import {
   useVoiceCatalogSettings,
   type VoiceCatalogSelection,
 } from "../read-aloud/voiceCatalogSettings";
-import { runSpeech } from "../voice-input/voiceDestination";
+import { inheritedSelection, serverSelection } from "../read-aloud/voiceCatalogSelection";
+import {
+  recentReadingEnvironment,
+  rememberReadingEnvironment,
+} from "../read-aloud/readingEnvironment";
 import { ReadAloudSection } from "./ReadAloudSection";
 import { VoiceCatalogEditor, isCatalogSource } from "./VoiceCatalogEditor";
 
@@ -36,21 +37,38 @@ export function AndroidReadAloudSection() {
   const focused = useIsFocused();
   const legacy = useReadAloudSettings();
   const { environments, isReady } = useEnvironments();
-  const [chosenId, setChosenId] = useState<EnvironmentId | null>(null);
+  const [chosenId, setChosenId] = useState(recentReadingEnvironment);
+  const [expanded, setExpanded] = useState(false);
   const selected =
     environments.find((entry) => entry.environmentId === (chosenId ?? legacy.environmentId)) ??
+    environments.find((entry) => entry.connection.phase === "connected") ??
     environments[0];
   return (
     <>
-      <ListSection title={gt`Read-aloud environment`}>
-        {environments.map((entry) => (
-          <ListChoiceRow
-            key={entry.environmentId}
-            label={entry.label}
-            selected={entry.environmentId === selected?.environmentId}
-            onPress={() => setChosenId(entry.environmentId)}
+      <ListSection>
+        {selected && (
+          <ListActionRow
+            label={gt`Read-aloud environment`}
+            detail={selected.label}
+            description={selected.displayUrl ?? undefined}
+            disabled={environments.length < 2}
+            onPress={() => setExpanded(!expanded)}
           />
-        ))}
+        )}
+        {expanded &&
+          environments.map((entry) => (
+            <ListChoiceRow
+              key={entry.environmentId}
+              label={entry.label}
+              description={entry.displayUrl ?? undefined}
+              selected={entry.environmentId === selected?.environmentId}
+              onPress={() => {
+                rememberReadingEnvironment(entry.environmentId);
+                setChosenId(entry.environmentId);
+                setExpanded(false);
+              }}
+            />
+          ))}
         {(!isReady || environments.length === 0) && (
           <Text className="px-4 py-3 text-sm text-foreground-muted">
             {isReady ? gt`Pair an environment to configure read aloud.` : gt`Loading environments…`}
@@ -72,7 +90,10 @@ function EnvironmentReadAloud({ environment }: { environment: EnvironmentPresent
   const gt = useGT();
   const id = environment.environmentId;
   const legacy = useReadAloudSettings();
-  const { selection, saveSelection } = useVoiceCatalogSettings(id);
+  const { selection, legacy: manual, saveSelection } = useVoiceCatalogSettings(id);
+  const serverVoice = environment.serverConfig?.settings.cloudTts.voiceId;
+  const inherited = inheritedSelection(id, manual, serverVoice);
+  const server = serverSelection(serverVoice);
   const prepared = Option.getOrNull(usePreparedConnection(id));
   const canOperate = useEnvironmentScope(id, AuthOrchestrationOperateScope);
   const denied = useEnvironmentScopeDenied(id, AuthOrchestrationOperateScope);
@@ -90,7 +111,8 @@ function EnvironmentReadAloud({ environment }: { environment: EnvironmentPresent
     };
   }, []);
 
-  const active = draft ?? selection;
+  const saved = selection ?? inherited;
+  const active = draft ?? saved;
   const save = async (value: VoiceCatalogSelection) => {
     if (!mounted.current || savingRef.current) return;
     savingRef.current = true;
@@ -150,7 +172,7 @@ function EnvironmentReadAloud({ environment }: { environment: EnvironmentPresent
       (isCatalogSource(current) && value.credential === current.credential));
   const choose = (value: VoiceCatalogSelection) => {
     if (sameSource(value, active)) return;
-    if (draft && sameSource(value, selection)) {
+    if (draft && sameSource(value, saved)) {
       setDraft(undefined);
       return;
     }
@@ -165,49 +187,29 @@ function EnvironmentReadAloud({ environment }: { environment: EnvironmentPresent
     }
   };
   const sources: VoiceCatalogSelection[] = [
+    { provider: "elevenlabs", credential: "tts", model: "", voice: "" },
+    { provider: "gemini", credential: "tts", model: "", voice: "" },
     { provider: "local", model: "", voice: "" },
     { provider: "xai", model: "", voice: "" },
     { provider: "openrouter", model: "", voice: "" },
-    { provider: "elevenlabs", credential: "tts", model: "", voice: "" },
   ];
   if (showSharedAccount) {
     sources.push({ provider: "elevenlabs", credential: "legacy-speech", model: "", voice: "" });
   }
-  sources.push({ provider: "gemini", credential: "tts", model: "", voice: "" });
-
-  const previous = { voice: legacy.voice, model: legacy.model };
-  const legacyManual: VoiceCatalogSelection | undefined =
-    legacy.environmentId === id || legacy.environmentId === null
-      ? legacy.provider === "elevenlabs"
-        ? { ...previous, provider: "elevenlabs", credential: "legacy-speech" }
-        : { ...previous, provider: legacy.provider }
-      : undefined;
   const catalogSource = isCatalogSource(active) ? active : undefined;
   return (
     <>
-      {!selection && (
-        <PreviousReadAloudChoices
-          legacyManual={legacyManual}
-          prepared={canOperate && environment.connection.phase === "connected" ? prepared : null}
-          saving={saving}
-          named={named}
-          onChoose={(value) => {
-            if (
-              value.provider === "system" ||
-              value.provider === "off" ||
-              value.provider === "local"
-            ) {
-              void save(value);
-              return;
-            }
-            if (isCatalogSource(value)) {
-              readAloudController.stop();
-              setDraft(value);
-            } else {
-              confirmCloud(value, () => void save(value));
-            }
-          }}
-        />
+      {!selection && !draft && manual && server && (
+        <ListSection
+          footer={gt`The server voice is used for automatic reading. Choose it to read messages with the same voice.`}
+        >
+          <ListActionRow
+            label={gt`Use ElevenLabs for both`}
+            detail={gt`Manual reading · ${{ provider: inherited ? named(inherited) : gt`Choose a speech provider` }}`}
+            disabled={saving || !canOperate}
+            onPress={() => confirmCloud(server, () => void save(server))}
+          />
+        </ListSection>
       )}
       <ReadAloudSection
         environmentSource={{
@@ -222,7 +224,7 @@ function EnvironmentReadAloud({ environment }: { environment: EnvironmentPresent
                     provider: value.provider,
                   },
             ),
-          providerLabel: selection ? named(selection) : gt`Choose a speech provider`,
+          providerLabel: active ? named(active) : gt`Choose a speech provider`,
           disabled: saving,
           cloudChoices: {
             title: environment.label,
@@ -267,70 +269,5 @@ function EnvironmentReadAloud({ environment }: { environment: EnvironmentPresent
         </Text>
       )}
     </>
-  );
-}
-
-function PreviousReadAloudChoices({
-  legacyManual,
-  prepared,
-  saving,
-  named,
-  onChoose,
-}: {
-  legacyManual: VoiceCatalogSelection | undefined;
-  prepared: PreparedConnection | null;
-  saving: boolean;
-  named: (value: VoiceCatalogSelection) => string;
-  onChoose: (value: VoiceCatalogSelection) => void;
-}) {
-  const gt = useGT();
-  const [automatic, setAutomatic] = useState<{
-    prepared: NonNullable<typeof prepared>;
-    voice: string;
-  }>();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read the existing automatic selection for this connection.
-  useEffect(() => {
-    if (!prepared) return;
-    const abort = new AbortController();
-    void runSpeech(getCloudTtsConfiguration(prepared), abort.signal).then(
-      (result) => {
-        if (!abort.signal.aborted && result.voiceId)
-          setAutomatic({ prepared, voice: result.voiceId });
-      },
-      () => {},
-    );
-    return () => abort.abort();
-  }, [prepared]);
-  const voice = prepared && automatic?.prepared === prepared ? automatic.voice : undefined;
-  const legacyAutomatic: VoiceCatalogSelection | undefined = voice
-    ? { provider: "elevenlabs", credential: "tts", voice, model: "" }
-    : undefined;
-  if (!legacyAutomatic && !legacyManual) return null;
-  return (
-    <ListSection
-      title={gt`Previous read-aloud choices`}
-      footer={gt`Choose a setting to use for both automatic and manual read aloud.`}
-    >
-      {legacyAutomatic && (
-        <ListActionRow
-          label={gt`Previously used for automatic read aloud`}
-          detail={`${named(legacyAutomatic)} · ${legacyAutomatic.voice}`}
-          disabled={saving}
-          onPress={() => onChoose(legacyAutomatic)}
-        />
-      )}
-      {legacyManual && (
-        <ListActionRow
-          label={gt`Previously used for manual read aloud`}
-          detail={
-            legacyManual.voice
-              ? `${named(legacyManual)} · ${legacyManual.voice}`
-              : named(legacyManual)
-          }
-          disabled={saving}
-          onPress={() => onChoose(legacyManual)}
-        />
-      )}
-    </ListSection>
   );
 }

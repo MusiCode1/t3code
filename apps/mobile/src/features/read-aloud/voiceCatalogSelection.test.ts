@@ -1,6 +1,8 @@
 import { DEFAULT_READ_ALOUD_SETTINGS, EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  inheritedSelection,
+  messageVoiceConflict,
   playbackSettings,
   selectionForEnvironment,
   type VoiceCatalogSelections,
@@ -21,6 +23,36 @@ describe("Android voice catalog playback", () => {
     expect(playbackSettings(first, off, undefined, "server-voice")).toBe(off);
     const old = { ...off, provider: "elevenlabs", environmentId: second, voice: "legacy" } as const;
     expect(playbackSettings(first, old, undefined, "server-voice")).toBe(old);
+  });
+
+  it("requires a choice before combining an older Android voice with automatic server speech", () => {
+    const legacy = { ...DEFAULT_READ_ALOUD_SETTINGS, provider: "system", voice: "device" } as const;
+    const choices = messageVoiceConflict(legacy, undefined, "server");
+    expect(choices?.device.voice).toBe("device");
+    expect(playbackSettings(first, legacy, choices?.server)).toMatchObject({
+      environmentId: first,
+      catalogVoice: { voiceId: "server", provider: "elevenlabs", credential: "tts" },
+    });
+    expect(messageVoiceConflict(legacy, choices?.device, "server")).toBeUndefined();
+    expect(messageVoiceConflict(legacy, undefined, null)).toBeUndefined();
+    expect(messageVoiceConflict(DEFAULT_READ_ALOUD_SETTINGS, undefined, "server")).toBeUndefined();
+    expect(inheritedSelection(first, DEFAULT_READ_ALOUD_SETTINGS, "server")?.provider).toBe("off");
+    expect(inheritedSelection(first, undefined, "server")).toEqual(choices?.server);
+  });
+
+  it("changing only playback speed keeps the configured server voice", () => {
+    expect(
+      playbackSettings(first, undefined, undefined, "server", {
+        speed: 1.25,
+        backgroundPlayback: false,
+        skipCodeBlocks: true,
+      }),
+    ).toMatchObject({
+      provider: "elevenlabs",
+      legacyServerVoice: "server",
+      speed: 1.25,
+      backgroundPlayback: false,
+    });
   });
 
   it("keeps explicitly selected source and voice isolated per environment", () => {

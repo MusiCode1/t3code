@@ -82,6 +82,8 @@ export function VoiceCatalogEditor({
   const messages = useMessages();
   const { provider } = selection;
   const credential = selection.credential ?? (provider === "elevenlabs" ? "legacy-speech" : "tts");
+  const [browse, setBrowse] = useState(false);
+  const [manage, setManage] = useState(false);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{
     prepared: PreparedConnection;
@@ -132,7 +134,8 @@ export function VoiceCatalogEditor({
   const catalog =
     result?.prepared === prepared && result.revision === revision ? result.value : undefined;
   const ready = typeof catalog === "object" && catalog.configured;
-  const selected = ready && catalog.voices.some((voice) => voice.id === selection.voice);
+  const selected = ready ? catalog.voices.find((voice) => voice.id === selection.voice) : undefined;
+  const showPicker = browse || pending || !selection.voice;
   const voiceLabel = gt`Voice for ${{ provider: providerLabel }}`;
   const apiKeyLabel = gt`Read-aloud API key`;
   const writeKey = async (key: string | null) => {
@@ -164,7 +167,15 @@ export function VoiceCatalogEditor({
   return (
     <>
       <ListSection title={voiceLabel}>
-        {selection.voice && !selected && (
+        {ready && catalog.voices.length > 0 && (
+          <ListActionRow
+            label={selected?.name ?? (selection.voice || gt`Choose a voice`)}
+            detail={showPicker ? undefined : gt`Change voice`}
+            disabled={saving || pending || keyState === "saving"}
+            onPress={() => setBrowse(!browse)}
+          />
+        )}
+        {selection.voice && !selected && (!ready || !catalog.voices.length) && (
           <Text className="px-4 py-3" accessibilityLiveRegion="polite">
             {selection.voice}
           </Text>
@@ -204,7 +215,7 @@ export function VoiceCatalogEditor({
             onPress={retry}
           />
         ) : null}
-        {ready && catalog.voices.length > 0 && (
+        {showPicker && ready && catalog.voices.length > 0 && (
           <ListActionRow label={gt`Refresh`} disabled={keyState === "saving"} onPress={retry} />
         )}
         {pending && ready && selection.voice && (
@@ -238,7 +249,7 @@ export function VoiceCatalogEditor({
           </Text>
         )}
       </ListSection>
-      {ready && catalog.voices.length > 0 && (
+      {showPicker && ready && catalog.voices.length > 0 && (
         <CatalogPicker
           items={catalog.voices}
           value={selection.voice}
@@ -255,6 +266,7 @@ export function VoiceCatalogEditor({
             return description ? messages(description) : voice.description;
           }}
           onChange={(voice) => {
+            setBrowse(false);
             if (voice.id !== selection.voice || pending)
               onSelect(
                 selection.provider === "elevenlabs"
@@ -270,7 +282,13 @@ export function VoiceCatalogEditor({
         catalog !== "old-server" &&
         (canManage || (typeof catalog === "object" && !ready)) && (
           <ListSection title={apiKeyLabel}>
-            {canManage && keyInput?.prepared !== prepared && keyState === null ? (
+            {canManage && ready && !manage ? (
+              <ListActionRow
+                label={gt`Manage server key`}
+                detail={gt`API key saved`}
+                onPress={() => setManage(true)}
+              />
+            ) : canManage && keyInput?.prepared !== prepared && keyState === null ? (
               <ListActionRow
                 label={ready ? gt`Replace saved API key` : apiKeyLabel}
                 detail={ready ? gt`API key saved` : undefined}
@@ -320,6 +338,7 @@ export function VoiceCatalogEditor({
                   onPress={() => {
                     setKeyInput(undefined);
                     setKeyWrite(undefined);
+                    setManage(false);
                   }}
                 />
                 {keyState === "failed" && (

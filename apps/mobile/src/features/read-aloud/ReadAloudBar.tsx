@@ -1,7 +1,7 @@
 import { READ_ALOUD_SPEEDS, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { memo, useEffect, useSyncExternalStore } from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import Animated, {
   Easing,
   FadeInDown,
@@ -23,6 +23,8 @@ import { saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { alertReadAloudError } from "./ReadAloudButton";
 import { useReadAloudSettings } from "./useReadAloudSettings";
+// fork(voice-controls) import-voice-catalog-selection
+import { playbackOptions } from "./voiceCatalogSelection";
 import { readAloudController } from "./playback";
 import { getReadAloudAway, scrollToReadAloud, subscribeReadAloudAway } from "./readAloudFollow";
 
@@ -87,7 +89,12 @@ function ReadAloudBarControls(props: {
   const reportError = () => alertReadAloudError(id, gt`Could not read aloud`);
   const changeSpeed = (speed: number) => {
     if (speed === settings.speed) return;
-    void savePreferences({ readAloud: { ...settings, speed } });
+    // fork(voice-catalog) speed changes do not create an explicit provider preference
+    void savePreferences(
+      Platform.OS === "android"
+        ? { readAloudPlayback: playbackOptions({ ...settings, speed }) }
+        : { readAloud: { ...settings, speed } },
+    );
     void readAloudController.setSpeed(speed)?.then(reportError);
   };
   const speedFormat = new Intl.NumberFormat(useFormattingLocale());

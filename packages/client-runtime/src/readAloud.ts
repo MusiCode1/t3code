@@ -449,6 +449,8 @@ export function createReadAloudController<Settings extends ReadAloudSettings = R
     readonly markdown: string;
     readonly settings: Settings;
     readonly words: ReadAloudWords;
+    // fork(voice-controls) retain-message-position
+    readonly speech: ReadAloudSpeech;
   } | null = null;
   // Counts starts and user stops, so a start still waiting for its words knows it was superseded.
   let requests = 0;
@@ -505,7 +507,7 @@ export function createReadAloudController<Settings extends ReadAloudSettings = R
     const startPaused = keepPaused && paused;
     release();
     if (settings.provider === "off") return;
-    reading = { id, markdown, settings, words };
+    reading = { id, markdown, settings, words, speech };
     // Environments make speech picked up mid-sentence from the sentence's start, for context.
     // Platform engines cannot start partway into their audio, so they start at the word.
     const leadIn =
@@ -522,9 +524,9 @@ export function createReadAloudController<Settings extends ReadAloudSettings = R
     active = owner;
     try {
       for (const chunk of chunks) {
-        publish({ id, status: paused ? "paused" : "loading" });
         const from = Math.max(0, Math.min(offset, chunk.start + chunk.text.length) - chunk.start);
         spokenAt = chunk.start + from;
+        publish({ id, status: paused ? "paused" : "loading" });
         // A speed picked during the reading applies to the chunks after it too.
         const next = await prepare(
           chunk.text,
@@ -593,6 +595,9 @@ export function createReadAloudController<Settings extends ReadAloudSettings = R
       };
     },
     getHighlight: () => highlight,
+    // fork(voice-controls) expose-message-position
+    getReadingSpeech: (id: string) => (reading?.id === id ? reading.speech : undefined),
+    getSpokenOffset: (id: string) => (reading?.id === id ? spokenAt : undefined),
     getReadingMarkdown: (id: string) => (reading?.id === id ? reading.markdown : undefined),
     subscribeHighlight: (listener: () => void) => {
       highlightListeners.add(listener);
