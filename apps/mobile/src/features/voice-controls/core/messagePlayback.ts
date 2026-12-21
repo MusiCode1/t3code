@@ -2,8 +2,12 @@ import type { ReadAloudState } from "@t3tools/client-runtime/read-aloud";
 import type { ReadAloudSpeech } from "@t3tools/shared/read-aloud";
 import type { VoiceTarget } from "./voiceControls";
 
+export function messagePlaybackId(target: VoiceTarget, messageId: string) {
+  return `${JSON.stringify([target.environmentId, target.threadId])}:${messageId}`;
+}
+
 export function messageInThread(target: VoiceTarget, state: ReadAloudState) {
-  return state.id?.startsWith(`${target.environmentId}:${target.threadId}:`) &&
+  return state.id?.startsWith(messagePlaybackId(target, "")) &&
     (state.status === "loading" || state.status === "playing" || state.status === "paused")
     ? state.id
     : undefined;

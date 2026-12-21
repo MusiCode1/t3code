@@ -68,10 +68,12 @@ class VoiceOverlayService : Service() {
         service.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false
       ) return false
       service.visible = true
-      return service.withWindow(false) {
+      val expanded = service.withWindow(false) {
         setVisible(true)
         setExpanded(true)
       }
+      if (!expanded && !service.intentional) service.openChat()
+      return !service.intentional
     }
 
     fun setVisible(visible: Boolean, expanded: Boolean?) {

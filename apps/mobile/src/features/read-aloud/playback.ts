@@ -45,7 +45,7 @@ type PlaybackSettings = MobileReadAloudSettings & {
   readonly previewConnection?: PreparedConnection;
 };
 
-function backgroundReadingAllowed(settings: ReadAloudSettings) {
+function backgroundReadingAllowed(settings: ReadAloudSettings): boolean {
   const ref = readOverlayPlaybackTarget();
   return (
     settings.backgroundPlayback ||

@@ -503,7 +503,9 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         dispatchVoiceEvent(
           {
             ...voiceState,
-            readEnabled: currentRead !== null && readAloudEnabled(currentRead.state),
+            readEnabled:
+              (requested === "resume" && messageReading) ||
+              (currentRead !== null && readAloudEnabled(currentRead.state)),
           },
           { type: "overlayReady" },
           adapters,
@@ -543,7 +545,12 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       return;
     }
     assistantLiveStarted.current = false;
-    dispatch({ type: "select", mode: targetMode });
+    if (goal === "resume" && messageReading && mode === "write") {
+      options.dismissKeyboard();
+      changeMode("read");
+    } else {
+      dispatch({ type: "select", mode: targetMode });
+    }
     setAssistantGoal(goal);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consume the local assistant request after the scoped thread and its permissions are ready

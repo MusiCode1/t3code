@@ -9,6 +9,8 @@ import { msg, part, plural, T, useGT, useLocale, useMessages } from "gt-react-na
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { readAloudController } from "../read-aloud/playback";
+// fork(read-aloud) scope the one-shot playback identifier to the exact conversation
+import { messagePlaybackId } from "../voice-controls/core/messagePlayback";
 import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
 import { ReadAloudMarkdownText } from "../read-aloud/ReadAloudMarkdownText";
 import {
@@ -2997,7 +2999,11 @@ function renderFeedEntry(
       return null;
     }
 
-    const readAloudId = `${props.environmentId}:${props.threadId}:${message.id}`;
+    // fork(read-aloud) keep message playback identity consistent with the voice controls
+    const readAloudId = messagePlaybackId(
+      { environmentId: props.environmentId, threadId: props.threadId },
+      message.id,
+    );
     const enterAnimated = MESSAGE_ENTRY_ANIMATIONS_ENABLED && isFreshTimestamp(message.createdAt);
     return (
       <Animated.View

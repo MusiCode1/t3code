@@ -1,6 +1,11 @@
 import { createReadAloudController } from "@t3tools/client-runtime/read-aloud";
 import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts";
-import { messageInThread, messagePlayback, messageSegments } from "./core/messagePlayback";
+import {
+  messageInThread,
+  messagePlayback,
+  messagePlaybackId,
+  messageSegments,
+} from "./core/messagePlayback";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { voiceButtons, type VoiceControlState, type VoiceEffect } from "./core/voiceControls";
@@ -107,7 +112,8 @@ describe("shared conversation voice controls", () => {
   });
 
   it("keeps Read from here scoped to its message and routes the transport while automatic reading is idle", async () => {
-    const id = "server:thread:message";
+    const route = { environmentId: "server", threadId: "thread" };
+    const id = messagePlaybackId(route, "message");
     const text = "משפט ראשון. משפט שני!\n\nמשפט אחרון.";
     const finished = Promise.withResolvers<void>();
     const playing = Promise.withResolvers<void>();
@@ -130,11 +136,16 @@ describe("shared conversation voice controls", () => {
     try {
       await playing.promise;
       const snapshot = player.getSnapshot();
-      const route = { environmentId: "server", threadId: "thread" };
       expect(messageInThread(route, snapshot)).toBe(id);
       expect(messageInThread({ ...route, threadId: "other" }, snapshot)).toBeUndefined();
       expect(messageInThread({ ...route, environmentId: "other" }, snapshot)).toBeUndefined();
       expect(messageInThread(route, { id: "preview", status: "playing" })).toBeUndefined();
+      expect(
+        messageInThread(route, {
+          ...snapshot,
+          id: messagePlaybackId({ ...route, threadId: "thread:other" }, "message"),
+        }),
+      ).toBeUndefined();
       const segments = messageSegments(player.getReadingSpeech(id)!);
       const position = segments.findLastIndex(
         (segment) => segment.at <= player.getSpokenOffset(id)!,
