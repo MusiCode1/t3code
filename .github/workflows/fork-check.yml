@@ -4,7 +4,8 @@
 #   gh workflow run fork-check.yml --repo MusiCode1/t3code -f ref=<branch> -f base=<branch or commit>
 #   gh run list --repo MusiCode1/t3code --workflow fork-check.yml --limit 5
 #   gh run watch <run id> --repo MusiCode1/t3code --exit-status
-#   gh run view <run id> --repo MusiCode1/t3code --log-failed
+#   gh run view <run id> --repo MusiCode1/t3code --json jobs --jq '.jobs[0].databaseId'
+#   gh api repos/MusiCode1/t3code/actions/jobs/<job id>/logs
 name: Check changes
 run-name: Check ${{ inputs.ref }} against ${{ inputs.base }}
 
