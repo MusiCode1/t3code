@@ -61,7 +61,7 @@ class VoiceAssistantPanelActivity : Activity() {
   private var choosing = false
   private var choiceSent = false
   private var dark = false
-  private val foreground get() = if (dark) Color.WHITE else Color.rgb(27, 24, 32)
+  private val panelTextColor get() = if (dark) Color.WHITE else Color.rgb(27, 24, 32)
   private val background get() = if (dark) Color.rgb(33, 30, 39) else Color.rgb(255, 253, 255)
   private val targets get() = (request.model["targets"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
 
@@ -114,7 +114,7 @@ class VoiceAssistantPanelActivity : Activity() {
   private fun LinearLayout.key(text: String, onClick: () -> Unit) {
     addView(Button(this@VoiceAssistantPanelActivity).apply {
       this.text = text
-      setTextColor(foreground)
+      setTextColor(panelTextColor)
       textSize = 14f
       isAllCaps = false
       minHeight = dp(48)
@@ -129,7 +129,7 @@ class VoiceAssistantPanelActivity : Activity() {
     addView(TextView(this@VoiceAssistantPanelActivity).apply {
       this.text = text
       gravity = Gravity.CENTER
-      setTextColor(foreground)
+      setTextColor(panelTextColor)
       textSize = if (title) 18f else 14f
       setPadding(dp(6), dp(6), dp(6), dp(6))
       if (title && android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
