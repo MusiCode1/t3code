@@ -21,6 +21,7 @@ vi.mock("react-native", () => ({
     },
   },
 }));
+vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
 vi.mock("expo-speech", () => ({
   getAvailableVoicesAsync: vi.fn(async () => []),
   speak: vi.fn(),
@@ -36,13 +37,16 @@ vi.mock("expo-audio", () => ({
 }));
 vi.mock("expo-file-system", () => ({
   Paths: { cache: "file:///cache" },
-  File: Object.assign(vi.fn(), {
-    downloadFileAsync: vi.fn(async () => ({
-      uri: "file:///cache/speech.mp3",
-      exists: true,
-      delete: vi.fn(),
-    })),
-  }),
+  File: class {
+    static downloadFileAsync = vi.fn(async (_url: string, destination: unknown) => destination);
+    readonly uri: string;
+    readonly exists = true;
+    readonly delete = vi.fn();
+
+    constructor(directory: string, name: string) {
+      this.uri = `${directory}/${name}`;
+    }
+  },
 }));
 vi.mock("expo-crypto", () => ({ randomUUID: () => "uuid" }));
 vi.mock("../../state/atom-registry", async () => {
@@ -137,7 +141,7 @@ it.each(["ios", "android"] as const)("syncs system controls on %s", async (os) =
   // AVPlayer plays a stream of unknown length only at 1×, so iOS plays the downloaded speech.
   expect(createAudioPlayer).toHaveBeenLastCalledWith(
     os === "ios"
-      ? "file:///cache/speech.mp3"
+      ? "file:///cache/read-aloud-uuid.mp3"
       : "https://host.test/api/voice/synthesis/audio?token=stream",
     expect.anything(),
   );
