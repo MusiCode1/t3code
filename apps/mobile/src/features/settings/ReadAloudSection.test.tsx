@@ -252,13 +252,13 @@ it("keeps a catalog and preview on the current environment when an old catalog f
       : Promise.resolve({ voices: [{ id: "Kore", name: "Kore" }], configured: true }),
   );
   mocks.playSample.mockClear();
-  const view = (prepared: PreparedConnection) => (
+  const view = (prepared: PreparedConnection, canManage = false) => (
     <VoiceCatalogEditor
       selection={{ provider: "gemini", credential: "tts", voice: "Kore", model: "" }}
       providerLabel="Gemini"
       prepared={prepared}
       unavailable=""
-      canManage={false}
+      canManage={canManage}
       saving={false}
       speed={1}
       pending={false}
@@ -275,6 +275,14 @@ it("keeps a catalog and preview on the current environment when an old catalog f
   });
   expect(screen.host.textContent).not.toContain("Stale voice");
   expect(screen.host.querySelector('input[aria-label="Read-aloud API key"]')).toBeNull();
+  expect(screen.host.textContent).not.toContain("Replace saved API key");
+  await screen.render(view(second, true));
+  const keyField = () => screen.host.querySelector('input[aria-label="Read-aloud API key"]');
+  expect(keyField()).toBeNull();
+  await click(screen.host, "Replace saved API key");
+  expect(keyField()).not.toBeNull();
+  await click(screen.host, "Cancel");
+  expect(keyField()).toBeNull();
   await click(screen.host, "Play preview");
   expect(mocks.playSample).toHaveBeenCalledExactlyOnceWith(
     second,

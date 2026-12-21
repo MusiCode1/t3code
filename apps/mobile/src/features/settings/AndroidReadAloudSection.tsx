@@ -108,6 +108,13 @@ function EnvironmentReadAloud({ environment }: { environment: EnvironmentPresent
     }
   };
 
+  const showSharedAccount =
+    Boolean(environment.serverConfig?.settings.cloudSpeechCredentials?.elevenlabs) ||
+    (selection?.provider === "elevenlabs" && selection.credential !== "tts") ||
+    (draft?.provider === "elevenlabs" && draft.credential !== "tts") ||
+    (!selection &&
+      legacy.provider === "elevenlabs" &&
+      (legacy.environmentId === id || legacy.environmentId === null));
   const named = (value: VoiceCatalogSelection) => {
     switch (value.provider) {
       case "off":
@@ -119,6 +126,7 @@ function EnvironmentReadAloud({ environment }: { environment: EnvironmentPresent
       case "gemini":
         return gt`Gemini`;
       case "elevenlabs":
+        if (!showSharedAccount) return READ_ALOUD_LABELS.elevenlabs;
         return value.credential === "tts"
           ? gt`ElevenLabs (read-aloud key)`
           : gt`ElevenLabs (shared dictation key)`;
@@ -162,9 +170,11 @@ function EnvironmentReadAloud({ environment }: { environment: EnvironmentPresent
     { provider: "xai", model: "", voice: "" },
     { provider: "openrouter", model: "", voice: "" },
     { provider: "elevenlabs", credential: "tts", model: "", voice: "" },
-    { provider: "elevenlabs", credential: "legacy-speech", model: "", voice: "" },
-    { provider: "gemini", credential: "tts", model: "", voice: "" },
   ];
+  if (showSharedAccount) {
+    sources.push({ provider: "elevenlabs", credential: "legacy-speech", model: "", voice: "" });
+  }
+  sources.push({ provider: "gemini", credential: "tts", model: "", voice: "" });
 
   const previous = { voice: legacy.voice, model: legacy.model };
   const legacyManual: VoiceCatalogSelection | undefined =

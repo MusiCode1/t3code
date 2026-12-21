@@ -271,7 +271,13 @@ export function VoiceCatalogEditor({
         catalog !== "old-server" &&
         (canManage || (typeof catalog === "object" && !ready)) && (
           <ListSection title={apiKeyLabel}>
-            {canManage ? (
+            {canManage && keyInput?.prepared !== prepared && keyState === null ? (
+              <ListActionRow
+                label={ready ? gt`Replace saved API key` : apiKeyLabel}
+                detail={ready ? gt`API key saved` : undefined}
+                onPress={() => setKeyInput({ prepared, text: "" })}
+              />
+            ) : canManage ? (
               <>
                 <View className="px-4 py-3">
                   <TextInput
@@ -309,6 +315,14 @@ export function VoiceCatalogEditor({
                     }
                   />
                 )}
+                <ListActionRow
+                  label={gt`Cancel`}
+                  disabled={keyState === "saving"}
+                  onPress={() => {
+                    setKeyInput(undefined);
+                    setKeyWrite(undefined);
+                  }}
+                />
                 {keyState === "failed" && (
                   <Text accessibilityRole="alert" className="px-4 py-3 text-sm text-danger">
                     {gt`Could not save the API key.`}
