@@ -1,0 +1,8 @@
+<resources>
+  <string name="t3_overlay_expand">Expand voice controls</string>
+  <string name="t3_overlay_move">Move voice controls</string>
+  <string name="t3_overlay_move_left">Move to left edge</string>
+  <string name="t3_overlay_move_right">Move to right edge</string>
+  <string name="t3_overlay_move_up">Move up</string>
+  <string name="t3_overlay_move_down">Move down</string>
+</resources>

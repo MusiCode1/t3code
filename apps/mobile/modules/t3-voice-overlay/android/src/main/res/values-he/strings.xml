@@ -1,0 +1,8 @@
+<resources>
+  <string name="t3_overlay_expand">הרחבת פקדי קול</string>
+  <string name="t3_overlay_move">הזזת פקדי קול</string>
+  <string name="t3_overlay_move_left">הזזה לקצה השמאלי</string>
+  <string name="t3_overlay_move_right">הזזה לקצה הימני</string>
+  <string name="t3_overlay_move_up">הזזה למעלה</string>
+  <string name="t3_overlay_move_down">הזזה למטה</string>
+</resources>
