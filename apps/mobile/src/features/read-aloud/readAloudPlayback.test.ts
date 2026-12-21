@@ -347,21 +347,26 @@ describe("read-aloud HTTP/file/native playlist", () => {
 
   it("clears pending audio and starts a later reply only if playback was requested", async () => {
     const h = fixture();
+    expect(h.states.at(-1)?.waiting).toBe(false);
     for (const segment of h.segments("first", "First complete answer. Another sentence."))
       h.accept(segment);
     h.playback.setRequested(false);
+    expect(h.states.at(-1)?.waiting).toBe(true);
     const previous = h.requests[0]!;
     h.playback.clear();
     expect(previous.signal.aborted).toBe(true);
     previous.resolve(mp3);
     await h.playback.settled;
     await flush();
+    expect(h.states.at(-1)?.waiting).toBe(false);
     for (const segment of h.segments("later", "A later answer.")) h.accept(segment);
     expect(h.requests.at(-1)?.text).toBe("A later answer.");
+    expect(h.states.at(-1)?.waiting).toBe(true);
     h.requests.at(-1)!.resolve(mp3);
     await flush();
     expect(h.events.filter((event) => event.startsWith("add:"))).toEqual(["add:file://0.mp3"]);
     expect(h.events.at(-1)).toBe("continue:false");
+    expect(h.states.at(-1)?.waiting).toBe(false);
     await h.playback.dispose();
   });
 

@@ -99,13 +99,14 @@ export function createReadAloudPlayback(ports: {
     owns() && !entry.abort.signal.aborted && !signal?.aborted;
   const publish = () => {
     if (!owns()) return;
+    const current = entries[cursor];
     const currentText = selected?.file ? selected.segment.text : undefined;
     const state = {
       ...(currentText === undefined ? {} : { currentText }),
       requested,
       previous: entries[cursor - 1]?.file !== undefined,
       next: entries[cursor + 1]?.file !== undefined,
-      waiting: entries[cursor]?.file === undefined,
+      waiting: current !== undefined && current.file === undefined,
       rateLimited,
     };
     const key = JSON.stringify(state);
