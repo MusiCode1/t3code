@@ -53,6 +53,15 @@ class T3VoiceOverlayModule : Module() {
         activity.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != true &&
         VoiceAssistantLaunch.take()
     }.runOnQueue(Queues.MAIN)
+    AsyncFunction("showAssistantPanel") { model: Map<String, Any?> ->
+      appContext.currentActivity?.let { VoiceAssistantPanel.show(it, model) } ?: false
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("takeAssistantSelection") {
+      val activity = appContext.currentActivity
+      if (activity == null || activity.isFinishing ||
+        activity.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true
+      ) null else VoiceAssistantLaunch.takeSelection()
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("returnToPreviousApp") {
       appContext.currentActivity?.moveTaskToBack(true) ?: false
     }.runOnQueue(Queues.MAIN)

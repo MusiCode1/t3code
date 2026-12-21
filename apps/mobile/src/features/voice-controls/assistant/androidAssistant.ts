@@ -12,27 +12,28 @@ export type AssistantRequest = { readonly ref: ScopedThreadRef; readonly mode: A
 
 const assistantRequestAtom = Atom.make<AssistantRequest | null>(null).pipe(Atom.keepAlive);
 const assistantPinAtom = Atom.make<ScopedThreadRef | null>(null).pipe(Atom.keepAlive);
-let pinRead: Promise<void> | undefined;
 let pinRevision = 0;
 let foregroundVoice: ScopedThreadRef | null = null;
 
 export const useAssistantPin = () => useAtomValue(assistantPinAtom);
 export const useAssistantRequest = () => useAtomValue(assistantRequestAtom);
 
-export function loadAssistantPin() {
+export async function loadAssistantPin() {
   const revision = pinRevision;
-  pinRead ??= Promise.resolve(androidVoiceOverlay?.getAssistantPin?.())
-    .then(
-      (raw) => {
-        if (!raw || revision !== pinRevision) return;
-        const pin = JSON.parse(raw) as ScopedThreadRef;
-        if (typeof pin.environmentId === "string" && typeof pin.threadId === "string") {
-          appAtomRegistry.set(assistantPinAtom, pin);
-        }
-      },
-      () => undefined,
-    )
-    .catch(() => undefined);
+  try {
+    const raw = await androidVoiceOverlay?.getAssistantPin?.();
+    if (revision !== pinRevision) return;
+    if (!raw) {
+      appAtomRegistry.set(assistantPinAtom, null);
+      return;
+    }
+    const pin = JSON.parse(raw) as ScopedThreadRef;
+    if (typeof pin.environmentId === "string" && typeof pin.threadId === "string") {
+      appAtomRegistry.set(assistantPinAtom, pin);
+    }
+  } catch {
+    // Keep the existing selection if storage cannot be read.
+  }
 }
 
 export async function saveAssistantPin(pin: ScopedThreadRef | null) {

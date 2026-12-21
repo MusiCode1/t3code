@@ -12,11 +12,13 @@ import android.view.WindowManager
 internal object VoiceAssistantLaunch {
   private const val REQUEST_TIMEOUT_MS = 30_000L
   private var pendingUntil = 0L
+  private var selection: Map<String, String>? = null
+  private var selectionUntil = 0L
   var notify: (() -> Unit)? = null
 
   fun request() {
     pendingUntil = SystemClock.elapsedRealtime() + REQUEST_TIMEOUT_MS
-    notify?.invoke()
+    runCatching { notify?.invoke() }
   }
 
   fun take(): Boolean {
@@ -25,8 +27,23 @@ internal object VoiceAssistantLaunch {
     return valid
   }
 
+  fun select(environmentId: String, threadId: String, mode: String) {
+    selection = mapOf("environmentId" to environmentId, "threadId" to threadId, "mode" to mode)
+    selectionUntil = SystemClock.elapsedRealtime() + REQUEST_TIMEOUT_MS
+    runCatching { notify?.invoke() }
+  }
+
+  fun takeSelection(): Map<String, String>? {
+    val value = selection.takeIf { selectionUntil > SystemClock.elapsedRealtime() }
+    selection = null
+    selectionUntil = 0
+    return value
+  }
+
   fun clear() {
     pendingUntil = 0
+    selection = null
+    selectionUntil = 0
   }
 
   fun appIntent(context: Context): Intent? =
@@ -68,7 +85,7 @@ class VoiceAssistantActivity : Activity() {
       finish()
       return
     }
-    if (!VoiceOverlayService.showForAssistant()) {
+    if (!VoiceOverlayService.showForAssistant() && !VoiceAssistantPanel.isShowing()) {
       val launch = VoiceAssistantLaunch.appIntent(this)
       if (launch != null) {
         VoiceAssistantLaunch.request()

@@ -1,11 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  EnvironmentId,
+  ThreadId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState, BackHandler, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText } from "../../../components/ui/AppText";
+import { useUiLanguage } from "../../../i18n";
+import { useAppearancePreferences } from "../../settings/appearance/AppearancePreferencesProvider";
 import { useDestinationThreadShells } from "../../../state/entities";
 import { useEnvironments } from "../../../state/environments";
 import { environmentPresentations } from "../../../state/presentation";
@@ -30,22 +37,35 @@ export function AndroidAssistantHost() {
     let mounted = true;
     const consume = () => {
       if (AppState.currentState !== "active") return;
-      void native
-        .takeAssistantLaunch?.()
-        .then((launch) => {
-          if (!launch || !mounted || AppState.currentState !== "active") return;
-          const active = readForegroundVoice();
-          if (active) openAssistantThread(active, "resume");
-          else setOpen(true);
-        })
-        .catch(() => undefined);
+      void (async () => {
+        const selection = await native.takeAssistantSelection?.();
+        if (!mounted || AppState.currentState !== "active") return;
+        if (selection) {
+          const ref = {
+            environmentId: EnvironmentId.make(selection.environmentId),
+            threadId: ThreadId.make(selection.threadId),
+          };
+          if (readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope)) {
+            openAssistantThread(ref, selection.mode === "open" ? undefined : selection.mode);
+          }
+          return;
+        }
+        const launch = await native.takeAssistantLaunch?.();
+        if (!launch || !mounted || AppState.currentState !== "active") return;
+        const active = readForegroundVoice();
+        if (active) openAssistantThread(active, "resume");
+        else setOpen(true);
+      })().catch(() => undefined);
     };
     const foreground = AppState.addEventListener("change", (state) => {
-      if (state === "active") consume();
+      if (state === "active") {
+        void loadAssistantPin();
+        consume();
+      }
       if (state === "background") setOpen(false);
     });
     const request = addAssistantLaunchListener(consume);
-    loadAssistantPin();
+    void loadAssistantPin();
     consume();
     return () => {
       mounted = false;
@@ -73,6 +93,10 @@ function AssistantLauncher(props: {
 }) {
   const gt = useGT();
   const insets = useSafeAreaInsets();
+  const { direction } = useUiLanguage();
+  const { themeAppearance } = useAppearancePreferences();
+  const nativeAttempted = useRef(false);
+  const [nativeUnavailable, setNativeUnavailable] = useState(false);
   const pin = useAssistantPin();
   const { environments, isReady } = useEnvironments();
   const threads = useDestinationThreadShells();
@@ -112,9 +136,11 @@ function AssistantLauncher(props: {
         title: thread.title,
         environmentLabel: environment.label,
         blocked: thread.hasPendingApprovals || thread.hasPendingUserInput,
-        read: config.environment.capabilities.cloudVoiceSynthesis && config.runDispatchProvenance,
+        read:
+          config.environment.capabilities.cloudVoiceSynthesis === true &&
+          config.runDispatchProvenance,
         live:
-          config.environment.capabilities.codexRealtimeVoice &&
+          config.environment.capabilities.codexRealtimeVoice === true &&
           providers
             .get(thread.environmentId)
             ?.some(
@@ -126,6 +152,44 @@ function AssistantLauncher(props: {
     ];
   });
   const target = selectAssistantTarget(targets, selected ?? pin);
+  const openNative = useEffectEvent(() => {
+    const native = androidVoiceOverlay;
+    if (
+      !native?.showAssistantPanel ||
+      nativeAttempted.current ||
+      AppState.currentState !== "active"
+    ) {
+      return;
+    }
+    nativeAttempted.current = true;
+    void native
+      .showAssistantPanel({
+        targets: targets.map((candidate) => ({
+          ...candidate,
+          initial: sameAssistantTarget(candidate, target ?? null),
+        })),
+        appearance: themeAppearance,
+        direction,
+        title: gt`T3 Code assistant`,
+        blocked: gt`Open the conversation to continue`,
+        live: gt`Start voice`,
+        read: gt`Read aloud`,
+        pin: gt`Pin to assistant`,
+        unpin: gt`Unpin from assistant`,
+        choose: gt`Choose conversation`,
+        close: gt`Close`,
+      })
+      .then((shown) => {
+        if (!shown) setNativeUnavailable(true);
+      })
+      .catch(() => setNativeUnavailable(true));
+  });
+  const targetsReady = targets.length > 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- move the ready launcher to the translucent system activity
+  useEffect(() => {
+    if (targetsReady) openNative();
+  }, [targetsReady]);
+  if (targetsReady && androidVoiceOverlay?.showAssistantPanel && !nativeUnavailable) return null;
   return (
     <View
       accessibilityViewIsModal

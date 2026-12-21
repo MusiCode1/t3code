@@ -37,11 +37,42 @@ export interface OverlaySnapshot {
 
 type OverlayAction = VoiceControlAction | "open" | "end" | "lost";
 
+interface AssistantPanelTarget {
+  readonly environmentId: string;
+  readonly threadId: string;
+  readonly environmentLabel: string;
+  readonly title: string;
+  readonly blocked: boolean;
+  readonly live: boolean;
+  readonly read: boolean;
+  readonly initial: boolean;
+}
+
+interface AssistantPanelModel {
+  readonly targets: ReadonlyArray<AssistantPanelTarget>;
+  readonly appearance: "light" | "dark";
+  readonly direction: "ltr" | "rtl";
+  readonly title: string;
+  readonly blocked: string;
+  readonly live: string;
+  readonly read: string;
+  readonly pin: string;
+  readonly unpin: string;
+  readonly choose: string;
+  readonly close: string;
+}
+
+export type AssistantPanelChoice = Pick<AssistantPanelTarget, "environmentId" | "threadId"> & {
+  readonly mode: "open" | "live" | "read";
+};
+
 interface AndroidVoiceOverlay {
   isAvailable(): boolean;
   assistantRole?(): Promise<"active" | "inactive" | "unavailable">;
   chooseAssistant?(): Promise<boolean>;
   takeAssistantLaunch?(): Promise<boolean>;
+  showAssistantPanel?(model: AssistantPanelModel): Promise<boolean>;
+  takeAssistantSelection?(): Promise<AssistantPanelChoice | null>;
   returnToPreviousApp?(): Promise<boolean>;
   bringConversationToFront?(): Promise<boolean>;
   getAssistantPin?(): Promise<string | null>;

@@ -23,6 +23,18 @@ module.exports = function withAndroidVoiceAssistant(config) {
         ],
       });
     }
+    const panelName = "expo.modules.t3voiceoverlay.VoiceAssistantPanelActivity";
+    if (!application.activity.some((activity) => activity.$["android:name"] === panelName)) {
+      application.activity.push({
+        $: {
+          "android:name": panelName,
+          "android:exported": "false",
+          "android:excludeFromRecents": "true",
+          "android:taskAffinity": "",
+          "android:theme": "@android:style/Theme.Translucent.NoTitleBar",
+        },
+      });
+    }
     const returnName = "expo.modules.t3voiceoverlay.VoiceOverlayReturnActivity";
     if (!application.activity.some((activity) => activity.$["android:name"] === returnName)) {
       application.activity.push({
