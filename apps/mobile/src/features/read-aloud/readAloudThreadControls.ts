@@ -2,8 +2,17 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import type { ReadAloudSessionState } from "./readAloudSession";
 
-type Action = "toggle" | "disable" | "stopCurrent" | "play" | "pause" | "previous" | "next";
-type SessionControls = Record<Action, () => void> & {
+type Action =
+  | "holdForManual"
+  | "toggle"
+  | "disable"
+  | "stopCurrent"
+  | "play"
+  | "pause"
+  | "previous"
+  | "next";
+type SessionControls = Record<Exclude<Action, "toggle" | "holdForManual">, () => void> & {
+  toggle(held?: boolean): void;
   suspendForRecording(): Promise<boolean>;
   resumeAfterRecording(): Promise<void>;
   getSnapshot(): ReadAloudSessionState;
@@ -68,7 +77,11 @@ export function createReadAloudThreadControls() {
               !canOperate()
             )
               return;
-            session[action]();
+            if (action === "holdForManual") {
+              if (!readAloudEnabled(state)) session.toggle(true);
+            } else {
+              session[action]();
+            }
           },
           suspendForRecording: () =>
             owner === token && isFocused() && canOperate()

@@ -8,8 +8,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
@@ -26,10 +28,11 @@ import expo.modules.audio.VoiceOverlayRecordingLease
 
 class VoiceOverlayService : Service() {
   companion object {
-    @Volatile var emit: ((String) -> Unit)? = null
+    @Volatile var emit: ((String, String?) -> Unit)? = null
     private const val CHANNEL_ID = "voice_overlay"
     private const val NOTIFICATION_ID = 7812
     private const val END_ACTION = "end"
+    internal const val EXTRA_SESSION = "expo.modules.t3voiceoverlay.SESSION"
     private var instance: VoiceOverlayService? = null
     private var pending: StartRequest? = null
     private val main = Handler(Looper.getMainLooper())
@@ -64,7 +67,26 @@ class VoiceOverlayService : Service() {
       if (service.intentional || emit == null || !Settings.canDrawOverlays(service) ||
         service.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false
       ) return false
-      return service.withWindow(false) { setExpanded(true) }
+      service.visible = true
+      return service.withWindow(false) {
+        setVisible(true)
+        setExpanded(true)
+      }
+    }
+
+    fun setVisible(visible: Boolean, expanded: Boolean?) {
+      val service = instance ?: return
+      service.visible = visible
+      service.withWindow(Unit) {
+        setVisible(visible && !service.locked())
+        expanded?.let { setExpanded(it) }
+      }
+    }
+
+    fun openFromNotification(sessionId: String?) {
+      val service = instance ?: return
+      if (sessionId != service.sessionId || service.locked()) return
+      service.openChat()
     }
 
     fun update(snapshot: Map<String, Any?>) {
@@ -90,20 +112,37 @@ class VoiceOverlayService : Service() {
   private var overlayWindow: VoiceOverlayWindow? = null
   private var intentional = false
   private var snapshot: Map<String, Any?> = emptyMap()
+  private var visible = true
+  private val sessionId get() = snapshot["sessionId"] as? String
+  private val microphoneService get() = snapshot["microphoneService"] != false
+
+  private fun locked() = getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false
+
+  private var screenReceiverRegistered = false
+  private val screenReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      if (intent.action == Intent.ACTION_SCREEN_OFF) withWindow(Unit) { setVisible(false) }
+    }
+  }
+
   private val handler = Handler(Looper.getMainLooper())
   private val notifications get() = requireNotNull(getSystemService(NotificationManager::class.java))
   private val checkPermission = object : Runnable {
     override fun run() {
       if (
         !Settings.canDrawOverlays(this@VoiceOverlayService) ||
-        checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
+        (microphoneService &&
+          checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) ||
         !notifications.areNotificationsEnabled() ||
         notifications.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
       ) {
         end("lost")
         return
       }
-      withWindow(Unit) { refreshGeometry() }
+      withWindow(Unit) {
+        setVisible(visible && !locked())
+        refreshGeometry()
+      }
       if (!intentional) handler.postDelayed(this, 1000)
     }
   }
@@ -112,7 +151,8 @@ class VoiceOverlayService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == END_ACTION) {
-      end(END_ACTION)
+      if (instance === this && intent.getStringExtra(EXTRA_SESSION) == sessionId) end(END_ACTION)
+      else if (instance == null && pending == null) stopSelf()
       return START_NOT_STICKY
     }
     val request = pending
@@ -132,7 +172,8 @@ class VoiceOverlayService : Service() {
         startForeground(
           NOTIFICATION_ID,
           notification,
-          ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+          ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
+            (if (microphoneService) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
         )
       } else {
         startForeground(NOTIFICATION_ID, notification)
@@ -152,7 +193,11 @@ class VoiceOverlayService : Service() {
       overlayWindow = VoiceOverlayWindow(windowContext, manager, ::handleAction) { end("lost") }
       requireNotNull(overlayWindow).attach(VoiceOverlaySnapshot(snapshot))
       instance = this
-      VoiceOverlayRecordingLease.active = true
+      VoiceOverlayRecordingLease.active = microphoneService
+      val screenOff = IntentFilter(Intent.ACTION_SCREEN_OFF)
+      if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, screenOff, RECEIVER_NOT_EXPORTED)
+      else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(screenReceiver, screenOff)
+      screenReceiverRegistered = true
       handler.post(checkPermission)
       finishStart(request, true)
     } catch (_: RuntimeException) {
@@ -168,12 +213,11 @@ class VoiceOverlayService : Service() {
   private fun notificationStatus() = listOf(label("microphoneLabel"), label("status"))
     .filter(String::isNotBlank).distinct().joinToString(" · ")
 
-  private fun launchIntent(): Intent? = packageManager.getLaunchIntentForPackage(packageName)
-    ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-
   private fun notification(): Notification {
     val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    val endIntent = Intent(this, javaClass).setAction(END_ACTION)
+    val endIntent = Intent(this, javaClass).setAction(END_ACTION).putExtra(EXTRA_SESSION, sessionId)
+    val returnIntent = Intent(this, VoiceOverlayReturnActivity::class.java)
+      .putExtra(EXTRA_SESSION, sessionId)
     val builder = Notification.Builder(this, CHANNEL_ID)
       .setSmallIcon(android.R.drawable.ic_btn_speak_now)
       .setContentTitle(label("panelTitle"))
@@ -185,7 +229,7 @@ class VoiceOverlayService : Service() {
         Notification.Action.Builder(null, label("endLabel"), PendingIntent.getService(this, 1, endIntent, flags))
           .build()
       )
-    launchIntent()?.let { builder.setContentIntent(PendingIntent.getActivity(this, 2, it, flags)) }
+    builder.setContentIntent(PendingIntent.getActivity(this, 2, returnIntent, flags))
     return builder.build()
   }
 
@@ -200,7 +244,7 @@ class VoiceOverlayService : Service() {
   }
 
   private fun applySnapshot(value: Map<String, Any?>) {
-    if (snapshot == value || intentional) return
+    if (snapshot == value || intentional || value["sessionId"] != sessionId) return
     val previousTitle = label("panelTitle")
     val previousEnd = label("endLabel")
     val previousStatus = notificationStatus()
@@ -216,7 +260,7 @@ class VoiceOverlayService : Service() {
   }
 
   private fun handleAction(action: String) {
-    if (intentional) return
+    if (intentional || locked()) return
     when (action) {
       "expand" -> {
         val shown = withWindow(false) { setExpanded(true) }
@@ -224,18 +268,23 @@ class VoiceOverlayService : Service() {
       }
       "collapse" -> withWindow(Unit) { setExpanded(false) }
       "open" -> openChat()
+      "record" -> if (!microphoneService) openChat() else emit?.invoke(action, sessionId)
       END_ACTION -> end(END_ACTION)
-      else -> emit?.invoke(action)
+      else -> emit?.invoke(action, sessionId)
     }
   }
 
   private fun openChat() {
     try {
-      val intent = launchIntent() ?: return
-      withWindow(Unit) { setExpanded(false) }
+      val intent = VoiceAssistantLaunch.appIntent(this) ?: return
+      visible = false
+      withWindow(Unit) {
+        setExpanded(false)
+        setVisible(false)
+      }
       if (intentional) return
       startActivity(intent)
-      emit?.invoke("open")
+      emit?.invoke("open", sessionId)
     } catch (_: RuntimeException) {
       end("lost")
     }
@@ -245,7 +294,7 @@ class VoiceOverlayService : Service() {
     if (intentional) return
     intentional = true
     VoiceOverlayRecordingLease.active = false
-    emit?.invoke(action)
+    emit?.invoke(action, sessionId)
     stopSelf()
   }
 
@@ -256,10 +305,11 @@ class VoiceOverlayService : Service() {
 
   override fun onDestroy() {
     handler.removeCallbacksAndMessages(null)
+    if (screenReceiverRegistered) unregisterReceiver(screenReceiver)
     if (instance === this) {
       instance = null
       VoiceOverlayRecordingLease.active = false
-      if (!intentional) emit?.invoke("lost")
+      if (!intentional) emit?.invoke("lost", sessionId)
     }
     try {
       overlayWindow?.dispose()

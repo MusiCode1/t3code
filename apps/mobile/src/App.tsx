@@ -102,6 +102,8 @@ import {
 import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
 import { installAppUpdateChecks } from "./features/updates/app-updates";
+// fork(android-assistant) mount the Android assistant request host
+import { AndroidAssistantHost } from "./features/voice-controls/assistant/AndroidAssistantHost";
 import { GlobalVoiceInputControl } from "./features/voice-input/GlobalVoiceInputControl";
 import {
   disposeOnFoundationReplace,
@@ -420,6 +422,8 @@ function AppContent() {
                   direction={direction}
                   onStateChange={handleNavigationStateChange}
                 />
+                {/* fork(android-assistant) mount the launcher above navigation */}
+                <AndroidAssistantHost />
                 <Dialog.Host />
                 <ThreadArrangementHost />
                 <AccountSheetHost />

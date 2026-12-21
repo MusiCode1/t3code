@@ -1,0 +1,80 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
+
+import { AppState } from "react-native";
+import { appAtomRegistry } from "../../../state/atom-registry";
+import { androidVoiceOverlay } from "../io/androidVoiceOverlay";
+import { sameAssistantTarget } from "./assistantTarget";
+
+export type AssistantMode = "live" | "read" | "resume";
+export type AssistantRequest = { readonly ref: ScopedThreadRef; readonly mode: AssistantMode };
+
+const assistantRequestAtom = Atom.make<AssistantRequest | null>(null).pipe(Atom.keepAlive);
+const assistantPinAtom = Atom.make<ScopedThreadRef | null>(null).pipe(Atom.keepAlive);
+let pinRead: Promise<void> | undefined;
+let pinRevision = 0;
+let foregroundVoice: ScopedThreadRef | null = null;
+
+export const useAssistantPin = () => useAtomValue(assistantPinAtom);
+export const useAssistantRequest = () => useAtomValue(assistantRequestAtom);
+
+export function loadAssistantPin() {
+  const revision = pinRevision;
+  pinRead ??= Promise.resolve(androidVoiceOverlay?.getAssistantPin?.())
+    .then(
+      (raw) => {
+        if (!raw || revision !== pinRevision) return;
+        const pin = JSON.parse(raw) as ScopedThreadRef;
+        if (typeof pin.environmentId === "string" && typeof pin.threadId === "string") {
+          appAtomRegistry.set(assistantPinAtom, pin);
+        }
+      },
+      () => undefined,
+    )
+    .catch(() => undefined);
+}
+
+export async function saveAssistantPin(pin: ScopedThreadRef | null) {
+  const revision = ++pinRevision;
+  try {
+    await androidVoiceOverlay?.setAssistantPin?.(
+      pin ? JSON.stringify({ environmentId: pin.environmentId, threadId: pin.threadId }) : null,
+    );
+    if (revision === pinRevision) appAtomRegistry.set(assistantPinAtom, pin);
+  } catch {
+    // The existing selection remains usable if storage failed.
+  }
+}
+
+export function registerForegroundVoice(ref: ScopedThreadRef) {
+  foregroundVoice = ref;
+  return () => {
+    if (foregroundVoice === ref) foregroundVoice = null;
+  };
+}
+
+export function readForegroundVoice() {
+  return foregroundVoice;
+}
+
+export function requestAssistantVoice(request: AssistantRequest) {
+  appAtomRegistry.set(assistantRequestAtom, request);
+  setTimeout(() => {
+    if (appAtomRegistry.get(assistantRequestAtom) === request) {
+      appAtomRegistry.set(assistantRequestAtom, null);
+    }
+  }, 15_000);
+}
+
+export function takeAssistantVoice(request: AssistantRequest, ref: ScopedThreadRef) {
+  if (
+    appAtomRegistry.get(assistantRequestAtom) !== request ||
+    !sameAssistantTarget(request.ref, ref) ||
+    AppState.currentState !== "active"
+  ) {
+    return false;
+  }
+  appAtomRegistry.set(assistantRequestAtom, null);
+  return true;
+}

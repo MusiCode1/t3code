@@ -353,6 +353,8 @@ const config: ExpoConfig = {
   plugins: [
     // fork(voice-controls) register-android-overlay
     ...(isAndroidForkBuild ? ["./plugins/withAndroidVoiceOverlay.cjs"] : []),
+    // fork(android-assistant) register the Android assistant activity
+    ...(isAndroidForkBuild ? ["./plugins/withAndroidVoiceAssistant.cjs"] : []),
     "expo-asset",
     [
       "expo-font",

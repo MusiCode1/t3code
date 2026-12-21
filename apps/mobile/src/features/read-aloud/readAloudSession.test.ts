@@ -431,8 +431,8 @@ function fixture(
       publisher?.applied(source, sequence, facts);
       publisher?.progress(sequence, true, true);
     },
-    async begin() {
-      session.toggle();
+    async begin(held = false) {
+      session.toggle(held);
       await flush();
       marker.resolve({ ref: thread, snapshotSequence: 10 });
       await flush();
@@ -1040,6 +1040,40 @@ describe("read-aloud session causal path", () => {
         expect(h.events).not.toContain("marker");
     },
   );
+
+  it("keeps observing new replies while the legacy one-shot owns audio", async () => {
+    const h = fixture({ testPlayer: true });
+    try {
+      await h.begin(true);
+      h.synth.resolve(mp3);
+      h.apply("live", 11, [{ type: "run.created", run: run(h.thread) }]);
+      h.apply("live", 12, [item(h.thread, { text: "The next reply." })]);
+      await flush();
+      const last = { ...run(h.thread), id: RunId.make("last"), ordinal: 2 };
+      h.apply("live", 13, [{ type: "run.created", run: last }]);
+      h.apply("live", 14, [
+        item(h.thread, { id: "last", runId: last.id, text: "The last reply." }),
+      ]);
+      await flush();
+      expect(h.events.filter((event) => event === "acquire")).toHaveLength(0);
+      expect(h.played).toEqual([]);
+
+      await h.session.resumeAfterRecording();
+      await flush();
+      expect(h.session.getSnapshot().playback?.currentText).toBe("The next reply.");
+      h.finishPlayback();
+      await flush();
+      expect(h.session.getSnapshot().playback?.currentText).toBe("The last reply.");
+      h.finishPlayback();
+      await flush();
+      expect(h.played).toEqual(["file://0.mp3", "file://1.mp3"]);
+      expect(h.events.filter((event) => event === "marker")).toHaveLength(1);
+      expect(h.events.filter((event) => event === "acquire")).toHaveLength(1);
+    } finally {
+      h.close();
+      await flush();
+    }
+  });
 
   it("plays overlapping streamed replies and later runs in order from the native playlist", async () => {
     const h = fixture({ testPlayer: true });

@@ -79,7 +79,7 @@ export function createReadAloudSession(
     if (revision === operation) publish({ controller: { kind: "off" }, playback: null, failure });
     return operation;
   };
-  function generation(capture?: ReadAloudCapture) {
+  function generation(capture: ReadAloudCapture | undefined, held: boolean) {
     const abort = new AbortController();
     let playback: ReturnType<typeof createReadAloudPlayback> | undefined;
     let controller: ReturnType<typeof createReadAloudController> | undefined;
@@ -88,7 +88,7 @@ export function createReadAloudSession(
     let configured: SessionVoice | undefined;
     let configurationIdentity: string | undefined;
     let native: ReadAloudNative | undefined;
-    let suspended = false;
+    let suspended = held;
     let streamSynthesis = false;
     let initialSelection: ReadAloudSelection | undefined;
     const owns = () =>
@@ -276,10 +276,10 @@ export function createReadAloudSession(
             initial.environment.capabilities.cloudVoiceSynthesisStream === true &&
             ports.stream !== undefined &&
             ports.openStream !== undefined;
-          token = acquire();
+          if (!suspended) token = acquire();
           if (!owns()) {
             if (current === active) stop("recording");
-            else void token.release().catch(() => {});
+            else void token?.release().catch(() => {});
             return;
           }
           const removeWatch = ports.watchAccess(ports.ref, () => {
@@ -329,7 +329,7 @@ export function createReadAloudSession(
               stop("authorization");
               return;
             }
-            if (!(await token.activate()) || !owns()) {
+            if ((!suspended && !(await token?.activate())) || !owns()) {
               if (current === active) stop("recording");
               return;
             }
@@ -429,7 +429,7 @@ export function createReadAloudSession(
   }
   return {
     getSnapshot: () => state,
-    toggle() {
+    toggle(held = false) {
       if (disposed) return;
       if (current) {
         stop();
@@ -438,7 +438,7 @@ export function createReadAloudSession(
       revision++;
       const capture = ports.diagnostic?.begin(ports.ref);
       try {
-        const next = generation(capture);
+        const next = generation(capture, held);
         current = next;
         publish({ controller: { kind: "starting" }, failure: null, playback: null });
         void next.start();

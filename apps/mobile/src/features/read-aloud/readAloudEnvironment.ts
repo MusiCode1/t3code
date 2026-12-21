@@ -1,3 +1,4 @@
+import { overlayPlaybackAllowed } from "../voice-controls/io/voiceOverlayPlayback";
 import {
   AuthOrchestrationOperateScope,
   DEFAULT_READ_ALOUD_SETTINGS,
@@ -207,13 +208,16 @@ export function createEnvironmentReadAloudSession(options: {
         activate: () =>
           activateAudioSession(token, {
             androidReadAloud: true,
-            backgroundPlayback: preference().settings.backgroundPlayback,
+            // The thread session enforces background access before changing playback intent.
+            backgroundPlayback: true,
           }),
         release: () => releaseAudioSession(token),
       };
     },
     native() {
-      if (AppState.currentState !== "active") throw new ReadAloudFailure("audio");
+      if (AppState.currentState !== "active" && !overlayPlaybackAllowed(ref)) {
+        throw new ReadAloudFailure("audio");
+      }
       const playlist = createAudioPlaylist({ sources: [], loop: "none" });
       let detached: Promise<void> | undefined;
       playlist.playbackRate = preference().settings.speed;
@@ -228,9 +232,10 @@ export function createEnvironmentReadAloudSession(options: {
         );
       let lastRevision = 0;
       let notify: ((event: ReadAloudNativeEvent) => void) | undefined;
-      const background = preference().settings.backgroundPlayback;
+      const background = () =>
+        preference().settings.backgroundPlayback || overlayPlaybackAllowed(ref);
       const visibility = AppState.addEventListener("change", (state) => {
-        if (background || state === "active") return;
+        if (background() || state === "active") return;
         playlist.setReadAloudPlayback(false, lastRevision);
         notify?.({ kind: "intent", requested: false, revision: lastRevision });
       });
@@ -241,7 +246,7 @@ export function createEnvironmentReadAloudSession(options: {
         requestPlay: (requested, revision) => {
           lastRevision = revision;
           playlist.setReadAloudPlayback(
-            requested && (background || AppState.currentState === "active"),
+            requested && (background() || AppState.currentState === "active"),
             revision,
           );
         },

@@ -38,10 +38,12 @@ export async function prepareCatalogPlayback(input: {
   readonly from?: number;
   readonly allowed: () => boolean;
   readonly watch: (onChanged: () => void) => () => void;
+  readonly backgroundAllowed?: () => boolean;
   readonly paused: () => void;
   readonly resume: () => void;
 }): Promise<SpeechPlayback> {
   const { prepared, settings, signal, allowed } = input;
+  const backgroundAllowed = input.backgroundAllowed ?? (() => settings.backgroundPlayback);
   const from = input.from ?? 0;
   const text = input.text.slice(from);
   const localAbort = new AbortController();
@@ -150,12 +152,12 @@ export async function prepareCatalogPlayback(input: {
     }
   });
   const visibility = AppState.addEventListener("change", (state) => {
-    if (!settings.backgroundPlayback && state !== "active") input.paused();
+    if (!backgroundAllowed() && state !== "active") input.paused();
   });
   return {
     async play() {
       if (!canSend()) throw new ReadAloudFailure("authorization");
-      if (!settings.backgroundPlayback && AppState.currentState !== "active") {
+      if (!backgroundAllowed() && AppState.currentState !== "active") {
         input.paused();
         return;
       }

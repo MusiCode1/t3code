@@ -89,6 +89,15 @@ internal class VoiceOverlayWindow(
     root.requestApplyInsets()
   }
 
+  fun setVisible(visible: Boolean) {
+    val visibility = if (visible) View.VISIBLE else View.INVISIBLE
+    if (root.visibility == visibility) return
+    root.visibility = visibility
+    val notTouchable = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+    params.flags = if (visible) params.flags and notTouchable.inv() else params.flags or notTouchable
+    if (attached) manager.updateViewLayout(root, params)
+  }
+
   fun update(snapshot: VoiceOverlaySnapshot) {
     if (!data.isRecording && snapshot.isRecording) expanded = true
     data = snapshot

@@ -1,0 +1,40 @@
+const { AndroidConfig, withAndroidManifest } = require("expo/config-plugins");
+
+module.exports = function withAndroidVoiceAssistant(config) {
+  return withAndroidManifest(config, (result) => {
+    const application = AndroidConfig.Manifest.getMainApplicationOrThrow(result.modResults);
+    const name = "expo.modules.t3voiceoverlay.VoiceAssistantActivity";
+    application.activity ??= [];
+    if (!application.activity.some((activity) => activity.$["android:name"] === name)) {
+      application.activity.push({
+        $: {
+          "android:name": name,
+          "android:exported": "true",
+          "android:excludeFromRecents": "true",
+          "android:taskAffinity": "",
+          "android:launchMode": "singleTop",
+          "android:theme": "@android:style/Theme.Translucent.NoTitleBar",
+        },
+        "intent-filter": [
+          {
+            action: [{ $: { "android:name": "android.intent.action.ASSIST" } }],
+            category: [{ $: { "android:name": "android.intent.category.DEFAULT" } }],
+          },
+        ],
+      });
+    }
+    const returnName = "expo.modules.t3voiceoverlay.VoiceOverlayReturnActivity";
+    if (!application.activity.some((activity) => activity.$["android:name"] === returnName)) {
+      application.activity.push({
+        $: {
+          "android:name": returnName,
+          "android:exported": "false",
+          "android:excludeFromRecents": "true",
+          "android:taskAffinity": "",
+          "android:theme": "@android:style/Theme.Translucent.NoTitleBar",
+        },
+      });
+    }
+    return result;
+  });
+};

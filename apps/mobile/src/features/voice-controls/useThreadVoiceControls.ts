@@ -1,4 +1,5 @@
 import { useIsFocused, useNavigation } from "@react-navigation/native";
+import { setAudioModeAsync } from "expo-audio";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
@@ -6,6 +7,19 @@ import { useGT } from "gt-react-native";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
+import { useUiLanguage } from "../../i18n";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { useEnvironmentPresentation } from "../../state/presentation";
+import { uuidv4 } from "../../lib/uuid";
+import {
+  type AssistantMode,
+  registerForegroundVoice,
+  takeAssistantVoice,
+  useAssistantRequest,
+  type AssistantRequest,
+} from "./assistant/androidAssistant";
+import { sameAssistantTarget } from "./assistant/assistantTarget";
+import { openAssistantThread } from "./assistant/assistantNavigation";
 import { useMessagePlayback } from "./useMessagePlayback";
 import { readAloudController } from "../read-aloud/playback";
 import { rememberReadingEnvironment } from "../read-aloud/readingEnvironment";
@@ -31,6 +45,7 @@ import {
 } from "./io/androidVoiceOverlay";
 import { cancelVoiceInput, captureVoiceInput } from "./io/captureVoiceInput";
 import { createVoiceRecording } from "./io/voiceRecording";
+import { clearOverlayPlaybackTarget, setOverlayPlaybackTarget } from "./io/voiceOverlayPlayback";
 import { createVoiceOverlayLease } from "./io/voiceOverlayLease";
 import { dispatchVoiceEvent } from "./voiceControlDispatcher";
 import { readVoiceTargetAccess, sendVoiceTranscript } from "./io/sendVoiceTranscript";
@@ -52,6 +67,15 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const { threadRef } = options;
   const { controls, snapshot: read } = useReadAloudThreadSession(threadRef);
   const gt = useGT();
+  const { themeAppearance } = useAppearancePreferences();
+  const { direction } = useUiLanguage();
+  const { presentation } = useEnvironmentPresentation(threadRef.environmentId);
+  const assistantRequest = useAssistantRequest();
+  const [assistantGoal, setAssistantGoal] = useState<AssistantMode | null>(null);
+  const overlaySession = useRef<string | undefined>(undefined);
+  const microphoneOverlay = useRef(false);
+  const assistantLiveStarted = useRef(false);
+  const [recordingStartedAtMs, setRecordingStartedAtMs] = useState<number>();
   const navigation = useNavigation();
   const focused = useIsFocused();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- open speech settings on the most recently focused conversation's server
@@ -80,7 +104,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   useLayoutEffect(() => {
     latestRoute.current = options;
   }, [options]);
-  const canBackground = useCallback(() => overlay.active(), [overlay]);
+  const canBackground = useCallback(() => overlay.active() && microphoneOverlay.current, [overlay]);
   const live = useCodexRealtimeVoice(
     threadRef.environmentId,
     threadRef.threadId,
@@ -102,6 +126,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const automatic = read !== null && readAloudEnabled(read.state);
   const readEnabled = messageReading || automatic;
   const readReady = read?.state.controller.kind === "active";
+  const activeVoice = liveBusy || messageReading || automatic || recordingBusy;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the currently focused native voice owner for system assistant launches
+  useEffect(() => {
+    if (focused && activeVoice) return registerForegroundVoice(threadRef);
+  }, [focused, activeVoice, threadRef]);
   const [preparing, setPreparing] = useState(false);
   const playback = message?.playback ?? read?.state.playback;
   const voiceState: VoiceControlState = {
@@ -122,7 +151,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     recordingSending: sending,
     canRecord: Boolean((readReady || messageReading) && dictation.isAvailable),
     messageReading,
-    readEnabled,
+    readEnabled: automatic,
     playback: playback ?? undefined,
     floating,
     overlayOpening: overlayPending,
@@ -152,9 +181,10 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       suspend: message ? () => Promise.resolve(true) : currentRead.suspendForRecording,
       resume: currentRead.resumeAfterRecording,
       capture: (signal, isCurrent) =>
-        captureVoiceInput(session, owner, signal, isCurrent, canBackground, () =>
-          setPreparing(false),
-        ),
+        captureVoiceInput(session, owner, signal, isCurrent, canBackground, () => {
+          setPreparing(false);
+          setRecordingStartedAtMs(liveClockNow());
+        }),
       send: (text, signal) => sendVoiceTranscript(latestRoute.current.thread, text, signal),
       started() {
         setPreparing(true);
@@ -168,6 +198,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         if (!disposed.current) {
           setPreparing(false);
           setSending(false);
+          setRecordingStartedAtMs(undefined);
         }
       },
     });
@@ -178,7 +209,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   };
   const stopOverlay = () => {
     overlay.stop();
+    clearOverlayPlaybackTarget(threadRef);
+    overlaySession.current = undefined;
+    microphoneOverlay.current = false;
     if (!disposed.current) {
+      setAssistantGoal(null);
       setFloating(false);
       setOverlayPending(false);
     }
@@ -187,10 +222,14 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     if (message) message.invoke(action);
     else controls.getSnapshot()?.invoke(action);
   };
+  const manualHandoff = useRef(false);
   const adapters: Record<VoiceEffect, () => void> = {
     dismissKeyboard: options.dismissKeyboard,
     stopManualPlayback: () => readAloudController.stop(),
-    enableReading: () => controls.getSnapshot()?.invoke("toggle"),
+    enableReading: () => {
+      if (messageReading) manualHandoff.current = true;
+      controls.getSnapshot()?.invoke(messageReading ? "holdForManual" : "toggle");
+    },
     disableReading: () => controls.getSnapshot()?.invoke("disable"),
     write: () => changeMode("write"),
     read: () => changeMode("read"),
@@ -224,7 +263,13 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     );
   const end = () => dispatch({ type: "end" });
   const endCurrent = useEffectEvent(end);
-  const closeOnBackground = useEffectEvent(() => dispatch({ type: "background" }));
+  const closeOnBackground = useEffectEvent(() => {
+    if (!microphoneOverlay.current && (recordingBusy || preparing || sending)) {
+      void cancelRecording();
+    }
+    if (overlay.active()) void androidVoiceOverlay?.setOverlayVisible?.(true);
+    dispatch({ type: "background" });
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loss of route, scope or connection releases native audio
   useEffect(() => {
     if (!permitted) endCurrent();
@@ -233,23 +278,21 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   useEffect(() => {
     if (options.blocked && recording.active() && !recording.isDispatching()) endCurrent();
   }, [options.blocked, recording]);
-  const resumeReading = useRef(false);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- give one player exclusive ownership of the Android audio session
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep observing replies while the legacy one-shot player owns audio
   useLayoutEffect(() => {
     if (mode !== "read" || !permitted) {
-      resumeReading.current = false;
+      manualHandoff.current = false;
       return;
     }
     const current = controls.getSnapshot();
     if (!current) return;
     if (messageReading) {
-      resumeReading.current = true;
-      if (automatic && readAloudEnabled(current.state)) current.invoke("disable");
-    } else if (resumeReading.current && !preparing && !recordingBusy && !sending) {
-      resumeReading.current = false;
-      if (!readAloudEnabled(current.state)) current.invoke("toggle");
+      manualHandoff.current = true;
+    } else if (manualHandoff.current && readReady && !preparing && !recordingBusy && !sending) {
+      manualHandoff.current = false;
+      void current.resumeAfterRecording();
     }
-  }, [controls, mode, permitted, messageReading, automatic, preparing, recordingBusy, sending]);
+  }, [controls, mode, permitted, messageReading, readReady, preparing, recordingBusy, sending]);
   const labels: Record<VoiceControlIntent, string> = {
     stopPlayback: gt`Stop reading`,
     previous: gt`Previous segment`,
@@ -315,20 +358,29 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       : mode === "read"
         ? playback?.currentText
         : undefined;
-  const overlayAction = useEffectEvent((action: string) => {
+  const overlayAction = useEffectEvent((action: string, sessionId?: string) => {
+    if (sessionId !== undefined && sessionId !== overlaySession.current) return;
     if (!overlay.active() && !overlay.opening()) return;
     if (action === "lost" || action === "end") {
       end();
       return;
     }
-    if (!overlay.active() || action === "open") return;
+    if (!overlay.active()) return;
+    if (
+      action === "open" ||
+      (action === "record" && !microphoneOverlay.current && AppState.currentState !== "active")
+    ) {
+      if (action === "record") void androidVoiceOverlay?.bringConversationToFront?.();
+      openAssistantThread(threadRef);
+      return;
+    }
     const control = buttons.find((entry) => entry.action === action);
     if (control) dispatch({ type: "control", action: control.action });
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- bridge native controls to the active scoped voice session
   useEffect(() => {
-    const listener = androidVoiceOverlay?.addListener("onAction", ({ action }) =>
-      overlayAction(action),
+    const listener = androidVoiceOverlay?.addListener("onAction", ({ action, sessionId }) =>
+      overlayAction(action, sessionId),
     );
     return () => listener?.remove();
   }, []);
@@ -345,6 +397,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         : "off";
   const snapshot: OverlaySnapshot = {
     title: options.thread.title,
+    ...(presentation ? { serverTitle: presentation.entry.target.label } : {}),
+    appearance: themeAppearance,
+    direction,
+    mode: mode === "live" ? "live" : "read",
+    ...(recordingStartedAtMs === undefined ? {} : { recordingStartedAtMs }),
     status: options.pendingRequest ? gt`Open the conversation to continue` : status,
     microphone,
     microphoneLabel:
@@ -385,11 +442,15 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   useEffect(() => {
     if (!floating) return;
     void androidVoiceOverlay
-      ?.update(JSON.parse(overlaySnapshot) as OverlaySnapshot)
+      ?.update({
+        ...(JSON.parse(overlaySnapshot) as OverlaySnapshot),
+        sessionId: overlaySession.current,
+        microphoneService: microphoneOverlay.current,
+      })
       .catch(() => endCurrent());
   }, [floating, overlaySnapshot]);
 
-  const beginOverlay = () => {
+  const beginOverlay = (goal?: AssistantMode) => {
     if (
       !navigation.isFocused() ||
       !canOpenVoiceOverlay({
@@ -399,26 +460,50 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       })
     )
       return;
+    const requested = goal ?? assistantGoal;
+    const sessionId = uuidv4();
+    const microphoneService =
+      requested === undefined || requested === null || mode === "live" || recordingBusy;
+    overlaySession.current = sessionId;
+    microphoneOverlay.current = microphoneService;
     return overlay.open({
-      snapshot,
+      snapshot: { ...snapshot, sessionId, microphoneService },
       valid: () => {
         const route = latestRoute.current;
         return (
           !disposed.current &&
+          overlaySession.current === sessionId &&
           navigation.isFocused() &&
           route.threadRef.environmentId === threadRef.environmentId &&
           route.threadRef.threadId === threadRef.threadId &&
           route.canOperate &&
-          route.connected
+          route.connected &&
+          (requested !== "live" || !route.blocked)
         );
       },
-      ready() {
+      async ready() {
+        if (mode === "read") {
+          setOverlayPlaybackTarget(threadRef);
+          if (messageReading) {
+            try {
+              await setAudioModeAsync({ shouldPlayInBackground: true });
+            } catch {
+              if (overlaySession.current === sessionId) end();
+              return;
+            }
+            if (!overlay.active() || overlaySession.current !== sessionId) return;
+          }
+        }
         const currentRead = controls.getSnapshot();
+        if (requested) void androidVoiceOverlay?.setOverlayVisible?.(true, true);
+        if (requested === "read" || requested === "resume") {
+          setAssistantGoal(null);
+          void androidVoiceOverlay?.returnToPreviousApp?.();
+        }
         dispatchVoiceEvent(
           {
             ...voiceState,
-            readEnabled:
-              messageReading || (currentRead !== null && readAloudEnabled(currentRead.state)),
+            readEnabled: currentRead !== null && readAloudEnabled(currentRead.state),
           },
           { type: "overlayReady" },
           adapters,
@@ -428,16 +513,96 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         setOverlayPending(status === "opening");
         setFloating(status === "active");
         setOverlayError(status === "unavailable");
+        if (status === "unavailable") setAssistantGoal(null);
       },
     });
   };
   const onForeground = useEffectEvent(() => {
+    if (overlay.active()) void androidVoiceOverlay?.setOverlayVisible?.(false);
+
     void overlay.settingsResult().then((allowed) => {
       if (allowed === null || disposed.current || !navigation.isFocused()) return;
       if (allowed) void beginOverlay();
-      else setOverlayError(true);
+      else {
+        setAssistantGoal(null);
+        setOverlayError(true);
+      }
     });
   });
+
+  const launchAssistant = useEffectEvent((request: AssistantRequest) => {
+    if (!permitted || !sameAssistantTarget(request.ref, threadRef)) {
+      return;
+    }
+    const goal = request.mode;
+    const targetMode = goal === "resume" ? (liveBusy ? "live" : "read") : goal;
+    if (!takeAssistantVoice(request, threadRef)) return;
+    if (!canSelectMode(voiceState, targetMode) || (goal === "live" && options.blocked)) return;
+    if (overlay.active()) {
+      void androidVoiceOverlay?.returnToPreviousApp?.();
+      return;
+    }
+    assistantLiveStarted.current = false;
+    dispatch({ type: "select", mode: targetMode });
+    setAssistantGoal(goal);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consume the local assistant request after the scoped thread and its permissions are ready
+  useEffect(() => {
+    if (!assistantRequest || !permitted) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) launchAssistant(assistantRequest);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [assistantRequest, permitted]);
+  const syncAssistantOverlay = useEffectEvent(
+    (goal: AssistantMode, phase: typeof live.phase, canStart: boolean) => {
+      if (goal !== assistantGoal || !permitted || mode === "write") return;
+      if (goal === "live" && overlay.active()) {
+        if (
+          !assistantLiveStarted.current &&
+          phase === "idle" &&
+          AppState.currentState === "active" &&
+          canStart
+        ) {
+          assistantLiveStarted.current = true;
+          dispatch({ type: "control", action: "liveStart" });
+        }
+        if (phase === "connected") {
+          setAssistantGoal(null);
+          void androidVoiceOverlay?.returnToPreviousApp?.();
+        }
+        if (phase === "error") setAssistantGoal(null);
+        return;
+      }
+      if (!overlay.active() && !overlay.opening() && AppState.currentState === "active") {
+        void beginOverlay(goal);
+      }
+    },
+  );
+  const assistantLiveReady = buttons.some(
+    (control) => control.action === "liveStart" && control.enabled,
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- prepare the service only after the selected voice mode is mounted
+  useEffect(() => {
+    if (
+      !assistantGoal ||
+      mode === "write" ||
+      !permitted ||
+      (floating && assistantGoal !== "live")
+    ) {
+      return;
+    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) syncAssistantOverlay(assistantGoal, live.phase, assistantLiveReady);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [assistantGoal, mode, permitted, floating, live.phase, assistantLiveReady]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- route and native lifecycle own active audio
   useEffect(() => {

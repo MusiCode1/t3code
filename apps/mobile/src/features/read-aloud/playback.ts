@@ -1,3 +1,5 @@
+import { readOverlayPlaybackTarget } from "../voice-controls/io/voiceOverlayPlayback";
+import { messageInThread } from "../voice-controls/core/messagePlayback";
 import {
   createEnvironmentReadAloud,
   createReadAloudController,
@@ -43,15 +45,21 @@ type PlaybackSettings = MobileReadAloudSettings & {
   readonly previewConnection?: PreparedConnection;
 };
 
+function backgroundReadingAllowed(settings: ReadAloudSettings) {
+  const ref = readOverlayPlaybackTarget();
+  return settings.backgroundPlayback ||
+    (ref !== null && messageInThread(ref, readAloudController.getSnapshot()) !== undefined);
+}
+
 function pauseInBackground(settings: ReadAloudSettings) {
-  const shouldPause = !settings.backgroundPlayback && AppState.currentState !== "active";
+  const shouldPause = !backgroundReadingAllowed(settings) && AppState.currentState !== "active";
   if (shouldPause) readAloudController.pause();
   return shouldPause;
 }
 
 function watchForeground(settings: ReadAloudSettings) {
   const subscription = AppState.addEventListener("change", (state) => {
-    if (!settings.backgroundPlayback && state !== "active") readAloudController.pause();
+    if (!backgroundReadingAllowed(settings) && state !== "active") readAloudController.pause();
   });
   return () => subscription.remove();
 }
@@ -233,6 +241,7 @@ export const readAloudController = createReadAloudController<PlaybackSettings>(
           };
         },
         ...(from === undefined ? {} : { from }),
+        backgroundAllowed: () => backgroundReadingAllowed(settings),
         paused: () => readAloudController.pause(),
         resume: () => {
           void readAloudController.resume();

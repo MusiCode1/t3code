@@ -1,7 +1,7 @@
 import type { OverlaySnapshot } from "./androidVoiceOverlay";
 
 interface OverlayPorts {
-  readonly prepare: () => Promise<"ready" | "settings" | "unavailable">;
+  readonly prepare: (needsMicrophone: boolean) => Promise<"ready" | "settings" | "unavailable">;
   readonly start: (snapshot: OverlaySnapshot) => Promise<boolean>;
   readonly stop: () => Promise<void>;
   readonly canDraw: () => Promise<boolean>;
@@ -27,7 +27,7 @@ export function createVoiceOverlayLease(ports: OverlayPorts) {
       opening = true;
       options.changed("opening");
       try {
-        const prepared = await ports.prepare();
+        const prepared = await ports.prepare(options.snapshot.microphoneService !== false);
         if (attempt !== epoch) return;
         if (prepared === "settings") {
           awaitingSettings = true;

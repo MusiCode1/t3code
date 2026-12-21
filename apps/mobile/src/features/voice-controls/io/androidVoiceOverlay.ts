@@ -2,12 +2,13 @@ import { requireOptionalNativeModule } from "expo";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 
-import type { VoiceControlAction } from "../core/voiceControls";
+import type { VoiceControlAction, VoiceControlIntent } from "../core/voiceControls";
 
 export interface VoiceControl {
   readonly action: VoiceControlAction;
   readonly label: string;
   readonly enabled: boolean;
+  readonly intent?: VoiceControlIntent;
   readonly glyph?: string;
   readonly kind?: "primary" | "danger";
   readonly size?: number;
@@ -15,6 +16,13 @@ export interface VoiceControl {
 
 export interface OverlaySnapshot {
   readonly title: string;
+  readonly sessionId?: string;
+  readonly serverTitle?: string;
+  readonly direction?: "ltr" | "rtl";
+  readonly recordingStartedAtMs?: number;
+  readonly microphoneService?: boolean;
+  readonly appearance?: "light" | "dark";
+  readonly mode?: "read" | "live";
   readonly status: string;
   readonly microphone: "active" | "muted" | "off";
   readonly microphoneLabel: string;
@@ -31,6 +39,14 @@ type OverlayAction = VoiceControlAction | "open" | "end" | "lost";
 
 interface AndroidVoiceOverlay {
   isAvailable(): boolean;
+  assistantRole?(): Promise<"active" | "inactive" | "unavailable">;
+  chooseAssistant?(): Promise<boolean>;
+  takeAssistantLaunch?(): Promise<boolean>;
+  returnToPreviousApp?(): Promise<boolean>;
+  bringConversationToFront?(): Promise<boolean>;
+  getAssistantPin?(): Promise<string | null>;
+  setAssistantPin?(pin: string | null): Promise<void>;
+  setOverlayVisible?(visible: boolean, expanded?: boolean): Promise<void>;
   elapsedRealtime?(): number;
   canDrawOverlays(): Promise<boolean>;
   requestOverlayPermission(): Promise<void>;
@@ -39,31 +55,41 @@ interface AndroidVoiceOverlay {
   stop(): Promise<void>;
   addListener(
     event: "onAction",
-    listener: (event: { action: OverlayAction }) => void,
+    listener: (event: { action: OverlayAction; sessionId?: string }) => void,
   ): { remove(): void };
 }
 
+type NativeVoiceOverlay = AndroidVoiceOverlay & {
+  addListener(event: "onAssistantLaunch", listener: () => void): { remove(): void };
+};
+
 const nativeOverlay =
   Platform.OS === "android" && Number(Platform.Version) >= 26
-    ? requireOptionalNativeModule<AndroidVoiceOverlay>("T3VoiceOverlay")
+    ? requireOptionalNativeModule<NativeVoiceOverlay>("T3VoiceOverlay")
     : null;
 
 export const androidVoiceOverlay = nativeOverlay?.isAvailable() ? nativeOverlay : null;
+
+export function addAssistantLaunchListener(listener: () => void) {
+  return androidVoiceOverlay?.addListener("onAssistantLaunch", listener);
+}
 
 export function liveClockNow(): number {
   return androidVoiceOverlay?.elapsedRealtime?.() ?? performance.now();
 }
 
-export async function prepareAndroidVoiceOverlay() {
+export async function prepareAndroidVoiceOverlay(needsMicrophone = true) {
   const overlay = androidVoiceOverlay;
   if (!overlay || AppState.currentState !== "active") return "unavailable";
   if (!(await overlay.canDrawOverlays())) {
     await overlay.requestOverlayPermission();
     return "settings";
   }
-  const microphone = await getRecordingPermissionsAsync();
-  if (!microphone.granted && !(await requestRecordingPermissionsAsync()).granted) {
-    return "unavailable";
+  if (needsMicrophone) {
+    const microphone = await getRecordingPermissionsAsync();
+    if (!microphone.granted && !(await requestRecordingPermissionsAsync()).granted) {
+      return "unavailable";
+    }
   }
   if (Number(Platform.Version) >= 33) {
     const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
