@@ -138,7 +138,7 @@ function AssistantLauncher(props: {
         blocked: thread.hasPendingApprovals || thread.hasPendingUserInput,
         read:
           config.environment.capabilities.cloudVoiceSynthesis === true &&
-          config.runDispatchProvenance,
+          config.runDispatchProvenance === true,
         live:
           config.environment.capabilities.codexRealtimeVoice === true &&
           providers
