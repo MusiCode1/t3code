@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import * as Option from "effect/Option";
 import * as Speech from "expo-speech";
 import { plural, part, T, useGT } from "gt-react-native";
@@ -44,11 +44,31 @@ import { runSpeech } from "../voice-input/voiceDestination";
 import { readAloudController } from "../read-aloud/playback";
 import { useReadAloudSettings } from "../read-aloud/useReadAloudSettings";
 
-export function ReadAloudSection() {
+type EnvironmentSource = {
+  environmentId: EnvironmentId;
+  selection: Pick<ReadAloudSettings, "provider" | "voice" | "model"> | undefined;
+  saveSelection: (selection: Pick<ReadAloudSettings, "provider" | "voice" | "model">) => void;
+  providerLabel: string;
+  cloudChoices: (close: () => void) => ReactNode;
+  cloudEditor: ReactNode;
+  disabled: boolean;
+};
+
+export function ReadAloudSection({ environmentSource }: { environmentSource?: EnvironmentSource }) {
   const gt = useGT();
   const speedFormat = new Intl.NumberFormat(useFormattingLocale());
   const savePreferences = useAtomCommand(saveMobilePreferences);
-  const settings = useReadAloudSettings();
+  const legacy = useReadAloudSettings();
+  const settings = environmentSource
+    ? {
+        ...legacy,
+        provider: "off" as const,
+        voice: "",
+        model: "",
+        ...environmentSource.selection,
+        environmentId: environmentSource.environmentId,
+      }
+    : legacy;
   const prepared = Option.getOrNull(usePreparedConnection(settings.environmentId));
   const canManage = useEnvironmentScope(settings.environmentId, AuthSettingsWriteScope);
   const { environments } = useEnvironments();
@@ -100,6 +120,20 @@ export function ReadAloudSection() {
       keyRequestVersion.current++;
       setKey("");
       setError("");
+    }
+    if (environmentSource) {
+      if (patch.provider !== undefined || patch.model !== undefined || patch.voice !== undefined) {
+        environmentSource.saveSelection({
+          provider: patch.provider ?? settings.provider,
+          model: patch.model ?? settings.model,
+          voice: patch.voice ?? settings.voice,
+        });
+        return;
+      }
+      void savePreferences({
+        transform: (current) => ({ readAloud: { ...(current.readAloud ?? legacy), ...patch } }),
+      });
+      return;
     }
     void savePreferences({ readAloud: { ...settings, ...patch } });
   };
@@ -260,19 +294,25 @@ export function ReadAloudSection() {
     <>
       <ListSection
         title={gt`Read aloud`}
-        footer={gt`Hosted providers receive response text through your selected environment, use API billing, and share keys with dictation. A local model runs on that environment. Playback stops when you leave the thread.`}
+        footer={
+          environmentSource
+            ? undefined
+            : gt`Hosted providers receive response text through your selected environment, use API billing, and share keys with dictation. A local model runs on that environment. Playback stops when you leave the thread.`
+        }
       >
         <ListActionRow
           label={gt`Speech provider`}
           detail={
-            settings.provider === "local"
+            environmentSource?.providerLabel ??
+            (settings.provider === "local"
               ? (providerEnvironment?.label ?? gt`Unavailable environment`)
               : settings.provider === "off"
                 ? gt({ context: "read aloud disabled" })`Off`
                 : settings.provider === "system"
                   ? gt`System voices`
-                  : gt`${{ provider: READ_ALOUD_LABELS[settings.provider] }} via ${{ environment: providerEnvironment?.label ?? gt`unavailable environment` }}`
+                  : gt`${{ provider: READ_ALOUD_LABELS[settings.provider] }} via ${{ environment: providerEnvironment?.label ?? gt`unavailable environment` }}`)
           }
+          disabled={environmentSource?.disabled ?? false}
           onPress={() => {
             setSheet("source");
           }}
@@ -300,6 +340,10 @@ export function ReadAloudSection() {
                 onPress={() => setSheet("voice")}
               />
             )}
+          </>
+        )}
+        {(environmentSource || settings.provider !== "off") && (
+          <>
             <ListActionRow
               label={gt`Speed`}
               detail={gt`${{ speed: speedFormat.format(settings.speed) }}×`}
@@ -315,25 +359,28 @@ export function ReadAloudSection() {
               value={settings.skipCodeBlocks}
               onValueChange={(skipCodeBlocks) => change({ skipCodeBlocks })}
             />
-            <ListActionRow
-              label={
-                state.id === "preview" && state.status !== "error"
-                  ? gt`Stop preview`
-                  : gt`Play preview`
-              }
-              onPress={() =>
-                state.id === "preview" && state.status !== "error"
-                  ? readAloudController.stop()
-                  : void readAloudController.start(
-                      "preview",
-                      gt`This is T3 Code. Your agent’s response is ready to read aloud.`,
-                      settings,
-                    )
-              }
-            />
           </>
         )}
+        {settings.provider !== "off" && (
+          <ListActionRow
+            label={
+              state.id === "preview" && state.status !== "error"
+                ? gt`Stop preview`
+                : gt`Play preview`
+            }
+            onPress={() =>
+              state.id === "preview" && state.status !== "error"
+                ? readAloudController.stop()
+                : void readAloudController.start(
+                    "preview",
+                    gt`This is T3 Code. Your agent’s response is ready to read aloud.`,
+                    settings,
+                  )
+            }
+          />
+        )}
       </ListSection>
+      {environmentSource?.cloudEditor}
       {install && prepared && selectedModel && (
         <ListSection
           title={gt`Local model`}
@@ -483,7 +530,10 @@ export function ReadAloudSection() {
           </View>
         </ListSection>
       )}
-      {(error || keyWarning || catalogError || previewError) && (
+      {(error ||
+        keyWarning ||
+        catalogError ||
+        (!environmentSource?.cloudEditor && previewError)) && (
         <Text accessibilityRole="alert" className="text-sm text-danger">
           {error || keyWarning || catalogError || previewError}
         </Text>
@@ -517,7 +567,12 @@ export function ReadAloudSection() {
                           ? gt({ context: "read aloud disabled" })`Off`
                           : gt`System voices`
                       }
-                      selected={settings.provider === provider}
+                      selected={
+                        (environmentSource
+                          ? environmentSource.selection?.provider
+                          : settings.provider) === provider
+                      }
+                      disabled={environmentSource?.disabled ?? false}
                       onPress={() => {
                         change({ provider, model: "", voice: "", environmentId: null });
                         setSheet(null);
@@ -525,47 +580,53 @@ export function ReadAloudSection() {
                     />
                   ))}
                 </ListSection>
-                {environments.length > 0 && (
-                  <ListSection title={gt`On an environment`}>
+                {environmentSource ? (
+                  environmentSource.cloudChoices(() => setSheet(null))
+                ) : (
+                  <>
+                    {environments.length > 0 && (
+                      <ListSection title={gt`On an environment`}>
+                        {environments.map((environment) => (
+                          <ListChoiceRow
+                            key={environment.environmentId}
+                            label={environment.label}
+                            selected={
+                              settings.provider === "local" &&
+                              settings.environmentId === environment.environmentId
+                            }
+                            onPress={() => {
+                              change({
+                                provider: "local",
+                                environmentId: environment.environmentId,
+                                model: "",
+                                voice: "",
+                              });
+                              setSheet(null);
+                            }}
+                          />
+                        ))}
+                      </ListSection>
+                    )}
                     {environments.map((environment) => (
-                      <ListChoiceRow
+                      <ListSection
                         key={environment.environmentId}
-                        label={environment.label}
-                        selected={
-                          settings.provider === "local" &&
-                          settings.environmentId === environment.environmentId
-                        }
-                        onPress={() => {
-                          change({
-                            provider: "local",
-                            environmentId: environment.environmentId,
-                            model: "",
-                            voice: "",
-                          });
-                          setSheet(null);
-                        }}
-                      />
+                        title={gt`Cloud via ${{ environment: environment.label }}`}
+                      >
+                        {CloudSpeechSynthesisProvider.literals.map((provider) => (
+                          <ListChoiceRow
+                            key={provider}
+                            label={READ_ALOUD_LABELS[provider]}
+                            selected={
+                              settings.provider === provider &&
+                              settings.environmentId === environment.environmentId
+                            }
+                            onPress={() => chooseCloud(provider, environment.environmentId)}
+                          />
+                        ))}
+                      </ListSection>
                     ))}
-                  </ListSection>
+                  </>
                 )}
-                {environments.map((environment) => (
-                  <ListSection
-                    key={environment.environmentId}
-                    title={gt`Cloud via ${{ environment: environment.label }}`}
-                  >
-                    {CloudSpeechSynthesisProvider.literals.map((provider) => (
-                      <ListChoiceRow
-                        key={provider}
-                        label={READ_ALOUD_LABELS[provider]}
-                        selected={
-                          settings.provider === provider &&
-                          settings.environmentId === environment.environmentId
-                        }
-                        onPress={() => chooseCloud(provider, environment.environmentId)}
-                      />
-                    ))}
-                  </ListSection>
-                ))}
               </>
             ) : sheet === "speed" ? (
               <ListSection>
@@ -585,6 +646,7 @@ export function ReadAloudSection() {
               <CatalogPicker
                 items={catalog.models}
                 value={settings.model || catalog.defaultModel}
+                disabled={environmentSource?.disabled ?? false}
                 onChange={(model) => {
                   change({ model: model.id, voice: "" });
                   setSheet(null);
@@ -601,18 +663,21 @@ export function ReadAloudSection() {
               />
             ) : voiceChoices.length === 0 ? (
               <ListSection>
-                <View className="p-4">
-                  <TextInput
-                    accessibilityLabel={gt`Read-aloud voice`}
-                    placeholder={gt`Default voice`}
-                    value={settings.voice}
-                    onChangeText={(voice) => change({ voice })}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    className="rounded-lg border border-border-subtle px-3 py-2 text-foreground"
-                  />
-                </View>
+                {!environmentSource && (
+                  <View className="p-4">
+                    <TextInput
+                      accessibilityLabel={gt`Read-aloud voice`}
+                      placeholder={gt`Default voice`}
+                      value={settings.voice}
+                      onChangeText={(voice) => change({ voice })}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      className="rounded-lg border border-border-subtle px-3 py-2 text-foreground"
+                    />
+                  </View>
+                )}
                 <ListChoiceRow
+                  disabled={environmentSource?.disabled ?? false}
                   label={gt({ context: "default voice" })`Default`}
                   selected={!settings.voice}
                   onPress={() => {
@@ -628,6 +693,7 @@ export function ReadAloudSection() {
                   ...voiceChoices,
                 ]}
                 value={settings.voice}
+                disabled={environmentSource?.disabled ?? false}
                 onChange={(voice) => {
                   change({ voice: voice.id });
                   setSheet(null);

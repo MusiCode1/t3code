@@ -42,7 +42,7 @@ import {
 } from "../voice-input/voiceDestination";
 import { EnvironmentVoiceStatus, LocalModelChoice, VoiceStatusRow } from "./VoiceModelSection";
 import { CloudVoiceChoice, CloudVoiceSheet, CloudVoiceStatus } from "./CloudVoiceSection";
-import { CloudTtsSection } from "./CloudTtsSection";
+import { AndroidReadAloudSection } from "./AndroidReadAloudSection";
 import type { VoiceGrant } from "../voice-input/voiceGrantStorage";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -393,7 +393,7 @@ export function SettingsVoiceRouteScreen() {
 
 export function SettingsVoiceAdvancedRouteScreen() {
   const gt = useGT();
-  const { grant, environments, isReady, grantEnvironment } = useGrantEnvironment();
+  const { grant, environments, grantEnvironment } = useGrantEnvironment();
   const insets = useSafeAreaInsets();
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
@@ -459,9 +459,6 @@ export function SettingsVoiceAdvancedRouteScreen() {
             {gt`Choose an environment under Transcribe on to manage its models and cloud provider.`}
           </Text>
         ) : null}
-        {Platform.OS === "android" ? (
-          <CloudTtsSection environments={environments} isReady={isReady} />
-        ) : null}
         <SettingsSection
           title={gt`Microphones`}
           footer={
@@ -503,7 +500,8 @@ export function SettingsVoiceAdvancedRouteScreen() {
             );
           })}
         </SettingsSection>
-        <ReadAloudSection />
+        {/* fork(read-aloud) Android uses one environment-scoped speech selection. */}
+        {Platform.OS === "android" ? <AndroidReadAloudSection /> : <ReadAloudSection />}
       </ScrollView>
     </SettingsScreen>
   );
