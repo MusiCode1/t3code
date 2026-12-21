@@ -1,4 +1,5 @@
 import { CloudTtsText } from "@t3tools/contracts";
+import { readAloudSpeech, spokenWordAt } from "@t3tools/shared/read-aloud";
 import { splitIntoSentences } from "@t3tools/voice-kit/sentence-boundary";
 import { splitStreamable, toSpeakable, type SpeakableLabels } from "@t3tools/voice-kit/speakable";
 import { OrderAllocator, type OrderKey } from "@t3tools/voice-kit/tts-queue";
@@ -22,6 +23,12 @@ export type ReadAloudSegment = {
   readonly order: OrderKey;
   readonly range: { readonly start: number; readonly end: number };
   readonly text: typeof CloudTtsText.Type;
+};
+
+export type ReadAloudSelection = {
+  readonly markdown: string;
+  readonly from: number | null;
+  readonly skipCodeBlocks: boolean;
 };
 
 type ReadAloudTextUpdate =
@@ -120,6 +127,23 @@ export function createReadAloudTextProcessor(options: {
 }) {
   const items = new Map<string, ItemText>();
   const order = new OrderAllocator();
+  const maxCodePoints = options.maxSegmentCodePoints ?? MAX_CODE_POINTS;
+  const makeSegments = (
+    itemId: string,
+    texts: ReadonlyArray<typeof CloudTtsText.Type>,
+    offset: number,
+  ) =>
+    texts.map((text): ReadAloudSegment => {
+      const start = offset;
+      offset += text.length;
+      return {
+        id: JSON.stringify([itemId, start, offset]),
+        itemId,
+        order: order.next(itemId),
+        range: { start, end: offset },
+        text,
+      };
+    });
   return {
     update(snapshot: ReadAloudSnapshot): ReadAloudTextUpdate {
       const item = items.get(snapshot.itemId) ?? {
@@ -139,34 +163,33 @@ export function createReadAloudTextProcessor(options: {
         return { kind: "segments", segments: [] };
       }
 
-      const next = advanceText(
-        item,
-        snapshot,
-        options.locale,
-        options.labels,
-        options.maxSegmentCodePoints ?? MAX_CODE_POINTS,
-      );
-      let spokenOffset = item.spokenOffset;
-      const segments = next.texts.map((text): ReadAloudSegment => {
-        const start = spokenOffset;
-        spokenOffset += text.length;
-        return {
-          id: JSON.stringify([snapshot.itemId, start, spokenOffset]),
-          itemId: snapshot.itemId,
-          order: order.next(snapshot.itemId),
-          range: { start, end: spokenOffset },
-          text,
-        };
-      });
+      const next = advanceText(item, snapshot, options.locale, options.labels, maxCodePoints);
+      const segments = makeSegments(snapshot.itemId, next.texts, item.spokenOffset);
       items.set(snapshot.itemId, {
         kind: "active",
         raw: snapshot.text,
         rawOffset: next.rawOffset,
         remaining: next.remaining,
-        spokenOffset,
+        spokenOffset: segments.at(-1)?.range.end ?? item.spokenOffset,
         completed: snapshot.completed,
       });
       return { kind: "segments", segments };
+    },
+    selection(itemId: string, input: ReadAloudSelection): ReadonlyArray<ReadAloudSegment> {
+      const speech = readAloudSpeech(input.markdown, input.skipCodeBlocks);
+      const from = input.from;
+      const at = from === null ? 0 : speech.sources.findIndex((source) => source >= from);
+      if (at === -1 || !speech.text.trim()) return [];
+      const start = from === null ? 0 : spokenWordAt(speech.text, at).start;
+      const { sentences, remaining } = splitIntoSentences(speech.text.slice(start), {
+        locale: options.locale,
+        maxChars: Infinity,
+      });
+      return makeSegments(
+        itemId,
+        [...sentences, remaining.trim()].flatMap((text) => splitTtsText(text, maxCodePoints)),
+        0,
+      );
     },
     forgetItem(itemId: string): void {
       items.delete(itemId);

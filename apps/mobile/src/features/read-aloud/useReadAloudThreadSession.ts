@@ -5,9 +5,19 @@ import { useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 
 
 import { readEnvironmentScope } from "../../state/session";
 import { createEnvironmentReadAloudSession } from "./readAloudEnvironment";
-import { createReadAloudThreadControls } from "./readAloudThreadControls";
+import type { ReadAloudSelection } from "./readAloudText";
+import { createReadAloudThreadControls, readAloudEnabled } from "./readAloudThreadControls";
 
-let activeOwner: { dispose(): void } | undefined;
+let activeOwner:
+  | {
+      dispose(): void;
+      enqueueSelection(ref: ScopedThreadRef, input: ReadAloudSelection): boolean;
+    }
+  | undefined;
+
+export function enqueueReadAloudSelection(ref: ScopedThreadRef, input: ReadAloudSelection) {
+  return activeOwner?.enqueueSelection(ref, input) ?? false;
+}
 
 export function useReadAloudThreadSession(ref: ScopedThreadRef) {
   const gt = useGT();
@@ -44,7 +54,20 @@ export function useReadAloudThreadSession(ref: ScopedThreadRef) {
       () => readEnvironmentScope(environmentId, AuthOrchestrationOperateScope),
     );
     refresh = binding.refresh;
-    const owner = {
+    const owner: NonNullable<typeof activeOwner> = {
+      enqueueSelection(source, input) {
+        if (
+          refresh === undefined ||
+          !navigation.isFocused() ||
+          source.environmentId !== environmentId ||
+          source.threadId !== threadId ||
+          !readAloudEnabled(session.getSnapshot())
+        )
+          return false;
+        if (readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
+          session.enqueueSelection(input);
+        return true;
+      },
       dispose() {
         if (!refresh) return;
         refresh = undefined;

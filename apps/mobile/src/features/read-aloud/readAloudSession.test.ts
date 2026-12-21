@@ -94,6 +94,8 @@ function run(
   };
 }
 type ItemOptions = {
+  id?: string;
+  runId?: RunId;
   text?: string;
   phase?: "partial_answer" | "final_answer" | "commentary" | undefined;
   streaming?: boolean;
@@ -110,12 +112,12 @@ function item(thread: ScopedThreadRef, options: ItemOptions = {}): ThreadApplica
       position: 0,
       visibility: options.visibility ?? "local",
       sourceThreadId: options.sourceThreadId ?? thread.threadId,
-      sourceItemId: TurnItemId.make("item"),
+      sourceItemId: TurnItemId.make(options.id ?? "item"),
       item: {
         type: "assistant_message",
-        id: TurnItemId.make("item"),
+        id: TurnItemId.make(options.id ?? "item"),
         threadId: thread.threadId,
-        runId: RunId.make("run"),
+        runId: options.runId ?? RunId.make("run"),
         nodeId: null,
         providerThreadId: null,
         providerTurnId: null,
@@ -162,6 +164,7 @@ function fixture(
     gemini?: boolean;
     environment?: string;
     clientThread?: ScopedThreadRef;
+    testPlayer?: boolean;
   } = {},
 ) {
   const thread = options.clientThread ?? ref(options.environment);
@@ -182,6 +185,26 @@ function fixture(
   let preempt: (() => void) | undefined;
   let nativeListener: ((event: ReadAloudNativeEvent) => void) | undefined;
   let nativeRequested = false;
+  let nativeRevision = 0;
+  let selected = -1;
+  let playing = false;
+  const playlist: string[] = [];
+  const played: string[] = [];
+  let files = 0;
+  const beginPlayback = () => {
+    const uri = playlist[selected];
+    if (!options.testPlayer || !nativeRequested || playing || !uri) return;
+    playing = true;
+    played.push(uri);
+    nativeListener?.({
+      kind: "state",
+      revision: nativeRevision,
+      uri,
+      ended: false,
+      failed: false,
+      playing: true,
+    });
+  };
   let access: ReadAloudAccess = {
     kind: "ready",
     permitted: true,
@@ -260,19 +283,29 @@ function fixture(
     native: () => {
       events.push("native");
       return {
-        add: () => {
+        add: (uri) => {
+          playlist.push(uri);
           events.push("add");
         },
-        select: () => {
+        select: (index) => {
+          selected = index;
+          playing = false;
           events.push("select");
         },
-        remove: async () => {},
-        requestPlay: (requested) => {
+        remove: async (index) => {
+          playlist.splice(index, 1);
+          if (selected === index) playing = false;
+          if (selected >= index) selected--;
+        },
+        requestPlay: (requested, revision) => {
+          nativeRevision = revision;
           nativeRequested = requested;
           events.push(requested ? "play" : "pause");
+          if (requested) beginPlayback();
         },
         continueRequested: () => {
           events.push(nativeRequested ? "play" : "pause");
+          beginPlayback();
         },
         listen: (listener) => {
           nativeListener = listener;
@@ -311,7 +344,9 @@ function fixture(
             if (allowed()) await append(mp3.slice(417));
           },
           openStream: async () => ({
-            uri: "t3-read-aloud://audio/session.mp3",
+            uri: options.testPlayer
+              ? `t3-read-aloud://audio/${files++}.mp3`
+              : "t3-read-aloud://audio/session.mp3",
             async append() {
               events.push("stream-append");
             },
@@ -328,7 +363,7 @@ function fixture(
     write: async () => {
       events.push(options.gemini ? "write-wav" : "write");
       return {
-        uri: "file://audio.mp3",
+        uri: options.testPlayer ? `file://${files++}.mp3` : "file://audio.mp3",
         remove: () => {
           events.push("delete");
         },
@@ -343,6 +378,24 @@ function fixture(
   });
   return {
     session,
+    played,
+    finishPlayback() {
+      const uri = playlist[selected];
+      if (!nativeRequested || !playing || !uri) throw new Error("No running player");
+      playing = false;
+      if (playlist[selected + 1]) {
+        selected++;
+        beginPlayback();
+      } else {
+        nativeListener?.({
+          kind: "state",
+          revision: nativeRevision,
+          uri,
+          ended: true,
+          failed: false,
+        });
+      }
+    },
     checks,
     watchers: () => listeners.size,
     thread,
@@ -985,6 +1038,139 @@ describe("read-aloud session causal path", () => {
       expect(h.events).not.toContain("add");
       if (stage === "configuration" || stage === "activation")
         expect(h.events).not.toContain("marker");
+    },
+  );
+
+  it("plays overlapping streamed replies and later runs in order from the native playlist", async () => {
+    const h = fixture({ testPlayer: true });
+    const first = "The first sentence is ready to read.";
+    const tail = "The first reply closes here.";
+    try {
+      await h.begin();
+      h.synth.resolve(mp3);
+      h.apply("live", 11, [{ type: "run.created", run: run(h.thread) }]);
+      h.apply("live", 12, [item(h.thread, { text: first + " ", streaming: true })]);
+      await flush();
+      expect(h.played).toEqual(["file://0.mp3"]);
+
+      const next = { ...run(h.thread), id: RunId.make("second"), ordinal: 2 };
+      h.apply("live", 13, [{ type: "run.created", run: next }]);
+      h.apply("live", 14, [
+        item(h.thread, { id: "second", runId: next.id, text: "The second reply." }),
+      ]);
+      await flush();
+      h.apply("live", 15, [item(h.thread, { text: first + " " + tail })]);
+      const last = { ...run(h.thread), id: RunId.make("third"), ordinal: 3 };
+      h.apply("live", 16, [{ type: "run.created", run: last }]);
+      h.apply("live", 17, [
+        item(h.thread, { id: "third", runId: last.id, text: "The third reply." }),
+      ]);
+      await flush();
+      expect(h.played).toEqual(["file://0.mp3"]);
+      h.session.pause();
+      await flush();
+      expect(h.played).toEqual(["file://0.mp3"]);
+      h.session.play();
+
+      const expected = [first, tail, "The second reply.", "The third reply."];
+      for (let index = 0; index < expected.length; index++) {
+        expect(h.session.getSnapshot().playback?.currentText).toBe(expected[index]);
+        h.finishPlayback();
+        await flush();
+      }
+      expect(h.played).toEqual(["file://0.mp3", "file://1.mp3", "file://2.mp3", "file://3.mp3"]);
+      expect(h.session.getSnapshot().controller.kind).toBe("active");
+    } finally {
+      h.close();
+      await flush();
+    }
+  });
+
+  it("keeps automatic reading armed while a selection plays and new turns arrive during reconnect", async () => {
+    const h = fixture({ testPlayer: true, streamingSynthesis: true });
+    const selection = {
+      markdown: "Do not read this. Read the selected sentence.",
+      from: 18,
+      skipCodeBlocks: false,
+    };
+    try {
+      expect(h.session.enqueueSelection(selection)).toBe(false);
+      await h.begin();
+      const ready = h.ready();
+      expect(h.session.enqueueSelection(selection)).toBe(true);
+      await flush();
+      expect(h.streamTexts).toEqual(["Read the selected sentence."]);
+      expect(h.played).toEqual(["t3-read-aloud://audio/0.mp3"]);
+
+      h.session.pause();
+      h.access({ kind: "reconnecting" });
+      const second = run(h.thread);
+      h.apply("live", 11, [{ type: "run.created", run: second }]);
+      h.apply("live", 12, [item(h.thread, { text: "The second reply. ", streaming: true })]);
+      h.apply("live", 13, [item(h.thread, { text: "The second reply. " })]);
+      const third = { ...second, id: RunId.make("third"), ordinal: 2 };
+      h.apply("live", 14, [{ type: "run.created", run: third }]);
+      h.apply("live", 15, [
+        item(h.thread, { id: "third", runId: third.id, text: "The third reply." }),
+      ]);
+      await flush();
+      expect(h.streamTexts).toEqual(["Read the selected sentence."]);
+      h.access(ready);
+      await flush();
+      expect(h.streamTexts).toEqual(["Read the selected sentence.", "The second reply."]);
+      expect(h.played).toHaveLength(1);
+      expect(h.session.getSnapshot().playback?.requested).toBe(false);
+
+      h.tail.resolve();
+      await flush();
+      h.session.play();
+      h.finishPlayback();
+      await flush();
+      expect(h.session.getSnapshot().playback?.currentText).toBe("The second reply.");
+      h.finishPlayback();
+      await flush();
+      expect(h.session.getSnapshot().playback?.currentText).toBe("The third reply.");
+      h.finishPlayback();
+      await flush();
+      expect(h.played).toEqual([
+        "t3-read-aloud://audio/0.mp3",
+        "t3-read-aloud://audio/1.mp3",
+        "t3-read-aloud://audio/2.mp3",
+      ]);
+      expect(h.events.filter((event) => event === "acquire")).toHaveLength(1);
+      expect(h.events.filter((event) => event === "marker")).toHaveLength(1);
+    } finally {
+      h.close();
+      await flush();
+    }
+  });
+
+  it.each(["stop", "permission", "route"] as const)(
+    "drops a queued selection on %s before reconnecting",
+    async (action) => {
+      const h = fixture({ testPlayer: true, streamingSynthesis: true });
+      try {
+        await h.begin();
+        const ready = h.ready();
+        h.access({ kind: "reconnecting" });
+        expect(
+          h.session.enqueueSelection({
+            markdown: "Do not play a canceled selection.",
+            from: null,
+            skipCodeBlocks: false,
+          }),
+        ).toBe(true);
+        if (action === "stop") h.session.stopCurrent();
+        if (action === "permission") h.access({ ...ready, permitted: false });
+        if (action === "route") h.session.dispose();
+        h.access(ready);
+        await flush();
+        expect(h.streamTexts).toEqual([]);
+        expect(h.played).toEqual([]);
+      } finally {
+        h.close();
+        await flush();
+      }
     },
   );
 

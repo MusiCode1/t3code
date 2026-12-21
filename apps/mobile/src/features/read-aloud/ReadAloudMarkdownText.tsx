@@ -11,12 +11,13 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import type { SelectableMarkdownTextProps } from "../../native/SelectableMarkdownText.types";
 import { alertReadAloudError, useReadAloudHighlight } from "./ReadAloudButton";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 // fork(voice-controls) import-use-thread-read-aloud-settings
 import { useThreadReadAloudSettings } from "./useThreadReadAloudSettings";
 import { followReadAloud } from "./readAloudFollow";
 import { readAloudSelectionSource, readAloudTapSource } from "./readAloudTap";
 import { readAloudController } from "./playback";
+import { enqueueReadAloudSelection } from "./useReadAloudThreadSession";
 
 /** The web's `--read-aloud-block` and `--read-aloud-word`: its info blue at these strengths. */
 const READ_ALOUD_TINT = {
@@ -52,6 +53,7 @@ export function ReadAloudMarkdownText(
     readonly readAloud: {
       readonly id: string;
       readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId | undefined;
       readonly markdown: string;
       readonly readable: boolean;
     };
@@ -117,6 +119,14 @@ export function ReadAloudMarkdownText(
                 const from = readAloudSelectionSource(readAloud.markdown, shown, selection, {
                   math,
                 });
+                if (
+                  readAloud.threadId !== undefined &&
+                  enqueueReadAloudSelection(
+                    { environmentId: readAloud.environmentId, threadId: readAloud.threadId },
+                    { markdown: readAloud.markdown, from, skipCodeBlocks: settings.skipCodeBlocks },
+                  )
+                )
+                  return;
                 withVoice((voice) => {
                   void readAloudController
                     .start(

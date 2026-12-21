@@ -1570,6 +1570,8 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
             ? {
                 id: props.readAloudId,
                 environmentId: props.environmentId,
+                // fork(read-aloud) scope selection to the automatic reading session
+                threadId: props.citationSource?.threadId,
                 markdown: props.markdown,
                 readable: props.readAloudReadable ?? false,
               }
@@ -1619,6 +1621,8 @@ function AssistantMarkdownBlocks(props: {
     | {
         readonly id: string;
         readonly environmentId: EnvironmentId;
+        // fork(read-aloud) scope selection to the automatic reading session
+        readonly threadId: ThreadId | undefined;
         readonly markdown: string;
         readonly readable: boolean;
       }

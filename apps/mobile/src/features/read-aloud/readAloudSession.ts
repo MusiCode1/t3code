@@ -17,6 +17,7 @@ import {
   type ReadAloudStreamFile,
   type ReadAloudStreamConsumer,
 } from "./readAloudPlayback";
+import type { ReadAloudSelection } from "./readAloudText";
 import type { ReadAloudCapture, ReadAloudDiagnostic } from "./readAloudDiagnostic";
 import type { SchedulePlaybackTask } from "@t3tools/voice-kit/tts-request-queue";
 
@@ -89,6 +90,7 @@ export function createReadAloudSession(
     let native: ReadAloudNative | undefined;
     let suspended = false;
     let streamSynthesis = false;
+    let initialSelection: ReadAloudSelection | undefined;
     const owns = () =>
       !disposed &&
       current === active &&
@@ -369,6 +371,8 @@ export function createReadAloudSession(
               },
             });
             controller.enable(ports.ref);
+            if (owns() && initialSelection) controller.enqueueSelection(initialSelection);
+            initialSelection = undefined;
           } catch (error) {
             failed(error);
           }
@@ -376,7 +380,12 @@ export function createReadAloudSession(
           if (controller === undefined) capture?.end("startup-failed");
         }
       },
+      enqueueSelection(input: ReadAloudSelection) {
+        if (controller) controller.enqueueSelection(input);
+        else initialSelection = input;
+      },
       stopCurrent() {
+        initialSelection = undefined;
         playback?.clear();
         controller?.stopCurrent();
       },
@@ -440,6 +449,11 @@ export function createReadAloudSession(
     },
     disable() {
       if (current) stop();
+    },
+    enqueueSelection(input: ReadAloudSelection) {
+      if (!current) return false;
+      current.enqueueSelection(input);
+      return true;
     },
     stopCurrent() {
       current?.stopCurrent();

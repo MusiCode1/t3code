@@ -14,7 +14,11 @@ import type {
 import type { SpeakableLabels } from "@t3tools/voice-kit/speakable";
 
 import type { ReadAloudCapture } from "./readAloudDiagnostic";
-import { createReadAloudTextProcessor, type ReadAloudSegment } from "./readAloudText";
+import {
+  createReadAloudTextProcessor,
+  type ReadAloudSegment,
+  type ReadAloudSelection,
+} from "./readAloudText";
 
 type UnavailableReason =
   | "connection"
@@ -145,6 +149,8 @@ export function createReadAloudController(ports: ReadAloudPorts) {
     const runs = new Map<string, RunEvidence>();
     const items = new Map<string, ItemEvidence>();
     const seenItems = new Set<string>();
+    let selection: ReadAloudSelection | undefined;
+    let selectionSerial = 0;
     const processor = createReadAloudTextProcessor(ports);
     let owner: object | undefined;
     let cursor = -1;
@@ -205,12 +211,15 @@ export function createReadAloudController(ports: ReadAloudPorts) {
       setState({ kind: "active", generation: id, ref });
       for (const candidate of items.values()) {
         if (!owns()) return;
+        const { row, text } = candidate.latest;
+        const item = row.item;
         const evidence = candidate.runId === null ? undefined : runs.get(candidate.runId);
         const rejectionReason = candidate.cancelled
           ? "cancelled"
           : candidate.sequence <= boundary
             ? "before-boundary"
-            : candidate.processed === candidate.latest
+            : candidate.processed === candidate.latest &&
+                (item.type !== "assistant_message" || !item.streaming)
               ? "processed"
               : evidence === undefined
                 ? "run"
@@ -234,8 +243,6 @@ export function createReadAloudController(ports: ReadAloudPorts) {
           rejectionReason,
         });
         if (rejectionReason !== "none" || evidence === undefined) continue;
-        const { row, text } = candidate.latest;
-        const item = row.item;
         ports.capture?.record("item", {
           item: candidate.id,
           phase: item.type === "assistant_message" ? item.phase : undefined,
@@ -265,6 +272,9 @@ export function createReadAloudController(ports: ReadAloudPorts) {
           ports.capture?.record("candidate", { item: candidate.id, rejectionReason: "phase" });
           continue;
         }
+        // Media3 can start the next attached source without a JS acknowledgement.
+        // Keep later replies behind an open reply until all of its segments are reserved.
+        if (candidate.processed === candidate.latest) return;
         try {
           ports.capture?.record("processor", {
             item: candidate.id,
@@ -293,6 +303,20 @@ export function createReadAloudController(ports: ReadAloudPorts) {
           stop({ kind: "error", reason: "text" });
           return;
         }
+        if (item.streaming && !candidate.cancelled) return;
+      }
+      if (!owns() || !selection) return;
+      const input = selection;
+      selection = undefined;
+      const selectedSerial = ++selectionSerial;
+      const itemId = JSON.stringify([id, "selection", selectedSerial]);
+      try {
+        for (const segment of processor.selection(itemId, input)) {
+          if (!owns() || selectionSerial !== selectedSerial) return;
+          ports.output({ kind: "segment", generation: id, segment });
+        }
+      } catch {
+        if (owns()) stop({ kind: "error", reason: "text" });
       }
     };
     const request = () => {
@@ -504,7 +528,13 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         reconcile();
         request();
       },
+      enqueueSelection(input: ReadAloudSelection) {
+        selection = input;
+        reconcile();
+      },
       stopCurrent() {
+        selection = undefined;
+        selectionSerial++;
         stoppedThrough = cursor;
         for (const item of items.values()) cancelItem(item);
       },
@@ -517,6 +547,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         runs.clear();
         items.clear();
         seenItems.clear();
+        selection = undefined;
         ports.output({ kind: "cancel-generation", generation: id });
       },
       id,
@@ -548,6 +579,9 @@ export function createReadAloudController(ports: ReadAloudPorts) {
       } catch {
         if (current === generation) stop({ kind: "error", reason: "subscription" });
       }
+    },
+    enqueueSelection(input: ReadAloudSelection) {
+      current?.enqueueSelection(input);
     },
     stopCurrent() {
       current?.stopCurrent();
