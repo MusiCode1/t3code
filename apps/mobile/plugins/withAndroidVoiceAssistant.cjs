@@ -2,6 +2,11 @@ const { AndroidConfig, withAndroidManifest } = require("expo/config-plugins");
 
 module.exports = function withAndroidVoiceAssistant(config) {
   return withAndroidManifest(config, (result) => {
+    const mainActivity = AndroidConfig.Manifest.getMainActivityOrThrow(result.modResults);
+    // Let React Native update text metrics without unmounting the active voice controller.
+    const changes = mainActivity.$["android:configChanges"]?.split("|") ?? [];
+    mainActivity.$["android:configChanges"] = [...new Set([...changes, "fontScale"])].join("|");
+
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(result.modResults);
     const name = "expo.modules.t3voiceoverlay.VoiceAssistantActivity";
     application.activity ??= [];

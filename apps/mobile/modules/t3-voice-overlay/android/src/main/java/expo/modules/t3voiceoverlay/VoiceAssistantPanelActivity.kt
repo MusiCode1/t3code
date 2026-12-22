@@ -17,17 +17,22 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.facebook.react.bridge.ReactContext
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
 internal object VoiceAssistantPanel {
-  data class Request(val source: WeakReference<Activity>, var model: Map<String, Any?>)
+  data class Request(
+    val source: WeakReference<Activity>,
+    var model: Map<String, Any?>,
+    val refresh: VoiceAssistantPanelRefresh,
+  )
   var onDismiss: (() -> Unit)? = null
   private var pending: Request? = null
   private var panel: WeakReference<VoiceAssistantPanelActivity>? = null
 
-  fun show(source: Activity, model: Map<String, Any?>): Boolean {
+  fun show(source: Activity, model: Map<String, Any?>, reactContext: ReactContext): Boolean {
     if (source.isFinishing || source.isDestroyed ||
       source.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false
     ) return false
@@ -35,7 +40,7 @@ internal object VoiceAssistantPanel {
     val intent = Intent(source, VoiceAssistantPanelActivity::class.java)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
     return try {
-      pending = Request(WeakReference(source), model)
+      pending = Request(WeakReference(source), model, VoiceAssistantPanelRefresh(reactContext))
       source.startActivity(intent)
       true
     } catch (_: RuntimeException) {
@@ -56,6 +61,10 @@ internal object VoiceAssistantPanel {
     panel?.get()?.update(model)
   }
 
+  fun awaitDismissal(panelId: String, resolve: () -> Unit) {
+    panel?.get()?.awaitDismissal(panelId, resolve) ?: resolve()
+  }
+
   fun detach(activity: VoiceAssistantPanelActivity) {
     if (panel?.get() === activity) {
       panel = null
@@ -70,7 +79,7 @@ internal object VoiceAssistantPanel {
 class VoiceAssistantPanelActivity : Activity() {
   private lateinit var request: VoiceAssistantPanel.Request
   private var placed = false
-  private var selected: Map<*, *>? = null
+  private var chosenPin: String? = null
   private var choosing = false
   private var choiceSent = false
   private val palette get() = voiceOverlayPalette(request.model["appearance"] == "dark")
@@ -79,12 +88,15 @@ class VoiceAssistantPanelActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val next = VoiceAssistantPanel.attach(this)
-    if (next == null || locked()) {
+    if (next == null) {
       finish()
       return
     }
     request = next
-    selected = targets.firstOrNull { it["initial"] == true }
+    if (locked() || !request.refresh.start()) {
+      finish()
+      return
+    }
     window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
     window.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
     render()
@@ -109,7 +121,12 @@ class VoiceAssistantPanelActivity : Activity() {
 
   override fun onDestroy() {
     VoiceAssistantPanel.detach(this)
+    if (::request.isInitialized) request.refresh.close()
     super.onDestroy()
+  }
+
+  internal fun awaitDismissal(panelId: String, resolve: () -> Unit) {
+    if (isFinishing || isDestroyed) resolve() else request.refresh.awaitDismissal(panelId, resolve)
   }
 
   private fun locked() = getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false
@@ -118,10 +135,7 @@ class VoiceAssistantPanelActivity : Activity() {
 
   fun update(model: Map<String, Any?>) {
     if (choiceSent || isFinishing || request.model == model) return
-    val current = selected
     request.model = model
-    selected = targets.firstOrNull { current != null && pinFor(it) == pinFor(current) }
-      ?: targets.firstOrNull { !choosing && it["initial"] == true }
     render()
   }
 
@@ -204,7 +218,9 @@ class VoiceAssistantPanelActivity : Activity() {
         addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
       }
       addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-      val current = selected
+      val current = targets.firstOrNull { target ->
+        chosenPin?.let { pinFor(target) == it } ?: (target["initial"] == true)
+      }
       if (current != null && !choosing) {
         conversation(current) { choose(current, "open") }
         if (current["blocked"] == true) {
@@ -229,6 +245,7 @@ class VoiceAssistantPanelActivity : Activity() {
         val pin = pinFor(current)
         val pinned = preferences.getString("pin", null) == pin
         addView(action(label(if (pinned) "unpin" else "pin"), colors.muted, transparent) {
+          chosenPin = pin
           preferences.edit().putString("pin", if (pinned) null else pin).apply()
           render()
         }, LinearLayout.LayoutParams(-1, -2))
@@ -243,7 +260,7 @@ class VoiceAssistantPanelActivity : Activity() {
       } else {
         targets.forEach { target ->
           conversation(target) {
-            selected = target
+            chosenPin = pinFor(target)
             choosing = false
             render()
           }

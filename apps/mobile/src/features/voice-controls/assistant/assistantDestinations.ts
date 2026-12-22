@@ -15,21 +15,23 @@ export const assistantDestinationsAtom = Atom.make((get) => {
   const presentations = get(environmentPresentations.presentationsAtom);
   const providers = get(environmentPresentations.providersByEnvironmentAtom);
   const statuses = new Map(
-    [...presentations].map(([id, presentation]) => {
-      const session = get(environmentSession.sessionStateAtom(id));
-      const shell = get(environmentShell.stateValueAtom(id));
-      return [
-        id,
-        assistantEnvironmentStatus({
-          phase: presentation.connection.phase,
-          authorized: sessionHasScope(session, AuthOrchestrationOperateScope),
-          denied: sessionDeniesScope(session, AuthOrchestrationOperateScope),
-          synchronized: shell.status === "live",
-          configured: presentation.serverConfig !== null,
-          failed: Option.isSome(shell.error) || session._tag === "Failure",
-        }),
-      ] as const;
-    }),
+    [...presentations]
+      .filter(([, presentation]) => presentation.entry.enabled !== false)
+      .map(([id, presentation]) => {
+        const session = get(environmentSession.sessionStateAtom(id));
+        const shell = get(environmentShell.stateValueAtom(id));
+        return [
+          id,
+          assistantEnvironmentStatus({
+            phase: presentation.connection.phase,
+            authorized: sessionHasScope(session, AuthOrchestrationOperateScope),
+            denied: sessionDeniesScope(session, AuthOrchestrationOperateScope),
+            synchronized: shell.status === "live",
+            configured: presentation.serverConfig !== null,
+            failed: Option.isSome(shell.error) || session._tag === "Failure",
+          }),
+        ] as const;
+      }),
   );
   const targets = get(environmentThreadShells.threadShellsAtom).flatMap((thread) => {
     const environment = presentations.get(thread.environmentId);

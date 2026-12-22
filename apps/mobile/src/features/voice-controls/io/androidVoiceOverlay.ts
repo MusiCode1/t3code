@@ -83,6 +83,7 @@ interface AndroidVoiceOverlay {
   chooseAssistant?(): Promise<boolean>;
   takeAssistantLaunch?(): Promise<boolean>;
   showAssistantPanel?(model: AssistantPanelModel): Promise<boolean>;
+  awaitAssistantPanelDismissal?(panelId: string): Promise<void>;
   updateAssistantPanel?(model: AssistantPanelModel): Promise<void>;
   takeAssistantSelection?(): Promise<AssistantPanelChoice | null>;
   returnToPreviousApp?(): Promise<boolean>;

@@ -37,6 +37,7 @@ import {
 } from "./assistantTarget";
 
 import { assistantDestinationsAtom } from "./assistantDestinations";
+import "../io/assistantPanelRefresh";
 
 export function AndroidAssistantHost() {
   const [open, setOpen] = useState(false);
@@ -151,7 +152,7 @@ function AssistantLauncher(props: {
   }, [close]);
 
   const target = selectAssistantTarget(targets, selected ?? pin);
-  const status = assistantLauncherStatus(isReady, statuses, selected ?? pin, targets.length > 0);
+  const status = assistantLauncherStatus(isReady, statuses, targets.length > 0);
   const empty =
     status === "loading"
       ? gt`Loading conversation…`

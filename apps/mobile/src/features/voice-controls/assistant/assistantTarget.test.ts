@@ -22,6 +22,17 @@ describe("Android assistant target", () => {
     expect(selectAssistantTarget([first], second)).toBeUndefined();
     expect(selectAssistantTarget([first], null)).toBeUndefined();
   });
+
+  it("keeps ready rows visible while a separate pinned conversation reconnects", () => {
+    const statuses = new Map([
+      [first.environmentId, "ready"],
+      [second.environmentId, "loading"],
+    ] as const);
+    expect(assistantLauncherStatus(true, statuses, true)).toBe("targets");
+    expect(selectAssistantTarget([first], second)).toBeUndefined();
+    expect(selectAssistantTarget([first, second], second)).toBe(second);
+    expect(selectAssistantTarget([first, second], first)).toBe(first);
+  });
 });
 
 it("waits for the connecting pin alongside offline environments and resolves permission changes", () => {
@@ -44,25 +55,18 @@ it("waits for the connecting pin alongside offline environments and resolves per
       [north, readiness({ phase: "reconnecting" })],
       [preferred.environmentId, pin],
     ]);
-  expect(assistantLauncherStatus(false, new Map(), preferred, false)).toBe("loading");
+  expect(assistantLauncherStatus(false, new Map(), false)).toBe("loading");
   for (const waiting of [
     { phase: "connecting" },
     { authorized: false },
     { synchronized: false },
     { configured: false },
   ]) {
-    expect(assistantLauncherStatus(true, statuses(readiness(waiting)), preferred, false)).toBe(
-      "loading",
-    );
+    expect(assistantLauncherStatus(true, statuses(readiness(waiting)), false)).toBe("loading");
   }
-  expect(assistantLauncherStatus(true, statuses(readiness({})), preferred, true)).toBe("targets");
-  expect(assistantLauncherStatus(true, statuses(readiness({})), preferred, false)).toBe("empty");
+  expect(assistantLauncherStatus(true, statuses(readiness({})), true)).toBe("targets");
+  expect(assistantLauncherStatus(true, statuses(readiness({})), false)).toBe("empty");
   expect(
-    assistantLauncherStatus(
-      true,
-      statuses(readiness({ authorized: false, denied: true })),
-      preferred,
-      false,
-    ),
+    assistantLauncherStatus(true, statuses(readiness({ authorized: false, denied: true })), false),
   ).toBe("denied");
 });

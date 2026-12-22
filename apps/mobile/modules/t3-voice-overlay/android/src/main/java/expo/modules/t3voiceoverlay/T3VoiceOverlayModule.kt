@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import com.facebook.react.bridge.ReactContext
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -59,7 +60,12 @@ class T3VoiceOverlayModule : Module() {
         VoiceAssistantLaunch.take()
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("showAssistantPanel") { model: Map<String, Any?> ->
-      appContext.currentActivity?.let { VoiceAssistantPanel.show(it, model) } ?: false
+      val activity = appContext.currentActivity
+      val reactContext = appContext.reactContext as? ReactContext
+      activity != null && reactContext != null && VoiceAssistantPanel.show(activity, model, reactContext)
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("awaitAssistantPanelDismissal") { panelId: String, promise: Promise ->
+      VoiceAssistantPanel.awaitDismissal(panelId) { promise.resolve(null) }
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("updateAssistantPanel") { model: Map<String, Any?> ->
       VoiceAssistantPanel.update(model)

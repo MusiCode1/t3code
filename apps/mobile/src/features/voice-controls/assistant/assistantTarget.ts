@@ -38,12 +38,9 @@ export function assistantEnvironmentStatus(input: {
 export function assistantLauncherStatus(
   catalogReady: boolean,
   environments: ReadonlyMap<ScopedThreadRef["environmentId"], AssistantEnvironmentStatus>,
-  preferred: ScopedThreadRef | null,
   hasTargets: boolean,
 ) {
-  if (!catalogReady || (preferred && environments.get(preferred.environmentId) === "loading")) {
-    return "loading";
-  }
+  if (!catalogReady) return "loading";
   if (hasTargets) return "targets";
   const statuses = [...environments.values()];
   if (statuses.includes("loading")) return "loading";
