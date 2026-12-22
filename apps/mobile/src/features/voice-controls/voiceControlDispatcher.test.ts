@@ -8,7 +8,12 @@ import {
 } from "./core/messagePlayback";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { voiceButtons, type VoiceControlState, type VoiceEffect } from "./core/voiceControls";
+import {
+  overlayNeedsMicrophone,
+  voiceButtons,
+  type VoiceControlState,
+  type VoiceEffect,
+} from "./core/voiceControls";
 import { createVoiceOverlayLease } from "./io/voiceOverlayLease";
 import { createVoiceRecording } from "./io/voiceRecording";
 import { dispatchVoiceEvent } from "./voiceControlDispatcher";
@@ -305,7 +310,6 @@ describe("floating voice lease", () => {
     const stop = vi.fn(async () => {});
     const lease = createVoiceOverlayLease({
       prepare: async () => "ready",
-      canDraw: async () => true,
       start: () => {
         received.resolve();
         return nativeStarted.promise;
@@ -328,7 +332,6 @@ describe("floating voice lease", () => {
     const stop = vi.fn(async () => {});
     const lease = createVoiceOverlayLease({
       prepare: async () => "ready",
-      canDraw: async () => true,
       start: async () => {
         allowed = false;
         return true;
@@ -342,19 +345,57 @@ describe("floating voice lease", () => {
     expect(lease.active()).toBe(false);
   });
 
-  it("leaves the conversation usable when overlay permission is declined", async () => {
+  it("keeps reading through the permissions flow and retries without a microphone", async () => {
+    const permission = Promise.withResolvers<"notifications-permission">();
+    const prepare = vi
+      .fn()
+      .mockImplementationOnce(() => permission.promise)
+      .mockResolvedValueOnce("ready");
     const start = vi.fn(async () => true);
-    const lease = createVoiceOverlayLease({
-      prepare: async () => "settings",
-      canDraw: async () => false,
-      start,
-      stop: async () => {},
-    });
-    await lease.open({ snapshot, valid: () => true, ready: () => {}, changed: () => {} });
-    expect(lease.opening()).toBe(true);
-    expect(await lease.settingsResult()).toBe(false);
-    expect(lease.opening()).toBe(false);
+    const changed = vi.fn();
+    const lease = createVoiceOverlayLease({ prepare, start, stop: async () => {} });
+    const read = { ...ready, mode: "read" as const, readEnabled: true };
+    const options = {
+      snapshot: { ...snapshot, microphoneService: overlayNeedsMicrophone(read.mode, false) },
+      valid: () => true,
+      ready: vi.fn(),
+      changed,
+    };
+    const opening = lease.open(options);
+    const { events, adapters } = fakeVoiceSurface();
+    dispatchVoiceEvent(
+      { ...read, overlayOpening: lease.opening() },
+      { type: "background" },
+      adapters,
+    );
+    expect(events).toEqual([]);
+    permission.resolve("notifications-permission");
+    await opening;
+    expect(changed.mock.calls).toEqual([["opening"], ["notifications-permission"]]);
     expect(start).not.toHaveBeenCalled();
-    expect(lease.active()).toBe(false);
+    expect(lease.opening()).toBe(false);
+
+    await lease.open(options);
+    expect(prepare.mock.calls.map(([needsMicrophone]) => needsMicrophone)).toEqual([false, false]);
+    expect(start).toHaveBeenCalledExactlyOnceWith(options.snapshot);
+    expect(options.ready).toHaveBeenCalledOnce();
+    expect(overlayNeedsMicrophone("live", false)).toBe(true);
+    expect(overlayNeedsMicrophone("read", true)).toBe(true);
+  });
+
+  it("cancels the settings return and cannot start audio on a superseded route", async () => {
+    const permission = Promise.withResolvers<"ready">();
+    const prepare = vi.fn((_needsMicrophone: boolean, _signal: AbortSignal) => permission.promise);
+    const start = vi.fn(async () => true);
+    const ready = vi.fn();
+    const lease = createVoiceOverlayLease({ prepare, start, stop: async () => {} });
+    const opening = lease.open({ snapshot, valid: () => true, ready, changed: () => {} });
+    lease.stop();
+    expect(prepare.mock.calls[0]?.[1].aborted).toBe(true);
+    permission.resolve("ready");
+    await opening;
+    expect(start).not.toHaveBeenCalled();
+    expect(ready).not.toHaveBeenCalled();
+    expect(lease.opening()).toBe(false);
   });
 });

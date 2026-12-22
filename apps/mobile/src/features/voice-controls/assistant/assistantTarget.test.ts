@@ -1,7 +1,12 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { sameAssistantTarget, selectAssistantTarget } from "./assistantTarget";
+import {
+  assistantEnvironmentStatus,
+  assistantLauncherStatus,
+  sameAssistantTarget,
+  selectAssistantTarget,
+} from "./assistantTarget";
 
 const threadId = ThreadId.make("same-thread-id");
 const first = { environmentId: EnvironmentId.make("first"), threadId, title: "Conversation" };
@@ -17,4 +22,47 @@ describe("Android assistant target", () => {
     expect(selectAssistantTarget([first], second)).toBeUndefined();
     expect(selectAssistantTarget([first], null)).toBeUndefined();
   });
+});
+
+it("waits for the connecting pin alongside offline environments and resolves permission changes", () => {
+  const preferred = { environmentId: EnvironmentId.make("pin"), threadId: ThreadId.make("thread") };
+  const south = EnvironmentId.make("south");
+  const north = EnvironmentId.make("north");
+  const sample = {
+    phase: "connected",
+    authorized: true,
+    denied: false,
+    configured: true,
+    synchronized: true,
+    failed: false,
+  };
+  const readiness = (input: Partial<typeof sample>) =>
+    assistantEnvironmentStatus({ ...sample, ...input });
+  const statuses = (pin: ReturnType<typeof readiness>) =>
+    new Map([
+      [south, readiness({ phase: "offline" })],
+      [north, readiness({ phase: "reconnecting" })],
+      [preferred.environmentId, pin],
+    ]);
+  expect(assistantLauncherStatus(false, new Map(), preferred, false)).toBe("loading");
+  for (const waiting of [
+    { phase: "connecting" },
+    { authorized: false },
+    { synchronized: false },
+    { configured: false },
+  ]) {
+    expect(assistantLauncherStatus(true, statuses(readiness(waiting)), preferred, false)).toBe(
+      "loading",
+    );
+  }
+  expect(assistantLauncherStatus(true, statuses(readiness({})), preferred, true)).toBe("targets");
+  expect(assistantLauncherStatus(true, statuses(readiness({})), preferred, false)).toBe("empty");
+  expect(
+    assistantLauncherStatus(
+      true,
+      statuses(readiness({ authorized: false, denied: true })),
+      preferred,
+      false,
+    ),
+  ).toBe("denied");
 });

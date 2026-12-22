@@ -25,15 +25,8 @@ internal object VoiceAssistantSettings {
   }
 
   fun choose(activity: Activity): Boolean = try {
-    val roles = roleManager(activity)
-    if (
-      Build.VERSION.SDK_INT >= 29 && roles != null &&
-      roles.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && !roles.isRoleHeld(RoleManager.ROLE_ASSISTANT)
-    ) {
-      activity.startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), 19240)
-    } else {
-      activity.startActivity(picker())
-    }
+    // The assistant role can be available while the role request UI refuses requests.
+    activity.startActivity(picker())
     true
   } catch (_: RuntimeException) {
     false

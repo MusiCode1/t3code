@@ -30,6 +30,7 @@ internal class VoiceOverlayWindow(
     PixelFormat.TRANSLUCENT
   ).apply {
     gravity = Gravity.TOP or Gravity.LEFT
+    softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     if (Build.VERSION.SDK_INT >= 30) {
       setFitInsetsTypes(0)
       layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -124,7 +125,10 @@ internal class VoiceOverlayWindow(
   }
 
   fun refreshGeometry() {
-    if (attached && !dragging && visibleBounds() != bounds) layout()
+    if (attached && visibleBounds() != bounds) {
+      cancelGesture()
+      layout()
+    }
   }
 
   private fun scheduleGeometry() {
@@ -305,19 +309,20 @@ internal class VoiceOverlayWindow(
       val stable = metrics.windowInsets.getInsetsIgnoringVisibility(
         WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
       )
-      val ime = root.rootWindowInsets?.getInsets(WindowInsets.Type.ime())
-        ?: metrics.windowInsets.getInsets(WindowInsets.Type.ime())
+      // View insets can be zero when the narrow overlay does not intersect the IME.
+      val displayIme = metrics.windowInsets.getInsets(WindowInsets.Type.ime())
+      val viewIme = root.rootWindowInsets?.getInsets(WindowInsets.Type.ime())
       Rect(
-        stable.left, stable.top,
-        metrics.bounds.width() - stable.right,
-        metrics.bounds.height() - maxOf(stable.bottom, ime.bottom)
+        maxOf(stable.left, displayIme.left), maxOf(stable.top, displayIme.top),
+        metrics.bounds.width() - maxOf(stable.right, displayIme.right),
+        metrics.bounds.height() - maxOf(stable.bottom, displayIme.bottom, viewIme?.bottom ?: 0)
       )
     } else {
       val display = android.graphics.Point()
       manager.defaultDisplay.getRealSize(display)
       Rect(0, dp(24), display.x, display.y - dp(24))
     }
-    if (attached) {
+    if (attached && Build.VERSION.SDK_INT < 30) {
       val frame = Rect()
       root.getWindowVisibleDisplayFrame(frame)
       if (!frame.isEmpty) area.intersect(frame)

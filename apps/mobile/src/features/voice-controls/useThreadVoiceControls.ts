@@ -30,6 +30,7 @@ import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import {
   canOpenVoiceOverlay,
   canSelectMode,
+  overlayNeedsMicrophone,
   voiceButtons,
   type VoiceControlIntent,
   type VoiceControlState,
@@ -46,7 +47,7 @@ import {
 import { cancelVoiceInput, captureVoiceInput } from "./io/captureVoiceInput";
 import { createVoiceRecording } from "./io/voiceRecording";
 import { clearOverlayPlaybackTarget, setOverlayPlaybackTarget } from "./io/voiceOverlayPlayback";
-import { createVoiceOverlayLease } from "./io/voiceOverlayLease";
+import { createVoiceOverlayLease, type OverlayFailure } from "./io/voiceOverlayLease";
 import { dispatchVoiceEvent } from "./voiceControlDispatcher";
 import { readVoiceTargetAccess, sendVoiceTranscript } from "./io/sendVoiceTranscript";
 
@@ -85,7 +86,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const [mode, setMode] = useState<VoiceMode>("write");
   const [floating, setFloating] = useState(false);
   const [overlayPending, setOverlayPending] = useState(false);
-  const [overlayError, setOverlayError] = useState(false);
+  const [overlayError, setOverlayError] = useState<OverlayFailure | null>(null);
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
   const [liveStartedAtMs, setLiveStartedAtMs] = useState<number>();
@@ -94,7 +95,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       prepare: prepareAndroidVoiceOverlay,
       start: (snapshot) => androidVoiceOverlay?.start(snapshot) ?? Promise.resolve(false),
       stop: () => androidVoiceOverlay?.stop() ?? Promise.resolve(),
-      canDraw: () => androidVoiceOverlay?.canDrawOverlays() ?? Promise.resolve(false),
     }),
   );
   const disposed = useRef(false);
@@ -216,6 +216,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       setAssistantGoal(null);
       setFloating(false);
       setOverlayPending(false);
+      setOverlayError(null);
     }
   };
   const routePlayback = (action: "previous" | "next" | "pause" | "play" | "stopCurrent") => {
@@ -462,10 +463,10 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       return;
     const requested = goal ?? assistantGoal;
     const sessionId = uuidv4();
-    const microphoneService =
-      requested === undefined || requested === null || mode === "live" || recordingBusy;
+    const microphoneService = overlayNeedsMicrophone(mode, recordingBusy);
     overlaySession.current = sessionId;
     microphoneOverlay.current = microphoneService;
+    if (mode === "read") setOverlayPlaybackTarget(threadRef);
     return overlay.open({
       snapshot: { ...snapshot, sessionId, microphoneService },
       valid: () => {
@@ -478,12 +479,12 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           route.threadRef.threadId === threadRef.threadId &&
           route.canOperate &&
           route.connected &&
-          (requested !== "live" || !route.blocked)
+          (mode !== "live" || (route.canLive && (requested !== "live" || !route.blocked))) &&
+          (mode !== "read" || route.canRead || messageReading)
         );
       },
       async ready() {
         if (mode === "read") {
-          setOverlayPlaybackTarget(threadRef);
           if (messageReading) {
             try {
               await setAudioModeAsync({ shouldPlayInBackground: true });
@@ -514,22 +515,20 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       changed(status) {
         setOverlayPending(status === "opening");
         setFloating(status === "active");
-        setOverlayError(status === "unavailable");
-        if (status === "unavailable") setAssistantGoal(null);
+        if (status === "opening" || status === "active") {
+          setOverlayError(null);
+        } else {
+          clearOverlayPlaybackTarget(threadRef);
+          overlaySession.current = undefined;
+          microphoneOverlay.current = false;
+          setOverlayError(status);
+          setAssistantGoal(null);
+        }
       },
     });
   };
   const onForeground = useEffectEvent(() => {
     if (overlay.active()) void androidVoiceOverlay?.setOverlayVisible?.(false);
-
-    void overlay.settingsResult().then((allowed) => {
-      if (allowed === null || disposed.current || !navigation.isFocused()) return;
-      if (allowed) void beginOverlay();
-      else {
-        setAssistantGoal(null);
-        setOverlayError(true);
-      }
-    });
   });
 
   const launchAssistant = useEffectEvent((request: AssistantRequest) => {

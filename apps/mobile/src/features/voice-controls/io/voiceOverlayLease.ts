@@ -1,70 +1,75 @@
 import type { OverlaySnapshot } from "./androidVoiceOverlay";
 
+export type OverlayFailure =
+  | "overlay-permission"
+  | "microphone-permission"
+  | "notifications-permission"
+  | "unavailable";
+
 interface OverlayPorts {
-  readonly prepare: (needsMicrophone: boolean) => Promise<"ready" | "settings" | "unavailable">;
+  readonly prepare: (
+    needsMicrophone: boolean,
+    signal: AbortSignal,
+  ) => Promise<"ready" | OverlayFailure>;
   readonly start: (snapshot: OverlaySnapshot) => Promise<boolean>;
   readonly stop: () => Promise<void>;
-  readonly canDraw: () => Promise<boolean>;
 }
 
 export function createVoiceOverlayLease(ports: OverlayPorts) {
-  let epoch = 0;
   let active = false;
-  let opening = false;
-  let awaitingSettings = false;
+  let attempt: AbortController | null = null;
+  let startingNative = false;
 
   return {
     active: () => active,
-    opening: () => opening || awaitingSettings,
+    opening: () => attempt !== null,
     async open(options: {
       readonly snapshot: OverlaySnapshot;
       readonly valid: () => boolean;
       readonly ready: () => void;
-      readonly changed: (status: "opening" | "settings" | "active" | "unavailable") => void;
+      readonly changed: (status: "opening" | "active" | OverlayFailure) => void;
     }) {
-      if (opening || active) return;
-      const attempt = ++epoch;
-      opening = true;
+      if (attempt || active) return;
+      const request = new AbortController();
+      attempt = request;
+      const finish = (status: "active" | OverlayFailure) => {
+        if (attempt !== request) return;
+        attempt = null;
+        startingNative = false;
+        active = status === "active";
+        options.changed(status);
+        if (active) options.ready();
+      };
       options.changed("opening");
       try {
-        const prepared = await ports.prepare(options.snapshot.microphoneService !== false);
-        if (attempt !== epoch) return;
-        if (prepared === "settings") {
-          awaitingSettings = true;
-          options.changed("settings");
-          return;
-        }
+        const prepared = await ports.prepare(
+          options.snapshot.microphoneService !== false,
+          request.signal,
+        );
+        if (attempt !== request) return;
         if (prepared !== "ready" || !options.valid()) {
-          options.changed("unavailable");
+          finish(prepared === "ready" ? "unavailable" : prepared);
           return;
         }
+        startingNative = true;
         const started = await ports.start(options.snapshot);
-        if (attempt !== epoch) return;
+        if (attempt !== request) return;
         if (started && !options.valid()) {
           await ports.stop();
-          if (attempt === epoch) options.changed("unavailable");
+          finish("unavailable");
           return;
         }
-        active = started;
-        options.changed(started ? "active" : "unavailable");
-        if (started) options.ready();
+        finish(started ? "active" : "unavailable");
       } catch {
-        if (attempt === epoch) options.changed("unavailable");
-      } finally {
-        if (attempt === epoch) opening = false;
+        finish("unavailable");
       }
     },
-    async settingsResult() {
-      if (!awaitingSettings) return null;
-      awaitingSettings = false;
-      return ports.canDraw().catch(() => false);
-    },
     stop() {
-      const stopNative = active || opening;
-      epoch++;
+      const stopNative = active || startingNative;
+      attempt?.abort();
+      attempt = null;
       active = false;
-      opening = false;
-      awaitingSettings = false;
+      startingNative = false;
       if (stopNative) void ports.stop().catch(() => undefined);
     },
   };

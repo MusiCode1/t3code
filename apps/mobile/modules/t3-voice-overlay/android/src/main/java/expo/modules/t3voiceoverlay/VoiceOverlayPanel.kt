@@ -46,11 +46,6 @@ internal class VoiceOverlayPanel(
 ) : LinearLayout(context) {
   enum class Form { BAR, FULL, SHORT }
 
-  private data class Palette(
-    val surface: Int, val text: Int, val soft: Int, val muted: Int,
-    val active: Int, val activeBg: Int, val read: Int, val readBg: Int
-  )
-
   private inner class Key(val container: LinearLayout, val icon: ImageButton, val label: TextView?) {
     var control: VoiceOverlaySnapshot.Control? = null
     var colors: Pair<Int, Int>? = null
@@ -99,7 +94,7 @@ internal class VoiceOverlayPanel(
   }
   val toggle: View
   private var darkMode: Boolean? = null
-  private var palette = palette(false)
+  private var palette = voiceOverlayPalette(false)
 
   init {
     orientation = if (bar) HORIZONTAL else VERTICAL
@@ -174,14 +169,6 @@ internal class VoiceOverlayPanel(
     cornerRadius = dp(radius).toFloat()
   }
 
-  private fun palette(dark: Boolean) = if (dark) {
-    Palette(0xff242434.toInt(), 0xfff8f6ff.toInt(), 0xff39394d.toInt(), 0xffccc7de.toInt(),
-      0xff98e8c8.toInt(), 0xff204b3f.toInt(), 0xffe6dfff.toInt(), 0xff554689.toInt())
-  } else {
-    Palette(0xfffdfbff.toInt(), 0xff211d37.toInt(), 0xffeeeaf6.toInt(), 0xff554f68.toInt(),
-      0xff085843.toInt(), 0xffc7eedf.toInt(), 0xff38276d.toInt(), 0xffe2d9ff.toInt())
-  }
-
   private fun addKey(row: LinearLayout, action: String, diameter: Int, labeled: Boolean = false) {
     val size = dp(diameter)
     val key = LinearLayout(context).apply {
@@ -224,7 +211,7 @@ internal class VoiceOverlayPanel(
     val themeChanged = dark != darkMode
     if (themeChanged) {
       darkMode = dark
-      palette = palette(dark)
+      palette = voiceOverlayPalette(dark)
       background = shape(palette.surface, if (bar) 32 else 26)
       status.setTextColor(palette.text)
       target.setTextColor(palette.text)

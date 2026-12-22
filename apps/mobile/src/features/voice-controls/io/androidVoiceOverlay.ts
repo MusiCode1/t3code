@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from "expo";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 
+import type { OverlayFailure } from "./voiceOverlayLease";
 import type { VoiceControlAction, VoiceControlIntent } from "../core/voiceControls";
 
 export interface VoiceControl {
@@ -48,12 +49,13 @@ interface AssistantPanelTarget {
   readonly initial: boolean;
 }
 
-interface AssistantPanelModel {
+export interface AssistantPanelModel {
   readonly targets: ReadonlyArray<AssistantPanelTarget>;
   readonly appearance: "light" | "dark";
   readonly direction: "ltr" | "rtl";
   readonly title: string;
   readonly blocked: string;
+  readonly empty: string;
   readonly live: string;
   readonly read: string;
   readonly pin: string;
@@ -72,6 +74,7 @@ interface AndroidVoiceOverlay {
   chooseAssistant?(): Promise<boolean>;
   takeAssistantLaunch?(): Promise<boolean>;
   showAssistantPanel?(model: AssistantPanelModel): Promise<boolean>;
+  updateAssistantPanel?(model: AssistantPanelModel): Promise<void>;
   takeAssistantSelection?(): Promise<AssistantPanelChoice | null>;
   returnToPreviousApp?(): Promise<boolean>;
   bringConversationToFront?(): Promise<boolean>;
@@ -80,7 +83,7 @@ interface AndroidVoiceOverlay {
   setOverlayVisible?(visible: boolean, expanded?: boolean): Promise<void>;
   elapsedRealtime?(): number;
   canDrawOverlays(): Promise<boolean>;
-  requestOverlayPermission(): Promise<void>;
+  requestOverlayPermission(): Promise<boolean>;
   start(snapshot: OverlaySnapshot): Promise<boolean>;
   update(snapshot: OverlaySnapshot): Promise<void>;
   stop(): Promise<void>;
@@ -91,7 +94,10 @@ interface AndroidVoiceOverlay {
 }
 
 type NativeVoiceOverlay = AndroidVoiceOverlay & {
-  addListener(event: "onAssistantLaunch", listener: () => void): { remove(): void };
+  addListener(
+    event: "onAssistantLaunch" | "onAssistantPanelDismissed",
+    listener: () => void,
+  ): { remove(): void };
 };
 
 const nativeOverlay =
@@ -105,28 +111,73 @@ export function addAssistantLaunchListener(listener: () => void) {
   return androidVoiceOverlay?.addListener("onAssistantLaunch", listener);
 }
 
+export function addAssistantPanelDismissedListener(listener: () => void) {
+  return androidVoiceOverlay?.addListener("onAssistantPanelDismissed", listener);
+}
+
 export function liveClockNow(): number {
   return androidVoiceOverlay?.elapsedRealtime?.() ?? performance.now();
 }
 
-export async function prepareAndroidVoiceOverlay(needsMicrophone = true) {
+function requestOverlayPermission(overlay: AndroidVoiceOverlay, signal: AbortSignal) {
+  return new Promise<boolean>((resolve, reject) => {
+    let background = false;
+    const cleanup = () => {
+      subscription.remove();
+      signal.removeEventListener("abort", cancel);
+    };
+    const cancel = () => {
+      cleanup();
+      resolve(false);
+    };
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") background = true;
+      if (state === "active" && background) {
+        cleanup();
+        void overlay.canDrawOverlays().then(resolve, reject);
+      }
+    });
+    signal.addEventListener("abort", cancel, { once: true });
+    if (signal.aborted) {
+      cancel();
+      return;
+    }
+    void overlay.requestOverlayPermission().then(
+      (launched) => {
+        if (!launched) cancel();
+      },
+      (error) => {
+        cleanup();
+        reject(error);
+      },
+    );
+  });
+}
+
+export async function prepareAndroidVoiceOverlay(
+  needsMicrophone: boolean,
+  signal: AbortSignal,
+): Promise<"ready" | OverlayFailure> {
   const overlay = androidVoiceOverlay;
-  if (!overlay || AppState.currentState !== "active") return "unavailable";
-  if (!(await overlay.canDrawOverlays())) {
-    await overlay.requestOverlayPermission();
-    return "settings";
+  if (!overlay || AppState.currentState !== "active" || signal.aborted) return "unavailable";
+  if (!(await overlay.canDrawOverlays()) && !(await requestOverlayPermission(overlay, signal))) {
+    return "overlay-permission";
   }
+  if (signal.aborted) return "unavailable";
   if (needsMicrophone) {
     const microphone = await getRecordingPermissionsAsync();
+    if (signal.aborted) return "unavailable";
     if (!microphone.granted && !(await requestRecordingPermissionsAsync()).granted) {
-      return "unavailable";
+      return "microphone-permission";
     }
   }
+  if (signal.aborted) return "unavailable";
   if (Number(Platform.Version) >= 33) {
     const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
     if (!(await PermissionsAndroid.check(permission))) {
+      if (signal.aborted) return "unavailable";
       const result = await PermissionsAndroid.request(permission);
-      if (result !== PermissionsAndroid.RESULTS.GRANTED) return "unavailable";
+      if (result !== PermissionsAndroid.RESULTS.GRANTED) return "notifications-permission";
     }
   }
   return "ready";

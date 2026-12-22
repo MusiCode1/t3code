@@ -198,7 +198,7 @@ export function decideVoiceEvent(
     case "end":
       return [...stopMessage, ...endVoice];
     case "background":
-      return state.floating ? [] : state.overlayOpening ? stopAudio : endVoice;
+      return state.floating || state.overlayOpening ? [] : endVoice;
     case "overlayReady":
       return state.mode === "read" && !state.readEnabled ? ["enableReading"] : [];
     case "select": {
@@ -278,4 +278,8 @@ export function canOpenVoiceOverlay(state: VoiceControlState) {
 export function formatLiveDuration(startedAtMs: number, nowMs: number): string {
   const seconds = Math.floor(Math.max(0, nowMs - startedAtMs) / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+export function overlayNeedsMicrophone(mode: VoiceMode, recording: boolean): boolean {
+  return mode === "live" || recording;
 }

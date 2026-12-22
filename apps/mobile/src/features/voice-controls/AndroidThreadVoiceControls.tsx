@@ -1,6 +1,6 @@
 import { useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
-import { Pressable, View, type LayoutChangeEvent } from "react-native";
+import { Linking, Pressable, View, type LayoutChangeEvent } from "react-native";
 import { AppText, ContentText } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { useControlTheme } from "../../components/ui/useControlTheme";
@@ -157,9 +157,29 @@ export function AndroidThreadVoiceControls(
             </Pressable>
           ) : null}
           {voice.overlayError ? (
-            <AppText accessibilityLiveRegion="polite" className="text-center text-sm">
-              {gt`Floating voice controls need overlay, microphone and notification permissions.`}
-            </AppText>
+            <View className="gap-1">
+              <AppText accessibilityLiveRegion="polite" className="text-center text-sm">
+                {
+                  {
+                    "overlay-permission": gt`Allow display over other apps to use floating controls.`,
+                    "microphone-permission": gt`Allow microphone access for floating voice calls or recording.`,
+                    "notifications-permission": gt`Allow notifications in Android settings to use floating controls.`,
+                    unavailable: gt`Could not open floating controls.`,
+                  }[voice.overlayError]
+                }{" "}
+                {gt`You can continue in this conversation.`}
+              </AppText>
+              {voice.overlayError === "notifications-permission" ||
+              voice.overlayError === "microphone-permission" ? (
+                <Pressable
+                  accessibilityRole="button"
+                  className="min-h-12 items-center justify-center"
+                  onPress={() => void Linking.openSettings().catch(() => undefined)}
+                >
+                  <AppText className="text-sm font-semibold">{gt`Open settings`}</AppText>
+                </Pressable>
+              ) : null}
+            </View>
           ) : null}
         </>
       ) : null}

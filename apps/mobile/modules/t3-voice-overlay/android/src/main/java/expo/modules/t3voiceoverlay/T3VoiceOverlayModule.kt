@@ -1,8 +1,6 @@
 package expo.modules.t3voiceoverlay
 
-import android.Manifest
 import android.app.KeyguardManager
-import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,17 +14,21 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class T3VoiceOverlayModule : Module() {
+  private val overlayStart = VoiceOverlayStart()
+
   override fun definition() = ModuleDefinition {
     Name("T3VoiceOverlay")
-    Events("onAction", "onAssistantLaunch")
+    Events("onAction", "onAssistantLaunch", "onAssistantPanelDismissed")
     Function("elapsedRealtime") { SystemClock.elapsedRealtime().toDouble() }
     OnCreate {
+      VoiceAssistantPanel.onDismiss = { sendEvent("onAssistantPanelDismissed", emptyMap<String, Any>()) }
       VoiceAssistantLaunch.notify = { sendEvent("onAssistantLaunch", emptyMap<String, Any>()) }
       VoiceOverlayService.emit = { action, sessionId ->
         sendEvent("onAction", mapOf("action" to action, "sessionId" to sessionId))
       }
     }
     OnDestroy {
+      VoiceAssistantPanel.onDismiss = null
       VoiceAssistantLaunch.notify = null
       VoiceOverlayService.emit = null
       appContext.reactContext?.let { VoiceOverlayService.stop(it) }
@@ -55,6 +57,9 @@ class T3VoiceOverlayModule : Module() {
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("showAssistantPanel") { model: Map<String, Any?> ->
       appContext.currentActivity?.let { VoiceAssistantPanel.show(it, model) } ?: false
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("updateAssistantPanel") { model: Map<String, Any?> ->
+      VoiceAssistantPanel.update(model)
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("takeAssistantSelection") {
       val activity = appContext.currentActivity
@@ -88,32 +93,26 @@ class T3VoiceOverlayModule : Module() {
       appContext.reactContext?.let(Settings::canDrawOverlays) == true
     }
     AsyncFunction("requestOverlayPermission") {
-      appContext.currentActivity?.let { activity ->
-        activity.startActivity(
-          Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}"))
-        )
-      }
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
+      activity.startActivity(
+        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}"))
+      )
+      true
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("start") { snapshot: Map<String, Any?>, promise: Promise ->
       val activity = appContext.currentActivity
-      if (
-        Build.VERSION.SDK_INT < 26 || activity == null || activity.isFinishing ||
-        !activity.hasWindowFocus() || !Settings.canDrawOverlays(activity) ||
-        (snapshot["microphoneService"] != false &&
-          activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) ||
-        activity.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != true ||
-        (Build.VERSION.SDK_INT >= 33 &&
-          activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-      ) {
-        promise.resolve(false)
-      } else {
-        VoiceOverlayService.start(activity, snapshot) { promise.resolve(it) }
+      if (Build.VERSION.SDK_INT < 26 || activity == null) promise.resolve(false)
+      else overlayStart.start(activity, snapshot, { appContext.currentActivity === activity }) {
+        promise.resolve(it)
       }
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("setOverlayVisible") { visible: Boolean, expanded: Boolean? ->
       VoiceOverlayService.setVisible(visible, expanded)
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("update") { snapshot: Map<String, Any?> -> VoiceOverlayService.update(snapshot) }
-    AsyncFunction("stop") { appContext.reactContext?.let { VoiceOverlayService.stop(it) } }
+    AsyncFunction("stop") {
+      overlayStart.stop()
+      appContext.reactContext?.let { VoiceOverlayService.stop(it) }
+    }.runOnQueue(Queues.MAIN)
   }
 }

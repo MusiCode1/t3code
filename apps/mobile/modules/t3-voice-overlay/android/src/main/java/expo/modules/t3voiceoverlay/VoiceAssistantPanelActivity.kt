@@ -3,13 +3,17 @@ package expo.modules.t3voiceoverlay
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Intent
-import android.graphics.Color
+import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -18,7 +22,8 @@ import kotlin.math.roundToInt
 import org.json.JSONObject
 
 internal object VoiceAssistantPanel {
-  data class Request(val source: WeakReference<Activity>, val model: Map<String, Any?>)
+  data class Request(val source: WeakReference<Activity>, var model: Map<String, Any?>)
+  var onDismiss: (() -> Unit)? = null
   private var pending: Request? = null
   private var panel: WeakReference<VoiceAssistantPanelActivity>? = null
 
@@ -46,8 +51,16 @@ internal object VoiceAssistantPanel {
     return request
   }
 
+  fun update(model: Map<String, Any?>) {
+    pending?.model = model
+    panel?.get()?.update(model)
+  }
+
   fun detach(activity: VoiceAssistantPanelActivity) {
-    if (panel?.get() === activity) panel = null
+    if (panel?.get() === activity) {
+      panel = null
+      onDismiss?.invoke()
+    }
   }
 
   fun isShowing(): Boolean =
@@ -60,9 +73,7 @@ class VoiceAssistantPanelActivity : Activity() {
   private var selected: Map<*, *>? = null
   private var choosing = false
   private var choiceSent = false
-  private var dark = false
-  private val panelTextColor get() = if (dark) Color.WHITE else Color.rgb(27, 24, 32)
-  private val background get() = if (dark) Color.rgb(33, 30, 39) else Color.rgb(255, 253, 255)
+  private val palette get() = voiceOverlayPalette(request.model["appearance"] == "dark")
   private val targets get() = (request.model["targets"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,7 +84,6 @@ class VoiceAssistantPanelActivity : Activity() {
       return
     }
     request = next
-    dark = request.model["appearance"] == "dark"
     selected = targets.firstOrNull { it["initial"] == true }
     window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
     window.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
@@ -106,84 +116,157 @@ class VoiceAssistantPanelActivity : Activity() {
   private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
   private fun label(name: String) = request.model[name] as? String ?: ""
 
-  private fun cardColor(fill: Int) = GradientDrawable().apply {
-    setColor(fill)
-    cornerRadius = dp(20).toFloat()
+  fun update(model: Map<String, Any?>) {
+    if (choiceSent || isFinishing || request.model == model) return
+    val current = selected
+    request.model = model
+    selected = targets.firstOrNull { current != null && pinFor(it) == pinFor(current) }
+      ?: targets.firstOrNull { !choosing && it["initial"] == true }
+    render()
   }
 
-  private fun LinearLayout.key(text: String, onClick: () -> Unit) {
-    addView(Button(this@VoiceAssistantPanelActivity).apply {
+  private fun shape(fill: Int, radius: Int) = GradientDrawable().apply {
+    setColor(fill)
+    cornerRadius = dp(radius).toFloat()
+  }
+
+  private fun action(text: String, color: Int, fill: Int, icon: String? = null, onClick: () -> Unit) =
+    Button(this).apply {
       this.text = text
-      setTextColor(panelTextColor)
+      setTextColor(color)
       textSize = 14f
       isAllCaps = false
+      minWidth = 0
+      minimumWidth = 0
       minHeight = dp(48)
+      minimumHeight = dp(48)
       maxLines = 2
+      ellipsize = TextUtils.TruncateAt.END
+      stateListAnimator = null
+      backgroundTintList = null
+      background = RippleDrawable(
+        ColorStateList.valueOf(0x2070678c), shape(fill, 16), shape(0xffffffff.toInt(), 16)
+      )
+      setPaddingRelative(dp(8), dp(6), dp(8), dp(6))
+      if (icon != null) {
+        setCompoundDrawablesRelativeWithIntrinsicBounds(VoiceOverlayIcon(icon, color, dp(22)), null, null, null)
+      }
       setOnClickListener {
         if (!locked() && !choiceSent) onClick()
       }
-    }, LinearLayout.LayoutParams(-1, -2))
-  }
+    }
 
-  private fun LinearLayout.text(text: String, title: Boolean = false) {
-    addView(TextView(this@VoiceAssistantPanelActivity).apply {
-      this.text = text
-      gravity = Gravity.CENTER
-      setTextColor(panelTextColor)
-      textSize = if (title) 18f else 14f
-      setPadding(dp(6), dp(6), dp(6), dp(6))
-      if (title && android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-    })
+  private fun text(label: String, color: Int, size: Float, heading: Boolean = false) =
+    TextView(this).apply {
+      text = label
+      gravity = Gravity.START or Gravity.CENTER_VERTICAL
+      setTextColor(color)
+      textSize = size
+      if (heading) {
+        setTypeface(typeface, Typeface.BOLD)
+        if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+      }
+    }
+
+  private fun LinearLayout.conversation(target: Map<*, *>, onClick: () -> Unit) {
+    val button = action(
+      "${target["title"]}\n${target["environmentLabel"]}",
+      palette.text, palette.soft, "chat", onClick
+    ).apply {
+      maxLines = 3
+      gravity = Gravity.START or Gravity.CENTER_VERTICAL
+      compoundDrawablePadding = dp(8)
+      setPaddingRelative(dp(12), dp(8), dp(12), dp(12))
+    }
+    addView(button, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
   }
 
   private fun render() {
+    val colors = palette
+    val transparent = android.graphics.Color.TRANSPARENT
     val panel = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       layoutDirection = if (request.model["direction"] == "rtl") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-      setPadding(dp(12), dp(12), dp(12), dp(12))
-      background = cardColor(this@VoiceAssistantPanelActivity.background)
-      text(label("title"), true)
+      setPadding(dp(12), dp(8), dp(12), dp(12))
+      background = shape(colors.surface, 24)
+      val header = LinearLayout(this@VoiceAssistantPanelActivity).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        val title = if (choosing) label("choose") else label("title")
+        addView(text(title, colors.text, 18f, heading = true), LinearLayout.LayoutParams(0, -2, 1f))
+        val close = ImageButton(this@VoiceAssistantPanelActivity).apply {
+          contentDescription = label("close")
+          setImageDrawable(VoiceOverlayIcon("close", colors.text, dp(22)))
+          background = RippleDrawable(
+            ColorStateList.valueOf(0x2070678c), shape(colors.soft, 24), shape(0xffffffff.toInt(), 24)
+          )
+          setOnClickListener { finish() }
+        }
+        addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
+      }
+      addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
       val current = selected
       if (current != null && !choosing) {
-        key(targetLabel(current)) { choose(current, "open") }
+        conversation(current) { choose(current, "open") }
         if (current["blocked"] == true) {
-          text(label("blocked"))
+          addView(text(label("blocked"), colors.muted, 14f))
         } else {
-          if (current["live"] == true) key(label("live")) { choose(current, "live") }
-          if (current["read"] == true) key(label("read")) { choose(current, "read") }
+          val actions = LinearLayout(this@VoiceAssistantPanelActivity)
+          if (current["live"] == true) {
+            actions.addView(action(label("live"), colors.active, colors.activeBg, "mic") {
+              choose(current, "live")
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+          }
+          if (current["read"] == true) {
+            actions.addView(action(label("read"), colors.read, colors.readBg, "wave") {
+              choose(current, "read")
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply {
+              if (current["live"] == true) marginStart = dp(8)
+            })
+          }
+          if (actions.childCount > 0) addView(actions, LinearLayout.LayoutParams(-1, -2))
         }
         val preferences = VoiceAssistantSettings.storage(this@VoiceAssistantPanelActivity)
         val pin = pinFor(current)
         val pinned = preferences.getString("pin", null) == pin
-        key(label(if (pinned) "unpin" else "pin")) {
+        addView(action(label(if (pinned) "unpin" else "pin"), colors.muted, transparent) {
           preferences.edit().putString("pin", if (pinned) null else pin).apply()
           render()
-        }
-        key(label("choose")) { choosing = true; render() }
+        }, LinearLayout.LayoutParams(-1, -2))
+        addView(action(label("choose"), colors.muted, transparent) {
+          choosing = true
+          render()
+        }, LinearLayout.LayoutParams(-1, -2))
+      } else if (targets.isEmpty()) {
+        addView(text(label("empty"), colors.muted, 14f).apply {
+          accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        })
       } else {
-        val list = LinearLayout(this@VoiceAssistantPanelActivity).apply {
-          orientation = LinearLayout.VERTICAL
-          targets.forEach { target ->
-            key(targetLabel(target)) {
-              selected = target
-              choosing = false
-              render()
-            }
+        targets.forEach { target ->
+          conversation(target) {
+            selected = target
+            choosing = false
+            render()
           }
         }
-        val maxHeight = (resources.displayMetrics.heightPixels * 0.48).roundToInt()
-        val rowsHeight = dp(54 * targets.size.coerceAtMost(12))
-        addView(ScrollView(this@VoiceAssistantPanelActivity).apply { addView(list) },
-          LinearLayout.LayoutParams(-1, minOf(maxHeight, rowsHeight)))
       }
-      key(label("close")) { finish() }
     }
-    val screen = resources.displayMetrics.widthPixels
-    setContentView(panel)
-    window.setLayout(minOf(dp(316), screen - dp(16)), WindowManager.LayoutParams.WRAP_CONTENT)
+    val screen = resources.displayMetrics
+    val scroll = object : ScrollView(this) {
+      override fun onMeasure(width: Int, height: Int) {
+        val maxHeight = (resources.displayMetrics.heightPixels * 0.72).roundToInt()
+        val limit = if (View.MeasureSpec.getMode(height) == View.MeasureSpec.UNSPECIFIED) maxHeight
+          else minOf(View.MeasureSpec.getSize(height), maxHeight)
+        super.onMeasure(width, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST))
+      }
+    }.apply {
+      clipToOutline = true
+      background = shape(colors.surface, 24)
+      elevation = dp(6).toFloat()
+      addView(panel)
+    }
+    setContentView(scroll)
+    window.setLayout(minOf(dp(316), screen.widthPixels - dp(16)), WindowManager.LayoutParams.WRAP_CONTENT)
   }
-
-  private fun targetLabel(target: Map<*, *>) = "${target["environmentLabel"]} · ${target["title"]}"
 
   private fun pinFor(target: Map<*, *>) =
     JSONObject().put("environmentId", target["environmentId"]).put("threadId", target["threadId"]).toString()
