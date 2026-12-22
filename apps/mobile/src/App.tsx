@@ -104,6 +104,7 @@ import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRout
 import { installAppUpdateChecks } from "./features/updates/app-updates";
 // fork(android-assistant) mount the Android assistant request host
 import { AndroidAssistantHost } from "./features/voice-controls/assistant/AndroidAssistantHost";
+import { installOverlayReturnNavigation } from "./features/voice-controls/assistant/installOverlayReturnNavigation";
 import { GlobalVoiceInputControl } from "./features/voice-input/GlobalVoiceInputControl";
 import {
   disposeOnFoundationReplace,
@@ -265,6 +266,8 @@ const appServiceDisposers = [
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
+  // fork(android-assistant) route native overlay returns across activity replacement
+  installOverlayReturnNavigation(),
   installLocalCompletionNotifications(),
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),

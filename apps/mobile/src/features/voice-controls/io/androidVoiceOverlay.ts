@@ -18,6 +18,8 @@ export interface VoiceControl {
 export interface OverlaySnapshot {
   readonly title: string;
   readonly sessionId?: string;
+  readonly environmentId?: string;
+  readonly threadId?: string;
   readonly serverTitle?: string;
   readonly direction?: "ltr" | "rtl";
   readonly recordingStartedAtMs?: number;
@@ -36,7 +38,7 @@ export interface OverlaySnapshot {
   readonly controls: ReadonlyArray<VoiceControl>;
 }
 
-type OverlayAction = VoiceControlAction | "open" | "end" | "lost";
+type OverlayAction = VoiceControlAction | "end" | "lost";
 
 interface AssistantPanelTarget {
   readonly environmentId: string;
@@ -68,6 +70,13 @@ export type AssistantPanelChoice = Pick<AssistantPanelTarget, "environmentId" | 
   readonly mode: "open" | "live" | "read";
 };
 
+export interface OverlayReturnRequest {
+  readonly id: string;
+  readonly environmentId: string;
+  readonly threadId: string;
+  readonly remainingMs: number;
+}
+
 interface AndroidVoiceOverlay {
   isAvailable(): boolean;
   assistantRole?(): Promise<"active" | "inactive" | "unavailable">;
@@ -77,7 +86,8 @@ interface AndroidVoiceOverlay {
   updateAssistantPanel?(model: AssistantPanelModel): Promise<void>;
   takeAssistantSelection?(): Promise<AssistantPanelChoice | null>;
   returnToPreviousApp?(): Promise<boolean>;
-  bringConversationToFront?(): Promise<boolean>;
+  peekOverlayReturnRequest?(): Promise<OverlayReturnRequest | null>;
+  acknowledgeOverlayReturnRequest?(id: string): Promise<void>;
   getAssistantPin?(): Promise<string | null>;
   setAssistantPin?(pin: string | null): Promise<void>;
   setOverlayVisible?(visible: boolean, expanded?: boolean): Promise<void>;
@@ -86,7 +96,7 @@ interface AndroidVoiceOverlay {
   requestOverlayPermission(): Promise<boolean>;
   start(snapshot: OverlaySnapshot): Promise<boolean>;
   update(snapshot: OverlaySnapshot): Promise<void>;
-  stop(): Promise<void>;
+  stop(sessionId: string, cancelReturn: boolean): Promise<void>;
   addListener(
     event: "onAction",
     listener: (event: { action: OverlayAction; sessionId?: string }) => void,
@@ -95,7 +105,7 @@ interface AndroidVoiceOverlay {
 
 type NativeVoiceOverlay = AndroidVoiceOverlay & {
   addListener(
-    event: "onAssistantLaunch" | "onAssistantPanelDismissed",
+    event: "onAssistantLaunch" | "onAssistantPanelDismissed" | "onOverlayReturnRequested",
     listener: () => void,
   ): { remove(): void };
 };

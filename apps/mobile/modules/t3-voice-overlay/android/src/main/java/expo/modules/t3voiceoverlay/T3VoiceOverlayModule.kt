@@ -15,12 +15,14 @@ import expo.modules.kotlin.modules.ModuleDefinition
 
 class T3VoiceOverlayModule : Module() {
   private val overlayStart = VoiceOverlayStart()
+  private val returnRequested: () -> Unit = { sendEvent("onOverlayReturnRequested", emptyMap<String, Any>()) }
 
   override fun definition() = ModuleDefinition {
     Name("T3VoiceOverlay")
-    Events("onAction", "onAssistantLaunch", "onAssistantPanelDismissed")
+    Events("onAction", "onAssistantLaunch", "onAssistantPanelDismissed", "onOverlayReturnRequested")
     Function("elapsedRealtime") { SystemClock.elapsedRealtime().toDouble() }
     OnCreate {
+      VoiceOverlayService.onReturnRequested = returnRequested
       VoiceAssistantPanel.onDismiss = { sendEvent("onAssistantPanelDismissed", emptyMap<String, Any>()) }
       VoiceAssistantLaunch.notify = { sendEvent("onAssistantLaunch", emptyMap<String, Any>()) }
       VoiceOverlayService.emit = { action, sessionId ->
@@ -28,6 +30,7 @@ class T3VoiceOverlayModule : Module() {
       }
     }
     OnDestroy {
+      if (VoiceOverlayService.onReturnRequested === returnRequested) VoiceOverlayService.onReturnRequested = null
       VoiceAssistantPanel.onDismiss = null
       VoiceAssistantLaunch.notify = null
       VoiceOverlayService.emit = null
@@ -70,15 +73,14 @@ class T3VoiceOverlayModule : Module() {
     AsyncFunction("returnToPreviousApp") {
       appContext.currentActivity?.moveTaskToBack(true) ?: false
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("bringConversationToFront") {
-      val context = appContext.reactContext ?: return@AsyncFunction false
-      val launch = VoiceAssistantLaunch.appIntent(context) ?: return@AsyncFunction false
-      try {
-        context.startActivity(launch)
-        true
-      } catch (_: RuntimeException) {
-        false
-      }
+    AsyncFunction("peekOverlayReturnRequest") {
+      val activity = appContext.currentActivity
+      if (activity == null || activity.isFinishing || activity.isDestroyed || !activity.hasWindowFocus() ||
+        activity.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false
+      ) null else VoiceOverlayService.peekReturnRequest()
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("acknowledgeOverlayReturnRequest") { id: String ->
+      VoiceOverlayService.acknowledgeReturnRequest(id)
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("getAssistantPin") {
       appContext.reactContext?.let { VoiceAssistantSettings.storage(it).getString("pin", null) }
@@ -110,9 +112,9 @@ class T3VoiceOverlayModule : Module() {
       VoiceOverlayService.setVisible(visible, expanded)
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("update") { snapshot: Map<String, Any?> -> VoiceOverlayService.update(snapshot) }
-    AsyncFunction("stop") {
-      overlayStart.stop()
-      appContext.reactContext?.let { VoiceOverlayService.stop(it) }
+    AsyncFunction("stop") { sessionId: String, cancelReturn: Boolean ->
+      overlayStart.stop(sessionId)
+      appContext.reactContext?.let { VoiceOverlayService.stop(it, sessionId, cancelReturn) }
     }.runOnQueue(Queues.MAIN)
   }
 }

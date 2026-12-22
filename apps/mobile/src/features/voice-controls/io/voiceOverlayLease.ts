@@ -12,13 +12,14 @@ interface OverlayPorts {
     signal: AbortSignal,
   ) => Promise<"ready" | OverlayFailure>;
   readonly start: (snapshot: OverlaySnapshot) => Promise<boolean>;
-  readonly stop: () => Promise<void>;
+  readonly stop: (sessionId: string | undefined, cancelReturn: boolean) => Promise<void>;
 }
 
 export function createVoiceOverlayLease(ports: OverlayPorts) {
   let active = false;
   let attempt: AbortController | null = null;
   let startingNative = false;
+  let sessionId: string | undefined;
 
   return {
     active: () => active,
@@ -32,6 +33,7 @@ export function createVoiceOverlayLease(ports: OverlayPorts) {
       if (attempt || active) return;
       const request = new AbortController();
       attempt = request;
+      sessionId = options.snapshot.sessionId;
       const finish = (status: "active" | OverlayFailure) => {
         if (attempt !== request) return;
         attempt = null;
@@ -55,7 +57,7 @@ export function createVoiceOverlayLease(ports: OverlayPorts) {
         const started = await ports.start(options.snapshot);
         if (attempt !== request) return;
         if (started && !options.valid()) {
-          await ports.stop();
+          await ports.stop(options.snapshot.sessionId, true);
           finish("unavailable");
           return;
         }
@@ -64,13 +66,15 @@ export function createVoiceOverlayLease(ports: OverlayPorts) {
         finish("unavailable");
       }
     },
-    stop() {
+    stop(cancelReturn = true) {
+      const stoppedSession = sessionId;
       const stopNative = active || startingNative;
       attempt?.abort();
       attempt = null;
       active = false;
       startingNative = false;
-      if (stopNative) void ports.stop().catch(() => undefined);
+      sessionId = undefined;
+      if (stopNative) void ports.stop(stoppedSession, cancelReturn).catch(() => undefined);
     },
   };
 }

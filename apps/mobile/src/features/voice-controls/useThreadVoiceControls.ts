@@ -19,7 +19,6 @@ import {
   type AssistantRequest,
 } from "./assistant/androidAssistant";
 import { sameAssistantTarget } from "./assistant/assistantTarget";
-import { openAssistantThread } from "./assistant/assistantNavigation";
 import { useMessagePlayback } from "./useMessagePlayback";
 import { readAloudController } from "../read-aloud/playback";
 import { rememberReadingEnvironment } from "../read-aloud/readingEnvironment";
@@ -94,7 +93,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     createVoiceOverlayLease({
       prepare: prepareAndroidVoiceOverlay,
       start: (snapshot) => androidVoiceOverlay?.start(snapshot) ?? Promise.resolve(false),
-      stop: () => androidVoiceOverlay?.stop() ?? Promise.resolve(),
+      stop: (sessionId, cancelReturn) =>
+        (sessionId && androidVoiceOverlay?.stop(sessionId, cancelReturn)) || Promise.resolve(),
     }),
   );
   const disposed = useRef(false);
@@ -208,7 +208,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     options.onModeChange(next);
   };
   const stopOverlay = () => {
-    overlay.stop();
+    overlay.stop(!disposed.current);
     clearOverlayPlaybackTarget(threadRef);
     overlaySession.current = undefined;
     microphoneOverlay.current = false;
@@ -367,14 +367,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       return;
     }
     if (!overlay.active()) return;
-    if (
-      action === "open" ||
-      (action === "record" && !microphoneOverlay.current && AppState.currentState !== "active")
-    ) {
-      if (action === "record") void androidVoiceOverlay?.bringConversationToFront?.();
-      openAssistantThread(threadRef);
-      return;
-    }
     const control = buttons.find((entry) => entry.action === action);
     if (control) dispatch({ type: "control", action: control.action });
   });
@@ -398,6 +390,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         : "off";
   const snapshot: OverlaySnapshot = {
     title: options.thread.title,
+    environmentId: threadRef.environmentId,
+    threadId: threadRef.threadId,
     ...(presentation ? { serverTitle: presentation.entry.target.label } : {}),
     appearance: themeAppearance,
     direction,

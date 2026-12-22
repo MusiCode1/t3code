@@ -16,10 +16,12 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.Display
@@ -29,6 +31,8 @@ import expo.modules.audio.VoiceOverlayRecordingLease
 class VoiceOverlayService : Service() {
   companion object {
     @Volatile var emit: ((String, String?) -> Unit)? = null
+    @Volatile var onReturnRequested: (() -> Unit)? = null
+    private val returnRequests = VoiceOverlayReturnRequest()
     private const val CHANNEL_ID = "voice_overlay"
     private const val NOTIFICATION_ID = 7812
     private const val END_ACTION = "end"
@@ -87,7 +91,7 @@ class VoiceOverlayService : Service() {
 
     fun openFromNotification(sessionId: String?) {
       val service = instance ?: return
-      if (sessionId != service.sessionId || service.locked()) return
+      if (sessionId == null || sessionId != service.sessionId || service.locked()) return
       service.openChat()
     }
 
@@ -95,8 +99,23 @@ class VoiceOverlayService : Service() {
       main.post { instance?.applySnapshot(snapshot) }
     }
 
-    fun stop(context: Context) {
+    fun peekReturnRequest(): Map<String, Any>? {
+      val now = SystemClock.elapsedRealtime()
+      return returnRequests.peek(now)?.payload(now)
+    }
+
+    fun acknowledgeReturnRequest(id: String) = returnRequests.acknowledge(id)
+
+    private fun cancelReturnRequest(sessionId: String) {
+      if (returnRequests.cancel(sessionId)) runCatching { onReturnRequested?.invoke() }
+    }
+
+    fun stop(context: Context, sessionId: String? = null, cancelReturn: Boolean = false) {
       main.post {
+        if (sessionId != null) {
+          if (cancelReturn) cancelReturnRequest(sessionId)
+          if (pending?.snapshot?.get("sessionId") != sessionId && instance?.sessionId != sessionId) return@post
+        }
         pending?.let { finishStart(it, false) }
         instance?.intentional = true
         VoiceOverlayRecordingLease.active = false
@@ -115,6 +134,7 @@ class VoiceOverlayService : Service() {
   private var intentional = false
   private var snapshot: Map<String, Any?> = emptyMap()
   private var visible = true
+  private var returnTarget: VoiceOverlayReturnTarget? = null
   private val sessionId get() = snapshot["sessionId"] as? String
   private val microphoneService get() = snapshot["microphoneService"] != false
 
@@ -153,7 +173,9 @@ class VoiceOverlayService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == END_ACTION) {
-      if (instance === this && intent.getStringExtra(EXTRA_SESSION) == sessionId) end(END_ACTION)
+      val endingSession = intent.getStringExtra(EXTRA_SESSION)
+      if (endingSession != null) cancelReturnRequest(endingSession)
+      if (instance === this && endingSession != null && endingSession == sessionId) end(END_ACTION)
       else if (instance == null && pending == null) stopSelf()
       return START_NOT_STICKY
     }
@@ -164,6 +186,7 @@ class VoiceOverlayService : Service() {
     }
     try {
       snapshot = request.snapshot
+      returnTarget = VoiceOverlayReturnTarget.from(snapshot)
       val channel = NotificationChannel(CHANNEL_ID, label("panelTitle"), NotificationManager.IMPORTANCE_LOW)
       notifications.createNotificationChannel(channel)
       if (notifications.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) {
@@ -217,9 +240,11 @@ class VoiceOverlayService : Service() {
 
   private fun notification(): Notification {
     val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    val endIntent = Intent(this, javaClass).setAction(END_ACTION).putExtra(EXTRA_SESSION, sessionId)
+    val sessionUri = sessionId?.let { Uri.fromParts("t3-voice-overlay", it, null) }
+    val endIntent = Intent(this, javaClass).setAction(END_ACTION)
+      .setData(sessionUri).putExtra(EXTRA_SESSION, sessionId)
     val returnIntent = Intent(this, VoiceOverlayReturnActivity::class.java)
-      .putExtra(EXTRA_SESSION, sessionId)
+      .setData(sessionUri).putExtra(EXTRA_SESSION, sessionId)
     val builder = Notification.Builder(this, CHANNEL_ID)
       .setSmallIcon(android.R.drawable.ic_btn_speak_now)
       .setContentTitle(label("panelTitle"))
@@ -278,6 +303,7 @@ class VoiceOverlayService : Service() {
 
   private fun openChat() {
     try {
+      val target = returnTarget ?: return
       val intent = VoiceAssistantLaunch.appIntent(this) ?: return
       visible = false
       withWindow(Unit) {
@@ -285,8 +311,10 @@ class VoiceOverlayService : Service() {
         setVisible(false)
       }
       if (intentional) return
+      // Keep navigation available while Android replaces the activity and React mounts its root.
+      returnRequests.request(target, SystemClock.elapsedRealtime())
       startActivity(intent)
-      emit?.invoke("open", sessionId)
+      runCatching { onReturnRequested?.invoke() }
     } catch (_: RuntimeException) {
       end("lost")
     }
@@ -295,6 +323,7 @@ class VoiceOverlayService : Service() {
   private fun end(action: String) {
     if (intentional) return
     intentional = true
+    sessionId?.let(::cancelReturnRequest)
     VoiceOverlayRecordingLease.active = false
     emit?.invoke(action, sessionId)
     stopSelf()

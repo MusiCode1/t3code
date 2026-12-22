@@ -12,6 +12,7 @@ import android.view.ViewTreeObserver
 internal class VoiceOverlayStart {
   private val main = Handler(Looper.getMainLooper())
   private var cancelPending: (() -> Unit)? = null
+  private var pendingSessionId: String? = null
 
   fun start(
     activity: Activity,
@@ -49,18 +50,20 @@ internal class VoiceOverlayStart {
       if (observer.isAlive) observer.removeOnWindowFocusChangeListener(listener)
       main.removeCallbacks(timeout)
       cancelPending = null
+      pendingSessionId = null
       if (resumed) launch() else done(false)
     }
     listener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
       if (focused) finish(true)
     }
     timeout = Runnable { finish(false) }
+    pendingSessionId = snapshot["sessionId"] as? String
     cancelPending = { finish(false) }
     observer.addOnWindowFocusChangeListener(listener)
     main.postDelayed(timeout, 3000)
   }
 
-  fun stop() {
-    cancelPending?.invoke()
+  fun stop(sessionId: String? = null) {
+    if (sessionId == null || sessionId == pendingSessionId) cancelPending?.invoke()
   }
 }
