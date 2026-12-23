@@ -96,7 +96,7 @@ describe("McpAppFrame", () => {
     frame.contentWindow!.postMessage("leave", "*");
     await expect
       .element(screen.getByRole("status"))
-      .toHaveTextContent(/The app left its page and was stopped\.$/);
+      .toHaveTextContent("\u2068Demo\u2069 · The app left its page and was stopped.");
     expect(row.isConnected).toBe(false);
   });
 
@@ -121,7 +121,7 @@ describe("McpAppFrame", () => {
 
     await expect
       .element(screen.getByRole("status"))
-      .toHaveTextContent(/The server did not provide proof for the saved app\.$/);
+      .toHaveTextContent("\u2068Demo\u2069 · The server did not provide proof for the saved app.");
     expect(screen.getByTitle("Demo app").query()).toBeNull();
     expect(commands.labels).toEqual([]);
   });
