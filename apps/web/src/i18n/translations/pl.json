@@ -6414,6 +6414,17 @@
   "baeb1c0595509188": "Nieobsługiwany katalog ZIP64.",
   "fd84b9005becf313": "Ten katalog ZIP64 jest za duży lub uszkodzony.",
   "cc563f6e2a0129a4": "Ten katalog ZIP jest uszkodzony.",
+  "2309ce4e3c60d6ab": "Nie udało się pobrać zapisanej aplikacji.",
+  "90bcd70f6b682933": "Utracono połączenie ze środowiskiem.",
+  "468b21d821fbec92": "Odmówiono dostępu do zapisanej aplikacji.",
+  "7a178572d4cab4a4": "Serwer nie dostarczył potwierdzenia wymaganego do otwarcia zapisanej aplikacji.",
+  "f3df1bb4d93e2f04": "Nie udało się wczytać dokumentu aplikacji.",
+  "d5a1e5ef84a24bfa": "Nie wczytano dokumentu aplikacji w wyznaczonym czasie.",
+  "c693d0cedd864c69": "Nie udało się powiązać dokumentu aplikacji.",
+  "33004ce8b2df627b": "Dokument aplikacji nie połączył się w wyznaczonym czasie.",
+  "2cdb33130394a690": "Aplikacja nie zakończyła uruchamiania.",
+  "1b737b2e803f4ac2": "Aplikacja opuściła stronę i została zatrzymana.",
+  "5303345fc2ba018f": "Aplikacja została zamknięta.",
   "0bb31efa69b62247": "Wyświetlanie środowiska",
   "f79fceddc0490be3": "Czytanie wątków, stanu, checkpointów i konfiguracji.",
   "d4d523fadb7d9297": "Obsługa zadań",
@@ -11097,44 +11108,6 @@
   "87a3348166130447": ["Zapisać ", ["names"], " z ", ["server"], "?"],
   "bdbb9f9945e2b8cf": "Wyjdź z pełnego ekranu",
   "993cd6be4bbfd191": ["aplikacja ", ["server"]],
-  "dfc9e11501adf0a2": [
-    "Aplikacja ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " została zamknięta"
-  ],
-  "dff97202cbdaec5b": "Pokaż aplikację",
-  "7989f0baf0758d24": [
-    "Aplikacja ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " wymaga nowszego serwera ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " w tym środowisku. Zaktualizuj serwer, aby z niej korzystać."
-  ],
-  "d71d9f0421ae5254": [
-    "Aplikacja ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " opuściła swoją stronę i została zatrzymana"
-  ],
-  "453dc3b2f0e25df0": [
-    "Nie udało się wczytać aplikacji ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " "
-  ],
   "247271111f0b1553": ["Zaloguj się do ", ["server"]],
   "44217ed844aab32e": ["Nie pytaj ponownie o logowanie do ", ["server"]],
   "7833bb766b06f6d4": "Nie pytaj ponownie",
@@ -11848,6 +11821,10 @@
   "be370e07948a1bd6": ["Otwórz na ", ["machine"]],
   "8b89c0dbe806dc05": ["Nie udało się przenieść na ", ["machine"]],
   "54aa046892677e0e": "Spróbuj ponownie",
+  "5ff767d17c6249dc": "Pokaż aplikację",
+  "9afa30baac53a5a0": "Włącz działania aplikacji",
+  "66c178e8c1f04201": "Wczytywanie aplikacji…",
+  "601842b49365c362": [["label"], " dla ", ["service"]],
   "ad21c43bec138cbf": ["Nie udało się przenieść wątku na ", ["machine"]],
   "eb1ec0903b8ed338": "Ten komputer nie ma powiązanych komputerów.",
   "36b67972144524cb": "Powiąż jeden w Ustawieniach",
@@ -25494,8 +25471,21 @@
   "a0a40e4f3b7652dd": [["label"], ": wpisy"],
   "6bfbb7478e35f0f6": "słownik",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" przez ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " przez ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Nie udało się wstawić instrukcji umiejętności. Wybierz kompletny, czytelny lokalny plik umiejętności.",
   "215ec8bfe5df602c": "Nadal trwa wstawianie instrukcji umiejętności do tej wiadomości.",

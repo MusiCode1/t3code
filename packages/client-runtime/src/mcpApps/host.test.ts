@@ -70,6 +70,57 @@ function setup(overrides: Partial<Parameters<typeof makeMcpAppHost>[0]> = {}) {
 }
 
 describe("makeMcpAppHost", () => {
+  it("answers startup without calling tools or starting turns until actions are enabled", async () => {
+    let calls = 0;
+    let turns = 0;
+    const { host, sent } = setup({
+      callTool: async () => {
+        calls++;
+        return { content: [] };
+      },
+      sendMessage: async () => {
+        turns++;
+      },
+    });
+    const request = (id: number) => ({
+      jsonrpc: "2.0",
+      id,
+      method: "tools/call",
+      params: { name: "fixture", arguments: {} },
+    });
+    host.setToolCall({ arguments: {}, result: { content: [{ type: "text", text: "saved" }] } });
+    host.receive({ jsonrpc: "2.0", id: 1, method: "ui/initialize" }, false);
+    host.receive(request(2), false);
+    host.receive(
+      {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "ui/message",
+        params: { role: "user", content: { type: "text", text: "start" } },
+      },
+      false,
+    );
+    host.receive({ jsonrpc: "2.0", method: "ui/notifications/initialized" }, false);
+
+    expect(sent).toContainEqual({
+      jsonrpc: "2.0",
+      method: "ui/notifications/tool-result",
+      params: { content: [{ type: "text", text: "saved" }] },
+    });
+    expect(sent.filter((message) => message.error !== undefined).map(({ id }) => id)).toEqual([
+      2, 3,
+    ]);
+    expect([calls, turns]).toEqual([0, 0]);
+
+    host.receive(request(4), true);
+    await flush();
+    expect([calls, turns]).toEqual([1, 0]);
+    expect(sent.filter((message) => message.error !== undefined).map(({ id }) => id)).toEqual([
+      2, 3,
+    ]);
+    host.dispose();
+  });
+
   it("initializes, then replays the tool input and result after initialized", () => {
     const { host, sent } = setup();
     host.setToolCall({

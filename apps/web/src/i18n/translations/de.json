@@ -5764,6 +5764,17 @@
   "baeb1c0595509188": "Nicht unterstütztes ZIP64-Verzeichnis.",
   "fd84b9005becf313": "Dieses ZIP64-Verzeichnis ist zu groß oder beschädigt.",
   "cc563f6e2a0129a4": "Dieses ZIP-Verzeichnis ist beschädigt.",
+  "2309ce4e3c60d6ab": "Die gespeicherte App konnte nicht abgerufen werden.",
+  "90bcd70f6b682933": "Die Verbindung zur Umgebung wurde getrennt.",
+  "468b21d821fbec92": "Der Zugriff auf die gespeicherte App wurde verweigert.",
+  "7a178572d4cab4a4": "Der Server hat keinen Nachweis für die gespeicherte App geliefert.",
+  "f3df1bb4d93e2f04": "Das App-Dokument konnte nicht geladen werden.",
+  "d5a1e5ef84a24bfa": "Das App-Dokument wurde nicht rechtzeitig geladen.",
+  "c693d0cedd864c69": "Das App-Dokument konnte nicht verknüpft werden.",
+  "33004ce8b2df627b": "Das App-Dokument hat sich nicht rechtzeitig verbunden.",
+  "2cdb33130394a690": "Die App wurde nicht vollständig gestartet.",
+  "1b737b2e803f4ac2": "Die App hat ihre Seite verlassen und wurde gestoppt.",
+  "5303345fc2ba018f": "Die App wurde geschlossen.",
   "0bb31efa69b62247": "Umgebung ansehen",
   "f79fceddc0490be3": "Threads, Status, Checkpoints und Konfiguration lesen.",
   "d4d523fadb7d9297": "Aufgaben steuern",
@@ -10180,44 +10191,6 @@
   "87a3348166130447": [["names"], " von ", ["server"], " speichern?"],
   "bdbb9f9945e2b8cf": "Vollbild beenden",
   "993cd6be4bbfd191": [["server"], "-App"],
-  "dfc9e11501adf0a2": [
-    "Die App ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " wurde geschlossen"
-  ],
-  "dff97202cbdaec5b": "App anzeigen",
-  "7989f0baf0758d24": [
-    "Die App ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " benötigt einen neueren ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    "-Server in dieser Umgebung. Aktualisiere den Server, um sie zu nutzen."
-  ],
-  "d71d9f0421ae5254": [
-    "Die App ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " hat ihre Seite verlassen und wurde gestoppt"
-  ],
-  "453dc3b2f0e25df0": [
-    "Die App ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " kann nicht geladen werden"
-  ],
   "247271111f0b1553": ["Bei ", ["server"], " anmelden"],
   "44217ed844aab32e": ["Nicht mehr nach der Anmeldung bei ", ["server"], " fragen"],
   "7833bb766b06f6d4": "Nicht mehr fragen",
@@ -10953,6 +10926,10 @@
   "be370e07948a1bd6": ["Auf ", ["machine"], " öffnen"],
   "8b89c0dbe806dc05": ["Verschieben nach ", ["machine"], " fehlgeschlagen"],
   "54aa046892677e0e": "Erneut versuchen",
+  "5ff767d17c6249dc": "App anzeigen",
+  "9afa30baac53a5a0": "App-Aktionen aktivieren",
+  "66c178e8c1f04201": "App wird geladen…",
+  "601842b49365c362": [["label"], " für ", ["service"]],
   "ad21c43bec138cbf": ["Der Thread konnte nicht nach ", ["machine"], " verschoben werden"],
   "eb1ec0903b8ed338": "Dieser Rechner hat keine verknüpften Rechner.",
   "36b67972144524cb": "Verknüpfe einen in den Einstellungen",
@@ -23866,8 +23843,21 @@
   "a0a40e4f3b7652dd": [["label"], ": Einträge"],
   "6bfbb7478e35f0f6": "Wörterbuch",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" über ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " über ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Die Skill-Anweisungen konnten nicht eingefügt werden. Wähle eine vollständige, lesbare lokale Skill-Datei.",
   "215ec8bfe5df602c": "Die Skill-Anweisungen werden noch in diese Nachricht eingefügt.",

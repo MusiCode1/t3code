@@ -10,10 +10,11 @@ const REQUEST = { jsonrpc: "2.0", id: 1, method: "resources/read", params: { uri
 type Listener = (event: unknown) => void;
 
 // Runs the relay page's script against stand-ins for the page, its app frame and the native view.
-function runRelay() {
-  const html = mcpAppRelayDocument("https://environment.test/app", "", SECRET, PROOF);
+function runRelay(readOnly = false) {
+  const html = mcpAppRelayDocument("https://environment.test/app", "", SECRET, PROOF, readOnly);
   const script = /<script>([\s\S]*)<\/script>/.exec(html)![1]!;
   const relayed: Array<unknown> = [];
+  const actions: Array<boolean | undefined> = [];
   const toFrameWindow: Array<unknown> = [];
   const listeners = new Map<string, Listener>();
   const frameWindow = {
@@ -32,8 +33,15 @@ function runRelay() {
   const page = {
     ReactNativeWebView: {
       postMessage: (text: string) => {
-        const envelope = JSON.parse(text) as { readonly secret: string; readonly message: unknown };
-        if (envelope.secret === SECRET) relayed.push(envelope.message);
+        const envelope = JSON.parse(text) as {
+          readonly secret: string;
+          readonly message: unknown;
+          readonly actions?: boolean;
+        };
+        if (envelope.secret === SECRET) {
+          relayed.push(envelope.message);
+          actions.push(envelope.actions);
+        }
       },
     },
     addEventListener: (type: string, listener: Listener) => {
@@ -49,20 +57,23 @@ function runRelay() {
   );
   return {
     relayed,
+    actions,
     toFrameWindow,
     fromFrame: (data: unknown, ports: ReadonlyArray<unknown> = []) =>
       listeners.get("message")!({ source: frameWindow, data, ports }),
     frameLoaded: () => listeners.get("frame:load")!({}),
     // The native view posts host messages to the page as events from the page itself.
     toApp: (message: unknown) =>
-      listeners.get("message")!({ source: page, data: { t3Host: message }, ports: [] }),
+      listeners.get("message")!({ source: page, data: { message }, ports: [] }),
+    enable: () =>
+      listeners.get("message")!({ source: page, data: { enableActions: true }, ports: [] }),
   };
 }
 
 it("relays nothing for a frame whose document did not hand over a port", () => {
   const relay = runRelay();
   relay.fromFrame(REQUEST);
-  expect(relay.relayed).toEqual([{ t3: "unlinked" }]);
+  expect(relay.relayed).toEqual([{ t3: "link" }]);
 
   // The frame's next page gets the same window, and nothing more.
   relay.frameLoaded();
@@ -70,7 +81,7 @@ it("relays nothing for a frame whose document did not hand over a port", () => {
   relay.fromFrame({ t3: MCP_APP_DOCUMENT_MESSAGE, proof: PROOF }, [makePort()]);
   relay.fromFrame({ ...REQUEST, id: 3 });
   relay.toApp({ jsonrpc: "2.0", id: 1, result: {} });
-  expect(relay.relayed).toEqual([{ t3: "unlinked" }]);
+  expect(relay.relayed).toEqual([{ t3: "link" }]);
   expect(relay.toFrameWindow).toEqual([]);
 });
 
@@ -89,7 +100,7 @@ it("closes an unverified port and does not establish a bridge", () => {
   const port = makePort();
   relay.fromFrame({ t3: MCP_APP_DOCUMENT_MESSAGE, proof: "other-document" }, [port]);
   expect(port.close).toHaveBeenCalledOnce();
-  expect(relay.relayed).toEqual([{ t3: "unlinked" }]);
+  expect(relay.relayed).toEqual([{ t3: "link" }]);
 });
 
 it("reports a loaded document that sends no bootstrap", () => {
@@ -98,7 +109,7 @@ it("reports a loaded document that sends no bootstrap", () => {
     const relay = runRelay();
     relay.frameLoaded();
     vi.advanceTimersByTime(MCP_APP_DOCUMENT_TIMEOUT_MS);
-    expect(relay.relayed).toEqual([{ t3: "unlinked" }]);
+    expect(relay.relayed).toEqual([{ t3: "loaded" }, { t3: "link-timeout" }]);
   } finally {
     vi.useRealTimers();
   }
@@ -110,11 +121,11 @@ it("relays confirmed messages only while the document is live", () => {
   const port = makePort(toPort);
   relay.fromFrame({ t3: MCP_APP_DOCUMENT_MESSAGE, proof: PROOF }, [port]);
   relay.fromFrame(REQUEST);
-  expect(relay.relayed).toEqual([]);
+  expect(relay.relayed).toEqual([{ t3: "linked" }]);
   expect(toPort).toEqual([{ alive: 0 }]);
 
   port.onmessage!({ data: { alive: 0 } });
-  expect(relay.relayed).toEqual([REQUEST]);
+  expect(relay.relayed).toEqual([{ t3: "linked" }, REQUEST]);
 
   relay.toApp({ jsonrpc: "2.0", id: 1, result: {} });
   expect(toPort[1]).toEqual({ message: { jsonrpc: "2.0", id: 1, result: {} }, origin: "null" });
@@ -129,7 +140,23 @@ it("relays confirmed messages only while the document is live", () => {
   fromPort({ data: { alive: 2 } });
   relay.toApp({ jsonrpc: "2.0", id: 1, result: {} });
   expect(port.close).toHaveBeenCalledOnce();
-  expect(relay.relayed).toEqual([REQUEST, { t3: "navigated" }]);
+  expect(relay.relayed).toEqual([{ t3: "linked" }, REQUEST, { t3: "navigated" }]);
   expect(toPort).toHaveLength(4);
   expect(relay.toFrameWindow).toEqual([]);
+});
+
+it("keeps a pending request locked when its probe completes after enable", () => {
+  const relay = runRelay(true);
+  const port = makePort();
+  relay.fromFrame({ t3: MCP_APP_DOCUMENT_MESSAGE, proof: PROOF }, [port]);
+  relay.fromFrame(REQUEST);
+
+  relay.enable();
+  port.onmessage!({ data: { alive: 0 } });
+  expect(relay.actions).toEqual([undefined, false]);
+
+  relay.fromFrame({ ...REQUEST, id: 2 });
+  port.onmessage!({ data: { alive: 1 } });
+  expect(relay.actions).toEqual([undefined, false, true]);
+  port.onmessage!({ data: { closed: true } });
 });

@@ -22,6 +22,7 @@ type McpAppFullscreenScreenProps = StaticScreenProps<{
   readonly conversationThreadId?: string;
   readonly itemId: string;
   readonly revision?: string;
+  readonly replay?: boolean; // fork(mcp-app-load): Keep replay read-only across new WebViews.
 }>;
 
 function useConversationThreadId(
@@ -176,6 +177,7 @@ function McpAppFullscreen({
             app={app}
             width={size.width}
             height={size.height}
+            replay={params.replay === true}
             displayMode="fullscreen"
             onExitFullscreen={onClose}
           />

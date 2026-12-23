@@ -4,6 +4,8 @@ import * as Base64 from "effect/encoding/Base64";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+// fork(mcp-app-load): Reject requests received while replay is read-only.
+import { mcpAppRequestNeedsInteraction } from "./load/core";
 
 const MAX_MESSAGE_BYTES = 256 * 1024;
 const MAX_PENDING_REQUESTS = 16;
@@ -99,13 +101,14 @@ export interface McpAppHostOptions {
   }) => Promise<void>;
   readonly requestDisplayMode: (mode: McpAppDisplayMode) => Promise<McpAppDisplayMode>;
   readonly downloadFile: (files: ReadonlyArray<McpAppDownload>) => Promise<void>;
+  readonly onInitialized?: () => void;
   readonly onRequestTeardown: () => void;
   readonly onSizeChanged: (size: { readonly width?: number; readonly height?: number }) => void;
 }
 
 export interface McpAppHost {
   /** Handles one message the app posted; the caller has already checked its source. */
-  readonly receive: (data: unknown) => void;
+  readonly receive: (data: unknown, actionsAllowed?: boolean) => void;
   readonly setToolCall: (call: {
     readonly arguments: unknown;
     readonly result: McpAppCallToolResult | undefined;
@@ -385,6 +388,7 @@ export function makeMcpAppHost(options: McpAppHostOptions): McpAppHost {
       case "ui/notifications/initialized": {
         if (initialized) return;
         initialized = true;
+        options.onInitialized?.();
         sendToolCall();
         hostHandle.updateHostContext();
         return;
@@ -415,7 +419,7 @@ export function makeMcpAppHost(options: McpAppHostOptions): McpAppHost {
   };
 
   const hostHandle: McpAppHost = {
-    receive: (data) => {
+    receive: (data, actionsAllowed = true) => {
       if (disposed || !Predicate.isObject(data) || data.jsonrpc !== "2.0") return;
       const requestId = isId(data.id) && typeof data.method === "string" ? data.id : undefined;
       const json = stringifyJson(data);
@@ -430,6 +434,11 @@ export function makeMcpAppHost(options: McpAppHostOptions): McpAppHost {
       const method = data.method;
       if (typeof method !== "string") {
         if (isId(data.id) && ("result" in data || "error" in data)) handleResponse(data.id);
+        return;
+      }
+      // fork(mcp-app-load): Refuse immediately and leave no work to resume after enable.
+      if (requestId !== undefined && !actionsAllowed && mcpAppRequestNeedsInteraction(method)) {
+        fail(requestId, -32000, "Enable app actions in T3 before making requests.");
         return;
       }
       // postMessage keeps undefined, which the RPC's JSON codec rejects; pass on the JSON form.

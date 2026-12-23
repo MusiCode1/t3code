@@ -164,6 +164,7 @@ export type DetailRoutes = AddProjectRoutes & {
     readonly conversationThreadId?: ThreadId;
     readonly itemId: TurnItemId;
     readonly revision?: string;
+    readonly replay?: boolean; // fork(mcp-app-load): Keep replay read-only across new WebViews.
     /** The app's server, for the title before the call loads. */
     readonly title: string;
   };

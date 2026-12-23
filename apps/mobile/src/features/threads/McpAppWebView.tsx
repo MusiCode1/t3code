@@ -1,3 +1,16 @@
+// fork(mcp-app-load): Bind each saved card to a scoped, replaceable load attempt.
+import {
+  mcpAppAssetOutcome,
+  mcpAppLoadScopeKey,
+  mcpAppLoadServiceName,
+  newMcpAppLoadAttempt,
+  replaceMcpAppLoadAttempt,
+  updateMcpAppLoadAttempt,
+  type McpAppLoadFailure,
+} from "@t3tools/client-runtime/mcp-app-load/core";
+import { bindNativeMcpAppLoad } from "@t3tools/client-runtime/mcp-app-load/native";
+import { traceMcpAppLoad } from "@t3tools/client-runtime/mcp-app-load/watch";
+import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
 import { useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -25,17 +38,15 @@ import {
   type McpAppReference,
 } from "@t3tools/shared/mcpApp";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
-import * as Predicate from "effect/Predicate";
 import { AsyncResult } from "effect/reactivity";
 import Constants from "expo-constants";
 import { type M, msg, T, useGT, Var, useMessages } from "gt-react-native";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { WebView } from "react-native-webview";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 
 import { readUiTranslator } from "../../state/ui-language";
@@ -56,12 +67,12 @@ import { useEnvironmentQuery } from "../../state/query";
 import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { McpAppLoadNotice } from "./McpAppLoadNotice";
 import { mcpAppRelayDocument } from "./mcpAppRelayDocument";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { MCP_APP_INLINE_MAX_HEIGHT, mcpAppInlineHeight } from "./mcpAppSizing";
 
 const ROW_BOTTOM_MARGIN = 8;
-const PRODUCT_NAME = "T3 Code";
 
 const commandFailure = (result: {
   readonly cause: Parameters<typeof squashAtomCommandFailure>[0]["cause"];
@@ -106,7 +117,7 @@ function storedToolCall(
 }
 
 /** WebViews reload when moved; tear down inline before opening fullscreen and recreate it on return. */
-export function ThreadMcpApp(props: {
+type ThreadMcpAppProps = {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly conversationThreadId: ThreadId;
@@ -117,37 +128,31 @@ export function ThreadMcpApp(props: {
   readonly displayMode?: "inline" | "fullscreen";
   readonly onExitFullscreen?: () => void;
   readonly height?: number;
-}) {
+  readonly replay?: boolean;
+};
+
+export function ThreadMcpApp(props: ThreadMcpAppProps) {
+  return <ScopedMcpApp key={mcpAppLoadScopeKey(props)} {...props} />;
+}
+
+function ScopedMcpApp(props: ThreadMcpAppProps) {
   const m = useMessages();
   const gt = useGT();
   const [height, setHeight] = useState(MCP_APP_INLINE_MAX_HEIGHT);
-  const [documentIdentity, setDocumentIdentity] = useState(() => ({
-    id: uuidv4(),
-    relaySecret: uuidv4(),
-  }));
-  // The view keeps its first URL: a re-minted one would reload the app.
-  const [appDocument, setAppDocument] = useState<{ uri: string; proof: string } | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [navigatedAway, setNavigatedAway] = useState(false);
-  const [bridgeMissing, setBridgeMissing] = useState(false);
-  // Equal app content must retain its reference to preserve the live document host.
-  // A different app needs a new document even when its asset URL is unchanged,
-  // so the WebView key moves on with the document key, not only the URL.
+  const [attempt, setAttempt] = useState(() =>
+    newMcpAppLoadAttempt(uuidv4(), props.replay === true ? props.revision : undefined, uuidv4()),
+  );
+  const { id: documentId, document: appDocument, failure, replayRevision, relaySecret } = attempt;
   const [app, setApp] = useState(props.app);
   if (!mcpAppReferencesEqual(app, props.app)) {
     setApp(props.app);
     setHeight(MCP_APP_INLINE_MAX_HEIGHT);
-    setAppDocument(null);
-    setLoaded(false);
-    setNavigatedAway(false);
-    setBridgeMissing(false);
-    setDocumentIdentity({ id: uuidv4(), relaySecret: uuidv4() });
+    setAttempt(newMcpAppLoadAttempt(uuidv4(), replayRevision, uuidv4()));
   }
   const fullscreen = props.displayMode === "fullscreen";
   const navigation = useNavigation();
   const openThread = useOpenLinkedThread();
   const insets = useSafeAreaInsets();
-  const [closed, setClosed] = useState(false);
   const [presentedFullscreen, setPresentedFullscreen] = useState(false);
 
   const { themeId, themeAppearance, themeVariables, systemColorsActive } =
@@ -166,32 +171,34 @@ export function ThreadMcpApp(props: {
     mimeType: "text/html",
     disposition: "inline" as const,
     renderIntent: "mcp-app" as const,
-    mcpAppDocumentId: documentIdentity.id,
+    mcpAppDocumentId: documentId,
   };
-  const asset = useAssetUrlState(props.environmentId, resource);
-  if (appDocument === null && asset._tag === "Success" && asset.mcpAppDocumentProof !== undefined) {
-    setAppDocument({ uri: asset.url, proof: asset.mcpAppDocumentProof });
+  const asset = useAssetUrlState(
+    props.environmentId,
+    appDocument === null && failure === null && !presentedFullscreen ? resource : null,
+  );
+  if (appDocument === null && failure === null && !presentedFullscreen) {
+    const outcome = mcpAppAssetOutcome(asset);
+    if (outcome !== null) setAttempt(updateMcpAppLoadAttempt(attempt, documentId, outcome));
   }
-  const unsupported =
-    bridgeMissing ||
-    (appDocument === null && asset._tag === "Success" && asset.mcpAppDocumentProof === undefined);
-  const [generation, setGeneration] = useState(0);
-  const [crashed, setCrashed] = useState(false);
-  const reopenDocument = () => {
-    setLoaded(false);
-    setHeight(MCP_APP_INLINE_MAX_HEIGHT);
-    setNavigatedAway(false);
-    setAppDocument(null);
-    setBridgeMissing(false);
-    setDocumentIdentity({ id: uuidv4(), relaySecret: uuidv4() });
-  };
-  const restart = () => {
-    if (generation > 0) {
-      setCrashed(true);
-      return;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reports only bounded diagnostic categories when URL issuance fails.
+  useEffect(() => {
+    if (
+      Platform.OS === "android" &&
+      failure !== null &&
+      appDocument === null &&
+      (failure === "asset" || failure === "proof" || failure === "disconnected")
+    ) {
+      traceMcpAppLoad(failure);
     }
-    reopenDocument();
-    setGeneration(1);
+  }, [failure, appDocument]);
+  const reopenDocument = () => {
+    const next = newMcpAppLoadAttempt(uuidv4(), replayRevision, uuidv4());
+    setAttempt((current) => replaceMcpAppLoadAttempt(current, documentId, next, false));
+  };
+  const retry = () => {
+    const next = newMcpAppLoadAttempt(uuidv4(), replayRevision ?? props.revision, uuidv4());
+    setAttempt((current) => replaceMcpAppLoadAttempt(current, documentId, next, true));
   };
   const returnedFromFullscreen = useEffectEvent(() => {
     reopenDocument();
@@ -205,13 +212,19 @@ export function ThreadMcpApp(props: {
 
   const detailAtom = orchestrationEnvironment.turnItem({
     environmentId: props.environmentId,
-    input: { threadId: props.threadId, itemId: props.itemId, revision: props.revision },
+    input: {
+      threadId: props.threadId,
+      itemId: props.itemId,
+      revision: replayRevision ?? props.revision,
+    },
   });
   const toolInfo = useEnvironmentQuery(
-    mcpAppEnvironment.toolInfoQuery({
-      environmentId: props.environmentId,
-      input: { threadId: props.threadId, itemId: props.itemId, name: app.tool },
-    }),
+    attempt.actionsEnabled && failure === null && !presentedFullscreen
+      ? mcpAppEnvironment.toolInfoQuery({
+          environmentId: props.environmentId,
+          input: { threadId: props.threadId, itemId: props.itemId, name: app.tool },
+        })
+      : null,
   );
   const toolDefinition = toolInfo.data?.tool;
 
@@ -277,11 +290,23 @@ export function ThreadMcpApp(props: {
   }, [host, detailAtom]);
   const userActive = useRef(false);
   // Teardown completions check this so a replaced document's late callback is ignored.
-  const currentHost = useRef<{ id: string; host: McpAppHost } | null>(null);
+  const currentHost = useRef<{
+    readonly id: string;
+    readonly host: McpAppHost;
+    readonly bridge: ReturnType<typeof bindNativeMcpAppLoad>;
+  } | null>(null);
+  const stop = (reason: McpAppLoadFailure) => {
+    const current = currentHost.current;
+    if (current?.id === documentId) current.bridge.stop(reason);
+  };
 
   // Each keyed WebView owns its document host and reads changing context through `latest`.
   const attachWebView = useStableCallback((view: WebView<object> | null) => {
     if (view === null) return;
+    const post = (message: unknown) =>
+      view.injectJavaScript(
+        `window.__t3McpAppReceive&&window.__t3McpAppReceive(${JSON.stringify(message)});true;`,
+      );
     const requireCurrentDocument = () => {
       if (currentHost.current?.host !== documentHost) {
         throw new McpAppHostRefusal({ message: "The app document was closed." });
@@ -328,10 +353,7 @@ export function ThreadMcpApp(props: {
     const documentHost: McpAppHost = makeMcpAppHost({
       app,
       hostVersion: Constants.expoConfig?.version ?? "0.0.0",
-      post: (message) =>
-        view.injectJavaScript(
-          `window.__t3McpAppReceive&&window.__t3McpAppReceive(${JSON.stringify(message)});true;`,
-        ),
+      post: (message) => post({ message }),
       hostContext,
       callTool: async ({ name, arguments: args }) => {
         const { environmentId, input } = scope();
@@ -459,7 +481,8 @@ export function ThreadMcpApp(props: {
             threadId: String(current.threadId),
             conversationThreadId: String(current.conversationThreadId),
             itemId: String(current.itemId),
-            revision: current.revision,
+            revision: replayRevision ?? current.revision,
+            replay: replayRevision !== undefined,
           });
           return "fullscreen";
         }
@@ -521,12 +544,16 @@ export function ThreadMcpApp(props: {
             });
         }
       },
+      onInitialized: () => {
+        bridge.initialized();
+        setAttempt((current) => updateMcpAppLoadAttempt(current, documentId, "initialized"));
+      },
       onRequestTeardown: () => {
         const current = latest.current.props;
         void documentHost.teardown().then(() => {
           if (currentHost.current?.host !== documentHost) return;
           if (current.displayMode === "fullscreen") current.onExitFullscreen?.();
-          else setClosed(true);
+          else bridge.stop("closed");
         });
       },
       onSizeChanged: (size) => {
@@ -535,28 +562,59 @@ export function ThreadMcpApp(props: {
         if (nextHeight !== undefined) setHeight(nextHeight);
       },
     });
+    const bridge = bindNativeMcpAppLoad({
+      secret: relaySecret,
+      readOnly: replayRevision !== undefined,
+      host: documentHost,
+      enableRelayActions: () => post({ enableActions: true }),
+      deliver: (message, active, actionsAllowed) => {
+        userActive.current = active;
+        try {
+          documentHost.receive(message, actionsAllowed);
+        } finally {
+          userActive.current = false;
+        }
+      },
+      onStop: (reason) => {
+        if (currentHost.current?.host !== documentHost) return;
+        currentHost.current = null;
+        setAttempt((current) => updateMcpAppLoadAttempt(current, documentId, reason));
+      },
+      diagnostics: Platform.OS === "android",
+    });
     setHost(documentHost);
-    currentHost.current = { id: documentIdentity.id, host: documentHost };
+    currentHost.current = { id: documentId, host: documentHost, bridge };
     return () => {
       if (currentHost.current?.host === documentHost) currentHost.current = null;
       // An unmount cannot wait: the request goes out before the view does.
       void documentHost.teardown();
-      documentHost.dispose();
+      bridge.dispose();
       setHost((current) => (current === documentHost ? null : current));
     };
   });
 
-  const source =
-    appDocument === null
-      ? null
-      : {
-          html: mcpAppRelayDocument(
-            appDocument.uri,
-            mcpAppAllowAttribute(app.permissions),
-            documentIdentity.relaySecret,
-            appDocument.proof,
-          ),
-        };
+  const source = useMemo(
+    () =>
+      appDocument === null
+        ? null
+        : {
+            html: mcpAppRelayDocument(
+              appDocument.url,
+              mcpAppAllowAttribute(app.permissions),
+              relaySecret,
+              appDocument.proof,
+              replayRevision !== undefined,
+            ),
+          },
+    [appDocument, app.permissions, relaySecret, replayRevision],
+  );
+  const service = mcpAppLoadServiceName(app.server, app.tool);
+  const enableActions = () => {
+    const current = currentHost.current;
+    if (current?.id === documentId && current.bridge.enableActions()) {
+      setAttempt((currentAttempt) => updateMcpAppLoadAttempt(currentAttempt, documentId, "enable"));
+    }
+  };
 
   // React Native draws the border inside the height, so a framed row adds it back.
   const framedHeight = app.prefersBorder === true ? height + 2 : height;
@@ -576,61 +634,32 @@ export function ThreadMcpApp(props: {
     );
   }
 
-  if (closed) {
+  if (failure !== null) {
+    return <McpAppLoadNotice service={service} failure={failure} onAction={retry} />;
+  }
+  if (source === null) {
     return (
-      <View
-        style={{ height: framedHeight, marginBottom: ROW_BOTTOM_MARGIN }}
-        className="items-center justify-center gap-2 rounded-lg border border-border"
-      >
-        <Text className="text-sm text-foreground-muted">
-          <T>
-            The <Var>{app.server}</Var> app was closed
-          </T>
-        </Text>
-        <View className="items-center">
-          <Button
-            label={gt`Show app`}
-            tone="secondary"
-            onPress={() => {
-              reopenDocument();
-              setClosed(false);
-            }}
-          />
-        </View>
-      </View>
+      <Text accessibilityLiveRegion="polite" className="text-sm text-foreground-muted">
+        {m(mcpAppLoadingLabel)}
+      </Text>
     );
   }
 
-  const framed = app.prefersBorder === true && !fullscreen && !unsupported;
+  const framed = app.prefersBorder === true && !fullscreen;
   return (
-    <View
-      style={fullscreen ? { flex: 1 } : { height: framedHeight, marginBottom: ROW_BOTTOM_MARGIN }}
-      className={framed ? "overflow-hidden rounded-lg border border-border" : undefined}
-    >
-      {unsupported ? (
-        // Only a server that binds the app to its document gets a bridge; without one the app cannot run.
-        <View className="flex-1 items-center justify-center rounded-lg border border-border px-4">
-          <Text className="text-center text-sm text-foreground-muted">
-            <T>
-              The <Var>{app.server}</Var> app needs a newer <Var>{PRODUCT_NAME}</Var> server on this
-              environment. Update the server to use it.
-            </T>
-          </Text>
-        </View>
-      ) : navigatedAway ? (
-        <View className="flex-1 items-center justify-center">
-          <Text className="text-sm text-foreground-muted">
-            <T>
-              The <Var>{app.server}</Var> app left its page and was stopped
-            </T>
-          </Text>
-        </View>
-      ) : source !== null && !crashed ? (
+    <>
+      {attempt.initialized && !attempt.actionsEnabled ? (
+        <McpAppLoadNotice service={service} onAction={enableActions} />
+      ) : null}
+      <View
+        style={fullscreen ? { flex: 1 } : { height: framedHeight, marginBottom: ROW_BOTTOM_MARGIN }}
+        className={framed ? "overflow-hidden rounded-lg border border-border" : undefined}
+      >
         <WebView<object>
-          key={documentIdentity.id}
+          key={documentId}
           ref={attachWebView}
-          onContentProcessDidTerminate={restart}
-          onRenderProcessGone={restart}
+          onContentProcessDidTerminate={() => stop("load")}
+          onRenderProcessGone={() => stop("load")}
           source={source}
           accessibilityLabel={gt`${{ server: app.server }} app`}
           style={{ flex: 1, backgroundColor: "transparent" }}
@@ -644,52 +673,28 @@ export function ThreadMcpApp(props: {
             request.url === "about:blank"
           }
           setSupportMultipleWindows={false}
-          onLoadEnd={() => setLoaded(true)}
-          onError={() => setCrashed(true)}
-          onHttpError={() => setCrashed(true)}
-          onMessage={(event: WebViewMessageEvent) => {
-            let envelope: unknown;
-            try {
-              envelope = JSON.parse(event.nativeEvent.data);
-            } catch {
-              return;
-            }
-            if (!Predicate.isObject(envelope) || envelope.secret !== documentIdentity.relaySecret) {
-              return;
-            }
+          onLoadEnd={() => {
             const current = currentHost.current;
-            if (current?.id !== documentIdentity.id) return;
-            const documentHost = current.host;
-            const message = envelope.message;
-            if (
-              Predicate.isObject(message) &&
-              (message.t3 === "navigated" || message.t3 === "unlinked")
-            ) {
-              currentHost.current = null;
-              documentHost.dispose();
-              if (message.t3 === "navigated") setNavigatedAway(true);
-              else setBridgeMissing(true);
-              return;
-            }
-            userActive.current = envelope.active === true;
-            documentHost.receive(message);
-            userActive.current = false;
+            if (current?.id === documentId) current.bridge.shellLoaded();
+          }}
+          onError={() => stop("load")}
+          onHttpError={({ nativeEvent }) => {
+            if (nativeEvent.url !== appDocument?.url) return;
+            stop(
+              nativeEvent.statusCode === 401 || nativeEvent.statusCode === 403 ? "denied" : "load",
+            );
+          }}
+          onMessage={(event) => {
+            const current = currentHost.current;
+            if (current?.id === documentId) current.bridge.receive(event.nativeEvent.data);
           }}
         />
-      ) : asset._tag === "Failure" || crashed ? (
-        <View className="flex-1 items-center justify-center">
-          <Text className="text-sm text-foreground-muted">
-            <T>
-              Unable to load the <Var>{app.server}</Var> app
-            </T>
-          </Text>
-        </View>
-      ) : null}
-      {source !== null && !loaded && !crashed && !navigatedAway && !unsupported ? (
-        <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
-          <AppActivityIndicator />
-        </View>
-      ) : null}
-    </View>
+        {attempt.initialized ? null : (
+          <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
+            <AppActivityIndicator />
+          </View>
+        )}
+      </View>
+    </>
   );
 }

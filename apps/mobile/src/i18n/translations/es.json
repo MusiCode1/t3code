@@ -3646,17 +3646,10 @@
   "2d10c9b81f008e9c": ["¿Guardar un archivo de ", ["server"], "?"],
   "727ac32a020068ba": "Guardar",
   "057fab7da6954f84": ["La app ", ["server"], " está abierta a pantalla completa"],
-  "ef8901e73886377b": ["Se cerró la app ", ["server"]],
   "5ff767d17c6249dc": "Mostrar app",
-  "f6cbbfc7066dc435": [
-    "La app ",
-    ["server"],
-    " necesita un servidor de ",
-    ["product"],
-    " más reciente en este entorno. Actualiza el servidor para usarla."
-  ],
-  "b2411fafaa51b406": ["La app ", ["server"], " salió de su página y se detuvo"],
-  "6daa393b3e71011c": ["No se pudo cargar la app ", ["server"]],
+  "9afa30baac53a5a0": "Habilitar acciones de la aplicación",
+  "66c178e8c1f04201": "Cargando la aplicación…",
+  "601842b49365c362": [["label"], " para ", ["service"]],
   "a50f9d3f970dd4f7": "No se puede mostrar esta app.",
   "247271111f0b1553": ["Iniciar sesión en ", ["server"]],
   "73d44d409110de05": "No se pudo continuar con el inicio de sesión. Vuelve a intentarlo.",
@@ -10166,6 +10159,17 @@
   "baeb1c0595509188": "Directorio ZIP64 no compatible.",
   "fd84b9005becf313": "Este directorio ZIP64 es demasiado grande o está dañado.",
   "cc563f6e2a0129a4": "Este directorio ZIP está dañado.",
+  "2309ce4e3c60d6ab": "No se pudo obtener la aplicación guardada.",
+  "90bcd70f6b682933": "Se perdió la conexión con el entorno.",
+  "468b21d821fbec92": "Se denegó el acceso a la aplicación guardada.",
+  "7a178572d4cab4a4": "El servidor no proporcionó un comprobante para abrir la aplicación guardada.",
+  "f3df1bb4d93e2f04": "No se pudo cargar el documento de la aplicación.",
+  "d5a1e5ef84a24bfa": "El documento de la aplicación no se cargó a tiempo.",
+  "c693d0cedd864c69": "No se pudo vincular el documento de la aplicación.",
+  "33004ce8b2df627b": "El documento de la aplicación no se conectó a tiempo.",
+  "2cdb33130394a690": "La aplicación no terminó de iniciarse.",
+  "1b737b2e803f4ac2": "La aplicación salió de su página y se detuvo.",
+  "5303345fc2ba018f": "La aplicación se cerró.",
   "0bb31efa69b62247": "Ver entorno",
   "f79fceddc0490be3": "Leer hilos, estado, puntos de control y configuración.",
   "d4d523fadb7d9297": "Operar tareas",
@@ -12698,41 +12702,6 @@
       "v": "v"
     },
     " está abierta a pantalla completa"
-  ],
-  "dfc9e11501adf0a2": [
-    "Se cerró la app ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "7989f0baf0758d24": [
-    "La app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " necesita un servidor de ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " más reciente en este entorno. Actualiza el servidor para usarla."
-  ],
-  "d71d9f0421ae5254": [
-    "La app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " salió de su página y se detuvo"
-  ],
-  "453dc3b2f0e25df0": [
-    "No se puede cargar la app ",
-    {
-      "i": 1,
-      "v": "v"
-    }
   ],
   "22061afc7cad5f74": "Dirección de la página que abrió tu navegador",
   "8aecbd38f1facf71": "Aprueba el acceso en tu navegador. Después abrirá una página que puede no cargar: copia la dirección de esa página y pégala aquí.",

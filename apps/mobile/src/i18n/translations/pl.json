@@ -3768,17 +3768,10 @@
   "2d10c9b81f008e9c": ["Zapisać plik z ", ["server"], "?"],
   "727ac32a020068ba": "Zapisz",
   "057fab7da6954f84": ["The ", ["server"], " app is open full screen"],
-  "ef8901e73886377b": ["The ", ["server"], " app was closed"],
   "5ff767d17c6249dc": "Pokaż aplikację",
-  "f6cbbfc7066dc435": [
-    "The ",
-    ["server"],
-    " app needs a newer ",
-    ["product"],
-    " server on this environment. Update the server to use it."
-  ],
-  "b2411fafaa51b406": ["The ", ["server"], " app left its page and was stopped"],
-  "6daa393b3e71011c": ["Unable to load the ", ["server"], " app"],
+  "9afa30baac53a5a0": "Włącz działania aplikacji",
+  "66c178e8c1f04201": "Wczytywanie aplikacji…",
+  "601842b49365c362": [["label"], " dla ", ["service"]],
   "a50f9d3f970dd4f7": "Tej aplikacji nie można wyświetlić.",
   "247271111f0b1553": ["Zaloguj się do ", ["server"]],
   "73d44d409110de05": "Nie udało się kontynuować logowania. Spróbuj ponownie.",
@@ -10944,6 +10937,17 @@
   "baeb1c0595509188": "Nieobsługiwany katalog ZIP64.",
   "fd84b9005becf313": "Ten katalog ZIP64 jest za duży lub uszkodzony.",
   "cc563f6e2a0129a4": "Ten katalog ZIP jest uszkodzony.",
+  "2309ce4e3c60d6ab": "Nie udało się pobrać zapisanej aplikacji.",
+  "90bcd70f6b682933": "Utracono połączenie ze środowiskiem.",
+  "468b21d821fbec92": "Odmówiono dostępu do zapisanej aplikacji.",
+  "7a178572d4cab4a4": "Serwer nie dostarczył potwierdzenia wymaganego do otwarcia zapisanej aplikacji.",
+  "f3df1bb4d93e2f04": "Nie udało się wczytać dokumentu aplikacji.",
+  "d5a1e5ef84a24bfa": "Nie wczytano dokumentu aplikacji w wyznaczonym czasie.",
+  "c693d0cedd864c69": "Nie udało się powiązać dokumentu aplikacji.",
+  "33004ce8b2df627b": "Dokument aplikacji nie połączył się w wyznaczonym czasie.",
+  "2cdb33130394a690": "Aplikacja nie zakończyła uruchamiania.",
+  "1b737b2e803f4ac2": "Aplikacja opuściła stronę i została zatrzymana.",
+  "5303345fc2ba018f": "Aplikacja została zamknięta.",
   "0bb31efa69b62247": "Wyświetlanie środowiska",
   "f79fceddc0490be3": "Odczyt wątków, statusu, checkpointów i konfiguracji.",
   "d4d523fadb7d9297": "Obsługa zadań",
@@ -13711,43 +13715,6 @@
       "v": "v"
     },
     " jest otwarta na pełnym ekranie"
-  ],
-  "dfc9e11501adf0a2": [
-    "Aplikacja ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " została zamknięta"
-  ],
-  "7989f0baf0758d24": [
-    "Aplikacja ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " wymaga nowszego serwera ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " w tym środowisku. Zaktualizuj serwer, aby z niej korzystać."
-  ],
-  "d71d9f0421ae5254": [
-    "Aplikacja ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " opuściła swoją stronę i została zatrzymana"
-  ],
-  "453dc3b2f0e25df0": [
-    "Nie udało się załadować aplikacji ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " na tym urządzeniu"
   ],
   "22061afc7cad5f74": "Adres strony, którą otworzyła przeglądarka",
   "8aecbd38f1facf71": "Zatwierdź dostęp w przeglądarce. Następnie otworzy się strona, która może się nie wczytać: skopiuj adres tej strony i wklej go tutaj.",

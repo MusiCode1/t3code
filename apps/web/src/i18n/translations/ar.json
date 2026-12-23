@@ -5856,6 +5856,17 @@
   "baeb1c0595509188": "Unsupported ZIP64 directory.",
   "fd84b9005becf313": "This ZIP64 directory is too large or damaged.",
   "cc563f6e2a0129a4": "This ZIP directory is damaged.",
+  "2309ce4e3c60d6ab": "تعذّر الحصول على التطبيق المحفوظ.",
+  "90bcd70f6b682933": "انقطع الاتصال بالبيئة.",
+  "468b21d821fbec92": "رُفض الوصول إلى التطبيق المحفوظ.",
+  "7a178572d4cab4a4": "لم يقدّم الخادم إثباتًا لفتح التطبيق المحفوظ.",
+  "f3df1bb4d93e2f04": "تعذّر تحميل مستند التطبيق.",
+  "d5a1e5ef84a24bfa": "لم يُحمّل مستند التطبيق في الوقت المحدد.",
+  "c693d0cedd864c69": "تعذّر ربط مستند التطبيق.",
+  "33004ce8b2df627b": "لم يتصل مستند التطبيق في الوقت المحدد.",
+  "2cdb33130394a690": "لم يكتمل تشغيل التطبيق.",
+  "1b737b2e803f4ac2": "غادر التطبيق صفحته وتوقف.",
+  "5303345fc2ba018f": "أُغلق التطبيق.",
   "0bb31efa69b62247": "عرض البيئة",
   "f79fceddc0490be3": "قراءة المحادثات والحالة ونقاط التفتيش والتكوين.",
   "d4d523fadb7d9297": "تشغيل المهام",
@@ -10332,43 +10343,6 @@
   "87a3348166130447": ["Save ", ["names"], " from ", ["server"], "?"],
   "bdbb9f9945e2b8cf": "الخروج من وضع ملء الشاشة",
   "993cd6be4bbfd191": ["التطبيق  ", ["server"]],
-  "dfc9e11501adf0a2": [
-    "تم إغلاق تطبيق ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "dff97202cbdaec5b": "عرض التطبيق",
-  "7989f0baf0758d24": [
-    "The ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app needs a newer ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " server on this environment. Update the server to use it."
-  ],
-  "d71d9f0421ae5254": [
-    "غادر تطبيق ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " صفحته وتم إيقافه"
-  ],
-  "453dc3b2f0e25df0": [
-    "Unable to load the ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app"
-  ],
   "6a8ce5846e51d3bd": ["Turn off ", ["server"], " for agents in T3 Code"],
   "44217ed844aab32e": ["Don't ask to sign in to ", ["server"], " again"],
   "247271111f0b1553": ["Sign in to ", ["server"]],
@@ -11097,6 +11071,10 @@
   "be370e07948a1bd6": ["Open on ", ["machine"]],
   "8b89c0dbe806dc05": ["Could not move to ", ["machine"]],
   "54aa046892677e0e": "حاول مرة أخرى",
+  "5ff767d17c6249dc": "عرض التطبيق",
+  "9afa30baac53a5a0": "تمكين إجراءات التطبيق",
+  "66c178e8c1f04201": "جارٍ تحميل التطبيق…",
+  "601842b49365c362": [["label"], " لـ", ["service"]],
   "ad21c43bec138cbf": ["Could not move the thread to ", ["machine"]],
   "eb1ec0903b8ed338": "This machine has no linked machines.",
   "36b67972144524cb": "Link one in Settings",

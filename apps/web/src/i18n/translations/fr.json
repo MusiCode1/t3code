@@ -5732,6 +5732,17 @@
   "baeb1c0595509188": "Répertoire ZIP64 non pris en charge.",
   "fd84b9005becf313": "Ce répertoire ZIP64 est trop volumineux ou endommagé.",
   "cc563f6e2a0129a4": "Ce répertoire ZIP est endommagé.",
+  "2309ce4e3c60d6ab": "Impossible de récupérer l’application enregistrée.",
+  "90bcd70f6b682933": "La connexion à l’environnement a été interrompue.",
+  "468b21d821fbec92": "L’accès à l’application enregistrée a été refusé.",
+  "7a178572d4cab4a4": "Le serveur n’a pas fourni de preuve pour ouvrir l’application enregistrée.",
+  "f3df1bb4d93e2f04": "Impossible de charger le document de l’application.",
+  "d5a1e5ef84a24bfa": "Le document de l’application n’a pas été chargé à temps.",
+  "c693d0cedd864c69": "Impossible de lier le document de l’application.",
+  "33004ce8b2df627b": "Le document de l’application ne s’est pas connecté à temps.",
+  "2cdb33130394a690": "Le démarrage de l’application n’a pas abouti.",
+  "1b737b2e803f4ac2": "L’application a quitté sa page et s’est arrêtée.",
+  "5303345fc2ba018f": "L’application a été fermée.",
   "0bb31efa69b62247": "Voir l’environnement",
   "f79fceddc0490be3": "Lire les fils, le statut, les points de contrôle et la configuration.",
   "d4d523fadb7d9297": "Gérer les tâches",
@@ -10159,43 +10170,6 @@
   "87a3348166130447": ["Enregistrer ", ["names"], " depuis ", ["server"], " ?"],
   "bdbb9f9945e2b8cf": "Quitter le plein écran",
   "993cd6be4bbfd191": ["App ", ["server"]],
-  "dfc9e11501adf0a2": [
-    "L’app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " a été fermée"
-  ],
-  "dff97202cbdaec5b": "Afficher l’app",
-  "7989f0baf0758d24": [
-    "L’app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " a besoin d’un serveur ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " plus récent sur cet environnement. Mettez à jour le serveur pour l’utiliser."
-  ],
-  "d71d9f0421ae5254": [
-    "L’app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " a quitté sa page et a été arrêtée"
-  ],
-  "453dc3b2f0e25df0": [
-    "Impossible de charger l’app ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "247271111f0b1553": ["Se connecter à ", ["server"]],
   "44217ed844aab32e": ["Ne plus demander de se connecter à ", ["server"]],
   "7833bb766b06f6d4": "Ne plus demander",
@@ -10899,6 +10873,10 @@
   "be370e07948a1bd6": ["Ouvrir sur ", ["machine"]],
   "8b89c0dbe806dc05": ["Impossible de déplacer vers ", ["machine"]],
   "54aa046892677e0e": "Réessayer",
+  "5ff767d17c6249dc": "Afficher l’application",
+  "9afa30baac53a5a0": "Activer les actions de l’application",
+  "66c178e8c1f04201": "Chargement de l’application…",
+  "601842b49365c362": [["label"], " pour ", ["service"]],
   "ad21c43bec138cbf": ["Impossible de déplacer le fil vers ", ["machine"]],
   "eb1ec0903b8ed338": "Cette machine n’a aucune machine associée.",
   "36b67972144524cb": "Associez-en une dans les Paramètres",
@@ -23911,8 +23889,21 @@
   "a0a40e4f3b7652dd": ["Entrées du ", ["label"]],
   "6bfbb7478e35f0f6": "dictionnaire",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Impossible d'insérer les instructions de la compétence. Choisissez un fichier de compétence local complet et lisible.",
   "215ec8bfe5df602c": "Insertion des instructions de la compétence dans ce message en cours.",

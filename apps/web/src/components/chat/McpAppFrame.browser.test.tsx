@@ -8,7 +8,6 @@ import {
 } from "@t3tools/shared/mcpApp";
 
 import "~/index.css";
-import { APP_BASE_NAME } from "~/branding";
 import { fakeTimers, render } from "../../../test/render";
 
 const DOCUMENT_PROOF = "document-proof";
@@ -96,12 +95,12 @@ describe("McpAppFrame", () => {
     await screen.rerender(element());
     frame.contentWindow!.postMessage("leave", "*");
     await expect
-      .element(screen.getByText("The Demo app left its page and was stopped"))
-      .toBeInTheDocument();
-    expect(row.style.height).toBe("321px");
+      .element(screen.getByRole("status"))
+      .toHaveTextContent("The app left its page and was stopped.");
+    expect(row.isConnected).toBe(false);
   });
 
-  it("reports an unsupported server before mounting the app", async () => {
+  it("reports a missing proof before mounting the app", async () => {
     setup("<p>Saved app</p>", null);
     await using screen = await render(
       <McpAppFrame
@@ -121,14 +120,65 @@ describe("McpAppFrame", () => {
     );
 
     await expect
-      .element(
-        screen.getByText(
-          `The Demo app needs a newer ${APP_BASE_NAME} server on this environment. Update the server to use it.`,
-        ),
-      )
-      .toBeInTheDocument();
+      .element(screen.getByRole("status"))
+      .toHaveTextContent("The server did not provide proof for the saved app.");
     expect(screen.getByTitle("Demo app").query()).toBeNull();
     expect(commands.labels).toEqual([]);
+  });
+
+  it("reloads a saved result without dispatching the app's startup requests", async () => {
+    setup("<p>Saved app</p>", null);
+    const onSendMessage = vi.fn(async () => {});
+    await using screen = await render(
+      <McpAppFrame
+        environmentId={EnvironmentId.make("environment")}
+        threadId={ThreadId.make("thread")}
+        conversationThreadId={ThreadId.make("thread")}
+        itemId={TurnItemId.make("item")}
+        revision="1"
+        app={{
+          attachmentId: "attachment",
+          server: "Demo",
+          tool: "show",
+          resourceUri: "ui://demo/app",
+        }}
+        onSendMessage={onSendMessage}
+      />,
+    );
+
+    setup(
+      injectMcpAppDocumentBootstrap(
+        `<script>
+${HOST_REQUESTS}
+ask(4, "ui/message", { role: "user", content: { type: "text", text: "startup" } });
+parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized" }, "*");
+let denied = 0;
+addEventListener("message", (event) => {
+  if (event.data?.error && [1, 2, 3, 4].includes(event.data.id) && ++denied === 4) {
+    ${sizeChanged(222)}
+  }
+  if (event.data === "manual") ask(5, "tools/call", { name: "list", arguments: {} });
+});
+</script>`,
+        DOCUMENT_PROOF,
+      ),
+    );
+    await screen.getByRole("button", { name: /Try again/ }).click();
+    const frame = screen.getByTitle("Demo app").element() as HTMLIFrameElement;
+    await expect.element(frame.parentElement!.parentElement!).toHaveStyle({ height: "222px" });
+    expect(commands.labels).toEqual([]);
+    expect(onSendMessage).not.toHaveBeenCalled();
+
+    await screen.getByRole("button", { name: /Enable app actions/ }).click();
+    expect(commands.labels).toEqual([]);
+    frame.contentWindow!.postMessage("manual", "*");
+    await vi.waitFor(() =>
+      expect(commands.labels.toSorted()).toEqual([
+        "environment-command:mcp-apps:call-tool",
+        "environment-command:mcp-apps:tool-info",
+      ]),
+    );
+    expect(onSendMessage).not.toHaveBeenCalled();
   });
 
   it("frames an app that requests a border without shrinking its height", async () => {
@@ -261,7 +311,7 @@ describe("McpApp document link", () => {
           ports: [channel.port1],
         }),
       );
-      expect(stop).toHaveBeenCalledExactlyOnceWith("missing");
+      expect(stop).toHaveBeenCalledExactlyOnceWith("link");
       expect(close).toHaveBeenCalledOnce();
       expect(deliver).not.toHaveBeenCalled();
     } finally {
@@ -279,7 +329,7 @@ describe("McpApp document link", () => {
     try {
       frame.dispatchEvent(new Event("load"));
       vi.advanceTimersByTime(MCP_APP_DOCUMENT_TIMEOUT_MS);
-      expect(stop).toHaveBeenCalledExactlyOnceWith("missing");
+      expect(stop).toHaveBeenCalledExactlyOnceWith("link-timeout");
     } finally {
       link.dispose();
     }

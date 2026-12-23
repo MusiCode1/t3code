@@ -3585,17 +3585,10 @@
   "2d10c9b81f008e9c": ["Save a file from ", ["server"], "?"],
   "727ac32a020068ba": "Save",
   "057fab7da6954f84": ["The ", ["server"], " app is open full screen"],
-  "ef8901e73886377b": ["The ", ["server"], " app was closed"],
   "5ff767d17c6249dc": "Show app",
-  "f6cbbfc7066dc435": [
-    "The ",
-    ["server"],
-    " app needs a newer ",
-    ["product"],
-    " server on this environment. Update the server to use it."
-  ],
-  "b2411fafaa51b406": ["The ", ["server"], " app left its page and was stopped"],
-  "6daa393b3e71011c": ["Unable to load the ", ["server"], " app"],
+  "9afa30baac53a5a0": "Enable app actions",
+  "66c178e8c1f04201": "Loading app…",
+  "601842b49365c362": [["label"], " for ", ["service"]],
   "a50f9d3f970dd4f7": "This app cannot be shown.",
   "247271111f0b1553": ["Sign in to ", ["server"]],
   "73d44d409110de05": "The sign-in couldn't continue. Try again.",
@@ -9997,6 +9990,17 @@
   "baeb1c0595509188": "Unsupported ZIP64 directory.",
   "fd84b9005becf313": "This ZIP64 directory is too large or damaged.",
   "cc563f6e2a0129a4": "This ZIP directory is damaged.",
+  "2309ce4e3c60d6ab": "Could not get the saved app.",
+  "90bcd70f6b682933": "The connection to the environment was lost.",
+  "468b21d821fbec92": "Access to the saved app was denied.",
+  "7a178572d4cab4a4": "The server did not provide proof for the saved app.",
+  "f3df1bb4d93e2f04": "Could not load the app document.",
+  "d5a1e5ef84a24bfa": "The app document did not load in time.",
+  "c693d0cedd864c69": "Could not link the app document.",
+  "33004ce8b2df627b": "The app document did not connect in time.",
+  "2cdb33130394a690": "The app did not finish starting.",
+  "1b737b2e803f4ac2": "The app left its page and was stopped.",
+  "5303345fc2ba018f": "The app was closed.",
   "0bb31efa69b62247": "View environment",
   "f79fceddc0490be3": "Read threads, status, checkpoints, and configuration.",
   "d4d523fadb7d9297": "Operate tasks",
@@ -12491,43 +12495,6 @@
       "v": "v"
     },
     " app is open full screen"
-  ],
-  "dfc9e11501adf0a2": [
-    "The ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app was closed"
-  ],
-  "7989f0baf0758d24": [
-    "The ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app needs a newer ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " server on this environment. Update the server to use it."
-  ],
-  "d71d9f0421ae5254": [
-    "The ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app left its page and was stopped"
-  ],
-  "453dc3b2f0e25df0": [
-    "Unable to load the ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app"
   ],
   "22061afc7cad5f74": "Address of the page your browser opened",
   "8aecbd38f1facf71": "Approve access in your browser. It then opens a page that may not load: copy that page's address and paste it here.",

@@ -3621,17 +3621,10 @@
   "2d10c9b81f008e9c": ["Eine Datei von ", ["server"], " speichern?"],
   "727ac32a020068ba": "Speichern",
   "057fab7da6954f84": ["Die ", ["server"], "-App ist im Vollbild geöffnet"],
-  "ef8901e73886377b": ["Die ", ["server"], "-App wurde geschlossen"],
   "5ff767d17c6249dc": "App anzeigen",
-  "f6cbbfc7066dc435": [
-    "Die ",
-    ["server"],
-    "-App benötigt einen neueren ",
-    ["product"],
-    "-Server in dieser Umgebung. Aktualisiere den Server, um sie zu verwenden."
-  ],
-  "b2411fafaa51b406": ["Die ", ["server"], "-App hat ihre Seite verlassen und wurde gestoppt"],
-  "6daa393b3e71011c": ["Die ", ["server"], "-App konnte nicht geladen werden"],
+  "9afa30baac53a5a0": "App-Aktionen aktivieren",
+  "66c178e8c1f04201": "App wird geladen…",
+  "601842b49365c362": [["label"], " für ", ["service"]],
   "a50f9d3f970dd4f7": "Diese App kann nicht angezeigt werden.",
   "247271111f0b1553": ["Bei ", ["server"], " anmelden"],
   "73d44d409110de05": "Die Anmeldung konnte nicht fortgesetzt werden. Versuche es erneut.",
@@ -10204,6 +10197,17 @@
   "baeb1c0595509188": "Nicht unterstütztes ZIP64-Verzeichnis.",
   "fd84b9005becf313": "Dieses ZIP64-Verzeichnis ist zu groß oder beschädigt.",
   "cc563f6e2a0129a4": "Dieses ZIP-Verzeichnis ist beschädigt.",
+  "2309ce4e3c60d6ab": "Die gespeicherte App konnte nicht abgerufen werden.",
+  "90bcd70f6b682933": "Die Verbindung zur Umgebung wurde getrennt.",
+  "468b21d821fbec92": "Der Zugriff auf die gespeicherte App wurde verweigert.",
+  "7a178572d4cab4a4": "Der Server hat keinen Nachweis für die gespeicherte App geliefert.",
+  "f3df1bb4d93e2f04": "Das App-Dokument konnte nicht geladen werden.",
+  "d5a1e5ef84a24bfa": "Das App-Dokument wurde nicht rechtzeitig geladen.",
+  "c693d0cedd864c69": "Das App-Dokument konnte nicht verknüpft werden.",
+  "33004ce8b2df627b": "Das App-Dokument hat sich nicht rechtzeitig verbunden.",
+  "2cdb33130394a690": "Die App wurde nicht vollständig gestartet.",
+  "1b737b2e803f4ac2": "Die App hat ihre Seite verlassen und wurde gestoppt.",
+  "5303345fc2ba018f": "Die App wurde geschlossen.",
   "0bb31efa69b62247": "Umgebung ansehen",
   "f79fceddc0490be3": "Threads, Status, Checkpoints und Konfiguration lesen.",
   "d4d523fadb7d9297": "Aufgaben steuern",
@@ -12722,43 +12726,6 @@
       "v": "v"
     },
     " ist im Vollbild geöffnet"
-  ],
-  "dfc9e11501adf0a2": [
-    "Die App ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " wurde geschlossen"
-  ],
-  "7989f0baf0758d24": [
-    "Die App ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " benötigt einen neueren ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    "-Server in dieser Umgebung. Aktualisiere den Server, um sie zu nutzen."
-  ],
-  "d71d9f0421ae5254": [
-    "Die App ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " hat ihre Seite verlassen und wurde gestoppt"
-  ],
-  "453dc3b2f0e25df0": [
-    "Die App ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " kann nicht geladen werden"
   ],
   "22061afc7cad5f74": "Adresse der Seite, die dein Browser geöffnet hat",
   "8aecbd38f1facf71": "Erlaube den Zugriff in deinem Browser. Danach öffnet er eine Seite, die vielleicht nicht lädt: Kopiere die Adresse dieser Seite und füge sie hier ein.",

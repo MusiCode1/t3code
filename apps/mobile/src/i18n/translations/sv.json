@@ -3616,17 +3616,10 @@
   "2d10c9b81f008e9c": ["Spara en fil från ", ["server"], "?"],
   "727ac32a020068ba": "Spara",
   "057fab7da6954f84": ["Appen ", ["server"], " är öppen i helskärm"],
-  "ef8901e73886377b": ["Appen ", ["server"], " stängdes"],
   "5ff767d17c6249dc": "Visa app",
-  "f6cbbfc7066dc435": [
-    "Appen ",
-    ["server"],
-    " kräver en nyare ",
-    ["product"],
-    "-server i den här miljön. Uppdatera servern för att använda den."
-  ],
-  "b2411fafaa51b406": ["Appen ", ["server"], " lämnade sin sida och stoppades"],
-  "6daa393b3e71011c": ["Kunde inte läsa in appen ", ["server"]],
+  "9afa30baac53a5a0": "Aktivera appåtgärder",
+  "66c178e8c1f04201": "Läser in appen…",
+  "601842b49365c362": [["label"], " för ", ["service"]],
   "a50f9d3f970dd4f7": "Appen kan inte visas.",
   "247271111f0b1553": ["Logga in på ", ["server"]],
   "73d44d409110de05": "Inloggningen kunde inte fortsätta. Försök igen.",
@@ -10095,6 +10088,17 @@
   "baeb1c0595509188": "ZIP64-katalogen stöds inte.",
   "fd84b9005becf313": "Den här ZIP64-katalogen är för stor eller skadad.",
   "cc563f6e2a0129a4": "Den här ZIP-katalogen är skadad.",
+  "2309ce4e3c60d6ab": "Det gick inte att hämta den sparade appen.",
+  "90bcd70f6b682933": "Anslutningen till miljön bröts.",
+  "468b21d821fbec92": "Åtkomst till den sparade appen nekades.",
+  "7a178572d4cab4a4": "Servern gav inget bevis för att öppna den sparade appen.",
+  "f3df1bb4d93e2f04": "Det gick inte att läsa in appens dokument.",
+  "d5a1e5ef84a24bfa": "Appens dokument lästes inte in i tid.",
+  "c693d0cedd864c69": "Det gick inte att länka appens dokument.",
+  "33004ce8b2df627b": "Appens dokument anslöt inte i tid.",
+  "2cdb33130394a690": "Appen kunde inte slutföra starten.",
+  "1b737b2e803f4ac2": "Appen lämnade sidan och stoppades.",
+  "5303345fc2ba018f": "Appen stängdes.",
   "0bb31efa69b62247": "Visa miljö",
   "f79fceddc0490be3": "Läsa trådar, status, kontrollpunkter och konfiguration.",
   "d4d523fadb7d9297": "Hantera uppgifter",
@@ -12588,42 +12592,6 @@
       "v": "v"
     },
     " är öppen i helskärm"
-  ],
-  "dfc9e11501adf0a2": [
-    "Appen ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " stängdes"
-  ],
-  "7989f0baf0758d24": [
-    "Appen ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " behöver en nyare ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    "-server i den här miljön. Uppdatera servern för att använda den."
-  ],
-  "d71d9f0421ae5254": [
-    "Appen ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " lämnade sin sida och stoppades"
-  ],
-  "453dc3b2f0e25df0": [
-    "Det gick inte att läsa in appen ",
-    {
-      "i": 1,
-      "v": "v"
-    }
   ],
   "22061afc7cad5f74": "Adressen till sidan som webbläsaren öppnade",
   "8aecbd38f1facf71": "Godkänn åtkomsten i webbläsaren. Den öppnar sedan en sida som kanske inte laddas: kopiera sidans adress och klistra in den här.",

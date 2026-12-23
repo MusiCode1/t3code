@@ -3644,17 +3644,10 @@
   "2d10c9b81f008e9c": ["Salvar um arquivo de ", ["server"], "?"],
   "727ac32a020068ba": "Salvar",
   "057fab7da6954f84": ["O app ", ["server"], " está aberto em tela cheia"],
-  "ef8901e73886377b": ["O app ", ["server"], " foi fechado"],
   "5ff767d17c6249dc": "Mostrar app",
-  "f6cbbfc7066dc435": [
-    "O app ",
-    ["server"],
-    " precisa de um servidor ",
-    ["product"],
-    " mais recente neste ambiente. Atualize o servidor para usá-lo."
-  ],
-  "b2411fafaa51b406": ["O app ", ["server"], " saiu da página e foi interrompido"],
-  "6daa393b3e71011c": ["Não foi possível carregar o app ", ["server"]],
+  "9afa30baac53a5a0": "Habilitar ações do aplicativo",
+  "66c178e8c1f04201": "Carregando aplicativo…",
+  "601842b49365c362": [["label"], " para ", ["service"]],
   "a50f9d3f970dd4f7": "Este app não pode ser exibido.",
   "247271111f0b1553": ["Entrar em ", ["server"]],
   "73d44d409110de05": "Não foi possível continuar o login. Tente novamente.",
@@ -10166,6 +10159,17 @@
   "baeb1c0595509188": "Diretório ZIP64 não suportado.",
   "fd84b9005becf313": "Este diretório ZIP64 é grande demais ou está danificado.",
   "cc563f6e2a0129a4": "Este diretório ZIP está danificado.",
+  "2309ce4e3c60d6ab": "Não foi possível obter o aplicativo salvo.",
+  "90bcd70f6b682933": "A conexão com o ambiente foi perdida.",
+  "468b21d821fbec92": "O acesso ao aplicativo salvo foi negado.",
+  "7a178572d4cab4a4": "O servidor não forneceu uma comprovação para abrir o aplicativo salvo.",
+  "f3df1bb4d93e2f04": "Não foi possível carregar o documento do aplicativo.",
+  "d5a1e5ef84a24bfa": "O documento do aplicativo não foi carregado a tempo.",
+  "c693d0cedd864c69": "Não foi possível vincular o documento do aplicativo.",
+  "33004ce8b2df627b": "O documento do aplicativo não se conectou a tempo.",
+  "2cdb33130394a690": "O aplicativo não concluiu a inicialização.",
+  "1b737b2e803f4ac2": "O aplicativo saiu da página e foi interrompido.",
+  "5303345fc2ba018f": "O aplicativo foi fechado.",
   "0bb31efa69b62247": "Ver ambiente",
   "f79fceddc0490be3": "Ler threads, status, checkpoints e configuração.",
   "d4d523fadb7d9297": "Operar tarefas",
@@ -12681,42 +12685,6 @@
       "v": "v"
     },
     " está aberto em tela cheia"
-  ],
-  "dfc9e11501adf0a2": [
-    "O app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " foi fechado"
-  ],
-  "7989f0baf0758d24": [
-    "O app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " precisa de um servidor ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " mais recente neste ambiente. Atualize o servidor para usá-lo."
-  ],
-  "d71d9f0421ae5254": [
-    "O app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " saiu da página e foi interrompido"
-  ],
-  "453dc3b2f0e25df0": [
-    "Não foi possível carregar o app ",
-    {
-      "i": 1,
-      "v": "v"
-    }
   ],
   "22061afc7cad5f74": "Endereço da página que o navegador abriu",
   "8aecbd38f1facf71": "Aprove o acesso no navegador. Depois ele abre uma página que pode não carregar: copie o endereço dessa página e cole aqui.",

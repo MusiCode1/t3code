@@ -5709,6 +5709,17 @@
   "baeb1c0595509188": "Diretório ZIP64 não suportado.",
   "fd84b9005becf313": "Este diretório ZIP64 é grande demais ou está danificado.",
   "cc563f6e2a0129a4": "Este diretório ZIP está danificado.",
+  "2309ce4e3c60d6ab": "Não foi possível obter o aplicativo salvo.",
+  "90bcd70f6b682933": "A conexão com o ambiente foi perdida.",
+  "468b21d821fbec92": "O acesso ao aplicativo salvo foi negado.",
+  "7a178572d4cab4a4": "O servidor não forneceu uma comprovação para abrir o aplicativo salvo.",
+  "f3df1bb4d93e2f04": "Não foi possível carregar o documento do aplicativo.",
+  "d5a1e5ef84a24bfa": "O documento do aplicativo não foi carregado a tempo.",
+  "c693d0cedd864c69": "Não foi possível vincular o documento do aplicativo.",
+  "33004ce8b2df627b": "O documento do aplicativo não se conectou a tempo.",
+  "2cdb33130394a690": "O aplicativo não concluiu a inicialização.",
+  "1b737b2e803f4ac2": "O aplicativo saiu da página e foi interrompido.",
+  "5303345fc2ba018f": "O aplicativo foi fechado.",
   "0bb31efa69b62247": "Ver ambiente",
   "f79fceddc0490be3": "Ler threads, status, checkpoints e configuração.",
   "d4d523fadb7d9297": "Operar tarefas",
@@ -10129,43 +10140,6 @@
   "87a3348166130447": ["Salvar ", ["names"], " de ", ["server"], "?"],
   "bdbb9f9945e2b8cf": "Sair da tela cheia",
   "993cd6be4bbfd191": ["App ", ["server"]],
-  "dfc9e11501adf0a2": [
-    "O app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " foi fechado"
-  ],
-  "dff97202cbdaec5b": "Mostrar app",
-  "7989f0baf0758d24": [
-    "O app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " precisa de um servidor ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " mais recente neste ambiente. Atualize o servidor para usá-lo."
-  ],
-  "d71d9f0421ae5254": [
-    "O app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " saiu da página e foi interrompido"
-  ],
-  "453dc3b2f0e25df0": [
-    "Não foi possível carregar o app ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "247271111f0b1553": ["Entrar em ", ["server"]],
   "44217ed844aab32e": ["Não pedir novamente para entrar em ", ["server"]],
   "7833bb766b06f6d4": "Não perguntar novamente",
@@ -10862,6 +10836,10 @@
   "be370e07948a1bd6": ["Abrir em ", ["machine"]],
   "8b89c0dbe806dc05": ["Não foi possível mover para ", ["machine"]],
   "54aa046892677e0e": "Tentar novamente",
+  "5ff767d17c6249dc": "Mostrar aplicativo",
+  "9afa30baac53a5a0": "Habilitar ações do aplicativo",
+  "66c178e8c1f04201": "Carregando aplicativo…",
+  "601842b49365c362": [["label"], " para ", ["service"]],
   "ad21c43bec138cbf": ["Não foi possível mover a thread para ", ["machine"]],
   "eb1ec0903b8ed338": "Esta máquina não tem máquinas vinculadas.",
   "36b67972144524cb": "Vincule uma em Configurações",
@@ -23812,8 +23790,21 @@
   "a0a40e4f3b7652dd": ["Entradas do ", ["label"]],
   "6bfbb7478e35f0f6": "dicionário",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Não foi possível inserir as instruções da habilidade. Escolha um arquivo de habilidade local completo e legível.",
   "215ec8bfe5df602c": "Ainda inserindo as instruções da habilidade nesta mensagem.",

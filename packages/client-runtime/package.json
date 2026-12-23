@@ -711,6 +711,11 @@
       "types": "./src/mcpApps/host.ts",
       "default": "./src/mcpApps/host.ts"
     },
+    "./mcp-app-load/core": "./src/mcpApps/load/core.ts",
+    "./mcp-app-load/copy": "./src/mcpApps/load/copy.ts",
+    "./mcp-app-load/relay": "./src/mcpApps/load/relay.ts",
+    "./mcp-app-load/watch": "./src/mcpApps/load/watch.ts",
+    "./mcp-app-load/native": "./src/mcpApps/load/native.ts",
     "./sandbox-permission-copy": {
       "types": "./src/sandboxPermissionCopy.ts",
       "default": "./src/sandboxPermissionCopy.ts"

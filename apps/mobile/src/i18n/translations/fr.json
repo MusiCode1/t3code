@@ -3663,17 +3663,10 @@
   "2d10c9b81f008e9c": ["Enregistrer un fichier depuis ", ["server"], " ?"],
   "727ac32a020068ba": "Enregistrer",
   "057fab7da6954f84": ["L’app ", ["server"], " est ouverte en plein écran"],
-  "ef8901e73886377b": ["L’app ", ["server"], " a été fermée"],
   "5ff767d17c6249dc": "Afficher l’app",
-  "f6cbbfc7066dc435": [
-    "L’app ",
-    ["server"],
-    " nécessite un serveur ",
-    ["product"],
-    " plus récent sur cet environnement. Mettez à jour le serveur pour l’utiliser."
-  ],
-  "b2411fafaa51b406": ["L’app ", ["server"], " a quitté sa page et a été arrêtée"],
-  "6daa393b3e71011c": ["Impossible de charger l’app ", ["server"]],
+  "9afa30baac53a5a0": "Activer les actions de l’application",
+  "66c178e8c1f04201": "Chargement de l’application…",
+  "601842b49365c362": [["label"], " pour ", ["service"]],
   "a50f9d3f970dd4f7": "Cette app ne peut pas être affichée.",
   "247271111f0b1553": ["Se connecter à ", ["server"]],
   "73d44d409110de05": "Impossible de poursuivre la connexion. Réessayez.",
@@ -10213,6 +10206,17 @@
   "baeb1c0595509188": "Répertoire ZIP64 non pris en charge.",
   "fd84b9005becf313": "Ce répertoire ZIP64 est trop volumineux ou endommagé.",
   "cc563f6e2a0129a4": "Ce répertoire ZIP est endommagé.",
+  "2309ce4e3c60d6ab": "Impossible de récupérer l’application enregistrée.",
+  "90bcd70f6b682933": "La connexion à l’environnement a été interrompue.",
+  "468b21d821fbec92": "L’accès à l’application enregistrée a été refusé.",
+  "7a178572d4cab4a4": "Le serveur n’a pas fourni de preuve pour ouvrir l’application enregistrée.",
+  "f3df1bb4d93e2f04": "Impossible de charger le document de l’application.",
+  "d5a1e5ef84a24bfa": "Le document de l’application n’a pas été chargé à temps.",
+  "c693d0cedd864c69": "Impossible de lier le document de l’application.",
+  "33004ce8b2df627b": "Le document de l’application ne s’est pas connecté à temps.",
+  "2cdb33130394a690": "Le démarrage de l’application n’a pas abouti.",
+  "1b737b2e803f4ac2": "L’application a quitté sa page et s’est arrêtée.",
+  "5303345fc2ba018f": "L’application a été fermée.",
   "0bb31efa69b62247": "Voir l’environnement",
   "f79fceddc0490be3": "Lire les fils, le statut, les points de contrôle et la configuration.",
   "d4d523fadb7d9297": "Gérer les tâches",
@@ -12744,42 +12748,6 @@
       "v": "v"
     },
     " est ouverte en plein écran"
-  ],
-  "dfc9e11501adf0a2": [
-    "L’app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " a été fermée"
-  ],
-  "7989f0baf0758d24": [
-    "L’app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " a besoin d’un serveur ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " plus récent sur cet environnement. Mettez à jour le serveur pour l’utiliser."
-  ],
-  "d71d9f0421ae5254": [
-    "L’app ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " a quitté sa page et a été arrêtée"
-  ],
-  "453dc3b2f0e25df0": [
-    "Impossible de charger l’app ",
-    {
-      "i": 1,
-      "v": "v"
-    }
   ],
   "22061afc7cad5f74": "Adresse de la page ouverte par votre navigateur",
   "8aecbd38f1facf71": "Autorisez l’accès dans votre navigateur. Il ouvre ensuite une page qui peut ne pas se charger : copiez l’adresse de cette page et collez-la ici.",

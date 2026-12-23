@@ -5604,6 +5604,17 @@
   "baeb1c0595509188": "Unsupported ZIP64 directory.",
   "fd84b9005becf313": "This ZIP64 directory is too large or damaged.",
   "cc563f6e2a0129a4": "This ZIP directory is damaged.",
+  "2309ce4e3c60d6ab": "Could not get the saved app.",
+  "90bcd70f6b682933": "The connection to the environment was lost.",
+  "468b21d821fbec92": "Access to the saved app was denied.",
+  "7a178572d4cab4a4": "The server did not provide proof for the saved app.",
+  "f3df1bb4d93e2f04": "Could not load the app document.",
+  "d5a1e5ef84a24bfa": "The app document did not load in time.",
+  "c693d0cedd864c69": "Could not link the app document.",
+  "33004ce8b2df627b": "The app document did not connect in time.",
+  "2cdb33130394a690": "The app did not finish starting.",
+  "1b737b2e803f4ac2": "The app left its page and was stopped.",
+  "5303345fc2ba018f": "The app was closed.",
   "0bb31efa69b62247": "View environment",
   "f79fceddc0490be3": "Read threads, status, checkpoints, and configuration.",
   "d4d523fadb7d9297": "Operate tasks",
@@ -9934,44 +9945,6 @@
   "87a3348166130447": ["Save ", ["names"], " from ", ["server"], "?"],
   "bdbb9f9945e2b8cf": "Exit full screen",
   "993cd6be4bbfd191": [["server"], " app"],
-  "dfc9e11501adf0a2": [
-    "The ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app was closed"
-  ],
-  "dff97202cbdaec5b": "Show app",
-  "7989f0baf0758d24": [
-    "The ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app needs a newer ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " server on this environment. Update the server to use it."
-  ],
-  "d71d9f0421ae5254": [
-    "The ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app left its page and was stopped"
-  ],
-  "453dc3b2f0e25df0": [
-    "Unable to load the ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app"
-  ],
   "247271111f0b1553": ["Sign in to ", ["server"]],
   "44217ed844aab32e": ["Don't ask to sign in to ", ["server"], " again"],
   "7833bb766b06f6d4": "Don't ask again",
@@ -10665,6 +10638,10 @@
   "be370e07948a1bd6": ["Open on ", ["machine"]],
   "8b89c0dbe806dc05": ["Could not move to ", ["machine"]],
   "54aa046892677e0e": "Try again",
+  "5ff767d17c6249dc": "Show app",
+  "9afa30baac53a5a0": "Enable app actions",
+  "66c178e8c1f04201": "Loading app…",
+  "601842b49365c362": [["label"], " for ", ["service"]],
   "ad21c43bec138cbf": ["Could not move the thread to ", ["machine"]],
   "eb1ec0903b8ed338": "This machine has no linked machines.",
   "36b67972144524cb": "Link one in Settings",
@@ -23499,8 +23476,23 @@
   "a0a40e4f3b7652dd": [["label"], " entries"],
   "6bfbb7478e35f0f6": "dictionary",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" ", "via", " ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " ",
+        "via",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Couldn't insert skill instructions. Choose a complete, readable local skill file.",
   "215ec8bfe5df602c": "Still inserting skill instructions into this message.",
