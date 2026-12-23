@@ -6,7 +6,7 @@ import {
   newMcpAppLoadAttempt,
   replaceMcpAppLoadAttempt,
   updateMcpAppLoadAttempt,
-} from "./core";
+} from "./core.ts";
 
 describe("saved MCP app load attempts", () => {
   it("distinguishes URL issuance failures from a missing proof", () => {

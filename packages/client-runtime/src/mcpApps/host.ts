@@ -5,7 +5,7 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 // fork(mcp-app-load): Reject requests received while replay is read-only.
-import { mcpAppRequestNeedsInteraction } from "./load/core";
+import { mcpAppRequestNeedsInteraction } from "./load/core.ts";
 
 const MAX_MESSAGE_BYTES = 256 * 1024;
 const MAX_PENDING_REQUESTS = 16;

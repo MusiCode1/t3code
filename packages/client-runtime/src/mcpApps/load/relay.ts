@@ -1,5 +1,5 @@
 import { MCP_APP_DOCUMENT_MESSAGE, MCP_APP_DOCUMENT_TIMEOUT_MS } from "@t3tools/shared/mcpApp";
-import { MCP_APP_LOAD_TIMEOUT_MS } from "./core";
+import { MCP_APP_LOAD_TIMEOUT_MS } from "./core.ts";
 
 // The top frame alone can enable actions. Each pending probe retains the gate value
 // from when the relay received the app's message, even if its answer arrives later.

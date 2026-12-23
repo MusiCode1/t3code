@@ -1,5 +1,5 @@
 import { msg } from "gt-i18n";
-import type { McpAppLoadFailure } from "./core";
+import type { McpAppLoadFailure } from "./core.ts";
 
 export const mcpAppLoadCopy = {
   asset: msg("Could not get the saved app."),
@@ -13,7 +13,7 @@ export const mcpAppLoadCopy = {
   "initialize-timeout": msg("The app did not finish starting."),
   navigated: msg("The app left its page and was stopped."),
   closed: msg("The app was closed."),
-} satisfies Record<McpAppLoadFailure, ReturnType<typeof msg>>;
+} satisfies Record<McpAppLoadFailure, string>;
 
 export const mcpAppRetryLabel = msg("Try again");
 export const mcpAppShowLabel = msg("Show app");

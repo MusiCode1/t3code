@@ -1,7 +1,7 @@
 import * as Predicate from "effect/Predicate";
-import type { McpAppHost } from "../host";
-import type { McpAppLoadFailure } from "./core";
-import { traceMcpAppLoad, watchMcpAppInitialization } from "./watch";
+import type { McpAppHost } from "../host.ts";
+import type { McpAppLoadFailure } from "./core.ts";
+import { traceMcpAppLoad, watchMcpAppInitialization } from "./watch.ts";
 
 export function bindNativeMcpAppLoad(options: {
   readonly secret: string;
