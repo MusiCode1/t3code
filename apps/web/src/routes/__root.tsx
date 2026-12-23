@@ -45,6 +45,7 @@ import { ThemeEditorHost } from "../components/settings/ThemeEditorHost";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { Button } from "../components/ui/button";
 import { StandalonePage, StandalonePageHeader } from "../components/ui/standalone-page";
+import { ScreenWakeLock } from "../components/ScreenWakeLock";
 import { SharedTooltipProvider } from "../components/ui/shared-tooltip";
 import { AnchoredToastProvider, ToastProvider } from "../components/ui/toast";
 import { isElectron } from "../env";
@@ -161,6 +162,7 @@ function RootRouteView() {
         {/* One tooltip for every trigger in the app: mounting a tooltip per trigger made opening a
             thread, panel or message pay for tooltips nobody hovers. */}
         <SharedTooltipProvider>
+          <ScreenWakeLock />
           <RootRouteBranch />
         </SharedTooltipProvider>
       </AnchoredToastProvider>

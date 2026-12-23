@@ -6,6 +6,8 @@ import { useGT } from "gt-react-native";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
+import { keepScreenAwakeWhileForeground } from "../../lib/keepScreenAwake";
+
 import { readAloudController } from "../read-aloud/playback";
 import { readAloudEnabled } from "../read-aloud/readAloudThreadControls";
 import { useReadAloudThreadSession } from "../read-aloud/useReadAloudThreadSession";
@@ -91,6 +93,12 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const recordingBusy = dictation.ownerKey === owner && dictation.isBusy;
   const liveBusy = live.phase !== "idle" && live.phase !== "error";
   const permitted = focused && options.canOperate && options.connected;
+  const keepScreenOnForReadMode = permitted && mode === "read";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read mode stays awake while waiting for the next reply.
+  useEffect(
+    () => (keepScreenOnForReadMode ? keepScreenAwakeWhileForeground() : undefined),
+    [keepScreenOnForReadMode],
+  );
   const readEnabled = read !== null && readAloudEnabled(read.state);
   const readReady = read?.state.controller.kind === "active";
   const [preparing, setPreparing] = useState(false);

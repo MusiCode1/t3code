@@ -57,6 +57,7 @@ import {
   installAppearanceRuntime,
   useAppearancePreferences,
 } from "./features/settings/appearance/AppearancePreferencesProvider";
+import { installScreenWakeLock } from "./features/read-aloud/screenWakeLock";
 import { installAgentThreadRowLayout } from "./features/threads/agentThreadRowLayout";
 import { RootStack, rootPathnameFromState, workspaceLocationFromState } from "./Stack";
 import { appAtomRegistry } from "./state/atom-registry";
@@ -248,6 +249,7 @@ function installForegroundReturns(): () => void {
 const appServiceDisposers = [
   installUiRuntimeMemoryWarningGc(),
   installForegroundReturns(),
+  installScreenWakeLock(),
   subscribeComposerDraftModelReconciliation({
     registry: appAtomRegistry,
     threadShellAtom: environmentThreadShells.threadShellAtom,

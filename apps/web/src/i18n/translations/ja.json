@@ -22749,5 +22749,8 @@
   ],
   "1d39176684bf17b3": "スキルの指示を挿入できませんでした。読み取り可能な完全なローカルスキルファイルを選択してください。",
   "215ec8bfe5df602c": "スキルの指示をまだこのメッセージに挿入しています。",
-  "3f03e263cdc77407": "下書きに表示されたら、もう一度送信してください。"
+  "3f03e263cdc77407": "下書きに表示されたら、もう一度送信してください。",
+  "9779c3a842887c80": "Prevent the screen from turning off while the app is in the foreground.",
+  "a7c37aa61b996605": "Keeping the screen on is unavailable in this browser.",
+  "f43160ebe5c457f6": "Keep screen on"
 }

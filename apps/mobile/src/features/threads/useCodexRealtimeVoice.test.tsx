@@ -10,6 +10,7 @@ const native = vi.hoisted(() => ({
   createOffer: vi.fn(),
   startRpc: vi.fn(),
   stopRpc: vi.fn(),
+  keepScreenAwake: vi.fn(() => () => {}),
   appState: undefined as undefined | ((state: string) => void),
 }));
 
@@ -54,6 +55,9 @@ vi.mock("../../lib/audioSession", () => ({
   isAudioSessionOwner: () => true,
   releaseAudioSession: async () => {},
 }));
+vi.mock("../../lib/keepScreenAwake", () => ({
+  keepScreenAwakeWhileForeground: native.keepScreenAwake,
+}));
 vi.mock("../../lib/uuid", () => ({ uuidv4: () => "call-id" }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: null }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null, error: null }) }));
@@ -97,6 +101,8 @@ it.each(["pending permission", "attached to the peer"])(
     const offerRequested = Promise.withResolvers<void>();
     const offer = Promise.withResolvers<{ type: string }>();
     const release = vi.fn();
+    const releaseScreenWakeLock = vi.fn();
+    native.keepScreenAwake.mockReturnValueOnce(releaseScreenWakeLock);
     native.getUserMedia.mockImplementation(() => {
       captureRequested.resolve();
       return capture.promise;
@@ -132,6 +138,7 @@ it.each(["pending permission", "attached to the peer"])(
       await client.unmount();
     }
     expect(release).toHaveBeenCalledOnce();
+    expect(releaseScreenWakeLock).toHaveBeenCalledOnce();
   },
 );
 

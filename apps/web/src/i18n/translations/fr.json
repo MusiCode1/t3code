@@ -23916,5 +23916,8 @@
   ],
   "1d39176684bf17b3": "Impossible d'insérer les instructions de la compétence. Choisissez un fichier de compétence local complet et lisible.",
   "215ec8bfe5df602c": "Insertion des instructions de la compétence dans ce message en cours.",
-  "3f03e263cdc77407": "Renvoyez quand elles apparaissent dans le brouillon."
+  "3f03e263cdc77407": "Renvoyez quand elles apparaissent dans le brouillon.",
+  "9779c3a842887c80": "Prevent the screen from turning off while the app is in the foreground.",
+  "a7c37aa61b996605": "Keeping the screen on is unavailable in this browser.",
+  "f43160ebe5c457f6": "Keep screen on"
 }

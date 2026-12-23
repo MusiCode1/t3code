@@ -310,6 +310,7 @@ const Preferences = Schema.Struct({
   openThreadsAtLastUserMessage: Schema.Boolean,
   /** Fill usage limit bars from 0% to 100% used instead of draining remaining allowance. */
   usageLimitsShowUsed: Schema.Boolean,
+  keepScreenOn: Schema.Boolean,
 });
 export type Preferences = typeof Preferences.Type;
 
@@ -365,6 +366,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   resizeImageAttachments: true,
   openThreadsAtLastUserMessage: false,
   usageLimitsShowUsed: false,
+  keepScreenOn: false,
 };
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
@@ -591,6 +593,7 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.usageLimitsShowUsed,
       DEFAULT_PREFERENCES.usageLimitsShowUsed,
     ),
+    keepScreenOn: fieldOr(Schema.Boolean, record.keepScreenOn, DEFAULT_PREFERENCES.keepScreenOn),
   };
 }
 

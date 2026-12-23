@@ -20,6 +20,7 @@ import {
   isAudioSessionOwner,
   releaseAudioSession,
 } from "../../lib/audioSession";
+import { keepScreenAwakeWhileForeground } from "../../lib/keepScreenAwake";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useEnvironmentQuery } from "../../state/query";
@@ -65,6 +66,7 @@ type Phase =
 type Failure = VoiceOperationError["reason"] | "microphone" | "connection" | "provider";
 interface Call {
   readonly controller: AbortController;
+  readonly releaseScreenWakeLock: () => void;
   peer?: RTCPeerConnection;
   microphone?: MediaStream;
   audio?: ReturnType<typeof acquireAudioSession>;
@@ -151,6 +153,7 @@ export function useCodexRealtimeVoice(
   const closeLocal = useCallback((call: Call) => {
     if (call.closed) return;
     call.closed = true;
+    call.releaseScreenWakeLock();
     clearTimeout(call.deadline);
     call.controller.abort();
     call.peer?.close();
@@ -207,6 +210,7 @@ export function useCodexRealtimeVoice(
     if (!canStart || current.current !== null) return;
     const call: Call = {
       controller: new AbortController(),
+      releaseScreenWakeLock: keepScreenAwakeWhileForeground(),
       callId: uuidv4(),
       closed: false,
       captionSequence: 0,

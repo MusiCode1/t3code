@@ -23871,5 +23871,8 @@
   ],
   "1d39176684bf17b3": "Die Skill-Anweisungen konnten nicht eingefügt werden. Wähle eine vollständige, lesbare lokale Skill-Datei.",
   "215ec8bfe5df602c": "Die Skill-Anweisungen werden noch in diese Nachricht eingefügt.",
-  "3f03e263cdc77407": "Sende erneut, sobald sie im Entwurf erscheinen."
+  "3f03e263cdc77407": "Sende erneut, sobald sie im Entwurf erscheinen.",
+  "9779c3a842887c80": "Prevent the screen from turning off while the app is in the foreground.",
+  "a7c37aa61b996605": "Keeping the screen on is unavailable in this browser.",
+  "f43160ebe5c457f6": "Keep screen on"
 }

@@ -10,6 +10,7 @@ import {
 
 describe("decodePreferences", () => {
   it("defaults a missing or unreadable file", () => {
+    expect(DEFAULT_PREFERENCES.keepScreenOn).toBe(false);
     expect(DEFAULT_PREFERENCES.streamingHapticsEnabled).toBe(false);
     expect(DEFAULT_PREFERENCES.resizeImageAttachments).toBe(true);
     expect(decodePreferences(undefined)).toEqual(DEFAULT_PREFERENCES);
@@ -56,6 +57,7 @@ describe("decodePreferences", () => {
       codeFontSize: 14,
       codeWordBreak: true,
       terminalFontSize: 12.5,
+      keepScreenOn: true,
       followUpBehavior: "queue",
       reviewDefaultSection: "latest-turn",
       composerEnterBehavior: "newline",

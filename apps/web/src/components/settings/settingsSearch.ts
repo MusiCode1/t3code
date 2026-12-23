@@ -469,6 +469,11 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("reasoning effort thinking bars graph word label level composer")],
   },
   {
+    id: "keep-screen-on",
+    title: msg("Keep screen on"),
+    to: "/settings/appearance",
+  },
+  {
     id: "math-rendering",
     title: msg("Render math"),
     to: "/settings/appearance",
