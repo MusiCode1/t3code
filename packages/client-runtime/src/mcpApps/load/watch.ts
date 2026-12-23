@@ -23,7 +23,16 @@ export function watchMcpAppInitialization(onTimeout: (reason: McpAppLoadFailure)
 }
 
 export function traceMcpAppLoad(
-  stage: "asset-issued" | "shell-loaded" | "loaded" | "linked" | "initialized" | McpAppLoadFailure,
+  stage:
+    | "asset-issued"
+    | "access-cookie-pending"
+    | "access-cookie-ready"
+    | "access-cookie-failed"
+    | "shell-loaded"
+    | "loaded"
+    | "linked"
+    | "initialized"
+    | McpAppLoadFailure,
 ) {
   // oxlint-disable-next-line effecttsgo/global-console -- Android Logcat captures this fixed diagnostic event outside the Effect runtime.
   console.debug("[t3-mcp-app-load]", stage);

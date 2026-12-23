@@ -46,7 +46,7 @@ import { AsyncResult } from "effect/reactivity";
 import Constants from "expo-constants";
 import { type M, msg, T, useGT, Var, useMessages } from "gt-react-native";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
@@ -72,7 +72,7 @@ import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { McpAppLoadNotice } from "./McpAppLoadNotice";
-import { mcpAppRelayDocument } from "./mcpAppRelayDocument";
+import { useMcpAppRelaySource } from "./mcpAppRelaySource";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { MCP_APP_INLINE_MAX_HEIGHT, mcpAppInlineHeight } from "./mcpAppSizing";
 
@@ -186,10 +186,29 @@ function ScopedMcpApp(props: ThreadMcpAppProps & { readonly loadScope: string })
     props.environmentId,
     appDocument === null && failure === null && !presentedFullscreen ? resource : null,
   );
-  if (appDocument === null && failure === null && !presentedFullscreen) {
+  // fork(mcp-app-load): The Android relay waits for the selected route's cookie jar.
+  const relay = useMcpAppRelaySource(
+    props.environmentId,
+    attempt,
+    failure === null && !presentedFullscreen,
+    mcpAppAllowAttribute(app.permissions),
+    Platform.OS === "android",
+  );
+  const relayFailure = relay.failure;
+  if (relayFailure === null && appDocument === null && failure === null && !presentedFullscreen) {
     const outcome = mcpAppAssetOutcome(asset);
     if (outcome !== null) setAttempt(updateMcpAppLoadAttempt(attempt, documentId, outcome));
   }
+  const cookie = relay.cookie;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A failed native cookie preparation or route change ends this load attempt.
+  useEffect(() => {
+    if (cookie === "pending") traceMcpAppLoad("access-cookie-pending");
+    if (cookie === "access") traceMcpAppLoad("access-cookie-ready");
+    if (cookie === "failed") traceMcpAppLoad("access-cookie-failed");
+    if (relayFailure !== null) {
+      setAttempt((current) => updateMcpAppLoadAttempt(current, documentId, relayFailure));
+    }
+  }, [cookie, documentId, relayFailure]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reports only bounded diagnostic categories when URL issuance fails.
   useEffect(() => {
     if (
@@ -599,21 +618,6 @@ function ScopedMcpApp(props: ThreadMcpAppProps & { readonly loadScope: string })
     };
   });
 
-  const source = useMemo(
-    () =>
-      appDocument === null
-        ? null
-        : {
-            html: mcpAppRelayDocument(
-              appDocument.url,
-              mcpAppAllowAttribute(app.permissions),
-              relaySecret,
-              appDocument.proof,
-              replayRevision !== undefined,
-            ),
-          },
-    [appDocument, app.permissions, relaySecret, replayRevision],
-  );
   const service = mcpAppLoadServiceName(app.server, app.tool);
   const enableActions = () => {
     const current = currentHost.current;
@@ -643,7 +647,7 @@ function ScopedMcpApp(props: ThreadMcpAppProps & { readonly loadScope: string })
   if (failure !== null) {
     return <McpAppLoadNotice service={service} failure={failure} onAction={retry} />;
   }
-  if (source === null) {
+  if (relay.source === null) {
     return (
       <Text accessibilityLiveRegion="polite" className="text-sm text-foreground-muted">
         {m(mcpAppLoadingLabel)}
@@ -666,7 +670,7 @@ function ScopedMcpApp(props: ThreadMcpAppProps & { readonly loadScope: string })
           ref={attachWebView}
           onContentProcessDidTerminate={() => stop("load")}
           onRenderProcessGone={() => stop("load")}
-          source={source}
+          source={relay.source}
           accessibilityLabel={gt`${{ server: app.server }} app`}
           style={{ flex: 1, backgroundColor: "transparent" }}
           nestedScrollEnabled
