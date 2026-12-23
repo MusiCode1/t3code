@@ -567,13 +567,8 @@ function ScopedMcpApp(props: ThreadMcpAppProps) {
       readOnly: replayRevision !== undefined,
       host: documentHost,
       enableRelayActions: () => post({ enableActions: true }),
-      deliver: (message, active, actionsAllowed) => {
+      setUserActive: (active) => {
         userActive.current = active;
-        try {
-          documentHost.receive(message, actionsAllowed);
-        } finally {
-          userActive.current = false;
-        }
       },
       onStop: (reason) => {
         if (currentHost.current?.host !== documentHost) return;

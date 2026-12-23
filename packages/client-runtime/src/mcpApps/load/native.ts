@@ -8,7 +8,7 @@ export function bindNativeMcpAppLoad(options: {
   readonly readOnly: boolean;
   readonly host: McpAppHost;
   readonly enableRelayActions: () => void;
-  readonly deliver: (data: unknown, active: boolean, actionsAllowed: boolean) => void;
+  readonly setUserActive: (active: boolean) => void;
   readonly onStop: (reason: McpAppLoadFailure) => void;
   readonly diagnostics?: boolean;
 }) {
@@ -73,11 +73,15 @@ export function bindNativeMcpAppLoad(options: {
             return;
         }
       }
-      options.deliver(
-        message,
-        envelope.active === true,
-        !options.readOnly || (actionsRequested && envelope.actions === true),
-      );
+      options.setUserActive(envelope.active === true);
+      try {
+        options.host.receive(
+          message,
+          !options.readOnly || (actionsRequested && envelope.actions === true),
+        );
+      } finally {
+        options.setUserActive(false);
+      }
     },
     enableActions() {
       if (!live || !initialized || actionsRequested) return false;

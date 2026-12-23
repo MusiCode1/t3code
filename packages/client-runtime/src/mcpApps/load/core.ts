@@ -38,7 +38,7 @@ export function mcpAppAssetOutcome(
   }
 }
 
-export function mcpAppLoadFailure(
+function mcpAppLoadFailure(
   current: McpAppLoadFailure | null,
   observed: McpAppLoadFailure,
 ): McpAppLoadFailure {
