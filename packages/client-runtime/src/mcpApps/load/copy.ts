@@ -6,6 +6,7 @@ export const mcpAppLoadCopy = {
   disconnected: msg("The connection to the environment was lost."),
   denied: msg("Access to the saved app was denied."),
   proof: msg("The server did not provide proof for the saved app."),
+  "access-cookie-failed": msg("Could not load the app document."),
   load: msg("Could not load the app document."),
   "load-timeout": msg("The app document did not load in time."),
   link: msg("Could not link the app document."),

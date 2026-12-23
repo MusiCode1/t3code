@@ -19,6 +19,7 @@ vi.mock("../../state/session", () => ({
     return httpBaseUrl === undefined ? { _tag: "None" } : { _tag: "Some", value: { httpBaseUrl } };
   },
 }));
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Fake only native cookie I/O to control its asynchronous result.
 vi.mock("../../lib/gateway", () => ({ gatewayAuth: { cookies: fixture.cookies } }));
 
 import { mcpAppAccessOrigin, useMcpAppRelaySource } from "./mcpAppRelaySource";
@@ -149,7 +150,11 @@ describe("MCP app Android relay source", () => {
     const view = setup();
     try {
       await view.render(documentAttempt("failed"));
-      expect(view.current()).toEqual({ cookie: "failed", source: null, failure: "load" });
+      expect(view.current()).toEqual({
+        cookie: "failed",
+        source: null,
+        failure: "access-cookie-failed",
+      });
       await view.render(documentAttempt("replaced", origin, "saved"));
       await view.render(documentAttempt("retry", origin, "saved"));
       await act(() => waiting.resolve(true));
@@ -193,7 +198,11 @@ describe("MCP app Android relay source", () => {
     try {
       await view.render(documentAttempt("timeout"));
       await act(() => vi.advanceTimersByTime(15_000));
-      expect(view.current()).toEqual({ cookie: "failed", failure: "load", source: null });
+      expect(view.current()).toEqual({
+        cookie: "failed",
+        failure: "access-cookie-failed",
+        source: null,
+      });
       await act(() => cookie.resolve(true));
       expect(view.current().source).toBeNull();
     } finally {

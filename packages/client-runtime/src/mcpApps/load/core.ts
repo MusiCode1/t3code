@@ -3,6 +3,7 @@ export type McpAppLoadFailure =
   | "disconnected"
   | "denied"
   | "proof"
+  | "access-cookie-failed"
   | "load"
   | "load-timeout"
   | "link"

@@ -25,9 +25,9 @@ export function watchMcpAppInitialization(onTimeout: (reason: McpAppLoadFailure)
 export function traceMcpAppLoad(
   stage:
     | "asset-issued"
+    | "asset-proof-ready"
     | "access-cookie-pending"
     | "access-cookie-ready"
-    | "access-cookie-failed"
     | "shell-loaded"
     | "loaded"
     | "linked"

@@ -195,27 +195,33 @@ function ScopedMcpApp(props: ThreadMcpAppProps & { readonly loadScope: string })
     Platform.OS === "android",
   );
   const relayFailure = relay.failure;
-  if (relayFailure === null && appDocument === null && failure === null && !presentedFullscreen) {
+  if (relayFailure !== null) {
+    setAttempt(updateMcpAppLoadAttempt(attempt, documentId, relayFailure));
+  } else if (appDocument === null && failure === null && !presentedFullscreen) {
     const outcome = mcpAppAssetOutcome(asset);
     if (outcome !== null) setAttempt(updateMcpAppLoadAttempt(attempt, documentId, outcome));
   }
   const cookie = relay.cookie;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A failed native cookie preparation or route change ends this load attempt.
+  const assetReady = appDocument !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Asset issuance is separate from attaching the native relay.
+  useEffect(() => {
+    if (Platform.OS === "android" && assetReady) traceMcpAppLoad("asset-proof-ready");
+  }, [assetReady, documentId]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Observes native cookie preparation without recording the URL.
   useEffect(() => {
     if (cookie === "pending") traceMcpAppLoad("access-cookie-pending");
     if (cookie === "access") traceMcpAppLoad("access-cookie-ready");
-    if (cookie === "failed") traceMcpAppLoad("access-cookie-failed");
-    if (relayFailure !== null) {
-      setAttempt((current) => updateMcpAppLoadAttempt(current, documentId, relayFailure));
-    }
-  }, [cookie, documentId, relayFailure]);
+  }, [cookie, documentId]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reports only bounded diagnostic categories when URL issuance fails.
   useEffect(() => {
     if (
       Platform.OS === "android" &&
       failure !== null &&
       appDocument === null &&
-      (failure === "asset" || failure === "proof" || failure === "disconnected")
+      (failure === "asset" ||
+        failure === "proof" ||
+        failure === "disconnected" ||
+        failure === "access-cookie-failed")
     ) {
       traceMcpAppLoad(failure);
     }

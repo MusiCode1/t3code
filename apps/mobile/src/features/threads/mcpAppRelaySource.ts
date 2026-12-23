@@ -53,7 +53,11 @@ export function useMcpAppRelaySource(
   const origin = active && !disconnected ? mcpAppAccessOrigin(boundBase, document?.url) : undefined;
   const cookie = useAccessWebViewCookie(origin, id, ACCESS_COOKIE_TIMEOUT_MS);
   const waiting = (android && boundBase === null) || cookie === "pending";
-  const failure = disconnected ? "disconnected" : cookie === "failed" ? "load" : null;
+  const failure = disconnected
+    ? "disconnected"
+    : cookie === "failed"
+      ? "access-cookie-failed"
+      : null;
   const baseUrl = origin !== undefined && cookie === "access" ? `${origin}/` : undefined;
   const source = useMemo(
     () =>
@@ -71,5 +75,5 @@ export function useMcpAppRelaySource(
           },
     [active, waiting, failure, document, allow, relaySecret, replayRevision, baseUrl],
   );
-  return { source, failure, cookie };
+  return { source, failure, cookie } as const;
 }
