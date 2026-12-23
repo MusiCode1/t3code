@@ -129,12 +129,12 @@ describe("McpAppFrame", () => {
   it("reloads a saved result without dispatching the app's startup requests", async () => {
     setup("<p>Saved app</p>", null);
     const onSendMessage = vi.fn(async () => {});
-    await using screen = await render(
+    const element = () => (
       <McpAppFrame
         environmentId={EnvironmentId.make("environment")}
         threadId={ThreadId.make("thread")}
         conversationThreadId={ThreadId.make("thread")}
-        itemId={TurnItemId.make("item")}
+        itemId={TurnItemId.make("retry-item")}
         revision="1"
         app={{
           attachmentId: "attachment",
@@ -143,8 +143,9 @@ describe("McpAppFrame", () => {
           resourceUri: "ui://demo/app",
         }}
         onSendMessage={onSendMessage}
-      />,
+      />
     );
+    await using screen = await render(element());
 
     setup(
       injectMcpAppDocumentBootstrap(
@@ -164,7 +165,16 @@ addEventListener("message", (event) => {
       ),
     );
     await screen.getByRole("button", { name: /Try again/ }).click();
-    const frame = screen.getByTitle("Demo app").element() as HTMLIFrameElement;
+    const loadedFrame = () => screen.getByTitle("Demo app").element() as HTMLIFrameElement;
+    await expect
+      .element(loadedFrame().parentElement!.parentElement!)
+      .toHaveStyle({ height: "222px" });
+    expect(commands.labels).toEqual([]);
+    expect(onSendMessage).not.toHaveBeenCalled();
+
+    await screen.rerender(<div />);
+    await screen.rerender(element());
+    const frame = loadedFrame();
     await expect.element(frame.parentElement!.parentElement!).toHaveStyle({ height: "222px" });
     expect(commands.labels).toEqual([]);
     expect(onSendMessage).not.toHaveBeenCalled();

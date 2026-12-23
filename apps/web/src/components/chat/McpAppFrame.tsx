@@ -8,6 +8,10 @@ import {
   updateMcpAppLoadAttempt,
   type McpAppLoadFailure,
 } from "@t3tools/client-runtime/mcp-app-load/core";
+import {
+  mcpAppReplayRevision,
+  rememberMcpAppReplay,
+} from "@t3tools/client-runtime/mcp-app-load/replay";
 import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
 import { watchMcpAppInitialization } from "@t3tools/client-runtime/mcp-app-load/watch";
 import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
@@ -113,10 +117,11 @@ type McpAppFrameProps = {
 };
 
 export function McpAppFrame(props: McpAppFrameProps) {
-  return <ScopedMcpAppFrame key={mcpAppLoadScopeKey(props)} {...props} />;
+  const loadScope = mcpAppLoadScopeKey(props);
+  return <ScopedMcpAppFrame key={loadScope} {...props} loadScope={loadScope} />;
 }
 
-function ScopedMcpAppFrame(props: McpAppFrameProps) {
+function ScopedMcpAppFrame(props: McpAppFrameProps & { readonly loadScope: string }) {
   const m = useMessages();
   const { app } = props;
   const gt = useGT();
@@ -127,11 +132,14 @@ function ScopedMcpAppFrame(props: McpAppFrameProps) {
   const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(MCP_APP_DEFAULT_HEIGHT);
   const [displayMode, setDisplayMode] = useState<McpAppDisplayMode>("inline");
-  const [attempt, setAttempt] = useState(() => newMcpAppLoadAttempt(randomUUID()));
+  const [attempt, setAttempt] = useState(() =>
+    newMcpAppLoadAttempt(randomUUID(), mcpAppReplayRevision(props.loadScope)),
+  );
   const { id: documentId, document: appDocument, failure, replayRevision } = attempt;
   const frameActions = useRef<{ id: string; enable: () => void } | null>(null);
   const retry = () => {
-    const next = newMcpAppLoadAttempt(randomUUID(), replayRevision ?? props.revision);
+    const revision = rememberMcpAppReplay(props.loadScope, replayRevision ?? props.revision);
+    const next = newMcpAppLoadAttempt(randomUUID(), revision);
     setAttempt((current) => replaceMcpAppLoadAttempt(current, documentId, next, true));
   };
   // Closing and reopening replaces the box, which re-attaches this.

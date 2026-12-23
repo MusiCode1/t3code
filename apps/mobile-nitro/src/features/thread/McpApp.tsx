@@ -9,6 +9,10 @@ import {
   type McpAppLoadFailure,
 } from "@t3tools/client-runtime/mcp-app-load/core";
 import { bindNativeMcpAppLoad } from "@t3tools/client-runtime/mcp-app-load/native";
+import {
+  mcpAppReplayRevision,
+  rememberMcpAppReplay,
+} from "@t3tools/client-runtime/mcp-app-load/replay";
 import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -140,17 +144,18 @@ type McpAppFrameProps = {
 };
 
 export function McpAppFrame(props: McpAppFrameProps) {
-  return <ScopedMcpApp key={mcpAppLoadScopeKey(props)} {...props} />;
+  const loadScope = mcpAppLoadScopeKey(props);
+  return <ScopedMcpApp key={loadScope} {...props} loadScope={loadScope} />;
 }
 
-function ScopedMcpApp(props: McpAppFrameProps) {
+function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) {
   const theme = useTheme();
   const m = useMessages();
   const [height, setHeight] = useState(INLINE_MAX_HEIGHT);
   const [attempt, setAttempt] = useState(() =>
     newMcpAppLoadAttempt(
       randomUUID(),
-      props.replay === true ? props.revision : undefined,
+      mcpAppReplayRevision(props.loadScope) ?? (props.replay === true ? props.revision : undefined),
       randomUUID(),
     ),
   );
@@ -185,11 +190,13 @@ function ScopedMcpApp(props: McpAppFrameProps) {
     if (outcome !== null) setAttempt(updateMcpAppLoadAttempt(attempt, documentId, outcome));
   }
   const reopenDocument = () => {
-    const next = newMcpAppLoadAttempt(randomUUID(), replayRevision, randomUUID());
+    const revision = mcpAppReplayRevision(props.loadScope) ?? replayRevision;
+    const next = newMcpAppLoadAttempt(randomUUID(), revision, randomUUID());
     setAttempt((current) => replaceMcpAppLoadAttempt(current, documentId, next, false));
   };
   const retry = () => {
-    const next = newMcpAppLoadAttempt(randomUUID(), replayRevision ?? props.revision, randomUUID());
+    const revision = rememberMcpAppReplay(props.loadScope, replayRevision ?? props.revision);
+    const next = newMcpAppLoadAttempt(randomUUID(), revision, randomUUID());
     setAttempt((current) => replaceMcpAppLoadAttempt(current, documentId, next, true));
   };
   const returnedFromFullscreen = useEffectEvent(() => {

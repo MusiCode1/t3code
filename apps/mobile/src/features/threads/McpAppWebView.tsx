@@ -10,6 +10,10 @@ import {
 } from "@t3tools/client-runtime/mcp-app-load/core";
 import { bindNativeMcpAppLoad } from "@t3tools/client-runtime/mcp-app-load/native";
 import { traceMcpAppLoad } from "@t3tools/client-runtime/mcp-app-load/watch";
+import {
+  mcpAppReplayRevision,
+  rememberMcpAppReplay,
+} from "@t3tools/client-runtime/mcp-app-load/replay";
 import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
 import { useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -132,15 +136,20 @@ type ThreadMcpAppProps = {
 };
 
 export function ThreadMcpApp(props: ThreadMcpAppProps) {
-  return <ScopedMcpApp key={mcpAppLoadScopeKey(props)} {...props} />;
+  const loadScope = mcpAppLoadScopeKey(props);
+  return <ScopedMcpApp key={loadScope} {...props} loadScope={loadScope} />;
 }
 
-function ScopedMcpApp(props: ThreadMcpAppProps) {
+function ScopedMcpApp(props: ThreadMcpAppProps & { readonly loadScope: string }) {
   const m = useMessages();
   const gt = useGT();
   const [height, setHeight] = useState(MCP_APP_INLINE_MAX_HEIGHT);
   const [attempt, setAttempt] = useState(() =>
-    newMcpAppLoadAttempt(uuidv4(), props.replay === true ? props.revision : undefined, uuidv4()),
+    newMcpAppLoadAttempt(
+      uuidv4(),
+      mcpAppReplayRevision(props.loadScope) ?? (props.replay === true ? props.revision : undefined),
+      uuidv4(),
+    ),
   );
   const { id: documentId, document: appDocument, failure, replayRevision, relaySecret } = attempt;
   const [app, setApp] = useState(props.app);
@@ -193,11 +202,13 @@ function ScopedMcpApp(props: ThreadMcpAppProps) {
     }
   }, [failure, appDocument]);
   const reopenDocument = () => {
-    const next = newMcpAppLoadAttempt(uuidv4(), replayRevision, uuidv4());
+    const revision = mcpAppReplayRevision(props.loadScope) ?? replayRevision;
+    const next = newMcpAppLoadAttempt(uuidv4(), revision, uuidv4());
     setAttempt((current) => replaceMcpAppLoadAttempt(current, documentId, next, false));
   };
   const retry = () => {
-    const next = newMcpAppLoadAttempt(uuidv4(), replayRevision ?? props.revision, uuidv4());
+    const revision = rememberMcpAppReplay(props.loadScope, replayRevision ?? props.revision);
+    const next = newMcpAppLoadAttempt(uuidv4(), revision, uuidv4());
     setAttempt((current) => replaceMcpAppLoadAttempt(current, documentId, next, true));
   };
   const returnedFromFullscreen = useEffectEvent(() => {

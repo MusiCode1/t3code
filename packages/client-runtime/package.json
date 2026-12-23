@@ -716,6 +716,7 @@
     "./mcp-app-load/relay": "./src/mcpApps/load/relay.ts",
     "./mcp-app-load/watch": "./src/mcpApps/load/watch.ts",
     "./mcp-app-load/native": "./src/mcpApps/load/native.ts",
+    "./mcp-app-load/replay": "./src/mcpApps/load/replay.ts",
     "./sandbox-permission-copy": {
       "types": "./src/sandboxPermissionCopy.ts",
       "default": "./src/sandboxPermissionCopy.ts"
