@@ -29,6 +29,8 @@ import {
   voiceInputBlocksSubmission,
   type VoiceTranscriber,
 } from "@t3tools/client-runtime/voice-input";
+// fork(voice-controls) import-saved-recordings
+import { savedRecordings } from "../voice-controls/io/savedRecordingStore";
 import { createLazyVoiceRecorder } from "./lazyVoiceRecorder";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
 import { VoiceInputSession } from "./voiceInputSession";
@@ -58,6 +60,15 @@ const VOICE_RECORDING_OPTIONS = {
   bitRate: RecordingPresets.HIGH_QUALITY.bitRate,
   isMeteringEnabled: true,
   ...(Platform.OS === "ios" ? IOS_RECORDING_OPTIONS : ANDROID_RECORDING_OPTIONS),
+};
+
+// fork(voice-controls) record-crash-safe-audio
+// An MPEG-4 file is unreadable until the recorder closes it; ADTS stays playable if the app dies.
+const SAVED_RECORDING_OPTIONS = {
+  ...VOICE_RECORDING_OPTIONS,
+  extension: ".aac",
+  outputFormat: "aac_adts" as const,
+  directory: "document" as const,
 };
 
 export const deviceMicrophoneOrder = (saved?: ReadonlyArray<MicrophoneEntry>) =>
@@ -137,7 +148,9 @@ export const voiceInputAtom = Atom.make((get) => {
     // fork(voice-controls) create-overlay-eligible-recorder
     create: (destination) => {
       if (destination === "local") return createVoiceRecorder(VOICE_RECORDING_OPTIONS);
-      const recorder = new AudioModule.AudioRecorder(VOICE_RECORDING_OPTIONS);
+      const recorder = new AudioModule.AudioRecorder(
+        destination === "overlay-environment" ? SAVED_RECORDING_OPTIONS : VOICE_RECORDING_OPTIONS,
+      );
       if (destination === "overlay-environment") {
         const overlayRecorder = recorder as typeof recorder & {
           setVoiceOverlayEligible?(eligible: boolean): void;
@@ -212,7 +225,10 @@ export const voiceInputAtom = Atom.make((get) => {
       if (audioToken) await releaseAudioSession(audioToken);
       audioToken = null;
     },
-    deleteRecording: (uri) => new File(uri).delete(),
+    // fork(voice-controls) keep-saved-recordings
+    deleteRecording: (uri) => {
+      if (!savedRecordings.owns(uri)) new File(uri).delete();
+    },
     sampleRecording: () => {
       const status = recorder.getStatus();
       return status?.isRecording

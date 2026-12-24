@@ -37,7 +37,7 @@ import { voiceCatalogCredentialRevision } from "./voiceCatalogTransport";
 // fork(voice-controls) import-voice-catalog-selection
 import {
   catalogVoice,
-  selectionForEnvironment,
+  voiceSelection,
   type MobileReadAloudSettings,
 } from "./voiceCatalogSelection";
 
@@ -218,9 +218,10 @@ export const readAloudController = createReadAloudController<PlaybackSettings>(
         if (settings.previewConnection) return true;
         const preferences = appAtomRegistry.get(mobilePreferencesAtom);
         if (!AsyncResult.isSuccess(preferences) || preferences.waiting) return false;
-        const selection = selectionForEnvironment(
-          preferences.value.voiceCatalogSelections,
+        const selection = voiceSelection(
+          preferences.value,
           prepared.environmentId,
+          settings.projectId,
         );
         if (!selection) return !preferences.value.readAloud && Boolean(settings.legacyServerVoice);
         return JSON.stringify(catalogVoice(selection)) === JSON.stringify(settings.catalogVoice);

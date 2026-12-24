@@ -54,7 +54,10 @@
       "select-recording-route",
       "choose-overlay-recording-destination",
       "create-overlay-eligible-recorder",
-      "check-leased-microphone-permission"
+      "check-leased-microphone-permission",
+      "import-saved-recordings",
+      "record-crash-safe-audio",
+      "keep-saved-recordings"
     ],
     "apps/mobile/src/features/voice-input/lazyVoiceRecorder.ts": ["distinguish-overlay-recorder"],
     "apps/mobile/src/features/voice-input/voiceInputSession.test.ts": [
@@ -63,7 +66,9 @@
     ],
     "apps/mobile/src/features/voice-input/voiceInputSession.ts": [
       "accept-dictation-lease",
-      "expose-dictation-lease"
+      "expose-dictation-lease",
+      "keep-voice-message-audio",
+      "start-saved-recording"
     ],
     "apps/mobile/src/i18n/intl-polyfills.test.ts": [
       "import-isolated-bootstrap-test",
@@ -106,6 +111,19 @@
     ],
     "apps/mobile/src/features/settings/ReadAloudSection.test.tsx": ["import-voice-catalog-editor"],
     "apps/mobile/src/features/settings/ReadAloudSection.tsx": ["import-voice-catalog-selection"],
-    "apps/mobile/src/persistence/mobile-preferences.ts": ["import-voice-catalog-selection"]
+    "apps/mobile/src/persistence/mobile-preferences.ts": [
+      "import-voice-catalog-selection",
+      "remember-read-mode-thread"
+    ],
+    "apps/mobile/src/features/threads/thread-list-items.tsx": [
+      "import-saved-recording",
+      "read-saved-recording",
+      "show-saved-recording"
+    ],
+    "apps/mobile/src/features/threads/ThreadFeed.tsx": ["read-with-project-voice"],
+    "apps/mobile/src/features/settings/SettingsProjectOverviewRouteScreen.tsx": [
+      "import-project-voice",
+      "mount-project-voice"
+    ]
   }
 }

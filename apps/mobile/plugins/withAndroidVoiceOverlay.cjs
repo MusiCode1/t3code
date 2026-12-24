@@ -11,15 +11,19 @@ module.exports = function withAndroidVoiceOverlay(config) {
   ]);
   return withAndroidManifest(config, (result) => {
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(result.modResults);
-    const name = "expo.modules.t3voiceoverlay.VoiceOverlayService";
     application.service ??= [];
-    if (!application.service.some((service) => service.$["android:name"] === name)) {
+    for (const [service, type] of [
+      ["VoiceOverlayService", "microphone|mediaPlayback"],
+      ["VoiceRecordingService", "microphone"],
+    ]) {
+      const name = `expo.modules.t3voiceoverlay.${service}`;
+      if (application.service.some((entry) => entry.$["android:name"] === name)) continue;
       application.service.push({
         $: {
           "android:name": name,
           "android:exported": "false",
           "android:stopWithTask": "true",
-          "android:foregroundServiceType": "microphone|mediaPlayback",
+          "android:foregroundServiceType": type,
         },
       });
     }

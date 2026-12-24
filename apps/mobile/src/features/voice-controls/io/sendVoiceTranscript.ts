@@ -1,17 +1,13 @@
-import {
-  AuthOrchestrationOperateScope,
-  CommandId,
-  MessageId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { shouldRetryThreadOutboxDelivery } from "@t3tools/client-runtime/state/thread-outbox";
 import { Option } from "effect";
 import { appAtomRegistry } from "../../../state/atom-registry";
 import { threadEnvironment } from "../../../state/threads";
 import { environmentPresentations } from "../../../state/presentation";
 import { environmentSession, readEnvironmentScope } from "../../../state/session";
-import { uuidv4 } from "../../../lib/uuid";
+import type { SavedRecording } from "../core/savedRecording";
 
 export function readVoiceTargetAccess(ref: ScopedThreadRef) {
   return {
@@ -27,19 +23,20 @@ export function readVoiceTargetAccess(ref: ScopedThreadRef) {
 
 export async function sendVoiceTranscript(
   thread: EnvironmentThreadShell,
+  recording: SavedRecording,
   text: string,
   signal: AbortSignal,
-) {
+): Promise<"sent" | "unconfirmed" | "refused"> {
   const result = await runAtomCommand(
     appAtomRegistry,
     threadEnvironment.startTurn,
     {
       environmentId: thread.environmentId,
       input: {
-        commandId: CommandId.make(uuidv4()),
+        commandId: recording.commandId,
         creationSource: "mobile",
         threadId: thread.id,
-        message: { messageId: MessageId.make(uuidv4()), role: "user", text, attachments: [] },
+        message: { messageId: recording.messageId, role: "user", text, attachments: [] },
         modelSelection: thread.modelSelection,
         runtimeMode: thread.runtimeMode,
         interactionMode: thread.interactionMode,
@@ -50,5 +47,10 @@ export async function sendVoiceTranscript(
     },
     { signal, reportFailure: false, reportDefect: false },
   );
-  return result._tag === "Success";
+  if (result._tag === "Success") return "sent";
+  if (signal.aborted) return "unconfirmed";
+  // Anything short of a refusal may still have reached the server, so its ids stay in use.
+  return shouldRetryThreadOutboxDelivery(squashAtomCommandFailure(result))
+    ? "unconfirmed"
+    : "refused";
 }

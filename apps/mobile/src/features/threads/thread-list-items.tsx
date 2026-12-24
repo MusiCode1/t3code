@@ -153,6 +153,8 @@ import { ThreadSearchMatchExcerpt } from "./thread-search-match";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 
 import { useNewTaskProjectDefaults } from "./use-new-task-project-defaults";
+// fork(voice-controls) import-saved-recording
+import { useSavedRecording } from "../voice-controls/io/savedRecordingStore";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { ContentText, AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
@@ -1513,10 +1515,14 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     },
     m,
   );
-  const rowAccessibilityLabel =
-    hostPressure === null
-      ? baseAccessibilityLabel
-      : `${baseAccessibilityLabel}, ${hostPressure.title}`;
+  // fork(voice-controls) read-saved-recording
+  const hasSavedRecording =
+    useSavedRecording({ environmentId: thread.environmentId, threadId: thread.id }) !== undefined;
+  const rowAccessibilityLabel = [
+    baseAccessibilityLabel,
+    ...(hostPressure === null ? [] : [hostPressure.title]),
+    ...(hasSavedRecording ? [gt`Recording saved`] : []),
+  ].join(", ");
 
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const markThreadUnread = useAtomCommand(threadEnvironment.markUnread, { reportFailure: false });
@@ -2231,7 +2237,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
   const hasTopTrailing = Boolean(props.hasQueuedMessages || pinnedRow || hostPressure);
-  const statusNode = pendingSync ? (
+  const runStatusNode = pendingSync ? (
     <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
   ) : showsWoke ? (
     <ThreadRowStatus
@@ -2255,6 +2261,23 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       }}
     />
   ) : undefined;
+  // fork(voice-controls) show-saved-recording
+  const statusNode = hasSavedRecording ? (
+    <View className="flex-row items-center gap-1">
+      <SymbolView
+        name="mic"
+        size={STATUS_ICON_SIZE}
+        tintColorClassName={
+          selected ? selectedThreadRowColors.iconTintClassName : "accent-adaptive-sky-600-400"
+        }
+        type="monochrome"
+        weight="semibold"
+      />
+      {runStatusNode}
+    </View>
+  ) : (
+    runStatusNode
+  );
   const replacesProjectIcon =
     selectionMode &&
     !grouped &&

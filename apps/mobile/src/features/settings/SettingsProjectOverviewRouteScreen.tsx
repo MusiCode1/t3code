@@ -49,6 +49,8 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
+// fork(voice-controls) import-project-voice
+import { ProjectVoiceSection } from "./ProjectVoiceSection";
 import { ProjectRepositoriesSection } from "./ProjectRepositoriesSection";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
@@ -472,6 +474,8 @@ function ProjectOverviewContent(props: {
           />
         );
       })}
+      {/* fork(voice-controls) mount-project-voice */}
+      <ProjectVoiceSection members={props.members} environments={props.environments} />
       <SettingsSection title={gt({ context: "section heading for destructive actions" })`Danger`}>
         <SettingsActionRow
           icon="trash"

@@ -2,6 +2,7 @@ import { overlayPlaybackAllowed } from "../voice-controls/io/voiceOverlayPlaybac
 import {
   AuthOrchestrationOperateScope,
   DEFAULT_READ_ALOUD_SETTINGS,
+  type ProjectId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { getCloudTtsConfiguration } from "@t3tools/client-runtime/voice-input";
@@ -25,7 +26,7 @@ import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentSession, sessionHasScope } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
-import { environmentThreads } from "../../state/threads";
+import { environmentThreads, environmentThreadShells } from "../../state/threads";
 import { runSpeech } from "../voice-input/voiceDestination";
 import { createReadAloudDiagnostic } from "./readAloudDiagnostic";
 import type { ReadAloudAccess } from "./readAloudController";
@@ -43,7 +44,7 @@ import {
   synthesizeAutomaticAudio,
 } from "./voiceCatalogAutomatic";
 import { writeReadAloudAudioFile } from "./voiceCatalogAudioFile";
-import { catalogVoice, playbackOptions, selectionForEnvironment } from "./voiceCatalogSelection";
+import { catalogVoice, playbackOptions, voiceSelection } from "./voiceCatalogSelection";
 import {
   streamCatalogAudio,
   streamLegacyServerAudio,
@@ -62,12 +63,16 @@ export function createEnvironmentReadAloudSession(options: {
   const configAtom = serverEnvironment.configValueAtom(ref.environmentId);
   const sessionAtom = environmentSession.sessionStateAtom(ref.environmentId);
   const presentationAtom = environmentPresentations.presentationAtom(ref.environmentId);
+  let projectId: ProjectId | undefined;
   const preference = () => {
+    // The shell can be missing for a moment while reconnecting; the voice must not change then.
+    projectId =
+      appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref))?.projectId ?? projectId;
     const result = appAtomRegistry.get(mobilePreferencesAtom);
     const preferences = AsyncResult.isSuccess(result) ? result.value : undefined;
     return {
       ready: AsyncResult.isSuccess(result) && !result.waiting,
-      selection: selectionForEnvironment(preferences?.voiceCatalogSelections, ref.environmentId),
+      selection: voiceSelection(preferences, ref.environmentId, projectId),
       settings: {
         ...(preferences?.readAloud ?? DEFAULT_READ_ALOUD_SETTINGS),
         ...(preferences?.readAloudPlayback && playbackOptions(preferences.readAloudPlayback)),

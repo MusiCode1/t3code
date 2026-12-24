@@ -60,7 +60,10 @@ export function ReadAloudMarkdownText(
   },
 ) {
   const { readAloud, ...markdownProps } = props;
-  const { settings, withVoice } = useThreadReadAloudSettings(readAloud.environmentId);
+  const { settings, withVoice } = useThreadReadAloudSettings(
+    readAloud.environmentId,
+    readAloud.threadId,
+  );
   const highlight = useReadAloudHighlight(readAloud.id);
   const reading = useSyncExternalStore(readAloudController.subscribe, () =>
     readAloudController.isReading(readAloud.id),

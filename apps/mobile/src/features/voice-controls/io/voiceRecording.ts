@@ -1,99 +1,143 @@
-import { canSubmitTranscript, recordingStep, type VoiceTarget } from "../core/voiceControls";
+import {
+  canSubmitTranscript,
+  deliveryHold,
+  type DeliveryHold,
+  type VoiceTarget,
+} from "../core/voiceControls";
 
 interface VoiceAccess {
   readonly target: VoiceTarget;
-  readonly connection: object | null;
+  readonly connected: boolean;
   readonly focused: boolean;
   readonly authorized: boolean;
   readonly blocked: boolean;
 }
 
-interface RecordingPorts {
+export interface CapturedRecording {
+  readonly id: string;
+  /** Ended by something other than the user pressing send, so it waits for them. */
+  readonly interrupted: boolean;
+}
+
+export type RecordingFailure =
+  | { readonly kind: "held"; readonly reason: DeliveryHold }
+  | { readonly kind: "transcription"; readonly error: unknown }
+  | { readonly kind: "no-speech" | "send" };
+
+export interface DeliveryPorts {
   readonly access: () => VoiceAccess;
+  readonly resume: () => Promise<unknown>;
+  /** Returns the saved transcript when an earlier attempt already has one. */
+  readonly transcribe: (id: string, signal: AbortSignal) => Promise<string>;
+  readonly send: (id: string, text: string, signal: AbortSignal) => Promise<boolean>;
+  readonly sent: (id: string) => void;
+  readonly progress: (phase: "opening" | "transcribing" | "sending") => void;
+  readonly failed: (failure: RecordingFailure) => void;
+  readonly finished: () => void;
+}
+
+export interface RecordingPorts extends DeliveryPorts {
   readonly playbackRequested: boolean;
   readonly stopCurrent: () => void;
   readonly suspend: () => Promise<boolean>;
-  readonly resume: () => Promise<unknown>;
-  readonly capture: (signal: AbortSignal, current: () => boolean) => Promise<string | null>;
-  readonly send: (text: string, signal: AbortSignal) => Promise<boolean>;
-  readonly started: () => void;
-  readonly sending: () => void;
-  readonly failed: () => void;
-  readonly finished: () => void;
+  /** The recording is on disk by the time this resolves. */
+  readonly capture: (signal: AbortSignal) => Promise<CapturedRecording | null>;
+}
+
+async function deliver(
+  ports: DeliveryPorts,
+  id: string,
+  started: VoiceTarget,
+  signal: AbortSignal,
+  dispatching: () => void,
+) {
+  const mayContinue = () => {
+    const access = ports.access();
+    const input = { ...access, started, current: access.target, cancelled: signal.aborted };
+    const reason = deliveryHold(input);
+    if (reason) ports.failed({ kind: "held", reason });
+    return canSubmitTranscript(input);
+  };
+  if (!mayContinue()) return;
+  ports.progress("transcribing");
+  let transcript: string;
+  try {
+    transcript = await ports.transcribe(id, signal);
+  } catch (error) {
+    if (!signal.aborted) ports.failed({ kind: "transcription", error });
+    return;
+  }
+  if (!transcript) {
+    if (!signal.aborted) ports.failed({ kind: "no-speech" });
+    return;
+  }
+  if (!mayContinue()) return;
+  await ports.resume();
+  if (!mayContinue()) return;
+  dispatching();
+  ports.progress("sending");
+  const accepted = await ports.send(id, transcript, signal).catch(() => false);
+  if (accepted) ports.sent(id);
+  else if (!signal.aborted) ports.failed({ kind: "send" });
 }
 
 export function createVoiceRecording() {
   let operation: AbortController | null = null;
-  let dispatching = false;
+  let phase: "idle" | "capturing" | "delivering" | "dispatching" = "idle";
+
+  const run = async (
+    ports: DeliveryPorts,
+    initial: "capturing" | "delivering",
+    body: (signal: AbortSignal, started: VoiceTarget) => Promise<void>,
+  ) => {
+    if (operation) return;
+    const controller = new AbortController();
+    const { target } = ports.access();
+    const started = { environmentId: target.environmentId, threadId: target.threadId };
+    operation = controller;
+    phase = initial;
+    try {
+      await body(controller.signal, started);
+    } finally {
+      if (!controller.signal.aborted) await ports.resume().catch(() => undefined);
+      operation = null;
+      phase = "idle";
+      ports.finished();
+    }
+  };
+  const dispatching = () => {
+    phase = "dispatching";
+  };
+
   return {
-    active: () => operation !== null,
-    isDispatching: () => dispatching,
+    phase: () => phase,
     cancel: () => operation?.abort(),
     async start(ports: RecordingPorts) {
-      if (operation) return;
-      const { target, connection } = ports.access();
-      const started = { ...target };
-      const controller = new AbortController();
-      const signal = controller.signal;
-      const isCurrent = () => {
-        const access = ports.access();
-        return canSubmitTranscript({
-          started,
+      const access = ports.access();
+      if (
+        operation ||
+        !canSubmitTranscript({
+          ...access,
+          started: access.target,
           current: access.target,
-          sameConnection: connection !== null && access.connection === connection,
-          focused: access.focused,
-          authorized: access.authorized,
-          blocked: access.blocked,
-          cancelled: signal.aborted,
-        });
-      };
-      const start = recordingStep({
-        stage: "start",
-        current: isCurrent(),
-        playbackRequested: ports.playbackRequested,
+          cancelled: false,
+        })
+      )
+        return;
+      await run(ports, "capturing", async (signal, started) => {
+        ports.progress("opening");
+        if (ports.playbackRequested) ports.stopCurrent();
+        if (!(await ports.suspend()) || signal.aborted) return;
+        const captured = await ports.capture(signal);
+        if (!captured || captured.interrupted || signal.aborted) return;
+        phase = "delivering";
+        await deliver(ports, captured.id, started, signal, dispatching);
       });
-      if (!start.includes("suspend")) return;
-      operation = controller;
-      ports.started();
-      try {
-        if (start.includes("stopCurrent")) ports.stopCurrent();
-        const suspended = await ports.suspend();
-        if (
-          !recordingStep({ stage: "suspended", current: isCurrent(), suspended }).includes(
-            "capture",
-          )
-        )
-          return;
-        const transcript = await ports.capture(signal, isCurrent);
-        if (
-          !recordingStep({ stage: "captured", current: isCurrent(), transcript }).includes("resume")
-        )
-          return;
-        await ports.resume();
-        if (
-          !transcript ||
-          !recordingStep({ stage: "resumed", current: isCurrent(), transcript }).includes("send")
-        )
-          return;
-        dispatching = true;
-        ports.sending();
-        if (!(await ports.send(transcript, signal)) && !signal.aborted) ports.failed();
-      } catch {
-        if (isCurrent()) ports.failed();
-      } finally {
-        if (
-          recordingStep({
-            stage: "cleanup",
-            current: isCurrent(),
-            cancelled: signal.aborted,
-          }).includes("resume")
-        ) {
-          await ports.resume().catch(() => undefined);
-        }
-        operation = null;
-        dispatching = false;
-        ports.finished();
-      }
     },
+    /** Sends a recording saved earlier, only ever because the user asked for it. */
+    deliver: (ports: DeliveryPorts, id: string) =>
+      run(ports, "delivering", (signal, started) =>
+        deliver(ports, id, started, signal, dispatching),
+      ),
   };
 }

@@ -77,6 +77,12 @@ export interface OverlayReturnRequest {
   readonly remainingMs: number;
 }
 
+export interface RecordingServiceLabels {
+  readonly title: string;
+  readonly text: string;
+  readonly stop: string;
+}
+
 interface AndroidVoiceOverlay {
   isAvailable(): boolean;
   assistantRole?(): Promise<"active" | "inactive" | "unavailable">;
@@ -93,6 +99,8 @@ interface AndroidVoiceOverlay {
   setAssistantPin?(pin: string | null): Promise<void>;
   setOverlayVisible?(visible: boolean, expanded?: boolean): Promise<void>;
   elapsedRealtime?(): number;
+  startRecordingService?(labels: RecordingServiceLabels): Promise<boolean>;
+  stopRecordingService?(): Promise<void>;
   canDrawOverlays(): Promise<boolean>;
   requestOverlayPermission(): Promise<boolean>;
   start(snapshot: OverlaySnapshot): Promise<boolean>;
@@ -105,6 +113,10 @@ interface AndroidVoiceOverlay {
 }
 
 type NativeVoiceOverlay = AndroidVoiceOverlay & {
+  addListener(
+    event: "onRecordingEnded",
+    listener: (event: { reason: "stop" | "lost" }) => void,
+  ): { remove(): void };
   addListener(
     event: "onAssistantLaunch" | "onAssistantPanelDismissed" | "onOverlayReturnRequested",
     listener: () => void,
@@ -124,6 +136,10 @@ export function addAssistantLaunchListener(listener: () => void) {
 
 export function addAssistantPanelDismissedListener(listener: () => void) {
   return androidVoiceOverlay?.addListener("onAssistantPanelDismissed", listener);
+}
+
+export function addRecordingEndedListener(listener: () => void) {
+  return androidVoiceOverlay?.addListener("onRecordingEnded", listener);
 }
 
 export function liveClockNow(): number {

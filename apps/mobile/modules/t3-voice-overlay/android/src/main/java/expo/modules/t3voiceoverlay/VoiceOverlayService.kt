@@ -26,13 +26,13 @@ import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.Display
 import android.view.WindowManager
-import expo.modules.audio.VoiceOverlayRecordingLease
 
 class VoiceOverlayService : Service() {
   companion object {
     @Volatile var emit: ((String, String?) -> Unit)? = null
     @Volatile var onReturnRequested: (() -> Unit)? = null
     private val returnRequests = VoiceOverlayReturnRequest()
+    private const val LEASE = "overlay"
     private const val CHANNEL_ID = "voice_overlay"
     private const val NOTIFICATION_ID = 7812
     private const val END_ACTION = "end"
@@ -118,7 +118,7 @@ class VoiceOverlayService : Service() {
         }
         pending?.let { finishStart(it, false) }
         instance?.intentional = true
-        VoiceOverlayRecordingLease.active = false
+        VoiceRecordingLease.set(LEASE, false)
         context.stopService(Intent(context, VoiceOverlayService::class.java))
       }
     }
@@ -218,7 +218,7 @@ class VoiceOverlayService : Service() {
       overlayWindow = VoiceOverlayWindow(windowContext, manager, ::handleAction) { end("lost") }
       requireNotNull(overlayWindow).attach(VoiceOverlaySnapshot(snapshot))
       instance = this
-      VoiceOverlayRecordingLease.active = microphoneService
+      VoiceRecordingLease.set(LEASE, microphoneService)
       val screenOff = IntentFilter(Intent.ACTION_SCREEN_OFF)
       if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, screenOff, RECEIVER_NOT_EXPORTED)
       else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(screenReceiver, screenOff)
@@ -324,7 +324,7 @@ class VoiceOverlayService : Service() {
     if (intentional) return
     intentional = true
     sessionId?.let(::cancelReturnRequest)
-    VoiceOverlayRecordingLease.active = false
+    VoiceRecordingLease.set(LEASE, false)
     emit?.invoke(action, sessionId)
     stopSelf()
   }
@@ -339,7 +339,7 @@ class VoiceOverlayService : Service() {
     if (screenReceiverRegistered) unregisterReceiver(screenReceiver)
     if (instance === this) {
       instance = null
-      VoiceOverlayRecordingLease.active = false
+      VoiceRecordingLease.set(LEASE, false)
       if (!intentional) emit?.invoke("lost", sessionId)
     }
     try {

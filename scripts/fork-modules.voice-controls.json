@@ -39,5 +39,17 @@
   "apps/mobile/src/features/voice-controls/useMessagePlayback",
   "apps/mobile/src/features/voice-controls/useThreadVoiceControls",
   "apps/mobile/src/features/voice-controls/voiceControlDispatcher",
-  "apps/mobile/src/features/voice-controls/voiceControlDispatcher.test"
+  "apps/mobile/src/features/voice-controls/voiceControlDispatcher.test",
+  "apps/mobile/src/features/voice-controls/SavedRecordingCard",
+  "apps/mobile/src/features/voice-controls/core/savedRecording",
+  "apps/mobile/src/features/voice-controls/io/playSavedRecording",
+  "apps/mobile/src/features/voice-controls/io/readModeThread",
+  "apps/mobile/src/features/voice-controls/io/recordingFiles",
+  "apps/mobile/src/features/voice-controls/io/recordingService",
+  "apps/mobile/src/features/voice-controls/io/savedRecordingStore",
+  "apps/mobile/src/features/voice-controls/io/savedRecordings",
+  "apps/mobile/src/features/voice-controls/io/savedRecordings.test",
+  "apps/mobile/src/features/voice-controls/io/transcribeRecording",
+  "apps/mobile/src/features/read-aloud/threadProject",
+  "apps/mobile/src/features/settings/ProjectVoiceSection"
 ]
