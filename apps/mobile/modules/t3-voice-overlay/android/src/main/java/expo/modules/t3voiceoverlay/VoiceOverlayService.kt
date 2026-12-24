@@ -135,6 +135,7 @@ class VoiceOverlayService : Service() {
   private var snapshot: Map<String, Any?> = emptyMap()
   private var visible = true
   private var returnTarget: VoiceOverlayReturnTarget? = null
+  private val calls = VoiceCallWatch(this) { VoiceRecordingService.emit?.invoke("lost") }
   private val sessionId get() = snapshot["sessionId"] as? String
   private val microphoneService get() = snapshot["microphoneService"] != false
 
@@ -216,7 +217,9 @@ class VoiceOverlayService : Service() {
       val windowContext = ContextThemeWrapper(visualContext, android.R.style.Theme_Material)
       val manager = requireNotNull(visualContext.getSystemService(WindowManager::class.java))
       overlayWindow = VoiceOverlayWindow(windowContext, manager, ::handleAction) { end("lost") }
-      requireNotNull(overlayWindow).attach(VoiceOverlaySnapshot(snapshot))
+      val initial = VoiceOverlaySnapshot(snapshot)
+      requireNotNull(overlayWindow).attach(initial)
+      calls.set(initial.isRecording)
       instance = this
       VoiceRecordingLease.set(LEASE, microphoneService)
       val screenOff = IntentFilter(Intent.ACTION_SCREEN_OFF)
@@ -276,13 +279,15 @@ class VoiceOverlayService : Service() {
     val previousEnd = label("endLabel")
     val previousStatus = notificationStatus()
     snapshot = value
+    val next = VoiceOverlaySnapshot(value)
+    calls.set(next.isRecording)
     withWindow(Unit) {
       if (previousStatus != notificationStatus() || previousTitle != label("panelTitle") ||
         previousEnd != label("endLabel")
       ) {
         notifications.notify(NOTIFICATION_ID, notification())
       }
-      update(VoiceOverlaySnapshot(value))
+      update(next)
     }
   }
 
@@ -335,6 +340,7 @@ class VoiceOverlayService : Service() {
   }
 
   override fun onDestroy() {
+    calls.set(false)
     handler.removeCallbacksAndMessages(null)
     if (screenReceiverRegistered) unregisterReceiver(screenReceiver)
     if (instance === this) {

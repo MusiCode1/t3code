@@ -9,12 +9,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import androidx.annotation.RequiresApi
 
 /** Keeps the microphone open while the screen is locked, for the length of one recording. */
 class VoiceRecordingService : Service() {
@@ -68,7 +66,7 @@ class VoiceRecordingService : Service() {
   }
 
   private var finished = false
-  private var callListener: Any? = null
+  private val calls = VoiceCallWatch(this) { end("lost") }
   private var labels = emptyMap<String, String>()
 
   override fun onBind(intent: Intent?): IBinder? = null
@@ -94,7 +92,7 @@ class VoiceRecordingService : Service() {
       }
       instance = this
       VoiceRecordingLease.set(this, true)
-      if (Build.VERSION.SDK_INT >= 31) watchCalls()
+      calls.set(true)
       settle(request, true)
     } catch (_: RuntimeException) {
       finish()
@@ -132,17 +130,6 @@ class VoiceRecordingService : Service() {
     return builder.build()
   }
 
-  // Android feeds an app silence during a call, so stop where the speech stopped.
-  @RequiresApi(31)
-  private fun watchCalls() {
-    val audio = getSystemService(AudioManager::class.java) ?: return
-    val listener = AudioManager.OnModeChangedListener { mode ->
-      if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION) end("lost")
-    }
-    audio.addOnModeChangedListener(mainExecutor, listener)
-    callListener = listener
-  }
-
   private fun end(reason: String) {
     if (finished) return
     finish()
@@ -152,12 +139,7 @@ class VoiceRecordingService : Service() {
 
   private fun finish() {
     finished = true
-    if (Build.VERSION.SDK_INT >= 31) {
-      (callListener as? AudioManager.OnModeChangedListener)?.let {
-        getSystemService(AudioManager::class.java)?.removeOnModeChangedListener(it)
-      }
-    }
-    callListener = null
+    calls.set(false)
     VoiceRecordingLease.set(this, false)
     if (instance === this) instance = null
   }
