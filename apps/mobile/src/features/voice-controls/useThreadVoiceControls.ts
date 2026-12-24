@@ -238,34 +238,29 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       },
     };
   };
-  const captureRecording = async (signal: AbortSignal) => {
-    try {
-      return await captureVoiceInput({
-        session,
-        recordings: savedRecordings,
-        owner,
-        target: threadRef,
-        signal,
-        allowBackground: () => canBackground() || recordingService.held(),
-        onStarted() {
-          setDelivery(null);
-          setRecordingStartedAtMs(liveClockNow());
-          if (canBackground()) return;
-          void recordingService
-            .start({
-              title: gt`Recording`,
-              text: options.thread.title,
-              stop: gt`Stop and save`,
-            })
-            .then((started) => {
-              if (!disposed.current && !signal.aborted) setLockedRecording(started);
-            });
-        },
-      });
-    } finally {
-      recordingService.stop();
-    }
-  };
+  const captureRecording = (signal: AbortSignal) =>
+    captureVoiceInput({
+      session,
+      recordings: savedRecordings,
+      owner,
+      target: threadRef,
+      signal,
+      allowBackground: () => canBackground() || recordingService.held(),
+      onStarted() {
+        setDelivery(null);
+        setRecordingStartedAtMs(liveClockNow());
+        if (canBackground()) return;
+        void recordingService
+          .start({
+            title: gt`Recording`,
+            text: options.thread.title,
+            stop: gt`Stop and save`,
+          })
+          .then((started) => {
+            if (!disposed.current && !signal.aborted) setLockedRecording(started);
+          });
+      },
+    }).finally(recordingService.stop);
   const startRecording = () => {
     const currentRead = controls.getSnapshot();
     if (!currentRead || voiceInputBlocksSubmission(session.getSnapshot().state)) return;
