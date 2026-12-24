@@ -272,7 +272,6 @@ function EnvironmentReadAloud({
         >
           <ListActionRow
             label={projectSelection ? gt`Return to the environment voice` : gt`Same as environment`}
-            detail={project.title}
             disabled={saving || !projectSelection}
             onPress={() => void save(null)}
           />
