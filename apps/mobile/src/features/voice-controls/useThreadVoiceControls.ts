@@ -45,6 +45,7 @@ import {
   addRecordingEndedListener,
   androidVoiceOverlay,
   liveClockNow,
+  microphoneGranted,
   prepareAndroidVoiceOverlay,
   type OverlaySnapshot,
 } from "./io/androidVoiceOverlay";
@@ -573,19 +574,21 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       .catch(() => endCurrent());
   }, [floating, overlaySnapshot]);
 
-  const beginOverlay = (goal?: AssistantMode) => {
-    if (
-      !navigation.isFocused() ||
-      !canOpenVoiceOverlay({
+  const beginOverlay = async (goal?: AssistantMode) => {
+    const canOpen = () =>
+      navigation.isFocused() &&
+      canOpenVoiceOverlay({
         ...voiceState,
         floating: overlay.active(),
         overlayOpening: overlay.opening(),
-      })
-    )
-      return;
+      });
+    if (!canOpen()) return;
     const requested = goal ?? assistantGoal;
     const sessionId = uuidv4();
-    const microphoneService = overlayNeedsMicrophone(mode, recordingBusy || primaryButton);
+    // Android only grants a service the microphone while the app is visible, so take it before any recording.
+    const microphoneService =
+      overlayNeedsMicrophone(mode, recordingBusy || primaryButton) || (await microphoneGranted());
+    if (!canOpen()) return;
     overlaySession.current = sessionId;
     microphoneOverlay.current = microphoneService;
     if (mode === "read") setOverlayPlaybackTarget(threadRef);

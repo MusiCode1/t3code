@@ -181,6 +181,13 @@ function requestOverlayPermission(overlay: AndroidVoiceOverlay, signal: AbortSig
   });
 }
 
+export function microphoneGranted(): Promise<boolean> {
+  return getRecordingPermissionsAsync().then(
+    ({ granted }) => granted,
+    () => false,
+  );
+}
+
 export async function prepareAndroidVoiceOverlay(
   needsMicrophone: boolean,
   signal: AbortSignal,
