@@ -8,6 +8,7 @@ import { useThreadVoiceControls, type ThreadVoiceControlsOptions } from "./useTh
 import { formatLiveDuration, type VoiceControlIntent } from "./core/voiceControls";
 import { useAssistantPin, saveAssistantPin } from "./assistant/androidAssistant";
 import { sameAssistantTarget } from "./assistant/assistantTarget";
+import { SavedRecordingCard } from "./SavedRecordingCard";
 import { liveClockNow } from "./io/androidVoiceOverlay";
 export type { VoiceMode } from "./core/voiceControls";
 
@@ -121,6 +122,7 @@ export function AndroidThreadVoiceControls(
           </AppText>
         </Pressable>
       ) : null}
+      {voice.saved ? <SavedRecordingCard key={voice.saved.recording.id} {...voice.saved} /> : null}
       {voice.mode !== "write" ? (
         <>
           <View className="flex-row flex-wrap justify-center gap-x-1">

@@ -1,6 +1,7 @@
 import {
   DEFAULT_READ_ALOUD_SETTINGS,
   EnvironmentId,
+  ProjectId,
   type ReadAloudSettings,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -30,6 +31,17 @@ export type VoiceCatalogSelection = typeof VoiceCatalogSelection.Type;
 
 export const VoiceCatalogSelections = Schema.Record(EnvironmentId, VoiceCatalogSelection);
 export type VoiceCatalogSelections = typeof VoiceCatalogSelections.Type;
+/** Voices that replace their environment's for one project. */
+export const ProjectVoiceSelections = Schema.Record(
+  EnvironmentId,
+  Schema.Record(ProjectId, VoiceCatalogSelection),
+);
+export type ProjectVoiceSelections = typeof ProjectVoiceSelections.Type;
+export interface VoiceSelectionPreferences {
+  readonly voiceCatalogSelections?: VoiceCatalogSelections;
+  readonly projectVoiceSelections?: ProjectVoiceSelections;
+}
+
 export type CatalogVoice = {
   readonly provider: "elevenlabs" | "gemini";
   readonly credential: "tts" | "legacy-speech";
@@ -39,6 +51,7 @@ export type CatalogVoice = {
 export type MobileReadAloudSettings = ReadAloudSettings & {
   readonly catalogVoice?: CatalogVoice;
   readonly legacyServerVoice?: string;
+  readonly projectId?: ProjectId;
 };
 
 export function catalogVoice(selection: VoiceCatalogSelection): CatalogVoice | undefined {
@@ -61,6 +74,45 @@ export function selectionForEnvironment(
   return environmentId !== null && selections && Object.hasOwn(selections, environmentId)
     ? selections[environmentId]
     : undefined;
+}
+
+export function projectVoice(
+  preferences: VoiceSelectionPreferences | undefined,
+  environmentId: EnvironmentId | null,
+  projectId: ProjectId | null | undefined,
+) {
+  const voices = preferences?.projectVoiceSelections;
+  if (!voices || !environmentId || !projectId || !Object.hasOwn(voices, environmentId))
+    return undefined;
+  const projects = voices[environmentId]!;
+  return Object.hasOwn(projects, projectId) ? projects[projectId] : undefined;
+}
+
+export function voiceSelection(
+  preferences: VoiceSelectionPreferences | undefined,
+  environmentId: EnvironmentId | null,
+  projectId: ProjectId | null | undefined,
+) {
+  return (
+    projectVoice(preferences, environmentId, projectId) ??
+    selectionForEnvironment(preferences?.voiceCatalogSelections, environmentId)
+  );
+}
+
+/** `null` returns the project to its environment's voice. Projects gone from `existing` drop out. */
+export function withProjectVoice(
+  voices: ProjectVoiceSelections | undefined,
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  selection: VoiceCatalogSelection | null,
+  existing?: ReadonlySet<ProjectId>,
+): ProjectVoiceSelections {
+  const projects = Object.entries(voices?.[environmentId] ?? {}).filter(([id]) => {
+    const project = ProjectId.make(id);
+    return project !== projectId && (existing === undefined || existing.has(project));
+  });
+  if (selection) projects.push([projectId, selection]);
+  return { ...voices, [environmentId]: Object.fromEntries(projects) };
 }
 
 export function playbackSettings(

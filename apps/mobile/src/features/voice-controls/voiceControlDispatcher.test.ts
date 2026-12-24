@@ -15,7 +15,7 @@ import {
   type VoiceEffect,
 } from "./core/voiceControls";
 import { createVoiceOverlayLease } from "./io/voiceOverlayLease";
-import { createVoiceRecording } from "./io/voiceRecording";
+import { createVoiceRecording, type CapturedRecording } from "./io/voiceRecording";
 import { dispatchVoiceEvent } from "./voiceControlDispatcher";
 
 const ready: VoiceControlState = {
@@ -58,7 +58,8 @@ function fakeVoiceSurface() {
     toggleMute: track("toggleMute"),
     startRecording: track("startRecording"),
     finishRecording: track("finishRecording"),
-    cancelRecording: track("cancelRecording"),
+    saveRecording: track("saveRecording"),
+    resumeReading: track("resumeReading"),
     cancelAndResumeRecording: track("cancelAndResumeRecording"),
     previous: track("previous"),
     next: track("next"),
@@ -73,7 +74,13 @@ function fakeVoiceSurface() {
 function fakeRecording() {
   const events: string[] = [];
   const target = { environmentId: "environment", threadId: "conversation" };
-  const access = { target, connection: {}, authorized: true, focused: true, blocked: false };
+  const access = { target, connected: true, authorized: true, focused: true, blocked: false };
+  const track =
+    (event: string) =>
+    async (..._input: unknown[]) => {
+      events.push(event);
+    };
+  const failed = vi.fn();
   const ports = {
     access: () => access,
     playbackRequested: true,
@@ -84,20 +91,22 @@ function fakeRecording() {
       events.push("suspend");
       return true;
     },
-    resume: async () => {
-      events.push("resume");
-    },
-    capture: async (_signal: AbortSignal, _current: () => boolean) => {
+    resume: track("resume"),
+    capture: async (_signal: AbortSignal): Promise<CapturedRecording | null> => {
       events.push("capture");
-      return "message";
+      return { id: "saved", interrupted: false };
     },
-    send: vi.fn(async (_text: string, _signal: AbortSignal) => {
+    transcribe: vi.fn(async (_id: string, _signal: AbortSignal) => {
+      events.push("transcribe");
+      return "message";
+    }),
+    send: vi.fn(async (_id: string, _text: string, _signal: AbortSignal) => {
       events.push("send");
       return true;
     }),
-    started: () => {},
-    sending: () => {},
-    failed: () => {},
+    sent: vi.fn(),
+    progress: () => {},
+    failed,
     finished: () => {
       events.push("finish");
     },
@@ -205,7 +214,7 @@ describe("shared conversation voice controls", () => {
     expect(events).toEqual([
       "stopManualPlayback",
       "startLive",
-      "cancelRecording",
+      "saveRecording",
       "disableReading",
       "stopLive",
       "stopOverlay",
@@ -234,28 +243,29 @@ describe("shared conversation voice controls", () => {
     const { events, ports, controller } = fakeRecording();
     await controller.start(ports);
     await controller.start(ports);
-    expect(events).toEqual([
-      "stop",
-      "suspend",
-      "capture",
-      "resume",
-      "send",
-      "resume",
-      "finish",
-      "stop",
-      "suspend",
-      "capture",
-      "resume",
-      "send",
-      "resume",
-      "finish",
-    ]);
-    expect(ports.send).toHaveBeenCalledTimes(2);
+    const once = ["stop", "suspend", "capture", "transcribe", "resume", "send", "resume", "finish"];
+    expect(events).toEqual([...once, ...once]);
+    expect(ports.sent).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["thread", "permission", "blocked", "connection"] as const)(
-    "revalidates %s after resuming playback",
-    async (change) => {
+  it("leaves an interrupted recording for the user and sends it only when asked", async () => {
+    const { ports, controller } = fakeRecording();
+    await controller.start({ ...ports, capture: async () => ({ id: "saved", interrupted: true }) });
+    expect(ports.transcribe).not.toHaveBeenCalled();
+    expect(ports.send).not.toHaveBeenCalled();
+    await controller.deliver(ports, "saved");
+    expect(ports.send).toHaveBeenCalledOnce();
+    expect(ports.sent).toHaveBeenCalledExactlyOnceWith("saved");
+  });
+
+  it.each([
+    ["thread", "access"],
+    ["permission", "access"],
+    ["blocked", "blocked"],
+    ["connection", "offline"],
+  ] as const)(
+    "holds the recording when %s changes after resuming playback",
+    async (change, why) => {
       const { access, ports, controller } = fakeRecording();
       await controller.start({
         ...ports,
@@ -263,31 +273,57 @@ describe("shared conversation voice controls", () => {
           if (change === "thread") access.target = { ...access.target, threadId: "another" };
           if (change === "permission") access.authorized = false;
           if (change === "blocked") access.blocked = true;
-          if (change === "connection") access.connection = {};
+          if (change === "connection") access.connected = false;
         },
       });
       expect(ports.send).not.toHaveBeenCalled();
+      expect(ports.sent).not.toHaveBeenCalled();
+      expect(ports.failed).toHaveBeenCalledExactlyOnceWith({ kind: "held", reason: why });
     },
   );
 
+  it("keeps a recording that could not be transcribed or sent", async () => {
+    const { ports, controller } = fakeRecording();
+    const error = new Error("offline");
+    ports.transcribe.mockRejectedValueOnce(error);
+    await controller.start(ports);
+    expect(ports.failed).toHaveBeenLastCalledWith({ kind: "transcription", error });
+    ports.send.mockResolvedValueOnce(false);
+    await controller.deliver(ports, "saved");
+    expect(ports.failed).toHaveBeenLastCalledWith({ kind: "send" });
+    expect(ports.sent).not.toHaveBeenCalled();
+    await controller.deliver(ports, "saved");
+    expect(ports.sent).toHaveBeenCalledExactlyOnceWith("saved");
+  });
+
   it("ignores a transcript arriving after cancellation and holds a single capture until cleanup", async () => {
     const { ports, controller } = fakeRecording();
-    const captured = Promise.withResolvers<string>();
-    const receiving = Promise.withResolvers<void>();
-    const pending = controller.start({
-      ...ports,
-      capture: () => {
-        receiving.resolve();
-        return captured.promise;
-      },
+    const transcript = Promise.withResolvers<string>();
+    const transcribing = Promise.withResolvers<void>();
+    ports.transcribe.mockImplementationOnce(() => {
+      transcribing.resolve();
+      return transcript.promise;
     });
-    await receiving.promise;
+    const pending = controller.start(ports);
+    await transcribing.promise;
     controller.cancel();
     await controller.start(ports);
-    captured.resolve("late transcript");
+    transcript.resolve("late transcript");
     await pending;
     expect(ports.send).not.toHaveBeenCalled();
-    expect(controller.active()).toBe(false);
+    expect(controller.phase()).toBe("idle");
+  });
+
+  it("keeps read mode through a locked screen and a lost connection", () => {
+    const read = { ...ready, mode: "read" as const, readEnabled: true, recording: true };
+    const { events, adapters } = fakeVoiceSurface();
+    dispatchVoiceEvent(read, { type: "background" }, adapters);
+    dispatchVoiceEvent(read, { type: "offline" }, adapters);
+    expect(events).toEqual([]);
+    dispatchVoiceEvent(read, { type: "leave" }, adapters);
+    expect(events).toEqual(["saveRecording", "disableReading", "stopLive", "stopOverlay"]);
+    dispatchVoiceEvent({ ...read, readEnabled: false }, { type: "resume" }, adapters);
+    expect(events.at(-1)).toBe("enableReading");
   });
 });
 

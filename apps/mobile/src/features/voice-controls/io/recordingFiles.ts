@@ -1,0 +1,47 @@
+import { Directory, File, Paths } from "expo-file-system";
+import { Platform } from "react-native";
+
+import type { RecordingFiles } from "./savedRecordings";
+
+const directory = () => new Directory(Paths.document, "voice-recordings");
+const manifest = (id: string) => new File(directory(), `${id}.json`);
+
+const keptFile = (id: string, uri: string) =>
+  new File(directory(), `${id}${new File(uri).extension}`);
+
+function remove(file: File) {
+  if (file.exists) file.delete();
+}
+
+export const recordingFiles: RecordingFiles = {
+  manifests() {
+    if (Platform.OS !== "android" || !directory().exists) return [];
+    return directory()
+      .list()
+      .flatMap((entry) =>
+        entry instanceof File && entry.name.endsWith(".json")
+          ? [{ id: entry.name.slice(0, -".json".length), json: entry.textSync() }]
+          : [],
+      );
+  },
+  writeManifest(id, json) {
+    directory().create({ intermediates: true, idempotent: true });
+    const staged = new File(directory(), `${id}.tmp`);
+    staged.create({ overwrite: true });
+    staged.writeSync(json);
+    staged.moveSync(manifest(id), { overwrite: true });
+  },
+  deleteManifest: (id) => remove(manifest(id)),
+  audio(id, uri) {
+    const file = [new File(uri), keptFile(id, uri)].find((candidate) => candidate.exists);
+    return file ? { uri: file.uri, bytes: file.size, modifiedAt: file.lastModified } : null;
+  },
+  keepAudio(id, uri) {
+    directory().create({ intermediates: true, idempotent: true });
+    const source = new File(uri);
+    const kept = keptFile(id, uri);
+    if (kept.uri !== source.uri) source.moveSync(kept, { overwrite: true });
+    return kept.uri;
+  },
+  deleteAudio: (uri) => remove(new File(uri)),
+};

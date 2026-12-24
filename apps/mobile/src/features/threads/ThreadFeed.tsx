@@ -3068,6 +3068,8 @@ function renderFeedEntry(
             <ReadAloudButton
               id={readAloudId}
               environmentId={props.environmentId}
+              // fork(voice-controls) read-with-project-voice
+              threadId={props.threadId}
               text={renderedText}
               buttonSize={props.replyActionSize.button}
               iconSize={props.replyActionSize.icon}

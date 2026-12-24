@@ -35,14 +35,14 @@ describe("voice controls", () => {
     const input = {
       started: thread,
       current: thread,
-      sameConnection: true,
+      connected: true,
       focused: true,
       authorized: true,
       blocked: false,
       cancelled: false,
     };
     expect(canSubmitTranscript(input)).toBe(true);
-    expect(canSubmitTranscript({ ...input, sameConnection: false })).toBe(false);
+    expect(canSubmitTranscript({ ...input, connected: false })).toBe(false);
     expect(canSubmitTranscript({ ...input, authorized: false })).toBe(false);
     expect(canSubmitTranscript({ ...input, cancelled: true })).toBe(false);
     expect(

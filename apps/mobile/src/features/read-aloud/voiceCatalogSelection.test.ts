@@ -1,10 +1,12 @@
-import { DEFAULT_READ_ALOUD_SETTINGS, EnvironmentId } from "@t3tools/contracts";
+import { DEFAULT_READ_ALOUD_SETTINGS, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import {
   inheritedSelection,
   messageVoiceConflict,
   playbackSettings,
   selectionForEnvironment,
+  voiceSelection,
+  withProjectVoice,
   type VoiceCatalogSelections,
 } from "./voiceCatalogSelection";
 import { validateReadAloudWav } from "./voiceCatalogWav";
@@ -78,6 +80,32 @@ describe("Android voice catalog playback", () => {
       catalogVoice: { provider: "gemini", voiceId: "Kore", credential: "tts" },
     });
     expect(selectionForEnvironment(selections, EnvironmentId.make("other"))).toBeUndefined();
+  });
+
+  it("uses a project voice only in its project and environment, until it is returned or removed", () => {
+    const voice = (id: string) =>
+      ({ provider: "gemini", voice: id, model: "", credential: "tts" }) as const;
+    const [app, site] = [ProjectId.make("app"), ProjectId.make("site")];
+    let voices = withProjectVoice(undefined, first, app, voice("App"));
+    voices = withProjectVoice(voices, first, site, voice("Site"));
+    const chosen = (environment: EnvironmentId, project: ProjectId | null) =>
+      voiceSelection(
+        {
+          voiceCatalogSelections: { [first]: voice("First"), [second]: voice("Second") },
+          projectVoiceSelections: voices,
+        },
+        environment,
+        project,
+      )?.voice;
+    expect([chosen(first, app), chosen(first, site), chosen(first, null)]).toEqual([
+      "App",
+      "Site",
+      "First",
+    ]);
+    expect(chosen(second, app)).toBe("Second");
+    voices = withProjectVoice(voices, first, app, null, new Set([app]));
+    expect(chosen(first, app)).toBe("First");
+    expect(voices[first]).toEqual({});
   });
 
   it("accepts PCM WAV and rejects truncated audio before writing it to a player", () => {

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
-import { DEFAULT_READ_ALOUD_SETTINGS, type EnvironmentId } from "@t3tools/contracts";
+import { DEFAULT_READ_ALOUD_SETTINGS, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
 import { useMemo } from "react";
@@ -9,6 +9,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { serverEnvironment } from "../../state/server";
+import { useThreadProjectId } from "./threadProject";
 import {
   messageVoiceConflict,
   playbackSettings,
@@ -18,13 +19,23 @@ import {
 } from "./voiceCatalogSelection";
 import { useVoiceCatalogSettings } from "./voiceCatalogSettings";
 
-export function useThreadReadAloudSettings(environmentId: EnvironmentId) {
+export function useThreadReadAloudSettings(
+  environmentId: EnvironmentId,
+  threadId: ThreadId | undefined,
+) {
+  const projectId = useThreadProjectId(environmentId, threadId);
   const preferences = useAtomValue(mobilePreferencesAtom);
   const config = serverEnvironment.configValueAtom(environmentId);
   const server = useAtomValue(config);
   const gt = useGT();
   const navigation = useNavigation();
-  const { selection, saveSelection, legacy } = useVoiceCatalogSettings(environmentId);
+  const {
+    selection: environmentSelection,
+    projectSelection,
+    saveSelection,
+    legacy,
+  } = useVoiceCatalogSettings(environmentId, projectId);
+  const selection = projectSelection ?? environmentSelection;
   const serverVoice =
     server?.environment.environmentId === environmentId
       ? server.settings.cloudTts.voiceId
@@ -32,14 +43,17 @@ export function useThreadReadAloudSettings(environmentId: EnvironmentId) {
   const settings = useMemo(() => {
     if (!AsyncResult.isSuccess(preferences)) return DEFAULT_READ_ALOUD_SETTINGS;
     if (Platform.OS !== "android") return legacy ?? DEFAULT_READ_ALOUD_SETTINGS;
-    return playbackSettings(
-      environmentId,
-      legacy,
-      selection,
-      serverVoice,
-      preferences.value.readAloudPlayback,
-    );
-  }, [environmentId, preferences, legacy, selection, serverVoice]);
+    return {
+      ...playbackSettings(
+        environmentId,
+        legacy,
+        selection,
+        serverVoice,
+        preferences.value.readAloudPlayback,
+      ),
+      ...(projectId ? { projectId } : {}),
+    };
+  }, [environmentId, preferences, legacy, selection, serverVoice, projectId]);
 
   const withVoice = (start: (voice: MobileReadAloudSettings) => void) => {
     const conflict =

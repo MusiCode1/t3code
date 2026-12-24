@@ -8,6 +8,7 @@ import {
   IssueListState,
   ProjectId,
   type ProviderInstanceId,
+  ThreadId,
   PullRequestMergeMethod,
   type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
@@ -45,6 +46,7 @@ import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../l
 // fork(voice-controls) import-voice-catalog-selection
 import {
   PlaybackOptions,
+  ProjectVoiceSelections,
   VoiceCatalogSelections,
 } from "../features/read-aloud/voiceCatalogSelection";
 // fork(voice-controls) store-primary-voice-button
@@ -157,6 +159,9 @@ const ThreadProject = Schema.Struct({
   projectId: Schema.NonEmptyString,
 });
 const isThreadProject = Schema.is(ThreadProject);
+// fork(voice-controls) remember-read-mode-thread
+const ReadModeThread = Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId });
+const isReadModeThread = Schema.is(ReadModeThread);
 
 export interface Preferences {
   readonly interfaceLanguage?: InterfaceLanguage;
@@ -165,6 +170,8 @@ export interface Preferences {
   readonly readAloudPlayback?: PlaybackOptions;
   readonly voiceCatalogSelections?: VoiceCatalogSelections;
   readonly primaryVoiceButton?: PrimaryButton | null;
+  readonly projectVoiceSelections?: ProjectVoiceSelections;
+  readonly readModeThread?: typeof ReadModeThread.Type | null;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
   /** Whether pull requests or issues last held the tab bar slot they share. */
@@ -298,6 +305,7 @@ export class MobilePreferencesStore extends Context.Service<
 
 const isReadAloudSettings = Schema.is(ReadAloudSettings);
 const isPlaybackOptions = Schema.is(PlaybackOptions);
+const isProjectVoiceSelections = Schema.is(ProjectVoiceSelections);
 const isVoiceCatalogSelections = Schema.is(VoiceCatalogSelections);
 const isToolCallVisibility = Schema.is(ToolCallVisibility);
 const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
@@ -317,6 +325,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     readAloudPlayback?: PlaybackOptions;
     voiceCatalogSelections?: VoiceCatalogSelections;
     primaryVoiceButton?: PrimaryButton | null;
+    projectVoiceSelections?: ProjectVoiceSelections;
+    readModeThread?: typeof ReadModeThread.Type;
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
     sharedSlotTab?: "pullRequests" | "issues";
@@ -408,6 +418,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.voiceCatalogSelections = parsed.voiceCatalogSelections;
   if (parsed.primaryVoiceButton === null || isPrimaryButton(parsed.primaryVoiceButton))
     preferences.primaryVoiceButton = parsed.primaryVoiceButton;
+  if (isProjectVoiceSelections(parsed.projectVoiceSelections))
+    preferences.projectVoiceSelections = parsed.projectVoiceSelections;
+  if (isReadModeThread(parsed.readModeThread)) preferences.readModeThread = parsed.readModeThread;
 
   if (Array.isArray(parsed.hiddenNavigationTabs)) {
     preferences.hiddenNavigationTabs = parsed.hiddenNavigationTabs.filter(

@@ -5,7 +5,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { readAloudButtonAction, type ReadAloudHighlight } from "@t3tools/client-runtime/read-aloud";
 import { readAloudController, warmReadAloud } from "./playback";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 // fork(voice-controls) import-use-thread-read-aloud-settings
 import { useThreadReadAloudSettings } from "./useThreadReadAloudSettings";
 
@@ -29,17 +29,19 @@ export function alertReadAloudError(id: string, title: string) {
 export function ReadAloudButton({
   id,
   environmentId,
+  threadId,
   text,
   buttonSize,
   iconSize,
 }: {
   id: string;
   environmentId: EnvironmentId;
+  threadId: ThreadId;
   text: string;
   buttonSize: number;
   iconSize: number;
 }) {
-  const { settings, withVoice } = useThreadReadAloudSettings(environmentId);
+  const { settings, withVoice } = useThreadReadAloudSettings(environmentId, threadId);
   const state = useSyncExternalStore(
     readAloudController.subscribe,
     readAloudController.getSnapshot,

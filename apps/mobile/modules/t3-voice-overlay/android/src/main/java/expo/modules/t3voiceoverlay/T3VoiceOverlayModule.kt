@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import com.facebook.react.bridge.ReactContext
@@ -20,12 +22,13 @@ class T3VoiceOverlayModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("T3VoiceOverlay")
-    Events("onAction", "onAssistantLaunch", "onAssistantPanelDismissed", "onOverlayReturnRequested")
+    Events("onAction", "onRecordingEnded", "onAssistantLaunch", "onAssistantPanelDismissed", "onOverlayReturnRequested")
     Function("elapsedRealtime") { SystemClock.elapsedRealtime().toDouble() }
     OnCreate {
       VoiceOverlayService.onReturnRequested = returnRequested
       VoiceAssistantPanel.onDismiss = { sendEvent("onAssistantPanelDismissed", emptyMap<String, Any>()) }
       VoiceAssistantLaunch.notify = { sendEvent("onAssistantLaunch", emptyMap<String, Any>()) }
+      VoiceRecordingService.emit = { reason -> sendEvent("onRecordingEnded", mapOf("reason" to reason)) }
       VoiceOverlayService.emit = { action, sessionId ->
         sendEvent("onAction", mapOf("action" to action, "sessionId" to sessionId))
       }
@@ -35,7 +38,11 @@ class T3VoiceOverlayModule : Module() {
       VoiceAssistantPanel.onDismiss = null
       VoiceAssistantLaunch.notify = null
       VoiceOverlayService.emit = null
+      VoiceRecordingService.emit = null
       appContext.reactContext?.let { VoiceOverlayService.stop(it) }
+      appContext.reactContext?.let { context ->
+        Handler(Looper.getMainLooper()).post { VoiceRecordingService.stop(context) }
+      }
     }
     Function("isAvailable") {
       val context = appContext.reactContext ?: return@Function false
@@ -113,6 +120,15 @@ class T3VoiceOverlayModule : Module() {
       else overlayStart.start(activity, snapshot, { appContext.currentActivity === activity }) {
         promise.resolve(it)
       }
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("startRecordingService") { labels: Map<String, String>, promise: Promise ->
+      val activity = appContext.currentActivity
+      if (Build.VERSION.SDK_INT < 26 || activity == null) promise.resolve(false)
+      else VoiceRecordingService.start(activity, labels) { promise.resolve(it) }
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("stopRecordingService") {
+      appContext.reactContext?.let { VoiceRecordingService.stop(it) }
+      Unit
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("setOverlayVisible") { visible: Boolean, expanded: Boolean? ->
       VoiceOverlayService.setVisible(visible, expanded)

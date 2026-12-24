@@ -29,6 +29,9 @@ export type VoiceInputTarget = {
   // fork(voice-controls) accept-dictation-lease
   readonly allowBackground?: () => boolean;
   readonly recordingHandler?: VoiceRecordingHandler | null;
+  // fork(voice-controls) keep-voice-message-audio
+  /** The handler saves the audio, even when interrupted, and transcribes it afterwards. */
+  readonly savesRecording?: boolean;
 };
 
 export type VoiceInputSnapshot = {
@@ -129,7 +132,9 @@ export class VoiceInputSession {
     this.dependencies = dependencies;
     this.controller = new VoiceInputController({
       ...dependencies,
-      canStart: () => dependencies.canStart(this.snapshot.rawAudio),
+      // fork(voice-controls) start-saved-recording
+      canStart: () => dependencies.canStart(this.snapshot.rawAudio && !this.target?.savesRecording),
+      keepInterruptedRecording: () => this.target?.savesRecording === true,
       getRecordingHandler: () => this.target?.recordingHandler ?? null,
       onStateChange: (state) => this.handleStateChange(state),
       waitForDraft: (signal) => this.target?.waitForDraft?.(signal),
@@ -228,6 +233,10 @@ export class VoiceInputSession {
     return this.target?.allowBackground !== undefined;
   }
 
+  get recordingUri(): string | null {
+    return this.dependencies.recorder.uri;
+  }
+
   allowsBackground(): boolean {
     return this.target?.allowBackground?.() === true;
   }
@@ -272,7 +281,7 @@ export class VoiceInputSession {
 
   start(target: VoiceInputTarget): Promise<void> {
     const rawAudio = Boolean(target.recordingHandler);
-    if (!this.dependencies.canStart(rawAudio)) return Promise.resolve();
+    if (!this.dependencies.canStart(rawAudio && !target.savesRecording)) return Promise.resolve();
     if (voiceInputBlocksSubmission(this.controller.currentState)) return Promise.resolve();
     this.pendingSend = null;
     this.transcript = null;

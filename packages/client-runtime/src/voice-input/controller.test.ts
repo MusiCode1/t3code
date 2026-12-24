@@ -502,6 +502,39 @@ describe("VoiceInputController", () => {
     await next.controller.interruptRecording();
   });
 
+  it.each(["background", "recorder failure", "stopped elsewhere"] as const)(
+    "hands kept audio to its owner before deleting anything after %s",
+    async (cause) => {
+      const heldWhenSaved: string[][] = [];
+      const save = vi.fn(async () => {
+        heldWhenSaved.push([...harness.deleted]);
+      });
+      const harness = createHarness({
+        getRecordingHandler: () => save,
+        keepInterruptedRecording: () => true,
+      });
+      await harness.controller.start();
+      if (cause === "background") {
+        await harness.controller.appMovedToBackground();
+      } else {
+        const failed = cause === "recorder failure";
+        if (failed) harness.recorder.stop.mockRejectedValueOnce(new Error("media server died"));
+        await harness.controller.handleRecorderStatus({
+          isFinished: true,
+          hasError: failed,
+          error: failed ? "media server died" : null,
+          url: failed ? null : "file:///voice.m4a",
+        });
+      }
+      expect(save).toHaveBeenCalledExactlyOnceWith("file:///voice.m4a", {
+        signal: expect.any(AbortSignal),
+        interrupted: true,
+      });
+      expect(heldWhenSaved).toEqual([[]]);
+      expect(harness.controller.currentState.phase).toBe("idle");
+    },
+  );
+
   it("ignores a late transcript after the draft owner changes", async () => {
     const transcription = deferred<string>();
     const transcriptionEntered = deferred<void>();

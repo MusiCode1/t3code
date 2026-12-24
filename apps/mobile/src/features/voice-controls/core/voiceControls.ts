@@ -22,7 +22,7 @@ export interface VoiceTarget {
 export function canSubmitTranscript(input: {
   readonly started: VoiceTarget;
   readonly current: VoiceTarget;
-  readonly sameConnection: boolean;
+  readonly connected: boolean;
   readonly focused: boolean;
   readonly authorized: boolean;
   readonly blocked: boolean;
@@ -31,7 +31,7 @@ export function canSubmitTranscript(input: {
   return (
     input.started.environmentId === input.current.environmentId &&
     input.started.threadId === input.current.threadId &&
-    input.sameConnection &&
+    input.connected &&
     input.focused &&
     input.authorized &&
     !input.blocked &&
@@ -161,12 +161,13 @@ export function voiceButtons(state: VoiceControlState): readonly VoiceButton[] {
 export type VoiceEvent =
   | { readonly type: "select"; readonly mode: VoiceMode }
   | { readonly type: "control"; readonly action: VoiceControlAction }
-  | { readonly type: "end" | "background" | "overlayReady" };
+  | { readonly type: "end" | "leave" | "background" | "offline" | "resume" | "overlayReady" };
 
 export type VoiceEffect =
   | "dismissKeyboard"
   | "stopManualPlayback"
   | "enableReading"
+  | "resumeReading"
   | "disableReading"
   | "write"
   | "read"
@@ -176,7 +177,7 @@ export type VoiceEffect =
   | "toggleMute"
   | "startRecording"
   | "finishRecording"
-  | "cancelRecording"
+  | "saveRecording"
   | "cancelAndResumeRecording"
   | "previous"
   | "next"
@@ -185,7 +186,7 @@ export type VoiceEffect =
   | "stopCurrent"
   | "stopOverlay";
 
-const stopAudio = ["cancelRecording", "disableReading", "stopLive"] as const;
+const stopAudio = ["saveRecording", "disableReading", "stopLive"] as const;
 const endVoice = [...stopAudio, "stopOverlay", "write"] as const;
 
 export function decideVoiceEvent(
@@ -197,8 +198,16 @@ export function decideVoiceEvent(
   switch (event.type) {
     case "end":
       return [...stopMessage, ...endVoice];
+    case "leave":
+      return state.mode === "live" ? endVoice : [...stopMessage, ...stopAudio, "stopOverlay"];
     case "background":
-      return state.floating || state.overlayOpening ? [] : endVoice;
+      // Read mode outlives a locked screen: its player and recorder decide for themselves.
+      return state.mode === "read" || state.floating || state.overlayOpening ? [] : endVoice;
+    case "offline":
+      return state.mode === "live" ? endVoice : [];
+    case "resume":
+      if (state.mode !== "read" || !state.canRead || state.recordingBusy) return [];
+      return [state.readEnabled ? "resumeReading" : "enableReading"];
     case "overlayReady":
       return state.mode === "read" && !state.readEnabled ? ["enableReading"] : [];
     case "select": {
@@ -249,26 +258,13 @@ export function decideVoiceEvent(
   }
 }
 
-export function recordingStep(input: {
-  readonly stage: "start" | "suspended" | "captured" | "resumed" | "cleanup";
-  readonly current: boolean;
-  readonly playbackRequested?: boolean;
-  readonly suspended?: boolean;
-  readonly transcript?: string | null;
-  readonly cancelled?: boolean;
-}): readonly ("stopCurrent" | "suspend" | "capture" | "resume" | "send")[] {
-  if (input.stage === "cleanup") return input.cancelled ? [] : ["resume"];
-  if (!input.current) return [];
-  switch (input.stage) {
-    case "start":
-      return input.playbackRequested ? ["stopCurrent", "suspend"] : ["suspend"];
-    case "suspended":
-      return input.suspended ? ["capture"] : [];
-    case "captured":
-      return input.transcript ? ["resume"] : [];
-    case "resumed":
-      return input.transcript ? ["send"] : [];
-  }
+export type DeliveryHold = "blocked" | "offline" | "access";
+
+/** Why a recording has to wait instead of being sent now. */
+export function deliveryHold(input: Parameters<typeof canSubmitTranscript>[0]) {
+  if (input.cancelled || canSubmitTranscript(input)) return null;
+  if (!input.connected) return "offline" satisfies DeliveryHold;
+  return input.blocked ? "blocked" : "access";
 }
 
 export function canOpenVoiceOverlay(state: VoiceControlState) {

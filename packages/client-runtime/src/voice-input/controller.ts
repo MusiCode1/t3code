@@ -110,13 +110,19 @@ export interface VoiceRecorder {
 
 export type VoiceRecordingHandler = (
   uri: string,
-  options: { readonly signal: AbortSignal },
+  options: {
+    readonly signal: AbortSignal;
+    /** The recording ended without the user finishing it, so nothing may be sent for them. */
+    readonly interrupted?: true;
+  },
 ) => Promise<void | "cancelled">;
 
 export type VoiceInputControllerDependencies = {
   readonly recorder: VoiceRecorder;
   /** Chosen once per recording. A file attachment bypasses all transcription services. */
   readonly getRecordingHandler?: () => VoiceRecordingHandler | null;
+  /** Hand an interrupted recording to its handler instead of deleting it. */
+  readonly keepInterruptedRecording?: () => boolean;
   readonly canStart?: () => boolean;
   readonly getTranscriber: () => VoiceTranscriber | null;
   readonly requestPermission: () => Promise<{
@@ -590,8 +596,23 @@ export class VoiceInputController {
     return this.discardRecording(failure);
   }
 
+  /** Ends the recording without submitting it; the handler receives audio its owner keeps. */
+  stopInterrupted(
+    failure?: VoiceInputFailure,
+    completedUri: string | null = null,
+  ): Promise<void> | void {
+    if (
+      this.state.phase === "recording" &&
+      this.recordingHandler &&
+      this.dependencies.keepInterruptedRecording?.()
+    ) {
+      return this.finishRecording(false, completedUri, true);
+    }
+    return this.interruptRecording(failure, completedUri);
+  }
+
   appMovedToBackground(): Promise<void> | void {
-    return this.interruptRecording(
+    return this.stopInterrupted(
       this.state.phase === "preparing"
         ? translatableMessage(msg("Voice input stopped when the app moved to the background."))
         : undefined,
@@ -602,16 +623,20 @@ export class VoiceInputController {
     if (this.state.phase !== "recording") return;
     if (status.url && this.recordingUri && status.url !== this.recordingUri) return;
     if (status.hasError) {
-      return this.interruptRecording(
+      return this.stopInterrupted(
         status.error === null ? undefined : { message: status.error },
         status.url,
       );
     }
     if (status.isFinished) {
       if (!status.url) {
-        return this.interruptRecording();
+        return this.stopInterrupted();
       }
-      return this.finishRecording(true, status.url);
+      return this.finishRecording(
+        true,
+        status.url,
+        this.dependencies.keepInterruptedRecording?.() === true,
+      );
     }
   }
 
@@ -639,6 +664,7 @@ export class VoiceInputController {
   private async finishRecording(
     alreadyStopped: boolean,
     completedUri: string | null,
+    interrupted = false,
   ): Promise<void> {
     if (this.finishing || (this.state.phase !== "recording" && this.state.phase !== "preparing"))
       return;
@@ -647,7 +673,14 @@ export class VoiceInputController {
     this.setState({ phase: "transcribing", error: null, errorAction: null });
 
     try {
-      if (!alreadyStopped) await this.dependencies.recorder.stop();
+      if (!alreadyStopped) {
+        try {
+          await this.dependencies.recorder.stop();
+        } catch (error) {
+          // A failed recorder still leaves the audio it had already written.
+          if (!interrupted) throw error;
+        }
+      }
       await this.releaseAudioSession();
       this.recordingUri = completedUri ?? this.dependencies.recorder.uri ?? this.recordingUri;
       this.rememberRecordingUri(this.recordingUri);
@@ -661,6 +694,7 @@ export class VoiceInputController {
         }
         const result = await this.recordingHandler(recordingUri, {
           signal: this.transcriptionAbortController.signal,
+          ...(interrupted ? { interrupted } : {}),
         });
         if (!this.isCurrent(operationToken)) return;
         if (result !== "cancelled") this.dependencies.onDraftCommitted?.();
