@@ -169,6 +169,10 @@ function EnvironmentReadAloud({
   const saved = selection ?? inherited;
   const active = draft ?? saved;
   const save = async (value: VoiceCatalogSelection | null) => {
+    const existingProjects =
+      environment.connection.phase === "connected"
+        ? new Set(projects.map((entry) => entry.id))
+        : undefined;
     if (!mounted.current || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
@@ -176,12 +180,7 @@ function EnvironmentReadAloud({
     readAloudController.stop();
     try {
       if (project) {
-        await saveProjectSelection(
-          value,
-          environment.connection.phase === "connected"
-            ? new Set(projects.map((entry) => entry.id))
-            : undefined,
-        );
+        await saveProjectSelection(value, existingProjects);
       } else if (value) {
         await saveSelection(value);
       }
