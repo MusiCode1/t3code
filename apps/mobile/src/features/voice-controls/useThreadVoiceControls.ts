@@ -20,6 +20,7 @@ import {
 } from "./assistant/androidAssistant";
 import { sameAssistantTarget } from "./assistant/assistantTarget";
 import { useMessagePlayback } from "./useMessagePlayback";
+import { keepScreenAwakeWhileForeground } from "../../lib/keepScreenAwake";
 import { readAloudController } from "../read-aloud/playback";
 import { rememberReadingEnvironment } from "../read-aloud/readingEnvironment";
 import { readAloudEnabled } from "../read-aloud/readAloudThreadControls";
@@ -121,6 +122,12 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const recordingBusy = dictation.ownerKey === owner && dictation.isBusy;
   const liveBusy = live.phase !== "idle" && live.phase !== "error";
   const permitted = focused && options.canOperate && options.connected;
+  const keepScreenOnForReadMode = focused && mode === "read";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read mode stays awake while waiting for the next reply.
+  useEffect(
+    () => (keepScreenOnForReadMode ? keepScreenAwakeWhileForeground() : undefined),
+    [keepScreenOnForReadMode],
+  );
   const message = useMessagePlayback(threadRef);
   const messageReading = message !== undefined;
   const automatic = read !== null && readAloudEnabled(read.state);

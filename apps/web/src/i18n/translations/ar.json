@@ -23437,5 +23437,8 @@
   "91f187004984f8b0": "تعذّر تحميل علامات التبويب",
   "4b38f6203eaec809": "لا توجد علامات تبويب متاحة",
   "e33fdca8aabc6875": "إرفاق علامة تبويب من Chrome",
-  "aa1e66b2cf7d0bff": "تعذّر إرفاق علامة التبويب"
+  "aa1e66b2cf7d0bff": "تعذّر إرفاق علامة التبويب",
+  "9779c3a842887c80": "Prevent the screen from turning off while the app is in the foreground.",
+  "a7c37aa61b996605": "Keeping the screen on is unavailable in this browser.",
+  "f43160ebe5c457f6": "Keep screen on"
 }

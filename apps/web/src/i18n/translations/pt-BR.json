@@ -23808,5 +23808,8 @@
   ],
   "1d39176684bf17b3": "Não foi possível inserir as instruções da habilidade. Escolha um arquivo de habilidade local completo e legível.",
   "215ec8bfe5df602c": "Ainda inserindo as instruções da habilidade nesta mensagem.",
-  "3f03e263cdc77407": "Envie novamente quando elas aparecerem no rascunho."
+  "3f03e263cdc77407": "Envie novamente quando elas aparecerem no rascunho.",
+  "9779c3a842887c80": "Prevent the screen from turning off while the app is in the foreground.",
+  "a7c37aa61b996605": "Keeping the screen on is unavailable in this browser.",
+  "f43160ebe5c457f6": "Keep screen on"
 }

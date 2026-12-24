@@ -1,0 +1,63 @@
+# `vp run check:changed` for a pushed branch. When a change reaches most packages, the lint step
+# alone needs about 9 GB of memory.
+#
+#   gh workflow run fork-check.yml --repo MusiCode1/t3code -f ref=<branch> -f base=<branch or commit>
+#   gh run list --repo MusiCode1/t3code --workflow fork-check.yml --limit 5
+#   gh run watch <run id> --repo MusiCode1/t3code --exit-status
+#   gh run view <run id> --repo MusiCode1/t3code --json jobs --jq '.jobs[0].databaseId'
+#   gh api repos/MusiCode1/t3code/actions/jobs/<job id>/logs
+name: Check changes
+run-name: Check ${{ inputs.ref }} against ${{ inputs.base }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The pushed branch or commit to check
+        required: true
+        type: string
+      base:
+        description: Check what changed since the merge base with this branch or commit
+        default: patched
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-check-${{ inputs.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check_changed:
+    name: check:changed
+    if: github.repository == 'MusiCode1/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          # The merge base can be any number of commits back.
+          fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - uses: ./.github/actions/setup-ci-deps
+
+      - name: Ensure Electron runtime is installed
+        run: vp run --filter @t3tools/desktop ensure:electron
+
+      # Web changes select tests that run in a real browser.
+      - name: Install Chromium
+        run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+
+      - name: Check the changes
+        env:
+          BASE: ${{ inputs.base }}
+        run: |
+          # Branches exist here only as origin/<name>.
+          if git rev-parse --verify --quiet "origin/$BASE^{commit}" > /dev/null; then BASE="origin/$BASE"; fi
+          vp run check:changed "$BASE" --timeout 1800

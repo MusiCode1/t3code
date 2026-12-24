@@ -22,6 +22,7 @@ import { useSyncExternalStore } from "react";
 import { translatableMessage } from "@t3tools/client-runtime/errors";
 import { useMessages } from "../../i18n/messages.ts";
 import { onAppStateChange } from "../../platform/deviceSignals.ts";
+import { keepScreenAwake } from "../../platform/screenWakeLock.ts";
 import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { dictationEnabledAtom, getNativeVoice, voiceRouteAtom } from "../../state/voice.ts";
@@ -177,6 +178,7 @@ class GlobalVoiceSession {
   private snapshot: VoiceInputSnapshot = EMPTY_SNAPSHOT;
   private readonly listeners = new Set<() => void>();
   private meteringTimer: ReturnType<typeof setInterval> | null = null;
+  private releaseScreenWakeLock: (() => void) | undefined;
   private silenceTimer: ReturnType<typeof setTimeout> | null = null;
   private unsubscribeRoute: (() => void) | null = null;
   private unsubscribeRawAudio: (() => void) | null = null;
@@ -387,7 +389,7 @@ class GlobalVoiceSession {
   }
 
   private startRecordingActivity(): void {
-    getNativeVoice().setKeepAwake(true);
+    this.releaseScreenWakeLock = keepScreenAwake();
     this.sampleRecording();
     this.meteringTimer = setInterval(() => this.sampleRecording(), METERING_INTERVAL_MS);
   }
@@ -397,7 +399,8 @@ class GlobalVoiceSession {
       clearInterval(this.meteringTimer);
       this.meteringTimer = null;
     }
-    getNativeVoice().setKeepAwake(false);
+    this.releaseScreenWakeLock?.();
+    this.releaseScreenWakeLock = undefined;
   }
 
   private sampleRecording(): void {

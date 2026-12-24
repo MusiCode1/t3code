@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { saveMobilePreferences, usageLimitsShowUsedAtom } from "../../state/preferences";
+import {
+  keepScreenOnAtom,
+  saveMobilePreferences,
+  usageLimitsShowUsedAtom,
+} from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { useGT } from "gt-react-native";
@@ -23,6 +27,7 @@ export function SettingsAppearanceRouteScreen() {
   const gt = useGT();
   const insets = useSafeAreaInsets();
   const showUsed = useAtomValue(usageLimitsShowUsedAtom);
+  const keepScreenOn = useAtomValue(keepScreenOnAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
 
   return (
@@ -44,6 +49,13 @@ export function SettingsAppearanceRouteScreen() {
         <CodeAppearanceSection />
         <ToolCallsAppearanceSection />
         <SettingsSection>
+          <SettingsSwitchRow
+            label={gt`Keep screen on`}
+            subtitle={gt`Prevent the screen from turning off while the app is in the foreground.`}
+            disabled={keepScreenOn === null}
+            value={keepScreenOn === true}
+            onValueChange={(value) => void savePreferences({ keepScreenOn: value })}
+          />
           <SettingsSwitchRow
             label={gt`Show usage consumed`}
             subtitle={gt`Fill usage limit bars from 0% to 100% used instead of draining the remaining allowance.`}

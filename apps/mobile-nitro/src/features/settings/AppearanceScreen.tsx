@@ -746,6 +746,17 @@ export function AppearanceScreen() {
             ) : null}
           </GroupedSection>
 
+          <GroupedSection key="screen">
+            <ToggleRow
+              title={m(msg("Keep screen on"))}
+              description={m(
+                msg("Prevent the screen from turning off while the app is in the foreground."),
+              )}
+              value={preferencesLoaded ? preferences.keepScreenOn : null}
+              onChange={(keepScreenOn) => void savePreferences({ keepScreenOn })}
+            />
+          </GroupedSection>
+
           <GroupedSection key="usage-limits">
             <ToggleRow
               title={m(msg("Show usage consumed"))}

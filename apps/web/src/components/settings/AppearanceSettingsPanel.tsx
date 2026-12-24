@@ -112,6 +112,7 @@ export function AppearanceSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
   const customThemes = useCustomThemes();
+  const screenWakeLockSupported = typeof navigator !== "undefined" && Boolean(navigator.wakeLock);
   const [isImportThemeOpen, setIsImportThemeOpen] = useState(false);
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
@@ -181,6 +182,22 @@ export function AppearanceSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="appearance-interface" title={gt`Interface`}>
+        <SettingsRow
+          {...searchableSetting("keep-screen-on")}
+          description={
+            screenWakeLockSupported
+              ? gt`Prevent the screen from turning off while the app is in the foreground.`
+              : gt`Keeping the screen on is unavailable in this browser.`
+          }
+          control={
+            <Switch
+              checked={settings.keepScreenOn}
+              disabled={!screenWakeLockSupported}
+              onCheckedChange={(keepScreenOn) => updateSettings({ keepScreenOn })}
+              aria-label={searchableSetting("keep-screen-on").title}
+            />
+          }
+        />
         <SettingsRow
           {...searchableSetting("setting-appearance-contrast")}
           description={gt`Adjust the contrast of colors and borders across the interface.`}

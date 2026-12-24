@@ -13862,5 +13862,7 @@
   "dc33a41c8b9d02c5": ["Code block in ", ["language"]],
   "83e7fe6401f0176f": "Link",
   "7a2f3fad1f1de2c5": "Read aloud paused",
-  "37955774bf9b9e50": "会話を読み込んでいます…"
+  "37955774bf9b9e50": "会話を読み込んでいます…",
+  "f43160ebe5c457f6": "Keep screen on",
+  "9779c3a842887c80": "Prevent the screen from turning off while the app is in the foreground."
 }
