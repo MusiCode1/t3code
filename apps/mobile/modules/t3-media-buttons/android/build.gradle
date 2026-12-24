@@ -1,0 +1,16 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+group = 'com.t3tools.mediabuttons'
+version = '0.0.0'
+android {
+  namespace 'expo.modules.t3mediabuttons'
+  compileSdk rootProject.ext.compileSdkVersion
+  defaultConfig {
+    minSdkVersion rootProject.ext.minSdkVersion
+    targetSdkVersion rootProject.ext.targetSdkVersion
+  }
+}
+dependencies {
+  implementation project(':expo-modules-core')
+  implementation project(':expo-audio')
+}

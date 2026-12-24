@@ -47,6 +47,8 @@ import {
   PlaybackOptions,
   VoiceCatalogSelections,
 } from "../features/read-aloud/voiceCatalogSelection";
+// fork(voice-controls) store-primary-voice-button
+import { isPrimaryButton, type PrimaryButton } from "../features/voice-controls/core/primaryButton";
 import * as MobileDatabase from "./mobile-database";
 import * as MobileSecureStorage from "./mobile-secure-storage";
 import { MobileStorageDecodeError, MobileStorageEncodeError } from "./mobile-storage";
@@ -162,6 +164,7 @@ export interface Preferences {
   readonly readAloud?: ReadAloudSettings;
   readonly readAloudPlayback?: PlaybackOptions;
   readonly voiceCatalogSelections?: VoiceCatalogSelections;
+  readonly primaryVoiceButton?: PrimaryButton | null;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
   /** Whether pull requests or issues last held the tab bar slot they share. */
@@ -313,6 +316,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     readAloud?: ReadAloudSettings;
     readAloudPlayback?: PlaybackOptions;
     voiceCatalogSelections?: VoiceCatalogSelections;
+    primaryVoiceButton?: PrimaryButton | null;
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
     sharedSlotTab?: "pullRequests" | "issues";
@@ -402,6 +406,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.readAloudPlayback = parsed.readAloudPlayback;
   if (isVoiceCatalogSelections(parsed.voiceCatalogSelections))
     preferences.voiceCatalogSelections = parsed.voiceCatalogSelections;
+  if (parsed.primaryVoiceButton === null || isPrimaryButton(parsed.primaryVoiceButton))
+    preferences.primaryVoiceButton = parsed.primaryVoiceButton;
 
   if (Array.isArray(parsed.hiddenNavigationTabs)) {
     preferences.hiddenNavigationTabs = parsed.hiddenNavigationTabs.filter(

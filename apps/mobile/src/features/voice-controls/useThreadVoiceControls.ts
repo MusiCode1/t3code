@@ -19,6 +19,7 @@ import {
   type AssistantRequest,
 } from "./assistant/androidAssistant";
 import { sameAssistantTarget } from "./assistant/assistantTarget";
+import { usePrimaryButton } from "./primary-button/usePrimaryButton";
 import { useMessagePlayback } from "./useMessagePlayback";
 import { keepScreenAwakeWhileForeground } from "../../lib/keepScreenAwake";
 import { readAloudController } from "../read-aloud/playback";
@@ -269,6 +270,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       event,
       adapters,
     );
+  const primaryButton = usePrimaryButton({ state: voiceState, canBackground, dispatch });
   const end = () => dispatch({ type: "end" });
   const endCurrent = useEffectEvent(end);
   const closeOnBackground = useEffectEvent(() => {
@@ -464,7 +466,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       return;
     const requested = goal ?? assistantGoal;
     const sessionId = uuidv4();
-    const microphoneService = overlayNeedsMicrophone(mode, recordingBusy);
+    const microphoneService = overlayNeedsMicrophone(mode, recordingBusy || primaryButton);
     overlaySession.current = sessionId;
     microphoneOverlay.current = microphoneService;
     if (mode === "read") setOverlayPlaybackTarget(threadRef);

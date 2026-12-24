@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { canSelectMode, canSubmitTranscript, formatLiveDuration } from "./voiceControls";
+import { continuesPress, decidePrimaryPress } from "./primaryButton";
+import {
+  canSelectMode,
+  canSubmitTranscript,
+  formatLiveDuration,
+  type VoiceControlState,
+} from "./voiceControls";
 
 describe("voice controls", () => {
   const thread = { environmentId: "environment", threadId: "thread" };
@@ -42,5 +48,41 @@ describe("voice controls", () => {
     expect(
       canSubmitTranscript({ ...input, current: { ...thread, environmentId: "elsewhere" } }),
     ).toBe(false);
+  });
+
+  it("lets the primary button finish a background recording but not open the microphone", () => {
+    const reading: VoiceControlState = {
+      mode: "read",
+      liveBusy: false,
+      recordingBusy: false,
+      canRead: true,
+      canLive: false,
+      permitted: true,
+      blocked: false,
+      audioInputBusy: false,
+      canStartLive: false,
+      liveConnected: false,
+      liveStopping: false,
+      muted: false,
+      recording: false,
+      recordingPreparing: false,
+      recordingSending: false,
+      canRecord: true,
+      readEnabled: true,
+      floating: false,
+      overlayOpening: false,
+    };
+    const recording = { ...reading, recording: true, recordingBusy: true, audioInputBusy: true };
+    const record = { kind: "run", action: "record" };
+    expect(decidePrimaryPress(reading, true)).toEqual(record);
+    expect(decidePrimaryPress(reading, false)).toEqual({ kind: "rejected" });
+    expect(decidePrimaryPress(recording, false)).toEqual(record);
+  });
+
+  it("treats a held remote button's burst as one press", () => {
+    const first = { button: "previous", at: 1000 } as const;
+    expect(continuesPress(first, { button: "previous", at: 1200 })).toBe(true);
+    expect(continuesPress(first, { button: "previous", at: 5000 })).toBe(false);
+    expect(continuesPress(first, { button: "next", at: 1200 })).toBe(false);
   });
 });

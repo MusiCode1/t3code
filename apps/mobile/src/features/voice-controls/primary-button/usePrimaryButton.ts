@@ -1,0 +1,50 @@
+import { useAtomValue } from "@effect/atom-react";
+import { useEffect, useEffectEvent, useRef } from "react";
+import { AppState } from "react-native";
+
+import { decidePrimaryPress } from "../core/primaryButton";
+import type { VoiceControlState, VoiceEvent } from "../core/voiceControls";
+import { claimMediaButtons, mediaButtonsAvailable, playButtonCue } from "../io/androidMediaButtons";
+import { primaryButtonAtom } from "./primaryButtonPreference";
+
+/** Returns whether a primary button is set, so the overlay can keep background recording possible. */
+export function usePrimaryButton(input: {
+  readonly state: VoiceControlState;
+  readonly canBackground: () => boolean;
+  readonly dispatch: (event: VoiceEvent) => void;
+}): boolean {
+  const { state } = input;
+  const button = useAtomValue(primaryButtonAtom);
+  const configured = mediaButtonsAvailable && button !== null;
+  const listening = configured && state.permitted && state.mode !== "write";
+  const awaitingRecording = useRef(false);
+
+  const onPress = useEffectEvent(() => {
+    const canOpenMicrophone = AppState.currentState === "active" || input.canBackground();
+    const decision = decidePrimaryPress(state, canOpenMicrophone);
+    if (decision.kind === "rejected") {
+      playButtonCue("rejected");
+      return;
+    }
+    if (decision.action === "mute") playButtonCue(state.muted ? "on" : "off");
+    else if (state.recording) playButtonCue("off");
+    else awaitingRecording.current = true;
+    input.dispatch({ type: "control", action: decision.action });
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- claims the hardware button only while a voice mode can use it
+  useEffect(() => {
+    if (!listening || button === null) return;
+    return claimMediaButtons([button], () => onPress());
+  }, [listening, button]);
+
+  const { recording, recordingBusy } = state;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the start sound must follow the microphone actually opening
+  useEffect(() => {
+    if (!awaitingRecording.current || (!recording && recordingBusy)) return;
+    awaitingRecording.current = false;
+    playButtonCue(recording ? "on" : "rejected");
+  }, [recording, recordingBusy]);
+
+  return configured;
+}

@@ -42,6 +42,12 @@ The **Model** line downloads the selected model. To pick another, open **Advance
 - Configure tap vs. hold behavior in **Settings → Voice → Advanced → Dictation shortcut** (**Auto**, **Hold**, or **Toggle**), or remap the chord in [Keybindings](./keybindings.md).
 - Pressing **Send** (or Save/Comment/Submit) while recording finishes transcription and submits automatically.
 
+## Record with a headset, remote, or car button
+
+On Android, open **Settings → Voice → Primary button** and press the button you want to use. While a thread is reading aloud, press it once to record and again to send. In a live call, it mutes and unmutes you. It also works with the screen off or another app open while the floating voice controls are showing.
+
+You can choose play/pause, track, fast forward, rewind, stop, and record buttons. Volume buttons and gestures your headset handles itself can't be used. Outside voice mode, the button keeps its usual job.
+
 ## Improve recognition and cleanup
 
 - **Language & translation**: Pick a language or **Auto** (plus **Translate to English** where supported).

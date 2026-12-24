@@ -11,7 +11,6 @@ Object.assign(process.env, repoEnv);
 process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
-const isBluetoothSpike = repoEnv.T3CODE_ANDROID_BT_SPIKE === "1";
 const isAndroidForkBuild = repoEnv.T3CODE_ANDROID_FORK_BUILD === "1";
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
@@ -239,10 +238,10 @@ const microphonePermission =
   "Allow T3 Code to use your microphone for voice input and video recording.";
 
 const config: ExpoConfig = {
-  name: isBluetoothSpike ? "T3 Bluetooth Diagnostics" : variant.appName,
+  name: variant.appName,
   slug: "t3-code",
-  platforms: isBluetoothSpike ? ["android"] : ["ios", "android"],
-  scheme: isBluetoothSpike ? "t3code-btspike" : variant.scheme,
+  platforms: ["ios", "android"],
+  scheme: variant.scheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.2",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
@@ -252,8 +251,7 @@ const config: ExpoConfig = {
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
   updates: {
-    enabled:
-      !isBluetoothSpike && !isAndroidForkBuild && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
+    enabled: !isAndroidForkBuild && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
     url: "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454",
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
@@ -306,11 +304,7 @@ const config: ExpoConfig = {
   },
   android: {
     icon: variant.assets.appIcon,
-    package: isBluetoothSpike
-      ? "com.ttv20.t3code.rtl.btspike"
-      : isAndroidForkBuild
-        ? "com.ttv20.t3code.rtl"
-        : variant.androidPackage,
+    package: isAndroidForkBuild ? "com.ttv20.t3code.rtl" : variant.androidPackage,
     ...(isAndroidForkBuild
       ? { versionCode: Number(repoEnv.T3CODE_ANDROID_VERSION_CODE ?? "1") }
       : {}),
@@ -328,24 +322,19 @@ const config: ExpoConfig = {
     // JS back dispatch needs RN's Android 16 shim and withAndroidPredictiveBackCompat on Android 13-15.
     predictiveBackGestureEnabled: true,
     // expo-sensors declares this for its pedometer, which the app does not use.
-    blockedPermissions: [
-      "android.permission.ACTIVITY_RECOGNITION",
-      ...(isBluetoothSpike ? ["android.permission.INTERNET"] : []),
-    ],
+    blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
     ...(isAndroidForkBuild ? { permissions: ["android.permission.RECORD_AUDIO"] } : {}),
-    intentFilters: isBluetoothSpike
-      ? []
-      : [
-          {
-            action: "VIEW",
-            autoVerify: true,
-            data: [
-              { scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" },
-              { scheme: "https", host: HOSTED_APP_HOST, path: "/pair" },
-            ],
-            category: ["BROWSABLE", "DEFAULT"],
-          },
+    intentFilters: [
+      {
+        action: "VIEW",
+        autoVerify: true,
+        data: [
+          { scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" },
+          { scheme: "https", host: HOSTED_APP_HOST, path: "/pair" },
         ],
+        category: ["BROWSABLE", "DEFAULT"],
+      },
+    ],
   },
   web: {
     favicon: variant.assets.appIcon,
@@ -510,7 +499,6 @@ const config: ExpoConfig = {
     "./plugins/withAndroidModernPopupMenu.cjs",
     "./plugins/withAndroidModernAlertDialog.cjs",
     "./plugins/withAndroidPredictiveBackCompat.cjs",
-    ...(isBluetoothSpike ? ["./plugins/withBluetoothSpike.cjs"] : []),
     // MainActivity mods run in reverse order; extend the tablet-orientation override.
     "./plugins/withAndroidWindowDisplayMetrics.cjs",
     "./plugins/withAndroidTabletOrientation.cjs",

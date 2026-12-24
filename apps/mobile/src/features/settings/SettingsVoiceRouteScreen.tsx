@@ -44,6 +44,7 @@ import { EnvironmentVoiceStatus, LocalModelChoice, VoiceStatusRow } from "./Voic
 import { CloudVoiceChoice, CloudVoiceSheet, CloudVoiceStatus } from "./CloudVoiceSection";
 // fork(android-assistant) Android default assistant role
 import { AndroidAssistantSettings } from "../voice-controls/assistant/AndroidAssistantSettings";
+import { PrimaryButtonSettings } from "../voice-controls/primary-button/PrimaryButtonSettings";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 // fork(voice-controls) import-android-read-aloud-section
 import { AndroidReadAloudSection } from "./AndroidReadAloudSection";
@@ -289,6 +290,8 @@ export function SettingsVoiceRouteScreen() {
     <SettingsScreen title={gt`Voice`}>
       {/* fork(android-assistant) role selection outside the voice sections */}
       <AndroidAssistantSettings />
+      {/* fork(voice-controls) primary-button-settings */}
+      <PrimaryButtonSettings />
       {Platform.OS === "android" && (
         <View className="px-5 pt-3">
           <SegmentedControl

@@ -11,7 +11,8 @@
     ],
     "apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx": [
       "handle-voice-settings-taps",
-      "import-android-read-aloud-section"
+      "import-android-read-aloud-section",
+      "primary-button-settings"
     ],
     "apps/mobile/src/features/threads/CodexRealtimeVoicePane.tsx": ["show-live-loading"],
     "apps/mobile/src/features/threads/ThreadComposer.tsx": [
@@ -106,6 +107,9 @@
     ],
     "apps/mobile/src/features/settings/ReadAloudSection.test.tsx": ["import-voice-catalog-editor"],
     "apps/mobile/src/features/settings/ReadAloudSection.tsx": ["import-voice-catalog-selection"],
-    "apps/mobile/src/persistence/mobile-preferences.ts": ["import-voice-catalog-selection"]
+    "apps/mobile/src/persistence/mobile-preferences.ts": [
+      "import-voice-catalog-selection",
+      "store-primary-voice-button"
+    ]
   }
 }
