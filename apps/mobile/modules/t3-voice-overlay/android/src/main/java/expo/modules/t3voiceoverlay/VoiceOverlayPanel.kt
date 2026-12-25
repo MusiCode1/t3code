@@ -112,7 +112,7 @@ internal class VoiceOverlayPanel(
     setTypeface(typeface, Typeface.BOLD)
     textAlignment = TEXT_ALIGNMENT_VIEW_START
     gravity = Gravity.START or Gravity.CENTER_VERTICAL
-    setSingleLine()
+    if (bar) maxLines = 2 else setSingleLine()
     ellipsize = TextUtils.TruncateAt.END
     accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
   }
@@ -283,14 +283,16 @@ internal class VoiceOverlayPanel(
         isClickable = true
         setOnClickListener { onAction("expand") }
         addView(statusIcon, LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(7) })
-        addView(statusWord, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        addView(dotsContainer, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        addView(clock, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-          marginStart = dp(6)
-        })
+        val status = LinearLayout(context).apply {
+          orientation = VERTICAL
+          addView(statusWord, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+          addView(dotsContainer, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+          addView(clock, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        }
+        addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
       }
       toggle = handle
-      addView(handle, LayoutParams(0, dp(56), 1f))
+      addView(handle, LayoutParams(0, dp(68), 1f))
       val sec = circleButton(dp(46)).apply { visibility = GONE }
       compactSecondaryButton = sec
       addView(sec, LayoutParams(dp(46), dp(46)).apply { marginStart = dp(6) })
