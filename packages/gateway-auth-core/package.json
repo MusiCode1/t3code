@@ -19,6 +19,10 @@
       "types": "./src/server/ExternalIdentityHandoffHttp.ts",
       "import": "./src/server/ExternalIdentityHandoffHttp.ts"
     },
+    "./server/web-origins": {
+      "types": "./src/server/webOrigins.ts",
+      "import": "./src/server/webOrigins.ts"
+    },
     "./client/contract": {
       "types": "./src/client/GatewayAuth.ts",
       "import": "./src/client/GatewayAuth.ts"

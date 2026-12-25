@@ -438,6 +438,7 @@ it.live("requires approval and delivers a one-time credential only to the reques
                 ConfigProvider.fromUnknown({
                   T3CODE_CLOUDFLARE_ACCESS_TEAM_DOMAIN: "example.cloudflareaccess.com",
                   T3CODE_CLOUDFLARE_ACCESS_AUD: audience,
+                  T3CODE_GATEWAY_WEB_ORIGINS: "https://web.example.com",
                 }),
               ),
             ),
@@ -504,25 +505,29 @@ it.live("requires approval and delivers a one-time credential only to the reques
           expect(location).not.toContain(assertion);
           const callback = new URL(location);
           expect(callback.searchParams.get("state")).toBe(state);
-          const [sender, iv, data] = (callback.searchParams.get("payload") ?? "").split(".");
-          if (!sender || !iv || !data) throw new Error("Incomplete payload");
-          const senderKey = NodeCrypto.createPublicKey({
-            key: Buffer.from(sender, "base64url"),
-            format: "der",
-            type: "spki",
-          });
-          function decrypt(key: NodeCrypto.KeyObject) {
+          function decrypt(
+            key: NodeCrypto.KeyObject,
+            payload = callback.searchParams.get("payload"),
+            withState = state,
+          ) {
+            const [sender, iv, data] = (payload ?? "").split(".");
+            if (!sender || !iv || !data) throw new Error("Incomplete payload");
+            const senderKey = NodeCrypto.createPublicKey({
+              key: Buffer.from(sender, "base64url"),
+              format: "der",
+              type: "spki",
+            });
             const shared = NodeCrypto.diffieHellman({ privateKey: key, publicKey: senderKey });
             const aesKey = Buffer.from(
-              NodeCrypto.hkdfSync("sha256", shared, state, "t3-access-handoff-v1", 32),
+              NodeCrypto.hkdfSync("sha256", shared, withState, "t3-access-handoff-v1", 32),
             );
             const decipher = NodeCrypto.createDecipheriv(
               "aes-256-gcm",
               aesKey,
-              Buffer.from(iv!, "base64url"),
+              Buffer.from(iv, "base64url"),
             );
-            const bytes = Buffer.from(data!, "base64url");
-            decipher.setAAD(Buffer.from(state));
+            const bytes = Buffer.from(data, "base64url");
+            decipher.setAAD(Buffer.from(withState));
             decipher.setAuthTag(bytes.subarray(-16));
             return JSON.parse(
               Buffer.concat([decipher.update(bytes.subarray(0, -16)), decipher.final()]).toString(),
@@ -576,6 +581,34 @@ it.live("requires approval and delivers a one-time credential only to the reques
           expect((await post(csrf)).status).toBe(403);
           expect((await get({ pub, state })).status).toBe(409);
           expect((await get({ pub, state }, accessHeaders, alias)).status).toBe(409);
+
+          const webKeys = NodeCrypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+          const webQuery = {
+            pub: webKeys.publicKey.export({ format: "der", type: "spki" }).toString("base64url"),
+            state,
+          };
+          const web_origin = "https://web.example.com";
+          const refused = { ...webQuery, web_origin: "https://other.example.com" };
+          expect((await get(refused)).status).toBe(403);
+          const webState = NodeCrypto.randomBytes(32).toString("base64url");
+          const webPage = await get({ ...webQuery, state: webState, web_origin });
+          expect(webPage.headers.get("content-security-policy")).toContain(
+            `form-action 'self' ${web_origin};`,
+          );
+          const webCsrf = /name="csrf" value="([^"]+)"/.exec(await webPage.text())?.[1];
+          if (!webCsrf) throw new Error("Missing web confirmation form token");
+          const webCallback = new URL((await post(webCsrf)).headers.get("location") ?? "");
+          expect(webCallback.origin).toBe(web_origin);
+          expect(webCallback.search).toBe("");
+          const fragment = new URLSearchParams(webCallback.hash.slice(1));
+          expect(fragment.get("state")).toBe(webState);
+          // The gateway's token stays in the browser's HttpOnly cookie.
+          expect(
+            Object.keys(decrypt(webKeys.privateKey, fragment.get("payload"), webState)),
+          ).toEqual(["pairingCredential"]);
+          const callbackPage = await get({}, {}, webCallback.pathname);
+          expect(callbackPage.status).toBe(200);
+          expect(await callbackPage.text()).toContain("BroadcastChannel");
         }),
       ({ dispose }) => Effect.promise(dispose),
     );

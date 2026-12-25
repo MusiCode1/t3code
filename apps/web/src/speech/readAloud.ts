@@ -1,3 +1,5 @@
+// fork(gateway-auth): Carry the gateway cookie to signed-in origins.
+import { usesGatewayCookie } from "@t3tools/gateway-auth-web";
 import { getMessages } from "gt-react";
 import { prepareReadAloudMath } from "./readAloudMath";
 import {
@@ -81,7 +83,7 @@ export const readAloudController = createReadAloudController(
     const speech = await environmentReadAloud.start(text, settings, signal, from);
     const audio = new Audio();
     // CORS mode, like the environment's API requests, so the waveform can read what plays.
-    audio.crossOrigin = "anonymous";
+    audio.crossOrigin = usesGatewayCookie(speech.url) ? "use-credentials" : "anonymous";
     audio.src = speech.url;
     audio.defaultPlaybackRate = audio.playbackRate = speech.rate(settings.speed);
     // Where in the speech the element's audio starts, once a seek opened it again.

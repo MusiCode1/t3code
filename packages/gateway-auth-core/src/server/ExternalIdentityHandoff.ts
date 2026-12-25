@@ -32,7 +32,13 @@ type HandoffInput = {
   readonly providerId?: string;
   readonly data:
     | { readonly kind: "invalid" }
-    | { readonly kind: "begin"; readonly pub: string; readonly state: string }
+    | {
+        readonly kind: "begin";
+        readonly pub: string;
+        readonly state: string;
+        /** The web client to return to. Without one, the native app receives the result. */
+        readonly webOrigin?: string;
+      }
     | {
         readonly kind: "complete";
         readonly sameOriginForm: boolean;
@@ -46,9 +52,15 @@ type HandoffResult =
       readonly csrf: string;
       readonly email: string;
       readonly code: string;
+      readonly webOrigin?: string;
     }
-  | { readonly kind: "denied" }
-  | { readonly kind: "delivered"; readonly payload: string; readonly state: string };
+  | { readonly kind: "denied"; readonly state: string; readonly webOrigin?: string }
+  | {
+      readonly kind: "delivered";
+      readonly payload: string;
+      readonly state: string;
+      readonly webOrigin?: string;
+    };
 
 export class ExternalIdentityHandoff extends Context.Service<
   ExternalIdentityHandoff,
@@ -86,7 +98,7 @@ export function handoffCode(pub: string, state: string) {
 function encryptHandoff(
   recipient: NonNullable<ReturnType<typeof parseHandoffKey>>,
   state: string,
-  credentials: { pairingCredential: string; accessToken: string },
+  credentials: { pairingCredential: string; accessToken?: string },
 ) {
   const { privateKey, publicKey } = NodeCrypto.generateKeyPairSync("ec", {
     namedCurve: "prime256v1",
@@ -116,6 +128,7 @@ export type IssuePairingCredential<PairError> = (input: {
 
 const make = Effect.fn("ExternalIdentityHandoff.make")(function* <PairError>(
   issuePairingCredential: IssuePairingCredential<PairError>,
+  webOrigins: ReadonlySet<string>,
 ) {
   const providers = (yield* ExternalIdentity.ExternalIdentity).filter(
     (provider) => provider.handoffToken,
@@ -129,6 +142,7 @@ const make = Effect.fn("ExternalIdentityHandoff.make")(function* <PairError>(
       subject: string;
       email: string;
       expires: number;
+      webOrigin?: string;
     }
   >();
   const usedStates = new Map<string, number>();
@@ -167,8 +181,11 @@ const make = Effect.fn("ExternalIdentityHandoff.make")(function* <PairError>(
 
     if (data.kind === "begin") {
       const { pub, state } = data;
+      const web = data.webOrigin === undefined ? {} : { webOrigin: data.webOrigin };
       if (!parseHandoffKey(pub) || !/^[\w-]{43}$/.test(state))
         return yield* new HandoffRejected({ reason: "invalid" });
+      if (web.webOrigin !== undefined && !webOrigins.has(web.webOrigin))
+        return yield* new HandoffRejected({ reason: "forbidden" });
       if (usedStates.has(state) || usedKeys.has(pub))
         return yield* new HandoffRejected({ reason: "replayed" });
       if (pending.size >= 1024) return yield* new HandoffRejected({ reason: "busy" });
@@ -180,12 +197,14 @@ const make = Effect.fn("ExternalIdentityHandoff.make")(function* <PairError>(
         subject: identity.subject,
         email: identity.email,
         expires: now + ttl,
+        ...web,
       });
       return {
         kind: "confirm",
         csrf,
         email: identity.email,
         code: handoffCode(pub, state),
+        ...web,
       } as const;
     }
 
@@ -205,8 +224,9 @@ const make = Effect.fn("ExternalIdentityHandoff.make")(function* <PairError>(
       return yield* new HandoffRejected({ reason: "forbidden" });
     }
     pending.delete(csrf);
+    const web = entry.webOrigin === undefined ? {} : { webOrigin: entry.webOrigin };
     if (form.get("decision") === "deny") {
-      return { kind: "denied" } as const;
+      return { kind: "denied", state: entry.state, ...web } as const;
     }
     if (form.get("decision") !== "approve")
       return yield* new HandoffRejected({ reason: "invalid" });
@@ -220,25 +240,29 @@ const make = Effect.fn("ExternalIdentityHandoff.make")(function* <PairError>(
     usedKeys.set(entry.pub, replayDeadline);
     const pairing = yield* issuePairingCredential({
       ttl: Duration.minutes(1),
-      label: `${entry.email} (${provider.label}, mobile)`,
+      label: `${entry.email} (${provider.label}, ${entry.webOrigin === undefined ? "mobile" : "web"})`,
       subject: provider.id,
     }).pipe(Effect.mapError((cause) => new HandoffDeliveryFailed({ step: "pair", cause })));
     const payload = yield* Effect.try({
       try: () =>
         encryptHandoff(key, entry.state, {
           pairingCredential: pairing.credential,
-          accessToken,
+          // A browser keeps the gateway's own HttpOnly cookie, so the page never sees this token.
+          ...(entry.webOrigin === undefined ? { accessToken } : {}),
         }),
       catch: (cause) => new HandoffDeliveryFailed({ step: "encrypt", cause }),
     });
-    yield* Effect.logInfo("Approved external identity mobile handoff", {
+    yield* Effect.logInfo("Approved external identity handoff", {
       provider: provider.id,
       email: entry.email,
+      client: entry.webOrigin ?? "mobile",
     });
-    return { kind: "delivered", payload, state: entry.state } as const;
+    return { kind: "delivered", payload, state: entry.state, ...web } as const;
   });
   return ExternalIdentityHandoff.of({ handoff });
 });
 
-export const layer = <PairError>(issuePairingCredential: IssuePairingCredential<PairError>) =>
-  Layer.effect(ExternalIdentityHandoff, make(issuePairingCredential));
+export const layer = <PairError>(
+  issuePairingCredential: IssuePairingCredential<PairError>,
+  webOrigins: ReadonlySet<string>,
+) => Layer.effect(ExternalIdentityHandoff, make(issuePairingCredential, webOrigins));

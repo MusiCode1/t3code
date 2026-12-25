@@ -6,6 +6,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -203,6 +204,61 @@ describe("browser API CORS", () => {
       expect(getResponse.headers.get("access-control-expose-headers")?.toLowerCase()).toContain(
         "etag",
       );
+    } finally {
+      await dispose();
+    }
+  });
+
+  // fork(gateway-auth): Credentialed requests from configured web origins.
+  it("lets only configured web origins send credentials and drops their cookies", async () => {
+    const layerRoute = Layer.effectDiscard(
+      Effect.gen(function* () {
+        const router = yield* HttpRouter.HttpRouter;
+        yield* router.add(
+          "GET",
+          "/api/environment",
+          Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
+            HttpServerResponse.text(request.headers.cookie ?? "none"),
+          ),
+        );
+      }),
+    );
+    const layerApp = Layer.merge(layerRoute, ServerHttp.layerBrowserApiCors).pipe(
+      Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "http-web-cors-test-" })),
+      Layer.provide(NodeServices.layer),
+      Layer.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromUnknown({
+            T3CODE_GATEWAY_WEB_ORIGINS:
+              "https://web.example.com, https://backend.example, http://insecure.example.com",
+          }),
+        ),
+      ),
+    );
+    const { handler, dispose } = HttpRouter.toWebHandler(layerApp, { disableLogger: true });
+    const send = (origin: string, method = "GET") =>
+      handler(
+        new Request("https://backend.example/api/environment", {
+          method,
+          headers: { origin, host: "backend.example", cookie: "session=1" },
+        }),
+      );
+
+    try {
+      for (const method of ["GET", "OPTIONS"]) {
+        const allowed = await send("https://web.example.com", method);
+        expect(allowed.headers.get("access-control-allow-origin")).toBe("https://web.example.com");
+        expect(allowed.headers.get("access-control-allow-credentials")).toBe("true");
+        if (method === "GET") expect(await allowed.text()).toBe("none");
+      }
+      for (const origin of ["https://other.example.com", "http://insecure.example.com"]) {
+        const refused = await send(origin);
+        expect(refused.headers.get("access-control-allow-origin")).toBe("*");
+        expect(refused.headers.get("access-control-allow-credentials")).toBeNull();
+        expect(refused.headers.get("vary")).toContain("Origin");
+      }
+      // The server's own page keeps its browser session.
+      expect(await (await send("https://backend.example")).text()).toBe("session=1");
     } finally {
       await dispose();
     }

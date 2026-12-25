@@ -13,6 +13,8 @@ export type TextPreviewRequest =
   | {
       type: "open";
       src?: string;
+      /** Whether `src` needs cookies from another origin, which a worker does not send by default. */
+      credentialed?: boolean;
       text?: string;
       truncated?: boolean;
       sizeBytes?: number;

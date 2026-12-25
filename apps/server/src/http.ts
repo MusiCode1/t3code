@@ -2,6 +2,8 @@ import * as NodeZlib from "node:zlib";
 
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as Mime from "effect/http/Mime";
+// fork(gateway-auth): Let configured web origins send their gateway cookie.
+import { makeWebCors } from "@t3tools/gateway-auth-core/server/web-origins";
 import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
@@ -582,9 +584,18 @@ export const layerBrowserApiCors = Layer.unwrap(
           maxAge: 600,
         })
       : undefined;
+    // fork(gateway-auth): Let configured web origins send their gateway cookie.
+    const gatewayCors = yield* makeWebCors({
+      allowedMethods: browserApiCorsAllowedMethods,
+      allowedHeaders: browserApiCorsAllowedHeaders,
+      exposedHeaders: browserApiCorsExposedHeaders,
+      maxAge: 600,
+    });
     return HttpRouter.middleware(
       (httpEffect) => {
-        const withWildcardCors = wildcardCors(httpEffect);
+        const withWildcardCors = gatewayCors
+          ? gatewayCors(httpEffect, wildcardCors(httpEffect))
+          : wildcardCors(httpEffect);
         const withDevCors = devCors ? devCors(httpEffect) : undefined;
         return Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
           const path = request.url.split("?", 1)[0];

@@ -3,12 +3,13 @@ import {
   createAtomCommandScheduler,
   createRuntimeCommand,
 } from "@t3tools/client-runtime/state/runtime";
-// fork(gateway-auth): Redeem desktop Access handoff through normal T3 pairing.
+// fork(gateway-auth): Redeem an Access handoff through normal T3 pairing.
 import { pairThroughGateway } from "@t3tools/gateway-auth-electron/renderer/pairing";
 import type { DesktopSshEnvironmentTarget, EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";
 
+import { gatewayAccess } from "./gatewayAccess";
 import { connectionAtomRuntime } from "./runtime";
 
 const onboardingScheduler = createAtomCommandScheduler();
@@ -31,7 +32,7 @@ export const connectPairing = createRuntimeCommand(connectionAtomRuntime, {
     const onboarding = yield* ConnectionOnboarding.ConnectionOnboarding;
     if (!("gatewayAttemptId" in input)) return yield* onboarding.registerPairing(input);
     const id = input.gatewayAttemptId;
-    const access = window.desktopBridge?.gatewayAccess;
+    const access = gatewayAccess();
     if (access === undefined) return yield* Effect.interrupt;
     return yield* pairThroughGateway(
       access,
