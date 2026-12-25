@@ -2420,7 +2420,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     presented: !hiddenThread,
     allowDraftEdits: true,
     readsActivity: false,
-    offerSetup: false,
+    // fork(web-dictation): Show the mic before a destination is chosen, opening Voice settings.
+    offerSetup: true,
     inlineSetup: true,
     persistentDraft: questionAttachmentTarget
       ? questionVoicePersistentDraft

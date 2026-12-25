@@ -48,12 +48,19 @@
   "apps/mobile/src/lib/gateway.ts": "Install the gateway provider with the Android ports and localized messages.",
   "apps/mobile/src/lib/runtime.ts": "Attach gateway credentials to mobile HTTP transport.",
   "apps/server/src/auth/EnvironmentAuth.test.ts": "Verify renewal of DPoP gateway pairings and fixed bearer lifetimes.",
-  "apps/server/src/auth/EnvironmentAuthAdmin.test.ts": "Verify provider disablement revokes gateway sessions and unused links on server startup.",
   "apps/server/src/auth/EnvironmentAuth.ts": "Apply gateway pairing renewal and revoke provider subjects when their provider or remote pairing is disabled.",
+  "apps/server/src/auth/EnvironmentAuthAdmin.test.ts": "Verify provider disablement revokes gateway sessions and unused links on server startup.",
   "apps/server/src/auth/http.test.ts": "Exercise real gateway handoff and session creation through the server application.",
   "apps/server/src/auth/http.ts": "Use a verified gateway identity to establish a browser session.",
+  "apps/server/src/http.ts": "Answer credentialed requests from configured web origins and drop their cookies.",
   "apps/server/src/server.ts": "Wire configured providers and the native handoff routes to server pairing.",
-  "apps/web/src/components/settings/AddEnvironmentDialog.tsx": "Render the package's desktop Access sign-in action beside direct pairing.",
+  "apps/web/src/components/device/deviceHubApi.ts": "Send the gateway cookie with device event streams.",
+  "apps/web/src/components/files/LargeTextViewer.tsx": "Tell the text preview worker which sources need the gateway cookie.",
+  "apps/web/src/components/settings/AddEnvironmentDialog.tsx": "Render the package's Access sign-in action beside direct pairing.",
   "apps/web/src/components/settings/SavedEnvironmentRows.tsx": "Render gateway reauthentication for saved HTTPS routes.",
-  "apps/web/src/connection/onboarding.ts": "Complete the desktop handoff through the application's normal T3 pairing flow."
+  "apps/web/src/connection/gatewayAccess.ts": "Choose the desktop bridge or the browser sign-in.",
+  "apps/web/src/connection/onboarding.ts": "Complete the Access handoff through the application's normal T3 pairing flow.",
+  "apps/web/src/lib/attachmentUploadQueue.ts": "Send the gateway cookie with attachment uploads.",
+  "apps/web/src/main.tsx": "Install the browser gateway transport before the app opens connections.",
+  "apps/web/src/speech/readAloud.ts": "Send the gateway cookie with cross-origin speech audio."
 }

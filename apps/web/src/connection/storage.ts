@@ -50,6 +50,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import { gatewayAccess } from "./gatewayAccess";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 
@@ -591,6 +592,33 @@ export interface CatalogBackend {
   readonly quarantine?: (raw: string) => Effect.Effect<void, ConnectionTransientError>;
 }
 
+// fork(gateway-auth): Forget origins whose last saved bearer profile was removed.
+const forgetRemovedAccess: NonNullable<CatalogBackend["forgetRemovedAccess"]> = (
+  previous,
+  next,
+) => {
+  const access = gatewayAccess();
+  if (access === undefined || previous.profiles === next.profiles) return Effect.void;
+  const origins = (catalog: ConnectionCatalogDocumentType) =>
+    new Set(
+      catalog.profiles.flatMap((profile) => {
+        if (profile._tag !== "BearerConnectionProfile") return [];
+        const url = URL.parse(profile.httpBaseUrl);
+        return url?.protocol === "https:" ? [url.origin] : [];
+      }),
+    );
+  const remaining = origins(next);
+  return Effect.forEach(
+    [...origins(previous)].filter((origin) => !remaining.has(origin)),
+    (origin) =>
+      Effect.tryPromise({
+        try: () => access.forget(origin),
+        catch: (cause) => catalogError("save", cause),
+      }).pipe(Effect.catch(() => Effect.logWarning("Could not forget a gateway session."))),
+    { discard: true },
+  );
+};
+
 function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
   const bridge = window.desktopBridge;
   if (bridge !== undefined) {
@@ -599,31 +627,7 @@ function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
         try: () => bridge.getConnectionCatalog(),
         catch: (cause) => catalogError("load", cause),
       }),
-      // fork(gateway-auth): Forget origins whose last saved bearer profile was removed.
-      forgetRemovedAccess: (previous, next) => {
-        const access = bridge.gatewayAccess;
-        if (access === undefined || previous.profiles === next.profiles) return Effect.void;
-        const origins = (catalog: ConnectionCatalogDocumentType) =>
-          new Set(
-            catalog.profiles.flatMap((profile) => {
-              if (profile._tag !== "BearerConnectionProfile") return [];
-              const url = URL.parse(profile.httpBaseUrl);
-              return url?.protocol === "https:" ? [url.origin] : [];
-            }),
-          );
-        const remaining = origins(next);
-        return Effect.forEach(
-          [...origins(previous)].filter((origin) => !remaining.has(origin)),
-          (origin) =>
-            Effect.tryPromise({
-              try: () => access.forget(origin),
-              catch: (cause) => catalogError("save", cause),
-            }).pipe(
-              Effect.catch(() => Effect.logWarning("Could not forget a desktop gateway session.")),
-            ),
-          { discard: true },
-        );
-      },
+      forgetRemovedAccess,
       write: (raw, sshTunnelClaim) =>
         Effect.tryPromise({
           try: () => bridge.setConnectionCatalog(raw, sshTunnelClaim),
@@ -647,6 +651,7 @@ function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
       Effect.map((value) => (typeof value === "string" ? value : null)),
     ),
     write: (raw) => writeDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY, raw),
+    forgetRemovedAccess,
     quarantine: (raw) =>
       writeDatabaseValue(database, CATALOG_STORE_NAME, `${CATALOG_KEY}:corrupt:${Date.now()}`, raw),
   };

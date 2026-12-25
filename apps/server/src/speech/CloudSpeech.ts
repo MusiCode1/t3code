@@ -21,6 +21,8 @@ import {
   type SpeechAudioEncoding,
   type SpeechTranscriptionOptions,
 } from "@t3tools/contracts";
+// fork(cloud-speech-gemini)
+import * as Gemini from "@t3tools/cloud-speech-gemini/server";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { splitReadAloudSpans } from "@t3tools/shared/read-aloud";
 import {
@@ -140,6 +142,7 @@ const endpoints = {
   xai: { url: "https://api.x.ai/v1/stt", model: "grok-voice-transcribe-2.0" },
   openrouter: { url: "https://openrouter.ai/api/v1/audio/transcriptions" },
   elevenlabs: { url: "https://api.elevenlabs.io/v1/speech-to-text", model: "scribe_v3" },
+  gemini: { url: Gemini.GEMINI_TRANSCRIPTION_URL },
 };
 const ELEVENLABS_API = "https://api.elevenlabs.io";
 // Library voices list every verified language, up to about 28 KB each, so 100 can pass 1 MiB.
@@ -151,7 +154,9 @@ const ELEVENLABS_DEFAULT_VOICE = "JBFqnCBsd6RMkjVDRZzb";
 const authorize = (provider: CloudSpeechProvider, key: string) =>
   provider === "elevenlabs"
     ? HttpClientRequest.setHeader("xi-api-key", key)
-    : HttpClientRequest.bearerToken(Redacted.make(key));
+    : provider === "gemini"
+      ? Gemini.geminiKeyHeader(key)
+      : HttpClientRequest.bearerToken(Redacted.make(key));
 const OPENROUTER_CATALOG_URL =
   "https://openrouter.ai/api/v1/models?output_modalities=transcription&zdr=true";
 const isApiKey = Schema.is(CloudSpeechApiKey);
@@ -362,12 +367,13 @@ export const layer = Layer.effect(
       (exit) => (Exit.isSuccess(exit) ? "10 minutes" : 0),
     );
     const configured = Effect.fn("CloudSpeech.configured")(function* (warm?: CloudSpeechProvider) {
-      const { openai, xai, openrouter, elevenlabs } = yield* credentials;
+      const { openai, xai, openrouter, elevenlabs, gemini } = yield* credentials;
       const keys: CloudSpeechKeys = {
         openai: Boolean(openai),
         xai: Boolean(xai),
         openrouter: Boolean(openrouter),
         elevenlabs: Boolean(elevenlabs),
+        gemini: Boolean(gemini),
       };
       // Warm the public ZDR catalog while the user records so stopping does not wait on a cold fetch.
       if (warm === "openrouter" && keys.openrouter) {
@@ -822,7 +828,10 @@ export const layer = Layer.effect(
                     message: "Invalid PCM audio.",
                   }),
               });
-        const language = effectiveSpeechLanguage(cloudSpeechLanguages, options.speechLanguage);
+        const language = effectiveSpeechLanguage(
+          provider === "gemini" ? Gemini.geminiSpeechLanguages : cloudSpeechLanguages,
+          options.speechLanguage,
+        );
         if (provider === "openrouter" && !(yield* models).some((entry) => entry.id === model))
           return yield* new CloudSpeechError({ provider, reason: "model-unavailable" });
         const key = yield* resolveKey(
@@ -846,7 +855,17 @@ export const layer = Layer.effect(
             ? openRouterBody(model!, audio, language, format)
             : provider === "elevenlabs"
               ? elevenLabsAudioBody(file(), language, options)
-              : audioBody(provider, file(), language, options),
+              : provider === "gemini"
+                ? Gemini.geminiAudioBody(
+                    audio,
+                    format,
+                    language,
+                    speechRecognitionWords(
+                      options.speechHints,
+                      options.speechCustomWords.map(({ term }) => term),
+                    ),
+                  )
+                : audioBody(provider, file(), language, options),
         );
         const unavailable = (cause: unknown) =>
           new CloudSpeechError({ provider, reason: "unavailable", cause });
@@ -871,9 +890,11 @@ export const layer = Layer.effect(
                     ? "model-unavailable"
                     : "unavailable",
           } as const;
-        const { text } = yield* HttpClientResponse.schemaBodyJson(
-          EnvironmentSpeechTranscriptionResult,
-        )(response).pipe(Effect.mapError(unavailable));
+        const { text } = yield* (
+          provider === "gemini"
+            ? Gemini.readGeminiTranscript(response)
+            : HttpClientResponse.schemaBodyJson(EnvironmentSpeechTranscriptionResult)(response)
+        ).pipe(Effect.mapError(unavailable));
         const corrected = applySpeechAliases(text, options.speechCustomWords);
         return (
           options.speechRemoveFillerWords
@@ -897,7 +918,10 @@ export const layer = Layer.effect(
                   Effect.fail(
                     new CloudSpeechError({
                       provider,
-                      reason,
+                      reason:
+                        provider === "gemini" && Gemini.isRejectedKey(rejected.status, body)
+                          ? "rejected-key"
+                          : reason,
                       cause: new Error(`HTTP ${rejected.status}: ${body.slice(0, 2000)}`),
                     }),
                   ),

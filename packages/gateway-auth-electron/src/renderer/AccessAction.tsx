@@ -127,17 +127,17 @@ function AccessAction({
     try {
       if (openWindow) {
         const connected = await onConnect(current.id);
-        if (mounted.current) {
+        if (mounted.current && pending.current === current) {
           if (connected) setStatus("active");
           else setFailed(true);
         }
       }
     } catch {
-      if (mounted.current) setFailed(true);
+      if (mounted.current && pending.current === current) setFailed(true);
     } finally {
       await access.finish(current.id, false).catch(() => undefined);
-      pending.current = null;
-      if (mounted.current) {
+      if (pending.current === current) pending.current = null;
+      if (mounted.current && pending.current === null) {
         setAttempt(null);
         setBusy(false);
       }
@@ -171,9 +171,7 @@ function AccessAction({
           <Button disabled={disabled || busy} onClick={() => void finish(true)}>
             {gt`Open sign-in window`}
           </Button>
-          <Button disabled={busy} onClick={() => void finish(false)}>
-            {gt`Cancel`}
-          </Button>
+          <Button onClick={() => void finish(false)}>{gt`Cancel`}</Button>
         </>
       )}
       {failed ? (

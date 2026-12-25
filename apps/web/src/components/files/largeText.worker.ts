@@ -154,6 +154,7 @@ async function open(input: Extract<TextPreviewRequest, { type: "open" }>) {
         : await fetch(input.src!, {
             headers: input.allowLargeFile ? {} : { Range: `bytes=0-${limit}` },
             cache: "no-store",
+            credentials: input.credentialed ? "include" : "same-origin",
           });
   if (!response.ok) void response.body?.cancel().catch(() => undefined);
   if (response.status === 416 && response.headers.get("content-range") === "bytes */0") {

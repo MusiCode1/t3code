@@ -1,0 +1,29 @@
+{
+  "name": "@t3tools/cloud-speech-gemini",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./core": {
+      "types": "./src/core/transcription.ts",
+      "import": "./src/core/transcription.ts"
+    },
+    "./icon": {
+      "types": "./src/icon.ts",
+      "import": "./src/icon.ts"
+    },
+    "./server": {
+      "types": "./src/server.ts",
+      "import": "./src/server.ts"
+    }
+  },
+  "scripts": {
+    "test": "vp test run --config ../../vite.config.ts --dir ."
+  },
+  "dependencies": {
+    "@t3tools/provider-core": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}

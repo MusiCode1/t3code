@@ -1,3 +1,5 @@
+// fork(gateway-auth): Carry the gateway cookie to signed-in origins.
+import { usesGatewayCookie } from "@t3tools/gateway-auth-web";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import {
   useEffectEvent,
@@ -235,6 +237,7 @@ export default function LargeTextViewer(props: {
         {
           type: "open",
           src: props.src,
+          credentialed: props.src !== undefined && usesGatewayCookie(props.src),
           text: props.text,
           truncated: props.truncated,
           sizeBytes: props.sizeBytes,

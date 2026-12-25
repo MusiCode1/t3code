@@ -1,10 +1,19 @@
+// oxlint-disable effecttsgo/node-builtin-import -- the callback page allows its one script by hash.
+import * as NodeCrypto from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { handoffPath } from "../core/handoffProtocol.ts";
+import {
+  handoffPath,
+  webCallbackPath,
+  webCallbackUrl,
+  webHandoffChannel,
+  webOriginParam,
+} from "../core/handoffProtocol.ts";
 import * as ExternalIdentityHandoff from "./ExternalIdentityHandoff.ts";
+import { webOriginsFromConfig } from "./webOrigins.ts";
 
 export interface RouteOptions<PairError> {
   readonly requestUrl: (request: HttpServerRequest.HttpServerRequest) => Option.Option<URL>;
@@ -21,6 +30,27 @@ const headers = {
     "default-src 'none'; form-action 'self' t3code:; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
 };
+
+// The sign-in form redirects to the web client, which `form-action` also governs.
+const confirmHeaders = (webOrigin: string | undefined) =>
+  webOrigin === undefined
+    ? headers
+    : {
+        ...headers,
+        "content-security-policy": `default-src 'none'; form-action 'self' ${webOrigin}; frame-ancestors 'none'`,
+      };
+
+const callbackScript = `new BroadcastChannel(${JSON.stringify(webHandoffChannel)}).postMessage(location.hash.slice(1));history.replaceState(null,"",location.pathname);close();`;
+const callbackPage = HttpServerResponse.text(
+  `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>T3 Code sign-in</title><p>You can close this window.</p><script>${callbackScript}</script></html>`,
+  {
+    headers: {
+      ...headers,
+      "content-security-policy": `default-src 'none'; script-src 'sha256-${NodeCrypto.createHash("sha256").update(callbackScript).digest("base64")}'; frame-ancestors 'none'`,
+    },
+    contentType: "text/html; charset=utf-8",
+  },
+);
 
 const status = {
   disabled: 404,
@@ -56,6 +86,9 @@ function register<PairError>(
                   kind: "begin",
                   pub: url.searchParams.get("pub") ?? "",
                   state: url.searchParams.get("state") ?? "",
+                  ...(url.searchParams.has(webOriginParam)
+                    ? { webOrigin: url.searchParams.get(webOriginParam) ?? "" }
+                    : {}),
                 }
               : {
                   kind: "complete",
@@ -73,14 +106,24 @@ function register<PairError>(
         switch (result.kind) {
           case "confirm":
             return HttpServerResponse.text(
-              `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>T3 Code sign-in</title><h1>T3 Code sign-in</h1><p>T3 Code requests access as <!--email_off-->${escapeHtml(result.email)}<!--/email_off-->.</p><p>Approve only if this code matches the one shown in the app.</p><p><strong>${result.code}</strong></p><form method="post" action="${formPath}"><input type="hidden" name="csrf" value="${result.csrf}"><button name="decision" value="approve">Approve</button> <button name="decision" value="deny">Deny</button></form></html>`,
-              { headers, contentType: "text/html; charset=utf-8" },
+              `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>T3 Code sign-in</title><h1>T3 Code sign-in</h1><p>T3 Code${result.webOrigin === undefined ? "" : ` at ${escapeHtml(result.webOrigin)}`} requests access as <!--email_off-->${escapeHtml(result.email)}<!--/email_off-->.</p><p>Approve only if this code matches the one shown in the app.</p><p><strong>${result.code}</strong></p><form method="post" action="${formPath}"><input type="hidden" name="csrf" value="${result.csrf}"><button name="decision" value="approve">Approve</button> <button name="decision" value="deny">Deny</button></form></html>`,
+              {
+                headers: confirmHeaders(result.webOrigin),
+                contentType: "text/html; charset=utf-8",
+              },
             );
           case "denied":
+            if (result.webOrigin !== undefined)
+              return HttpServerResponse.redirect(
+                webCallbackUrl(result.webOrigin, result.state, result),
+                { status: 303, headers },
+              );
             return HttpServerResponse.text("Sign-in denied.", { headers });
           case "delivered":
             return HttpServerResponse.redirect(
-              `${options.callback}?${new URLSearchParams({ payload: result.payload, state: result.state })}`,
+              result.webOrigin === undefined
+                ? `${options.callback}?${new URLSearchParams({ payload: result.payload, state: result.state })}`
+                : webCallbackUrl(result.webOrigin, result.state, result),
               { status: 303, headers },
             );
         }
@@ -99,7 +142,14 @@ function register<PairError>(
 }
 
 export const layer = <PairError>(options: RouteOptions<PairError>) =>
-  Layer.merge(
-    register(options, handoffPath),
-    register(options, options.legacy.path, options.legacy.providerId),
-  ).pipe(Layer.provide(ExternalIdentityHandoff.layer(options.issuePairingCredential)));
+  Layer.unwrap(
+    Effect.map(webOriginsFromConfig, (webOrigins) =>
+      Layer.mergeAll(
+        register(options, handoffPath),
+        register(options, options.legacy.path, options.legacy.providerId),
+        HttpRouter.add("GET", webCallbackPath, callbackPage),
+      ).pipe(
+        Layer.provide(ExternalIdentityHandoff.layer(options.issuePairingCredential, webOrigins)),
+      ),
+    ),
+  );

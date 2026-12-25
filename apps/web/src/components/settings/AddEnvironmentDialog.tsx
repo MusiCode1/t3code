@@ -11,8 +11,9 @@ import {
   useState,
 } from "react";
 import { T, useGT, useLocale, useMessages, Var } from "gt-react";
-// fork(gateway-auth): Offer desktop Access alongside pairing by code.
+// fork(gateway-auth): Offer Access alongside pairing by code.
 import { GatewayAccessAction } from "@t3tools/gateway-auth-electron/renderer";
+import { gatewayAccess } from "../../connection/gatewayAccess";
 import {
   type DesktopDiscoveredSshHost,
   type DesktopSshEnvironmentTarget,
@@ -539,7 +540,7 @@ export function AddEnvironmentDialog({
       ) : null}
       {renderRemoteFields()}
       <GatewayAccessAction
-        access={desktopBridge?.gatewayAccess}
+        access={gatewayAccess()}
         locale={locale}
         url={savedBackendHost}
         disabled={isAddingSavedBackend}

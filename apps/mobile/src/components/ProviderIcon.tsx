@@ -1,3 +1,5 @@
+// fork(cloud-speech-gemini)
+import { geminiIcon } from "@t3tools/cloud-speech-gemini/icon";
 import { Image } from "expo-image";
 import { Defs, LinearGradient, Path, Stop, Svg } from "react-native-svg";
 import { View } from "react-native";
@@ -113,7 +115,9 @@ export function ProviderIcon(props: ProviderIconProps) {
         ? xaiIcon
         : props.provider === "elevenlabs"
           ? elevenLabsIcon
-          : getProviderClient(props.provider)?.icon;
+          : props.provider === "gemini"
+            ? geminiIcon
+            : getProviderClient(props.provider)?.icon;
   if (packageIcon) {
     const themeFill = (fill: { readonly light: string; readonly dark: string }) =>
       isDarkMode ? fill.dark : fill.light;

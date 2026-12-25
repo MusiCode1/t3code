@@ -1,3 +1,5 @@
+// fork(gateway-auth): Carry the gateway cookie to signed-in origins.
+import { usesGatewayCookie } from "@t3tools/gateway-auth-web";
 import { withDeviceHubQuery } from "@t3tools/client-runtime/state/deviceHubAccess";
 import type { DeviceHubAccess } from "@t3tools/client-runtime/state/deviceHubAccess";
 import type { DevicePlatform } from "@t3tools/contracts";
@@ -162,7 +164,9 @@ const openEventSource = (
   url: string,
   onMessage: (data: unknown) => void,
 ): (() => void) => {
-  const source = new EventSource(url, { withCredentials: target.access.credentials });
+  const source = new EventSource(url, {
+    withCredentials: target.access.credentials || usesGatewayCookie(url),
+  });
   source.addEventListener("message", (event) => {
     try {
       onMessage(JSON.parse(String(event.data)));

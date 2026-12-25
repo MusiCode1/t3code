@@ -31,8 +31,9 @@ import {
 } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
 import { mSource, msg, T, useGT, useLocale, useMessages, plural, part } from "gt-react";
-// fork(gateway-auth): Renew Access for saved HTTPS routes using the desktop bridge.
+// fork(gateway-auth): Renew Access for saved HTTPS routes.
 import { GatewayAccessAction } from "@t3tools/gateway-auth-electron/renderer";
+import { gatewayAccess } from "../../connection/gatewayAccess";
 import { connectPairing } from "~/connection/onboarding";
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -238,7 +239,7 @@ export function SavedBackendListRow({
   const retryNow = useAtomCommand(environmentCatalog.retryNow);
   const gatewayPairing = useAtomCommand(connectPairing, { reportFailure: false });
   const locale = useLocale();
-  const access = window.desktopBridge?.gatewayAccess;
+  const access = gatewayAccess();
   const {
     diagnosis: currentDiagnosis,
     state: connectionState,

@@ -445,7 +445,8 @@ export const VoiceTranscriptionDestination = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("cloud"),
     environmentId: EnvironmentId,
-    provider: Schema.Literals(["openai", "xai", "elevenlabs"]),
+    // fork(cloud-speech-gemini)
+    provider: Schema.Literals(["openai", "xai", "elevenlabs", "gemini"]),
   }),
   Schema.Struct({
     kind: Schema.Literal("cloud"),
@@ -1547,6 +1548,8 @@ export const CloudSpeechCredentials = Schema.Struct({
   xai: CloudSpeechCredential,
   openrouter: CloudSpeechCredential,
   elevenlabs: CloudSpeechCredential,
+  // fork(cloud-speech-gemini)
+  gemini: Schema.optionalKey(SettingsSecretValue),
 });
 
 export const CloudTtsSettings = Schema.Struct({
@@ -2442,6 +2445,8 @@ export const ServerSettingsPatch = Schema.Struct({
       xai: Schema.optionalKey(SettingsSecretValue),
       openrouter: Schema.optionalKey(SettingsSecretValue),
       elevenlabs: Schema.optionalKey(SettingsSecretValue),
+      // fork(cloud-speech-gemini)
+      gemini: Schema.optionalKey(SettingsSecretValue),
     }),
   ),
   cloudTts: Schema.optionalKey(

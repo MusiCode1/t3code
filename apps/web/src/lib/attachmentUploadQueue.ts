@@ -20,6 +20,8 @@ import {
   type PersistedAttachmentVerification,
 } from "@t3tools/client-runtime/state/attachments";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+// fork(gateway-auth): Carry the gateway cookie to signed-in origins.
+import { usesGatewayCookie } from "@t3tools/gateway-auth-web";
 import { create } from "zustand";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -154,6 +156,7 @@ function uploadBytes(input: {
   const xhr = new XMLHttpRequest();
   return new Promise<void>((resolve, reject) => {
     xhr.open("POST", input.url, true);
+    if (usesGatewayCookie(input.url)) xhr.withCredentials = true;
     xhr.timeout = UPLOAD_STALL_TIMEOUT_MS;
     xhr.setRequestHeader("Content-Type", input.mimeType);
     const startedAt = performance.now();

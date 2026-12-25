@@ -33,6 +33,8 @@ clients. The release becomes the public latest release after both desktop
 builds are uploaded. macOS Apple Silicon/Intel installers and the Android ARM64
 APK build independently and attach their files to the same release. Their
 failures do not block the Windows/Linux release.
+Set the repository variable `T3_FORK_CLI_ONLY` to `true` to publish only the Linux x64 CLI and
+desktop clients. That release stays marked as a pre-release.
 No provider credentials or T3 database are required. The fork's inherited
 upstream workflows are disabled in GitHub.
 
