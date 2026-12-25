@@ -2,12 +2,15 @@ import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import { AuthOrchestrationOperateScope, realtimeVoiceTransport } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
+import { Platform } from "react-native";
 
 import { environmentCatalog } from "../../../connection/catalog";
 import { environmentPresentations } from "../../../state/presentation";
 import { environmentSession, sessionHasScope } from "../../../state/session";
 import { environmentShell } from "../../../state/shell";
 import { environmentThreadShells } from "../../../state/threads";
+import { supportsLiveVoiceTransport } from "../core/pcmRealtimeVoice";
+import { hasAndroidPcmVoice } from "../io/androidPcmVoice";
 import { assistantEnvironmentStatus } from "./assistantTarget";
 
 export const assistantDestinationsAtom = Atom.make((get) => {
@@ -56,14 +59,17 @@ export const assistantDestinationsAtom = Atom.make((get) => {
           config.environment.capabilities.cloudVoiceSynthesis === true &&
           config.runDispatchProvenance === true,
         live:
-          providers
-            .get(thread.environmentId)
-            ?.some(
-              (provider) =>
-                provider.instanceId === thread.modelSelection.instanceId &&
-                realtimeVoiceTransport(config.environment.capabilities, provider.driver) ===
-                  "webrtc",
-            ) === true,
+          providers.get(thread.environmentId)?.some(
+            (provider) =>
+              provider.instanceId === thread.modelSelection.instanceId &&
+              supportsLiveVoiceTransport(
+                realtimeVoiceTransport(config.environment.capabilities, provider.driver),
+                {
+                  isAndroid: Platform.OS === "android",
+                  hasPcmEngine: hasAndroidPcmVoice,
+                },
+              ),
+          ) === true,
       },
     ];
   });

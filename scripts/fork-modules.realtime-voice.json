@@ -1,4 +1,10 @@
 [
+  "apps/mobile/modules/t3-voice-overlay/android/src/main/java/expo/modules/t3voiceoverlay/PcmVoiceCallEngine",
+  "apps/mobile/modules/t3-voice-overlay/android/src/main/java/expo/modules/t3voiceoverlay/T3PcmVoiceModule",
+  "apps/mobile/src/features/voice-controls/core/pcmRealtimeVoice.test",
+  "apps/mobile/src/features/voice-controls/core/pcmRealtimeVoice",
+  "apps/mobile/src/features/voice-controls/io/androidPcmVoice",
+  "apps/mobile/src/features/voice-controls/usePcmRealtimeVoice",
   "apps/server/src/voice-controls/core/realtimeVoice.test",
   "apps/server/src/voice-controls/core/realtimeVoice",
   "apps/server/src/voice-controls/coreBoundary.test",

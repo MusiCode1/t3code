@@ -297,6 +297,8 @@ import {
   AndroidThreadVoiceControls,
   type VoiceMode,
 } from "../voice-controls/AndroidThreadVoiceControls";
+import { supportsLiveVoiceTransport } from "../voice-controls/core/pcmRealtimeVoice";
+import { hasAndroidPcmVoice } from "../voice-controls/io/androidPcmVoice";
 
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 
@@ -1559,7 +1561,11 @@ function ThreadDetailBody(
     props.serverConfig?.environment.capabilities ?? {},
     providerSubagentProvider?.driver ?? "",
   );
-  const canUseLive = liveTransport === "webrtc" && !isProviderSubagent;
+  const canUseLive =
+    supportsLiveVoiceTransport(liveTransport, {
+      isAndroid: Platform.OS === "android",
+      hasPcmEngine: hasAndroidPcmVoice,
+    }) && !isProviderSubagent;
   const providerSubagentModelSlug = providerSubagentProvider
     ? resolveSelectableModel(
         providerSubagentProvider.driver,
@@ -2129,6 +2135,7 @@ function ThreadDetailBody(
                         props.serverConfig.runDispatchProvenance === true
                       }
                       canLive={canUseLive}
+                      liveTransport={liveTransport}
                       connected={props.connectionStateLabel === "connected"}
                       pendingRequest={Boolean(
                         props.activePendingApproval || props.activePendingUserInput,

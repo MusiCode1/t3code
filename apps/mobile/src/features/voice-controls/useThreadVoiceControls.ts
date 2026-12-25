@@ -1,6 +1,10 @@
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { setAudioModeAsync } from "expo-audio";
-import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type ScopedThreadRef,
+  type VoiceTransport,
+} from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { useGT, useMessages } from "gt-react-native";
@@ -29,6 +33,7 @@ import { rememberReadingEnvironment } from "../read-aloud/readingEnvironment";
 import { readAloudEnabled } from "../read-aloud/readAloudThreadControls";
 import { useReadAloudThreadSession } from "../read-aloud/useReadAloudThreadSession";
 import { useCodexRealtimeVoice } from "../threads/useCodexRealtimeVoice";
+import { usePcmRealtimeVoice } from "./usePcmRealtimeVoice";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import {
   canOpenVoiceOverlay,
@@ -70,6 +75,7 @@ export interface ThreadVoiceControlsOptions {
   readonly canOperate: boolean;
   readonly canRead: boolean;
   readonly canLive: boolean;
+  readonly liveTransport?: VoiceTransport | undefined;
   readonly connected: boolean;
   readonly blocked: boolean;
   readonly pendingRequest: boolean;
@@ -130,15 +136,23 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     latestRoute.current = options;
   }, [options]);
   const canBackground = useCallback(() => overlay.active() && microphoneOverlay.current, [overlay]);
-  const live = useCodexRealtimeVoice(
+  const onLiveConnected = () => {
+    const now = liveClockNow();
+    setLiveStartedAtMs((startedAtMs) => startedAtMs ?? now);
+  };
+  const codexLive = useCodexRealtimeVoice(
     threadRef.environmentId,
     threadRef.threadId,
     canBackground,
-    () => {
-      const now = liveClockNow();
-      setLiveStartedAtMs((startedAtMs) => startedAtMs ?? now);
-    },
+    onLiveConnected,
   );
+  const pcmLive = usePcmRealtimeVoice(
+    threadRef.environmentId,
+    threadRef.threadId,
+    canBackground,
+    onLiveConnected,
+  );
+  const live = options.liveTransport === "pcm" ? pcmLive : codexLive;
   const dictation = useGlobalVoiceInput();
   const { session } = dictation;
   const owner = JSON.stringify(["voice-controls", threadRef.environmentId, threadRef.threadId]);
@@ -410,10 +424,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     ...button,
     label: labels[button.intent],
   }));
+  const isPcmLive = options.liveTransport === "pcm";
   const liveStatus = {
-    idle: gt`Codex Live`,
+    idle: isPcmLive ? gt`Live` : gt`Codex Live`,
     microphone: gt`Opening microphone`,
-    signaling: gt`Waiting for Codex`,
+    signaling: isPcmLive ? gt`Starting voice` : gt`Waiting for Codex`,
     loading: gt`Loading conversation…`,
     connecting: gt`Connecting voice audio`,
     connected: live.muted ? gt`Microphone muted` : gt`Listening`,
@@ -422,12 +437,18 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       microphone: gt`Microphone unavailable`,
       signaling: gt`Voice setup failed`,
       connection: gt`Audio connection failed`,
-      provider: gt`Codex voice connection closed`,
+      provider: isPcmLive ? gt`Voice connection closed` : gt`Codex voice connection closed`,
       unavailable: gt`Voice is unavailable for this thread`,
-      "not-idle": gt`Wait for Codex to finish before starting voice`,
-      "not-loaded": gt`Codex could not load this thread. Try starting voice again.`,
+      "not-idle": isPcmLive
+        ? gt`Wait for the agent to finish before starting voice`
+        : gt`Wait for Codex to finish before starting voice`,
+      "not-loaded": isPcmLive
+        ? gt`Could not load this thread. Try starting voice again.`
+        : gt`Codex could not load this thread. Try starting voice again.`,
       "already-started": gt`A voice call is already open for this thread`,
-      "runtime-policy": gt`Codex Live requires Approval required mode in this experiment`,
+      "runtime-policy": isPcmLive
+        ? gt`Live is unavailable in Approval required or Plan mode`
+        : gt`Codex Live requires Approval required mode in this experiment`,
     }[live.failure ?? "signaling"],
   }[live.phase];
   const readStatus =
@@ -536,7 +557,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           : "",
     ...(caption && !options.pendingRequest ? { caption } : {}),
     ...(startedAtMs === undefined ? {} : { liveStartedAtMs: startedAtMs }),
-    panelTitle: mode === "live" ? gt`Codex Live` : gt`Read aloud`,
+    panelTitle: mode === "live" ? (isPcmLive ? gt`Live` : gt`Codex Live`) : gt`Read aloud`,
     collapseLabel: gt`Collapse voice controls`,
     openLabel: gt`Open conversation`,
     endLabel: gt`End voice controls`,

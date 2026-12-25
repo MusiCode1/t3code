@@ -3,7 +3,8 @@
   "android": {
     "modules": [
       "expo.modules.t3voiceoverlay.T3VoiceOverlayModule",
-      "expo.modules.t3voiceoverlay.T3ReadAloudSystemModule"
+      "expo.modules.t3voiceoverlay.T3ReadAloudSystemModule",
+      "expo.modules.t3voiceoverlay.T3PcmVoiceModule"
     ]
   }
 }

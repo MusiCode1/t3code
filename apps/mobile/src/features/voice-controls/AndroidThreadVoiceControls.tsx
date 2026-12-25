@@ -53,7 +53,12 @@ export function AndroidThreadVoiceControls(
       ? [{ mode: "read", label: gt`Read aloud` } as const]
       : []),
     ...(props.canLive || voice.mode === "live"
-      ? [{ mode: "live", label: gt`Codex Live` } as const]
+      ? [
+          {
+            mode: "live",
+            label: props.liveTransport === "pcm" ? gt`Live` : gt`Codex Live`,
+          } as const,
+        ]
       : []),
   ] as const;
   const playback = voice.buttons.filter(

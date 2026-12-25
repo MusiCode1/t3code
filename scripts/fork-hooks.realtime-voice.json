@@ -6,6 +6,7 @@
     "apps/server/src/orchestration-v2/ProviderSessionManager.ts": ["reserve-single-thread-session"],
     "apps/server/src/orchestration-v2/RealtimeVoice.ts": ["server-audio"],
     "apps/server/src/server.ts": ["voice-audio-route"],
+    "packages/client-runtime/src/voice-input/environment.ts": ["voice-audio-url"],
     "packages/contracts/src/environment.test.ts": ["voice-transports"],
     "packages/contracts/src/environment.ts": ["voice-transports"],
     "packages/contracts/src/voice.ts": ["voice-transports"],

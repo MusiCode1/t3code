@@ -16,6 +16,7 @@ import {
   SPEECH_STREAM_PATH,
   SPEECH_SYNTHESIS_AUDIO_PATH,
   SpeechSynthesisError,
+  VOICE_AUDIO_PATH,
 } from "@t3tools/contracts";
 import type {
   CloudSpeechModelId,
@@ -26,6 +27,7 @@ import type {
   SpeechModelUnloadTimeout,
   SpeechTranscriptionOptions,
   SpeechPostProcessingOptions,
+  VoiceCallInput,
 } from "@t3tools/contracts";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
@@ -259,6 +261,33 @@ export const getEnvironmentSpeechStreamUrl = (prepared: PreparedConnection) => {
     Effect.map(({ ticket }) => {
       const url = new URL(SPEECH_STREAM_PATH, endpoint);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      url.searchParams.set("wsTicket", Redacted.value(ticket));
+      return url.toString();
+    }),
+  );
+};
+
+// fork(realtime-voice) voice-audio-url
+export const getEnvironmentVoiceAudioUrl = (
+  prepared: PreparedConnection,
+  input: VoiceCallInput,
+) => {
+  let endpoint = prepared.httpBaseUrl;
+  return request({
+    group: "auth",
+    prepared,
+    method: "POST",
+    path: (urls) => {
+      endpoint = urls.webSocketTicketFor({ params: { use: "media" } });
+      return endpoint;
+    },
+    run: ({ client, headers }) => client.webSocketTicketFor({ headers, params: { use: "media" } }),
+  }).pipe(
+    Effect.map(({ ticket }) => {
+      const url = new URL(VOICE_AUDIO_PATH, endpoint);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      url.searchParams.set("threadId", input.threadId);
+      url.searchParams.set("callId", input.callId);
       url.searchParams.set("wsTicket", Redacted.value(ticket));
       return url.toString();
     }),
