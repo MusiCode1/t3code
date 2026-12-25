@@ -25,6 +25,11 @@ internal data class VoiceOverlayPalette(
   val need: VoiceToneColors,
   val listen: VoiceToneColors,
 ) {
+  val active: Int get() = listen.solid
+  val activeBg: Int get() = listen.bg
+  val read: Int get() = speak.solid
+  val readBg: Int get() = speak.bg
+
   fun tone(name: String): VoiceToneColors = when (name) {
     "rec" -> rec
     "work" -> work
