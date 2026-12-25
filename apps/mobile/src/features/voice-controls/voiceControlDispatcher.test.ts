@@ -330,14 +330,18 @@ describe("shared conversation voice controls", () => {
 describe("floating voice lease", () => {
   const snapshot = {
     title: "Conversation",
+    kind: "liveListening",
+    tone: "listen",
+    icon: "mic",
+    workingDots: false,
     status: "Listening",
-    microphone: "active",
-    microphoneLabel: "Mic",
+    callLayout: true,
+    slots: [],
+    compactRed: { slot: "red", action: "liveEnd", icon: "hangup", label: "End", enabled: true },
     panelTitle: "Voice",
     collapseLabel: "Collapse",
     openLabel: "Open",
     endLabel: "End",
-    controls: [],
   } as const;
 
   it("does not grant a late overlay start after ending the conversation", async () => {
