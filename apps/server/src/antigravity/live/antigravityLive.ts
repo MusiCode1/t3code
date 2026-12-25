@@ -17,6 +17,7 @@ import {
 import { openAudioEndpoint } from "./io/audioEndpoint.ts";
 import { prepareLiveHome } from "./io/liveHome.ts";
 import { startLiveTerminal } from "./io/liveTerminal.ts";
+import { startLiveTranscript } from "./io/liveTranscript.ts";
 
 const isVoiceOperationError = Schema.is(VoiceOperationError);
 
@@ -63,6 +64,12 @@ export const makeAntigravityLive = <E>(options: {
         );
         return yield* new VoiceOperationError({ reason: "unavailable" });
       }
+      yield* startLiveTranscript({
+        profileDirectory: options.profileDirectory,
+        sessionId: input.sessionId,
+        call: input.call,
+        turnEmitter: input.turnEmitter,
+      });
       const endpoint = yield* openAudioEndpoint();
       const terminal = yield* startLiveTerminal({
         command,

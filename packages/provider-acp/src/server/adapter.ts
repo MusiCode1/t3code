@@ -160,7 +160,7 @@ import {
   flattenSelectChoices,
 } from "./sessionConfig.ts";
 import * as AcpSessionRuntime from "./AcpSessionRuntime.ts";
-import { type AcpRealtimeVoice, makeVoiceOwner } from "./realtimeVoice.ts";
+import { type AcpRealtimeVoice, makeAcpVoiceTurnEmitter, makeVoiceOwner } from "./realtimeVoice.ts";
 import {
   mayContainT3PromptInstructions,
   startsWithT3PromptInstructions,
@@ -12663,11 +12663,49 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const { processEnvironment } = yield* readSessionMcpContext(
             voiceInput.providerThread.appThreadId,
           );
+          const turnEmitter = makeAcpVoiceTurnEmitter({
+            driver,
+            emitProviderEvent,
+            deriveTurnId: (nativeTurnId) =>
+              idAllocator.derive.providerTurn({ driver, nativeTurnId }),
+            deriveTurnItemId: providerTurnItemId,
+            deriveMessageId: providerMessageId,
+            buildToolTurnItem: (base, toolCall) =>
+              Effect.map(isSearchedFile(toolCall), (searchedFile) => {
+                const rawOutput = toolCall.data.rawOutput ?? toolCall.data.content;
+                const rawInputRecord = unknownRecord(toolCall.data.rawInput);
+                const rawOutputRecord = unknownRecord(rawOutput);
+                const mcpIdentity = extractMcpToolCallIdentity(toolCall);
+                return mcpIdentity !== undefined
+                  ? {
+                      ...base,
+                      ...mcpToolPresentation({
+                        serverName: mcpIdentity.server,
+                        toolName: mcpIdentity.tool,
+                        source: unknownRecord(
+                          (unknownRecord(rawOutputRecord?.result) ?? rawOutputRecord)?._meta,
+                        )?.source,
+                      }),
+                      type: "dynamic_tool",
+                      toolName: `${mcpIdentity.server}.${mcpIdentity.tool}`,
+                      input:
+                        mcpIdentity.input ??
+                        unknownRecord(rawInputRecord?.arguments) ??
+                        rawInputRecord ??
+                        {},
+                      ...(rawOutput === undefined
+                        ? {}
+                        : { output: acpMcpToolCallOutput(rawOutput) }),
+                    }
+                  : buildAcpStandardToolTurnItem({ base, toolCall, searchedFile });
+              }),
+          });
           return yield* voice({
             sessionId,
             cwd: input.runtimePolicy.cwd ?? process.cwd(),
             processEnvironment,
             call: voiceInput,
+            turnEmitter,
           }).pipe(Scope.provide(scope));
         });
         yield* Effect.addFinalizer(() => voiceOwner.release);

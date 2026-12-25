@@ -2,6 +2,13 @@ import { describe, expect, it } from "vite-plus/test";
 import { newSpeaker, readSpeaker, type SpeakerEvent } from "./audioProtocol.ts";
 import { agyOnboardingComplete, agyTerminalMode } from "./launch.ts";
 import {
+  countVoiceChats,
+  extractHandoffUserText,
+  maxTranscriptStepIndex,
+  splitVoiceHandoffTurns,
+  voiceChatSegments,
+} from "./liveTranscript.ts";
+import {
   emptyMicrophone,
   MICROPHONE_FRAME_BYTES,
   type MicrophoneBuffer,
@@ -135,5 +142,102 @@ describe("launch", () => {
     for (const text of ["", "null", "{", '{"onboardingComplete":false}']) {
       expect(agyOnboardingComplete(text)).toBe(false);
     }
+  });
+});
+
+describe("liveTranscript", () => {
+  it("extracts the latest spoken user line from a talker handoff envelope", () => {
+    const content = [
+      "<USER_REQUEST>",
+      "<voice_instructions>Internal prompt</voice_instructions>",
+      "<talker_agent_context>",
+      '[2026-12-25T10:49:08-08:00] talker: "שמורה היטב להמשך."',
+      '[2026-12-25T10:49:16-08:00] user: "תיצור קובץ בשם שלום.txt ותכתוב בתוכו את המילה בננה."',
+      '[2026-12-25T10:49:23-08:00] talker: "כדי ליצור את הקובץ,"',
+      "</talker_agent_context>",
+      "</USER_REQUEST>",
+    ].join("\n");
+    expect(extractHandoffUserText(content)).toBe(
+      "תיצור קובץ בשם שלום.txt ותכתוב בתוכו את המילה בננה.",
+    );
+  });
+
+  it("splits new handoff turns after the baseline and tracks tool completion", () => {
+    const line = (obj: unknown) => JSON.stringify(obj);
+    const before = [
+      line({ step_index: 0, type: "USER_INPUT", content: "old turn" }),
+      line({ step_index: 1, type: "PLANNER_RESPONSE", status: "DONE", content: "old reply" }),
+    ].join("\n");
+    const baseline = maxTranscriptStepIndex(before);
+    expect(baseline).toBe(1);
+
+    const runningTool = [
+      before,
+      line({
+        step_index: 2,
+        type: "USER_INPUT",
+        created_at: "2026-12-25T18:49:23Z",
+        content:
+          '<talker_agent_context>\n[2026-12-25] user: "צור שלום.txt"\n</talker_agent_context>',
+      }),
+      line({
+        step_index: 3,
+        type: "PLANNER_RESPONSE",
+        status: "DONE",
+        tool_calls: [{ name: "run_command", args: { CommandLine: '"ls"' } }],
+      }),
+    ].join("\n");
+    expect(splitVoiceHandoffTurns(runningTool, baseline, false)).toMatchObject([
+      { stepIndex: 2, userText: "צור שלום.txt", status: "running" },
+    ]);
+    expect(splitVoiceHandoffTurns(runningTool, baseline, true)).toMatchObject([
+      { stepIndex: 2, status: "interrupted" },
+    ]);
+
+    const finished = [
+      runningTool,
+      line({ step_index: 4, type: "GENERIC", status: "DONE", content: "file1" }),
+      line({ step_index: 5, type: "PLANNER_RESPONSE", status: "DONE", content: "נוצר." }),
+    ].join("\n");
+    expect(splitVoiceHandoffTurns(finished, baseline, false)).toMatchObject([
+      { stepIndex: 2, userText: "צור שלום.txt", status: "completed" },
+    ]);
+  });
+
+  it("merges only new voice_chats, trims interrupted speech, and skips adopted user turns", () => {
+    const prior = JSON.stringify({
+      chats: [{ lines: [{ role: "ROLE_USER", text: "old call" }] }],
+    });
+    const priorChatCount = countVoiceChats(prior);
+    expect(priorChatCount).toBe(1);
+
+    const after = JSON.stringify({
+      chats: [
+        { lines: [{ role: "ROLE_USER", text: "old call" }] },
+        {
+          lines: [
+            { role: "ROLE_USER", text: "מה שלומך?" },
+            { role: "ROLE_VOICE", text: "מצוין!" },
+            { role: "ROLE_USER", text: "צור קובץ שלום.txt." },
+            { role: "ROLE_VOICE", text: "כרגע אטפל ביצירת הקובץ.", spokenChars: 10 },
+            { role: "ROLE_HANDOFF" },
+            { role: "ROLE_VOICE", text: "לא הספקתי לדבר", spokenChars: 0 },
+            { role: "ROLE_VOICE", text: "הקובץ נוצר בהצלחה." },
+          ],
+        },
+      ],
+    });
+    expect(
+      voiceChatSegments({
+        raw: after,
+        priorChatCount,
+        adoptedUserTexts: ["צור קובץ שלום.txt"],
+      }),
+    ).toEqual([
+      { id: "chat:1:0", role: "user", text: "מה שלומך?" },
+      { id: "chat:1:1", role: "assistant", text: "מצוין!" },
+      { id: "chat:1:3", role: "assistant", text: "כרגע אטפל…" },
+      { id: "chat:1:6", role: "assistant", text: "הקובץ נוצר בהצלחה." },
+    ]);
   });
 });

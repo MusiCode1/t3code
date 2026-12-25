@@ -1,6 +1,13 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
-import { ProviderAdapterRuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
+import { ProviderTurnId } from "@t3tools/contracts";
+import type { AcpSubagentTranscriptEntry } from "@t3tools/provider-acp/server/adapter";
+import type { AcpVoiceTurnEmitter } from "@t3tools/provider-acp/server/realtimeVoice";
+import {
+  ProviderAdapterRuntimePolicy,
+  type ProviderAdapterTurnInput,
+  type ProviderAdapterVoiceHandoff,
+} from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -16,7 +23,30 @@ const FAKE_AGY = `#!${process.execPath}
 const net = require("node:net"), fs = require("node:fs"), path = require("node:path");
 const [host, port] = process.env.ANTIGRAVITY_MIC.split(":");
 const data = path.join(process.env.HOME, ".gemini", "antigravity-cli");
+const convIdx = process.argv.indexOf("--conversation");
+const sessionId = convIdx >= 0 ? process.argv[convIdx + 1] : "session-1";
 fs.writeFileSync(path.join(data, "launch.json"), JSON.stringify({ pid: process.pid, args: process.argv.slice(2) }));
+const logDir = path.join(data, "brain", sessionId, ".system_generated", "logs");
+const transcriptFile = path.join(logDir, "transcript.jsonl");
+const voiceChatsDir = path.join(data, "voice_chats");
+let wroteWork = false;
+process.on("SIGTERM", () => {
+  if (wroteWork) {
+    fs.mkdirSync(voiceChatsDir, { recursive: true });
+    fs.writeFileSync(path.join(voiceChatsDir, sessionId + ".json"), JSON.stringify({
+      chats: [{
+        lines: [
+          { role: "ROLE_USER", text: "תריץ בדיקה." },
+          { role: "ROLE_VOICE", text: "מריץ את הבדיקה עכשיו." },
+          { role: "ROLE_HANDOFF" },
+          { role: "ROLE_USER", text: "תודה רבה" },
+          { role: "ROLE_VOICE", text: "בשמחה!" },
+        ]
+      }]
+    }));
+  }
+  process.exit(0);
+});
 process.stdin.setRawMode(true);
 let typed = "", attempts = 0;
 process.stdin.on("data", (key) => {
@@ -31,6 +61,20 @@ process.stdin.on("data", (key) => {
     const header = Buffer.from("A\\0\\0\\0\\0", "latin1");
     header.writeUInt32LE(pcm.length, 1);
     speaker.write(Buffer.concat([header, pcm, Buffer.from("C\\0\\0\\0\\0", "latin1")]));
+    if (pcm.includes(55) && !wroteWork) {
+      wroteWork = true;
+      fs.mkdirSync(logDir, { recursive: true });
+      fs.appendFileSync(transcriptFile, [
+        JSON.stringify({ step_index: 2, type: "USER_INPUT", created_at: "2026-12-25T18:49:23Z", content: '<talker_agent_context>\\n[2026-12-25] user: "תריץ בדיקה"\\n</talker_agent_context>' }),
+        JSON.stringify({ step_index: 3, type: "PLANNER_RESPONSE", status: "DONE", tool_calls: [{ name: "run_command", args: { CommandLine: '"echo ok"' } }] }),
+      ].join("\\n") + "\\n");
+    }
+    if (pcm.includes(56) && wroteWork) {
+      fs.appendFileSync(transcriptFile, [
+        JSON.stringify({ step_index: 4, type: "GENERIC", status: "DONE", content: "ok" }),
+        JSON.stringify({ step_index: 5, type: "PLANNER_RESPONSE", status: "DONE", content: "הבדיקה עברה." }),
+      ].join("\\n") + "\\n");
+    }
     if (pcm.includes(99)) process.exit(0);
   });
 });
@@ -71,10 +115,22 @@ const setup = Effect.fn("test.antigravityLive.setup")(function* (onboarded = tru
       .readFileString(path.join(data, "launch.json"))
       .pipe(Effect.map((text) => JSON.parse(text) as { pid: number; args: string[] })),
     launched: fs.exists(path.join(data, "launch.json")),
-    start: (runtimeMode: "auto" | "approval-required" = "auto") =>
+    start: (
+      runtimeMode: "auto" | "approval-required" = "auto",
+      hooks?: {
+        readonly adoptHandoff?: (handoff: ProviderAdapterVoiceHandoff) => Effect.Effect<boolean>;
+        readonly persistTranscript?: (segment: {
+          readonly id: string;
+          readonly role: "user" | "assistant";
+          readonly text: string;
+        }) => Effect.Effect<void>;
+        readonly turnEmitter?: AcpVoiceTurnEmitter;
+      },
+    ) =>
       start({
         sessionId: "session-1",
         cwd: root,
+        turnEmitter: hooks?.turnEmitter,
         call: {
           providerThread: undefined as never,
           callId: "call-1",
@@ -83,8 +139,8 @@ const setup = Effect.fn("test.antigravityLive.setup")(function* (onboarded = tru
             interactionMode: "default",
             cwd: root,
           }),
-          adoptHandoff: () => Effect.succeed(false),
-          persistTranscript: () => Effect.void,
+          adoptHandoff: hooks?.adoptHandoff ?? (() => Effect.succeed(false)),
+          persistTranscript: hooks?.persistTranscript ?? (() => Effect.void),
         },
       }),
   };
@@ -157,4 +213,83 @@ it.live("does not launch agy when it cannot keep the thread's permissions or con
     expect(yield* fresh.start().pipe(Effect.flip)).toMatchObject({ reason: "unavailable" });
     expect(yield* fresh.launched).toBe(false);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live(
+  "streams live tool work during a call and flushes voice_chats on exit without duplicating adopted turns",
+  () =>
+    Effect.gen(function* () {
+      const test = yield* setup();
+      const adopted: Array<string> = [];
+      const emitted: Array<AcpSubagentTranscriptEntry> = [];
+      const finished: Array<"completed" | "interrupted"> = [];
+      const persisted: Array<{ role: string; text: string }> = [];
+      const sawRunningTool = yield* Deferred.make<void>();
+      const sawFinishedTurn = yield* Deferred.make<void>();
+
+      const turnEmitter: AcpVoiceTurnEmitter = {
+        deriveTurnId: (id) => ProviderTurnId.make(id),
+        emitEntry: ({ entry }) =>
+          Effect.sync(() => {
+            emitted.push(entry);
+            if (entry.kind === "tool" && entry.toolCall.status === "inProgress") {
+              Deferred.doneUnsafe(sawRunningTool, Effect.void);
+            }
+          }),
+        finishTurn: ({ status }) =>
+          Effect.sync(() => {
+            finished.push(status);
+            Deferred.doneUnsafe(sawFinishedTurn, Effect.void);
+          }),
+      };
+
+      const scope = yield* Scope.make();
+      const call = yield* test
+        .start("auto", {
+          adoptHandoff: (handoff) =>
+            Effect.gen(function* () {
+              adopted.push(handoff.text);
+              yield* handoff
+                .register({
+                  providerTurnOrdinal: 1,
+                } as unknown as ProviderAdapterTurnInput)
+                .pipe(Effect.orDie);
+              return true;
+            }),
+          persistTranscript: (segment) =>
+            Effect.sync(() => {
+              persisted.push({ role: segment.role, text: segment.text });
+            }),
+          turnEmitter,
+        })
+        .pipe(Scope.provide(scope));
+
+      // Trigger a running tool in transcript.jsonl and verify it streams BEFORE the call ends.
+      call.audio!.capture(new Uint8Array(2560).fill(55));
+      yield* Deferred.await(sawRunningTool).pipe(Effect.timeout("5 seconds"));
+      expect(adopted).toEqual(["תריץ בדיקה"]);
+      expect(emitted.some((e) => e.kind === "tool" && e.toolCall.status === "inProgress")).toBe(
+        true,
+      );
+
+      // Complete the tool and turn while the call is still open.
+      call.audio!.capture(new Uint8Array(2560).fill(56));
+      yield* Deferred.await(sawFinishedTurn).pipe(Effect.timeout("5 seconds"));
+      expect(emitted.some((e) => e.kind === "tool" && e.toolCall.status === "completed")).toBe(
+        true,
+      );
+      expect(emitted.some((e) => e.kind === "assistant_message" && e.text === "הבדיקה עברה.")).toBe(
+        true,
+      );
+      expect(finished).toEqual(["completed"]);
+
+      // Closing the scope stops agy, which writes voice_chats; the finalizer flushes spoken lines
+      // while skipping "תריץ בדיקה." because that user turn was already adopted.
+      yield* Scope.close(scope, Exit.void);
+      expect(persisted).toEqual([
+        { role: "assistant", text: "מריץ את הבדיקה עכשיו." },
+        { role: "user", text: "תודה רבה" },
+        { role: "assistant", text: "בשמחה!" },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

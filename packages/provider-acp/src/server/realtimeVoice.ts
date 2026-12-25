@@ -1,8 +1,241 @@
-import { type ProviderDriverKind, VoiceOperationError } from "@t3tools/contracts";
+import {
+  type MessageId,
+  type OrchestrationV2TurnItem,
+  type ProviderDriverKind,
+  type ProviderThreadId,
+  type ProviderTurnId,
+  type ThreadId,
+  type TurnItemId,
+  VoiceOperationError,
+} from "@t3tools/contracts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
+import type { AcpSubagentTranscriptEntry } from "./adapter.ts";
+import type { AcpToolCallState } from "./runtimeModel.ts";
+
+export interface AcpVoiceToolBase {
+  readonly id: TurnItemId;
+  readonly threadId: ThreadId;
+  readonly runId: OrchestrationV2TurnItem["runId"];
+  readonly nodeId: OrchestrationV2TurnItem["nodeId"];
+  readonly providerThreadId: ProviderThreadId | null;
+  readonly providerTurnId: ProviderTurnId;
+  readonly nativeItemRef: NonNullable<OrchestrationV2TurnItem["nativeItemRef"]>;
+  readonly parentItemId: null;
+  readonly ordinal: number;
+  readonly status: "pending" | "running" | "waiting" | "completed" | "failed" | "interrupted";
+  readonly title: string | null;
+  readonly startedAt: DateTime.Utc;
+  readonly completedAt: DateTime.Utc | null;
+  readonly updatedAt: DateTime.Utc;
+}
+
+/** Emits adopted voice-handoff work onto the ACP session's event stream. */
+export interface AcpVoiceTurnEmitter {
+  readonly deriveTurnId: (nativeTurnId: string) => ProviderTurnId;
+  readonly emitEntry: (input: {
+    readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
+    readonly providerTurnId: ProviderTurnId;
+    readonly nativeItemId: string;
+    readonly entry: AcpSubagentTranscriptEntry;
+    readonly ordinal: number;
+    readonly startedAt: DateTime.Utc;
+  }) => Effect.Effect<void>;
+  readonly finishTurn: (input: {
+    readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
+    readonly providerTurnId: ProviderTurnId;
+    readonly status: "completed" | "interrupted";
+  }) => Effect.Effect<void>;
+}
+
+export function makeAcpVoiceTurnEmitter(deps: {
+  readonly driver: ProviderDriverKind;
+  readonly emitProviderEvent: (event: ProviderAdapter.ProviderAdapterEvent) => Effect.Effect<void>;
+  readonly deriveTurnId: (nativeTurnId: string) => ProviderTurnId;
+  readonly deriveTurnItemId: (nativeItemId: string) => TurnItemId;
+  readonly deriveMessageId: (nativeItemId: string) => MessageId;
+  readonly buildToolTurnItem: (
+    base: AcpVoiceToolBase,
+    toolCall: AcpToolCallState,
+  ) => Effect.Effect<OrchestrationV2TurnItem>;
+}): AcpVoiceTurnEmitter {
+  const { driver, emitProviderEvent } = deps;
+  const mapToolStatus = (
+    status: AcpToolCallState["status"],
+    projected?: "interrupted",
+  ): AcpVoiceToolBase["status"] => {
+    if (projected !== undefined) return projected;
+    switch (status) {
+      case "pending":
+        return "pending";
+      case "completed":
+        return "completed";
+      case "failed":
+        return "failed";
+      default:
+        return "running";
+    }
+  };
+  const completedAtFor = (status: AcpVoiceToolBase["status"], now: DateTime.Utc) =>
+    status === "completed" || status === "failed" || status === "interrupted" ? now : null;
+
+  return {
+    deriveTurnId: deps.deriveTurnId,
+    emitEntry: Effect.fn("AcpVoiceTurnEmitter.emitEntry")(function* ({
+      turnInput,
+      providerTurnId,
+      nativeItemId,
+      entry,
+      ordinal,
+      startedAt,
+    }) {
+      const now = yield* DateTime.now;
+      const nativeItemRef = { driver, nativeId: nativeItemId, strength: "strong" as const };
+      const itemId = deps.deriveTurnItemId(nativeItemId);
+      switch (entry.kind) {
+        case "reasoning":
+          return yield* emitProviderEvent({
+            type: "turn_item.updated",
+            driver,
+            turnItem: {
+              id: itemId,
+              threadId: turnInput.threadId,
+              runId: turnInput.runId,
+              nodeId: turnInput.rootNodeId,
+              providerThreadId: turnInput.providerThread.id,
+              providerTurnId,
+              nativeItemRef,
+              parentItemId: null,
+              ordinal,
+              status: entry.status,
+              title: entry.title ?? "Thinking",
+              startedAt,
+              completedAt: entry.status === "completed" ? now : null,
+              updatedAt: now,
+              type: "reasoning",
+              text: entry.text,
+              streaming: entry.status === "running",
+            },
+          });
+        case "assistant_message": {
+          const messageId = deps.deriveMessageId(nativeItemId);
+          const occurredAt = entry.createdAt ?? now;
+          yield* emitProviderEvent({
+            type: "message.updated",
+            driver,
+            message: {
+              id: messageId,
+              threadId: turnInput.threadId,
+              runId: turnInput.runId,
+              nodeId: turnInput.rootNodeId,
+              createdBy: "agent",
+              creationSource: "provider",
+              role: "assistant",
+              text: entry.text,
+              streaming: false,
+              attachments: [],
+              createdAt: occurredAt,
+              updatedAt: now,
+            },
+          });
+          return yield* emitProviderEvent({
+            type: "turn_item.updated",
+            driver,
+            turnItem: {
+              id: itemId,
+              threadId: turnInput.threadId,
+              runId: turnInput.runId,
+              nodeId: turnInput.rootNodeId,
+              providerThreadId: turnInput.providerThread.id,
+              providerTurnId,
+              nativeItemRef,
+              parentItemId: null,
+              ordinal,
+              status: "completed",
+              title: null,
+              startedAt: occurredAt,
+              completedAt: occurredAt,
+              updatedAt: now,
+              type: "assistant_message",
+              messageId,
+              text: entry.text,
+              streaming: false,
+              attachments: [],
+            },
+          });
+        }
+        case "error":
+          return yield* emitProviderEvent({
+            type: "turn_item.updated",
+            driver,
+            turnItem: {
+              id: itemId,
+              threadId: turnInput.threadId,
+              runId: turnInput.runId,
+              nodeId: turnInput.rootNodeId,
+              providerThreadId: turnInput.providerThread.id,
+              providerTurnId,
+              nativeItemRef,
+              parentItemId: null,
+              ordinal,
+              status: "failed",
+              title: null,
+              startedAt,
+              completedAt: now,
+              updatedAt: now,
+              type: "error",
+              failure: makeProviderFailure({ class: "provider_error", message: entry.message }),
+            },
+          });
+        case "tool": {
+          const status = mapToolStatus(entry.toolCall.status, entry.projectedStatus);
+          const turnItem = yield* deps.buildToolTurnItem(
+            {
+              id: itemId,
+              threadId: turnInput.threadId,
+              runId: turnInput.runId,
+              nodeId: turnInput.rootNodeId,
+              providerThreadId: turnInput.providerThread.id,
+              providerTurnId,
+              nativeItemRef,
+              parentItemId: null,
+              ordinal,
+              status,
+              title: entry.toolCall.title ?? null,
+              startedAt,
+              completedAt: completedAtFor(status, now),
+              updatedAt: now,
+            },
+            entry.toolCall,
+          );
+          return yield* emitProviderEvent({ type: "turn_item.updated", driver, turnItem });
+        }
+        case "user_message":
+          return;
+      }
+    }),
+    finishTurn: Effect.fn("AcpVoiceTurnEmitter.finishTurn")(function* ({
+      turnInput,
+      providerTurnId,
+      status,
+    }) {
+      yield* emitProviderEvent({
+        type: "turn.terminal",
+        driver,
+        providerThreadId: turnInput.providerThread.id,
+        providerTurnId,
+        runOrdinal: turnInput.runOrdinal,
+        status,
+        failure: null,
+        threadDisposition: "reusable",
+      });
+    }),
+  };
+}
 
 /** Starts a provider's call on a conversation that no ACP process holds. */
 export type AcpRealtimeVoice = (input: {
@@ -10,6 +243,7 @@ export type AcpRealtimeVoice = (input: {
   readonly cwd: string;
   readonly processEnvironment?: NodeJS.ProcessEnv | undefined;
   readonly call: Parameters<ProviderAdapter.ProviderAdapterRealtimeVoice["start"]>[0];
+  readonly turnEmitter?: AcpVoiceTurnEmitter | undefined;
 }) => Effect.Effect<
   ProviderAdapter.ProviderAdapterRealtimeVoiceCall,
   VoiceOperationError,
