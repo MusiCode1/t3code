@@ -130,18 +130,18 @@ export function runSpeech<A, E>(
   signal?: AbortSignal,
   canSend: () => boolean = () => true,
 ) {
+  const beforeSend = () => {
+    if (signal?.aborted || !canSend())
+      throw new VoiceTranscriptionError({
+        code: "cancelled",
+        ...translatableMessage(msg("Your transcription choice changed.")),
+      });
+  };
   return Effect.runPromise(
     AtomRegistry.getResult(appAtomRegistry, connectionAtomRuntime).pipe(
       Effect.flatMap((context) =>
         effect.pipe(
-          Effect.provideService(FetchHttpClient.Fetch, (url, options) => {
-            const beforeSend = () => {
-              if (signal?.aborted || !canSend())
-                throw new VoiceTranscriptionError({
-                  code: "cancelled",
-                  ...translatableMessage(msg("Your transcription choice changed.")),
-                });
-            };
+          Effect.provideService(FetchHttpClient.Fetch, async (url, options) => {
             beforeSend();
             // fork(read-aloud-latency) check-after-gateway-authentication
             return expoFetch(url, { ...options, redirect: "error" }, beforeSend);
@@ -151,7 +151,11 @@ export function runSpeech<A, E>(
       ),
     ),
     { signal },
-  );
+  ).catch((cause: unknown) => {
+    // The HTTP client reports a blocked send as a transport error.
+    beforeSend();
+    throw cause;
+  });
 }
 
 /** The granted environment's connection while it can load a local speech model. */

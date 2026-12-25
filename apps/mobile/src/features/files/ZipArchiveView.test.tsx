@@ -96,6 +96,7 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 vi.mock("expo/fetch", () => ({ fetch: vi.fn() }));
+vi.mock("../../lib/gateway", async () => ({ gatewayFetch: (await import("expo/fetch")).fetch }));
 vi.mock("expo-crypto", () => ({ randomUUID: vi.fn() }));
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ canGoBack: () => false }),

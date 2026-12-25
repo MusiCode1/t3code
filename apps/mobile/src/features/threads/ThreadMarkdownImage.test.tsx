@@ -82,7 +82,7 @@ vi.mock("expo-image", () => ({
     return <img alt="" />;
   },
 }));
-vi.mock("expo/fetch", () => ({ fetch: vi.fn() }));
+vi.mock("../../lib/gateway", () => ({ gatewayFetch: vi.fn() }));
 vi.mock("react-native-svg", () => ({ parse: vi.fn(), SvgAst: () => null }));
 // The published build of the CSS middleware requires React Native itself; its source runs on the mocks.
 vi.mock("react-native-svg/css", () => vi.importActual("react-native-svg/src/css/css.tsx"));

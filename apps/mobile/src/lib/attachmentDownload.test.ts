@@ -61,7 +61,10 @@ vi.mock("expo-file-system", () => {
   return { Directory, File, Paths: { cache: "file:///cache" } };
 });
 
-vi.mock("expo", () => ({ requireNativeModule: () => ({ openFile: mocks.open }) }));
+vi.mock("expo", () => ({
+  requireNativeModule: () => ({ openFile: mocks.open }),
+  requireOptionalNativeModule: () => null,
+}));
 
 vi.mock("expo-sharing", () => ({
   isAvailableAsync: mocks.available,

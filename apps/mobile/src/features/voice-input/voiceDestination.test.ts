@@ -174,6 +174,7 @@ it("keeps local as the default and never reuses consent for an offline or resele
     });
     mocks.fetch.mockResolvedValueOnce(Response.json({ openai: true, xai: true }));
     const recorded = await cloud.prepare(options);
+    await recorded.start?.("file:///voice.m4a", options);
     chooseVoiceDestination(host, "xai");
     await expect(recorded.transcribe("file:///voice.m4a", options)).rejects.toThrow(
       "Your transcription choice changed.",

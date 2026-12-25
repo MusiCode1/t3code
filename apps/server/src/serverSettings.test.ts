@@ -1127,7 +1127,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             xai: "literal-fixture",
             elevenlabs: usageReference,
           },
-          cloudTts: { key: usageReference },
+          cloudTts: { key: usageReference, geminiKey: usageReference },
           textGenerators: {
             [router]: {
               kind: "openaiCompatible",
@@ -1194,6 +1194,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           elevenlabs: SECRET_REDACTED,
         });
         assert.equal(legacy.cloudTts.key, SECRET_REDACTED);
+        assert.equal(legacy.cloudTts.geminiKey, SECRET_REDACTED);
         assert.equal(legacy.sourceControlHosts.bitbucket?.accessToken, SECRET_REDACTED);
         assert.equal(legacy.usageLimitSources[hub]?.managementKey, SECRET_REDACTED);
         assert.deepEqual(
@@ -1241,6 +1242,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           elevenlabs: usageReference,
         });
         assert.deepEqual(echoed.cloudTts.key, usageReference);
+        assert.deepEqual(echoed.cloudTts.geminiKey, usageReference);
         assert.deepEqual(echoed.easDeviceHosts[0]?.accessToken, easReference);
         assert.deepEqual(echoed.simlockDeviceHosts[0]?.agentToken, simlockReference);
         assert.deepEqual(configOf(echoed, antigravity)?.apiKey, antigravityReference);
@@ -1495,6 +1497,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         "cloudSpeechCredentials.openrouter",
         "cloudSpeechCredentials.elevenlabs",
         "cloudTts.key",
+        "cloudTts.geminiKey",
         "easDeviceHosts.[].accessToken",
         "simlockDeviceHosts.[].agentToken",
         "usageLimitSources.*.managementKey",
