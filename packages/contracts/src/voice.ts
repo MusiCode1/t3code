@@ -24,7 +24,7 @@ export const VoiceStartResult = Schema.Struct({
   answer: Schema.optionalKey(SessionDescription),
 });
 
-/** fork(agy-live) voice-transports: `webrtc` exchanges session descriptions; `pcm` carries audio over `VOICE_AUDIO_PATH`. */
+/** fork(realtime-voice) voice-transports: `webrtc` exchanges session descriptions; `pcm` carries audio over `VOICE_AUDIO_PATH`. */
 export type VoiceTransport = "webrtc" | "pcm";
 
 /**

@@ -10,7 +10,7 @@ const LIVE_HOME = "t3-live-home";
  * find their configuration. The profile folder is linked rather than its files because agy
  * replaces its sign-in file, which would leave a second copy.
  */
-export const prepareLiveHome = Effect.fn("agyLive.prepareLiveHome")(function* (input: {
+export const prepareLiveHome = Effect.fn("antigravityLive.prepareLiveHome")(function* (input: {
   readonly profileDirectory: string;
   readonly userHome: string;
 }) {

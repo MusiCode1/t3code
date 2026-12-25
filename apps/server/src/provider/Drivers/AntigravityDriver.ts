@@ -45,8 +45,9 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as AcpErrors from "effect-acp/errors";
 
-// fork(agy-live) voice-capability
-import { isAgyLiveEnabled, loadAgyLive, withAgyLive } from "../../agy-live/capability.ts";
+// fork(antigravity-live) voice-capability
+import { loadAntigravityLive } from "../../antigravity/live/load.ts";
+import { isRealtimeVoiceEnabled, withRealtimeVoice } from "../../voice-controls/realtimeVoice.ts";
 import {
   makeLazyProviderAdapter,
   makeLazyProviderTextGeneration,
@@ -1234,9 +1235,9 @@ export const AntigravityDriver: ProviderDriver<
         { makeAcpNativeLoggerFactory },
       ]) {
         const makeNativeLogger = yield* makeAcpNativeLoggerFactory();
-        // fork(agy-live) connect-voice
-        const realtimeVoice = (yield* isAgyLiveEnabled)
-          ? yield* loadAgyLive({
+        // fork(antigravity-live) connect-voice
+        const realtimeVoice = (yield* isRealtimeVoiceEnabled("antigravity"))
+          ? yield* loadAntigravityLive({
               profileDirectory,
               userHome,
               withProcess: authFlow.withProcess,
@@ -1277,7 +1278,7 @@ export const AntigravityDriver: ProviderDriver<
             }),
         });
       }),
-    }).pipe(Effect.flatMap(withAgyLive));
+    }).pipe(Effect.flatMap(withRealtimeVoice("antigravity")));
     const textGeneration = yield* makeLazyProviderTextGeneration({
       driver: DRIVER,
       load: Effect.promise(() => import("../../textGeneration/AntigravityTextGeneration.ts")).pipe(

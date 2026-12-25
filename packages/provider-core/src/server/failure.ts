@@ -106,7 +106,7 @@ const CODEX_PERMISSION_PROFILE_REJECTION =
 const PROVIDER_FAILURE_REASONS: Record<ProviderAdapterFailureReason, string> = {
   previous_turn_active: "the previous turn is still running",
   attachment_unreadable: "an attachment could not be read",
-  // fork(agy-live) voice-failure-reason
+  // fork(realtime-voice) voice-failure-reason
   voice_call_open: "a voice call is open in this thread, so end it first",
 };
 

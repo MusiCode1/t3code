@@ -56,7 +56,7 @@ export class RealtimeVoice extends Context.Service<
     readonly subscribe: (
       input: VoiceCallInput,
     ) => Stream.Stream<VoiceCallEvent, VoiceOperationError>;
-    /** fork(agy-live) server-audio: Audio of a call that runs through the server. Holding it keeps the call open. */
+    /** fork(realtime-voice) server-audio: Audio of a call that runs through the server. Holding it keeps the call open. */
     readonly openAudio: (
       input: VoiceCallInput,
     ) => Effect.Effect<

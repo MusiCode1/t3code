@@ -1,6 +1,5 @@
 // fork(voice-controls) server-voice-decision
-import { isAgyLiveEnabled } from "../agy-live/capability.ts";
-import { isCodexVoiceEnabled } from "../voice-controls/codexVoice.ts";
+import { readVoiceTransports } from "../voice-controls/realtimeVoice.ts";
 import {
   EnvironmentId,
   ORCHESTRATION_PROTOCOL_VERSION,
@@ -196,12 +195,8 @@ export const make = Effect.gen(function* () {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const identity = yield* ServerEnvironmentIdentity;
   const hostPlatform = yield* HostProcess.Platform;
-  const codexRealtimeVoice = yield* isCodexVoiceEnabled;
-  // fork(agy-live) advertise-voice-transports
-  const realtimeVoice = {
-    ...(codexRealtimeVoice ? { codex: "webrtc" } : {}),
-    ...((yield* isAgyLiveEnabled) && hostPlatform !== "win32" ? { antigravity: "pcm" } : {}),
-  };
+  // fork(realtime-voice) advertise-voice-transports
+  const realtimeVoice = yield* readVoiceTransports;
   const hostArchitecture = yield* HostProcess.Architecture;
   const hostLibc = hostPlatform === "linux" ? yield* HostProcess.LinuxLibc : undefined;
   const environmentId = yield* identity.getEnvironmentId;
@@ -315,7 +310,7 @@ export const make = Effect.gen(function* () {
       npmReleaseLookup: true,
       voiceTranscription: isSpeechPlatformSupported(hostPlatform, hostArchitecture, hostLibc),
       cloudVoiceTranscription: true,
-      ...(codexRealtimeVoice ? { codexRealtimeVoice: true } : {}),
+      ...(realtimeVoice.codex === undefined ? {} : { codexRealtimeVoice: true }),
       ...(Object.keys(realtimeVoice).length === 0 ? {} : { realtimeVoice }),
       cloudVoiceSynthesis: true,
       // fork(read-aloud-latency) advertise-checked-stream

@@ -586,7 +586,7 @@ export class ProviderAdapterEventStreamError extends Schema.TaggedError<Provider
 const ProviderAdapterFailureReason = Schema.Literals([
   "previous_turn_active",
   "attachment_unreadable",
-  // fork(agy-live) voice-failure-reason
+  // fork(realtime-voice) voice-failure-reason
   "voice_call_open",
 ]);
 export type ProviderAdapterFailureReason = typeof ProviderAdapterFailureReason.Type;
@@ -880,7 +880,7 @@ export type ProviderAdapterSubagentOutcome = {
   readonly result: OrchestrationV2Subagent["result"];
 };
 
-/** fork(agy-live) server-audio: Audio of a call that runs through the server, as mono little-endian PCM16. */
+/** fork(realtime-voice) server-audio: Audio of a call that runs through the server, as mono little-endian PCM16. */
 export interface ProviderAdapterVoiceAudio {
   /** 16 kHz microphone audio. */
   readonly capture: (pcm: Uint8Array) => void;

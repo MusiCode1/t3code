@@ -4193,7 +4193,7 @@ export const layerWithOptions = (
                     return yield* new VoiceOperationError({ reason: "unavailable" });
                   }
                   const loadKey = entry.loadedProviderThreadKeyByThread.get(threadId);
-                  // fork(agy-live) reserve-single-thread-session: Only shared sessions track unloads.
+                  // fork(realtime-voice) reserve-single-thread-session: Only shared sessions track unloads.
                   const tracksUnloads =
                     entry.supportsMultipleProviderThreads &&
                     entry.exposedRuntime.unloadThread !== undefined;

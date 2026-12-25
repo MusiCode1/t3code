@@ -38,7 +38,6 @@ import {
   isRuntimeModeAbove,
   parseGoalCommand,
   type TurnTokenUsage,
-  VoiceOperationError,
 } from "@t3tools/contracts";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import {
@@ -161,6 +160,7 @@ import {
   flattenSelectChoices,
 } from "./sessionConfig.ts";
 import * as AcpSessionRuntime from "./AcpSessionRuntime.ts";
+import { type AcpRealtimeVoice, makeVoiceOwner } from "./realtimeVoice.ts";
 import {
   mayContainT3PromptInstructions,
   startsWithT3PromptInstructions,
@@ -765,20 +765,10 @@ export interface AcpAdapterFlavor {
     ) => Effect.Effect<void, EffectAcpErrors.AcpError>;
   };
   /**
-   * fork(agy-live) flavor-voice: Runs a call as the only writer of the conversation. The agent
+   * fork(realtime-voice) flavor-voice: Runs a call as the only writer of the conversation. The agent
    * process is closed for the call's scope and the next turn loads the conversation again.
    */
-  readonly realtimeVoice?: (input: {
-    readonly sessionId: string;
-    readonly cwd: string;
-    readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
-    readonly processEnvironment?: NodeJS.ProcessEnv | undefined;
-    readonly offer?: string | undefined;
-  }) => Effect.Effect<
-    ProviderAdapter.ProviderAdapterRealtimeVoiceCall,
-    VoiceOperationError,
-    Scope.Scope
-  >;
+  readonly realtimeVoice?: AcpRealtimeVoice;
   readonly runtimeHarness?: string;
   readonly registerExtensions?: (
     context: AcpAdapterExtensionContext,
@@ -3946,19 +3936,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         let runtimeMcpBridge: AcpMcpOverAcpBridge | undefined;
         // The process environment carries this thread's identity and MCP access.
         let runtimeThreadId: ThreadId | null = null;
-        // fork(agy-live) voice-owns-conversation
-        let voiceScope: Scope.Closeable | undefined;
-        const rejectDuringVoice = Effect.suspend(() =>
-          voiceScope === undefined
-            ? Effect.void
-            : Effect.fail(
-                new ProviderAdapter.ProviderAdapterProtocolError({
-                  driver,
-                  detail: "A voice call owns this conversation",
-                  reason: "voice_call_open",
-                }),
-              ),
-        );
+        // fork(realtime-voice) voice-owns-conversation
+        const voiceOwner = makeVoiceOwner(driver);
         yield* Effect.addFinalizer(() =>
           runtimeScope === undefined
             ? Effect.void
@@ -9639,7 +9618,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         // A new process is only needed when this one is gone or belongs to another thread:
         // replacing it ends the agent's terminals, and with them any dev server it started.
         const startFreshSession = Effect.fnUntraced(function* (threadId: ThreadId | null) {
-          yield* rejectDuringVoice;
+          yield* voiceOwner.rejectDuringCall;
           if (threadId !== runtimeThreadId || (yield* Ref.get(runtimeRestartRequired))) {
             return yield* startReplacementAcpRuntime(threadId);
           }
@@ -11340,7 +11319,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const restartRuntimeAfterTeardownIfRequired = Effect.fnUntraced(function* (
           threadId: ThreadId | null,
         ) {
-          yield* rejectDuringVoice;
+          yield* voiceOwner.rejectDuringCall;
           const restartRequired = yield* Ref.get(runtimeRestartRequired);
           if (!restartRequired) return false;
           yield* reportStartupPhase("launch");
@@ -12650,63 +12629,48 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
           return false;
         });
-        // fork(agy-live) start-voice
+        // fork(realtime-voice) start-voice
         const startVoice = Effect.fn("AcpAdapter.realtimeVoice.start")(function* (
-          voice: NonNullable<AcpAdapterFlavor["realtimeVoice"]>,
+          voice: AcpRealtimeVoice,
           voiceInput: Parameters<ProviderAdapter.ProviderAdapterRealtimeVoice["start"]>[0],
         ) {
-          const callScope = yield* Effect.scope;
           const sessionId = yield* nativeThreadId(driver, voiceInput.providerThread);
-          const scope = yield* runtimeTransitionPermit.withPermit(
-            Effect.gen(function* () {
-              if (voiceScope !== undefined) {
-                return yield* new VoiceOperationError({ reason: "already-started" });
-              }
-              if (
-                (yield* Ref.get(activeTurn)) !== null ||
-                (yield* sessionHasPendingBackgroundWork) ||
-                (yield* hasRunningDetachedOutlivingCommands(sessionId, { commandsOnly: true }))
-              ) {
-                return yield* new VoiceOperationError({ reason: "not-idle" });
-              }
-              const owned = yield* Scope.fork(callScope);
-              voiceScope = owned;
-              // Added first, so it runs after the call's own process has ended.
-              yield* Scope.addFinalizer(
-                owned,
-                Effect.sync(() => {
-                  voiceScope = undefined;
-                }),
-              );
-              yield* runtimeCallbackPermit.withPermit(
-                Effect.gen(function* () {
-                  yield* quarantineNativeTransportAtGeneration(
-                    yield* Ref.get(runtimeCallbackGeneration),
-                  );
-                  yield* advanceRuntimeCallbackGeneration;
-                }),
-              );
-              yield* requireRuntimeRestart;
-              if (runtimeScope !== undefined) {
-                yield* Scope.close(runtimeScope, Exit.void).pipe(Effect.ignore);
-              }
-              return owned;
-            }).pipe(Effect.uninterruptible),
-          );
+          const scope = yield* voiceOwner
+            .take({
+              isBusy: Effect.gen(function* () {
+                return (
+                  (yield* Ref.get(activeTurn)) !== null ||
+                  (yield* sessionHasPendingBackgroundWork) ||
+                  (yield* hasRunningDetachedOutlivingCommands(sessionId, { commandsOnly: true }))
+                );
+              }),
+              releaseAgent: Effect.gen(function* () {
+                yield* runtimeCallbackPermit.withPermit(
+                  Effect.gen(function* () {
+                    yield* quarantineNativeTransportAtGeneration(
+                      yield* Ref.get(runtimeCallbackGeneration),
+                    );
+                    yield* advanceRuntimeCallbackGeneration;
+                  }),
+                );
+                yield* requireRuntimeRestart;
+                if (runtimeScope !== undefined) {
+                  yield* Scope.close(runtimeScope, Exit.void).pipe(Effect.ignore);
+                }
+              }),
+            })
+            .pipe(runtimeTransitionPermit.withPermit);
           const { processEnvironment } = yield* readSessionMcpContext(
             voiceInput.providerThread.appThreadId,
           );
           return yield* voice({
             sessionId,
             cwd: input.runtimePolicy.cwd ?? process.cwd(),
-            runtimePolicy: voiceInput.runtimePolicy,
             processEnvironment,
-            offer: voiceInput.offer,
+            call: voiceInput,
           }).pipe(Scope.provide(scope));
         });
-        yield* Effect.addFinalizer(() =>
-          voiceScope === undefined ? Effect.void : Scope.close(voiceScope, Exit.void),
-        );
+        yield* Effect.addFinalizer(() => voiceOwner.release);
         const { realtimeVoice } = flavor;
         const sessionRuntime: ProviderAdapter.ProviderAdapterSessionRuntime = {
           ...(realtimeVoice === undefined

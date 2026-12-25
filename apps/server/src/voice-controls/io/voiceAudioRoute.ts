@@ -12,7 +12,8 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as Socket from "effect/socket/Socket";
-import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
+import { authenticateMediaRequest } from "../../auth/http.ts";
+import * as SessionStore from "../../auth/SessionStore.ts";
 import * as RealtimeVoice from "../../orchestration-v2/RealtimeVoice.ts";
 import { requestUrl } from "../../requestUrl.ts";
 
@@ -26,7 +27,7 @@ const encodeEvent = (event: VoiceAudioEvent) => JSON.stringify(event);
 
 type CallAudio = Effect.Success<ReturnType<RealtimeVoice.RealtimeVoice["Service"]["openAudio"]>>;
 
-export const runVoiceAudioSocket = Effect.fn("agyLive.runVoiceAudioSocket")(function* (
+export const runVoiceAudioSocket = Effect.fn("voiceControls.runVoiceAudioSocket")(function* (
   socket: Socket.Socket,
   audio: CallAudio,
 ) {
@@ -72,7 +73,7 @@ export const runVoiceAudioSocket = Effect.fn("agyLive.runVoiceAudioSocket")(func
 
 export const voiceAudioRouteLayer = Layer.unwrap(
   Effect.gen(function* () {
-    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const sessions = yield* SessionStore.SessionStore;
     const voice = Option.getOrElse(
       yield* Effect.serviceOption(RealtimeVoice.RealtimeVoice),
       () => RealtimeVoice.unavailable,
@@ -81,14 +82,8 @@ export const voiceAudioRouteLayer = Layer.unwrap(
       "GET",
       VOICE_AUDIO_PATH,
       Effect.gen(function* () {
+        const session = yield* authenticateMediaRequest(AuthOrchestrationOperateScope);
         const request = yield* HttpServerRequest.HttpServerRequest;
-        const session = yield* auth
-          .authenticateWebSocketUpgrade(request, "media")
-          .pipe(Effect.option);
-        if (Option.isNone(session)) return HttpServerResponse.empty({ status: 401 });
-        if (!session.value.scopes.includes(AuthOrchestrationOperateScope)) {
-          return HttpServerResponse.empty({ status: 403 });
-        }
         const query = Option.map(requestUrl(request), (url) =>
           Object.fromEntries(url.searchParams),
         );
@@ -96,7 +91,13 @@ export const voiceAudioRouteLayer = Layer.unwrap(
         if (Option.isNone(call)) return HttpServerResponse.empty({ status: 400 });
         const audio = yield* voice.openAudio(call.value).pipe(Effect.option);
         if (Option.isNone(audio)) return HttpServerResponse.empty({ status: 404 });
-        yield* runVoiceAudioSocket(yield* request.upgrade, audio.value);
+        // Voice drives the agent, so the socket closes with its session like the RPC socket.
+        yield* Effect.raceFirst(
+          runVoiceAudioSocket(yield* request.upgrade, audio.value),
+          sessions
+            .awaitInvalidation(session.sessionId, session.proofKeyThumbprint)
+            .pipe(Effect.ignore),
+        );
         return HttpServerResponse.empty();
       }).pipe(Effect.scoped),
     );

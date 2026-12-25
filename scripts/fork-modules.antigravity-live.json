@@ -1,0 +1,13 @@
+[
+  "apps/server/src/antigravity/live/antigravityLive.test",
+  "apps/server/src/antigravity/live/antigravityLive",
+  "apps/server/src/antigravity/live/core/audioProtocol",
+  "apps/server/src/antigravity/live/core/core.test",
+  "apps/server/src/antigravity/live/core/launch",
+  "apps/server/src/antigravity/live/core/microphoneBuffer",
+  "apps/server/src/antigravity/live/core/voiceCommand",
+  "apps/server/src/antigravity/live/io/audioEndpoint",
+  "apps/server/src/antigravity/live/io/liveHome",
+  "apps/server/src/antigravity/live/io/liveTerminal",
+  "apps/server/src/antigravity/live/load"
+]

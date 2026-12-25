@@ -2,13 +2,18 @@ import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
-import { makeVoiceCommand, type VoiceCommandStep } from "../core/voiceCommand.ts";
+import {
+  newVoiceCommand,
+  readTerminal,
+  retryVoiceCommand,
+  type VoiceCommandStep,
+} from "../core/voiceCommand.ts";
 
 const RETRY_DELAY = "700 millis";
 const EXIT_TIMEOUT = "6 seconds";
 
 /** A hidden agy terminal that opens voice by itself. It ends with the scope. */
-export const startLiveTerminal = Effect.fn("agyLive.startLiveTerminal")(function* (input: {
+export const startLiveTerminal = Effect.fn("antigravityLive.startLiveTerminal")(function* (input: {
   readonly command: string;
   readonly args: string[];
   readonly cwd: string;
@@ -55,16 +60,20 @@ export const startLiveTerminal = Effect.fn("agyLive.startLiveTerminal")(function
     Effect.sync(() => terminal.onData((data) => Queue.offerUnsafe(output, data))),
     (stop) => Effect.sync(stop),
   );
-  const command = makeVoiceCommand();
-  const apply = Effect.fnUntraced(function* (step: VoiceCommandStep | undefined) {
-    if (step === undefined) return;
-    if (step !== "wait") return yield* Effect.sync(() => terminal.write(step.write));
-    yield* Effect.sleep(RETRY_DELAY);
-    const retry = command.retry();
-    if (retry !== undefined && retry !== "wait") terminal.write(retry.write);
-  });
+  let command = newVoiceCommand;
+  const apply = (step: VoiceCommandStep) => {
+    command = step.command;
+    if (step.write !== undefined) terminal.write(step.write);
+  };
   yield* Queue.take(output).pipe(
-    Effect.flatMap((data) => apply(command.read(data))),
+    Effect.tap((data) => Effect.sync(() => apply(readTerminal(command, data)))),
+    Effect.flatMap(() =>
+      command.phase === "waiting"
+        ? Effect.sleep(RETRY_DELAY).pipe(
+            Effect.andThen(Effect.sync(() => apply(retryVoiceCommand(command)))),
+          )
+        : Effect.void,
+    ),
     Effect.forever,
     Effect.forkScoped,
   );

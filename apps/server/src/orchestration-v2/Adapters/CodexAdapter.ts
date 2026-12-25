@@ -1,5 +1,5 @@
 // fork(voice-controls) adapter-voice-decision
-import { isCodexVoiceEnabled } from "../../voice-controls/codexVoice.ts";
+import { isRealtimeVoiceEnabled } from "../../voice-controls/realtimeVoice.ts";
 import * as Equal from "effect/Equal";
 import * as CodexSampleUsage from "../../usage/CodexSampleUsage.ts";
 import {
@@ -2536,7 +2536,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     threadId === null ? Effect.undefined : mcpSessions.read(threadId);
   const { clientFactory, digest, fileSystem, idAllocator, serverConfig } = adapterOptions;
   const continuationRequests = adapterOptions.continuationRequests;
-  const voiceEnabled = yield* isCodexVoiceEnabled;
+  const voiceEnabled = yield* isRealtimeVoiceEnabled("codex");
 
   return ProviderAdapter.ProviderAdapter.of({
     instanceId: adapterOptions.instanceId,
@@ -10180,7 +10180,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             : {
                 realtimeVoice: {
                   start: Effect.fn("CodexAdapter.realtimeVoice.start")(function* (voiceInput) {
-                    // fork(agy-live) require-webrtc-offer
+                    // fork(realtime-voice) require-webrtc-offer
                     if (voiceInput.offer === undefined) {
                       return yield* new VoiceOperationError({ reason: "signaling" });
                     }

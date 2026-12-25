@@ -51,7 +51,7 @@ describe("ExecutionEnvironmentDescriptor", () => {
   });
 });
 
-// fork(agy-live)
+// fork(realtime-voice)
 describe("realtimeVoiceTransport", () => {
   const read = (capabilities: object, driver: string) =>
     realtimeVoiceTransport(

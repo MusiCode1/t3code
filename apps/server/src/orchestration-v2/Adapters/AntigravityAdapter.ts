@@ -149,7 +149,7 @@ export interface AntigravityAdapterOptions {
   readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
   /** The agent's GEMINI_HOME. Its session logs show turns that ended on an upstream error. */
   readonly profileDirectory?: string;
-  // fork(agy-live) adapter-option
+  // fork(antigravity-live) adapter-option
   readonly realtimeVoice?: AcpAdapterFlavor["realtimeVoice"];
 }
 

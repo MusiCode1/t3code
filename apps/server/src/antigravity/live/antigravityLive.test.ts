@@ -1,7 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import { ProviderAdapterRuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -9,7 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
 import { expect } from "vite-plus/test";
-import { isAgyLiveEnabled, loadAgyLive } from "./capability.ts";
+import { loadAntigravityLive } from "./load.ts";
 
 // Behaves like agy 1.6.4: refuses voice while loading, then opens a silent microphone connection
 // and a speaker connection that repeats what it heard.
@@ -38,7 +37,7 @@ process.stdin.on("data", (key) => {
 process.stdout.write("? for shortcuts");
 `;
 
-const setup = Effect.fn("test.agyLive.setup")(function* (onboarded = true) {
+const setup = Effect.fn("test.antigravityLive.setup")(function* (onboarded = true) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-live-" });
@@ -58,7 +57,7 @@ const setup = Effect.fn("test.agyLive.setup")(function* (onboarded = true) {
   const command = path.join(root, "agy");
   yield* fs.writeFileString(command, FAKE_AGY);
   yield* fs.chmod(command, 0o755);
-  const start = yield* loadAgyLive({
+  const start = yield* loadAntigravityLive({
     profileDirectory,
     userHome,
     prepareSpawn: () => Effect.succeed({ command, env: {} }),
@@ -76,11 +75,17 @@ const setup = Effect.fn("test.agyLive.setup")(function* (onboarded = true) {
       start({
         sessionId: "session-1",
         cwd: root,
-        runtimePolicy: ProviderAdapterRuntimePolicy.make({
-          runtimeMode,
-          interactionMode: "default",
-          cwd: root,
-        }),
+        call: {
+          providerThread: undefined as never,
+          callId: "call-1",
+          runtimePolicy: ProviderAdapterRuntimePolicy.make({
+            runtimeMode,
+            interactionMode: "default",
+            cwd: root,
+          }),
+          adoptHandoff: () => Effect.succeed(false),
+          persistTranscript: () => Effect.void,
+        },
       }),
   };
 });
@@ -152,23 +157,4 @@ it.live("does not launch agy when it cannot keep the thread's permissions or con
     expect(yield* fresh.start().pipe(Effect.flip)).toMatchObject({ reason: "unavailable" });
     expect(yield* fresh.launched).toBe(false);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
-
-it.effect("stays off unless the server opts in", () =>
-  Effect.gen(function* () {
-    for (const [flag, enabled] of [
-      [undefined, false],
-      ["0", false],
-      ["1", true],
-    ] as const) {
-      expect(
-        yield* isAgyLiveEnabled.pipe(
-          Effect.provideService(
-            HostProcess.Environment,
-            flag === undefined ? {} : { T3CODE_EXPERIMENTAL_AGY_LIVE: flag },
-          ),
-        ),
-      ).toBe(enabled);
-    }
-  }),
 );

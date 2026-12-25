@@ -1,16 +1,13 @@
 import { VoiceOperationError } from "@t3tools/contracts";
-import type {
-  ProviderAdapterRealtimeVoiceCall,
-  ProviderAdapterRuntimePolicy,
-} from "@t3tools/provider-core/server/ProviderAdapter";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import type { AcpRealtimeVoice } from "@t3tools/provider-acp/server/realtimeVoice";
+import type { ProviderAdapterRealtimeVoiceCall } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import type { AntigravityAuth } from "../provider/AntigravityAuth.ts";
+import type { AntigravityAuth } from "../../provider/AntigravityAuth.ts";
 import {
   agyOnboardingComplete,
   agyTerminalArgs,
@@ -25,16 +22,10 @@ const isVoiceOperationError = Schema.is(VoiceOperationError);
 
 const START_TIMEOUT = "20 seconds";
 
-export interface AgyLiveInput {
-  readonly sessionId: string;
-  readonly cwd: string;
-  readonly runtimePolicy: ProviderAdapterRuntimePolicy;
-  readonly processEnvironment?: NodeJS.ProcessEnv | undefined;
-  readonly offer?: string | undefined;
-}
+export type AntigravityLiveInput = Parameters<AcpRealtimeVoice>[0];
 
 /** Runs an Antigravity Live call in a hidden agy terminal that owns the conversation. */
-export const makeAgyLive = <E>(options: {
+export const makeAntigravityLive = <E>(options: {
   readonly profileDirectory: string;
   readonly userHome: string;
   /** The executable and environment that `agy acp` runs with. */
@@ -48,15 +39,13 @@ export const makeAgyLive = <E>(options: {
   >;
   readonly withProcess: AntigravityAuth["withProcess"];
 }) =>
-  Effect.fn("agyLive.start")(function* (input: AgyLiveInput) {
+  Effect.fn("antigravityLive.start")(function* (input: AntigravityLiveInput) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    if (input.offer !== undefined) return yield* new VoiceOperationError({ reason: "signaling" });
-    const mode = agyTerminalMode(input.runtimePolicy);
+    if (input.call.offer !== undefined)
+      return yield* new VoiceOperationError({ reason: "signaling" });
+    const mode = agyTerminalMode(input.call.runtimePolicy);
     if (mode === undefined) return yield* new VoiceOperationError({ reason: "runtime-policy" });
-    if ((yield* HostProcess.Platform) === "win32") {
-      return yield* new VoiceOperationError({ reason: "unavailable" });
-    }
 
     const scope = yield* Scope.fork(yield* Effect.scope);
     return yield* Effect.gen(function* () {

@@ -4,8 +4,13 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import { makeSpeakerReader, SPEAKER_ACCEPT } from "../core/audioProtocol.ts";
-import { makeMicrophoneBuffer, MICROPHONE_FRAME_MS } from "../core/microphoneBuffer.ts";
+import { newSpeaker, readSpeaker, SPEAKER_ACCEPT } from "../core/audioProtocol.ts";
+import {
+  emptyMicrophone,
+  MICROPHONE_FRAME_MS,
+  nextMicrophoneFrame,
+  pushMicrophone,
+} from "../core/microphoneBuffer.ts";
 
 // agy's microphone connection sends nothing; its speaker connection introduces itself at once.
 const MICROPHONE_SILENCE_MS = 400;
@@ -16,10 +21,10 @@ class AudioEndpointError extends Schema.TaggedError<AudioEndpointError>()("Audio
 }) {}
 
 /** The loopback address agy uses as its microphone and speaker, for one call. */
-export const openAudioEndpoint = Effect.fn("agyLive.openAudioEndpoint")(function* () {
+export const openAudioEndpoint = Effect.fn("antigravityLive.openAudioEndpoint")(function* () {
   const connected = yield* Deferred.make<void>();
   const disconnected = yield* Deferred.make<void>();
-  const buffer = makeMicrophoneBuffer();
+  let buffer = emptyMicrophone;
   const sockets = new Set<NodeNet.Socket>();
   let microphone: NodeNet.Socket | undefined;
   let speaker: NodeNet.Socket | undefined;
@@ -33,7 +38,7 @@ export const openAudioEndpoint = Effect.fn("agyLive.openAudioEndpoint")(function
     sockets.add(socket);
     socket.setNoDelay(true);
     socket.on("error", () => socket.destroy());
-    const read = makeSpeakerReader();
+    let reading = newSpeaker;
     socket.setTimeout(MICROPHONE_SILENCE_MS, () => {
       socket.setTimeout(0);
       if (microphone) return void socket.destroy();
@@ -43,8 +48,10 @@ export const openAudioEndpoint = Effect.fn("agyLive.openAudioEndpoint")(function
     socket.on("data", (chunk) => {
       socket.setTimeout(0);
       if (socket === microphone) return;
-      const events = speaker === undefined || speaker === socket ? read(chunk) : undefined;
-      if (events === undefined) return void socket.destroy();
+      if (speaker !== undefined && speaker !== socket) return void socket.destroy();
+      const { state, events } = readSpeaker(reading, chunk);
+      reading = state;
+      if (state.phase === "invalid") return void socket.destroy();
       for (const event of events) {
         if (event === "accepted") {
           speaker = socket;
@@ -83,14 +90,17 @@ export const openAudioEndpoint = Effect.fn("agyLive.openAudioEndpoint")(function
   );
 
   yield* Effect.sync(() => {
-    const frame = buffer.next();
+    const next = nextMicrophoneFrame(buffer);
+    buffer = next.buffer;
     if (microphone && microphone.writableLength < MAX_UNSENT_MICROPHONE_BYTES) {
-      microphone.write(frame);
+      microphone.write(next.frame);
     }
   }).pipe(Effect.repeat(Schedule.fixed(MICROPHONE_FRAME_MS)), Effect.forkScoped);
 
   const audio: ProviderAdapterVoiceAudio = {
-    capture: buffer.push,
+    capture: (pcm) => {
+      buffer = pushMicrophone(buffer, pcm);
+    },
     listen: (next) => {
       listener = next;
       return () => {

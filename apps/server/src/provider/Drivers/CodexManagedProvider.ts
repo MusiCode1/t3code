@@ -1,5 +1,5 @@
 // fork(voice-controls) lazy-managed-codex-voice
-import { withCodexVoice } from "../../voice-controls/codexVoice.ts";
+import { withRealtimeVoice } from "../../voice-controls/realtimeVoice.ts";
 import {
   ProviderDriverKind,
   ProviderSetupError,
@@ -363,7 +363,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
         models,
         resolveRuntime: runtime.resolve,
       }),
-  }).pipe(Effect.flatMap(withCodexVoice));
+  }).pipe(Effect.flatMap(withRealtimeVoice("codex")));
   const nativeGeneration = yield* makeCodexTextGeneration(
     config,
     undefined,

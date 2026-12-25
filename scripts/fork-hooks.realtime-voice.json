@@ -1,13 +1,12 @@
 {
-  "agy-live": {
+  "realtime-voice": {
     "apps/server/src/environment/ServerEnvironment.ts": ["advertise-voice-transports"],
     "apps/server/src/orchestration-v2/Adapters/AcpAdapter.test.ts": ["voice-owns-conversation"],
-    "apps/server/src/orchestration-v2/Adapters/AntigravityAdapter.ts": ["adapter-option"],
     "apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts": ["require-webrtc-offer"],
     "apps/server/src/orchestration-v2/ProviderSessionManager.ts": ["reserve-single-thread-session"],
     "apps/server/src/orchestration-v2/RealtimeVoice.ts": ["server-audio"],
-    "apps/server/src/provider/Drivers/AntigravityDriver.ts": ["voice-capability", "connect-voice"],
-    "apps/server/src/server.ts": ["carry call audio for providers without WebRTC"],
+    "apps/server/src/server.ts": ["voice-audio-route"],
+    "packages/contracts/src/environment.test.ts": ["voice-transports"],
     "packages/contracts/src/environment.ts": ["voice-transports"],
     "packages/contracts/src/voice.ts": ["voice-transports"],
     "packages/provider-acp/src/server/adapter.ts": [
@@ -16,8 +15,8 @@
       "start-voice"
     ],
     "packages/provider-core/src/server/ProviderAdapter.ts": [
-      "server-audio",
-      "voice-failure-reason"
+      "voice-failure-reason",
+      "server-audio"
     ],
     "packages/provider-core/src/server/failure.ts": ["voice-failure-reason"]
   }

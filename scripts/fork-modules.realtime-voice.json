@@ -1,0 +1,9 @@
+[
+  "apps/server/src/voice-controls/core/realtimeVoice.test",
+  "apps/server/src/voice-controls/core/realtimeVoice",
+  "apps/server/src/voice-controls/coreBoundary.test",
+  "apps/server/src/voice-controls/io/voiceAudioRoute.test",
+  "apps/server/src/voice-controls/io/voiceAudioRoute",
+  "apps/server/src/voice-controls/realtimeVoice",
+  "packages/provider-acp/src/server/realtimeVoice"
+]

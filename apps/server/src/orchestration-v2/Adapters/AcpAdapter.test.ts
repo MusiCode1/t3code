@@ -4171,7 +4171,7 @@ describe("AcpAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
-  // fork(agy-live) voice-owns-conversation
+  // fork(realtime-voice) voice-owns-conversation
   it.effect("lets a voice call own the conversation and loads it again for the next turn", () =>
     Effect.gen(function* () {
       const runtimesClosedAtStart: Array<number> = [];
