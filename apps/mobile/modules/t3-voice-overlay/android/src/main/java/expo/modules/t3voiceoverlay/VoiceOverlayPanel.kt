@@ -123,7 +123,9 @@ internal class VoiceOverlayPanel(
         addView(target, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
       }
       addKey(conversation, "open", 48)
-      addView(conversation, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+      addView(conversation, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+        topMargin = dp(8)
+      })
       if (!short) addView(caption, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
       val actions = row()
       val first = row().apply { layoutDirection = LAYOUT_DIRECTION_LTR }
