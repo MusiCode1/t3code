@@ -26,31 +26,39 @@ export function alertReadAloudError(id: string, title: string) {
   if (result.id === id && result.status === "error") Dialog.alert(title, result.error);
 }
 
-export function ReadAloudButton({
-  id,
-  environmentId,
-  threadId,
-  text,
-  buttonSize,
-  iconSize,
-}: {
+type ReadAloudButtonProps = {
   id: string;
   environmentId: EnvironmentId;
   threadId: ThreadId;
   text: string;
   buttonSize: number;
   iconSize: number;
-}) {
-  const { settings, withVoice } = useThreadReadAloudSettings(environmentId, threadId);
-  const state = useSyncExternalStore(
-    readAloudController.subscribe,
-    readAloudController.getSnapshot,
+  /** The reply's host's `windowsDrivePaths` capability. */
+  windowsDrivePaths: boolean | undefined;
+};
+
+export function ReadAloudButton(props: ReadAloudButtonProps) {
+  // fork(voice-controls) read-with-project-voice
+  const voice = useThreadReadAloudSettings(props.environmentId, props.threadId);
+  if (voice.settings.provider === "off") return null;
+  return <EnabledReadAloudButton {...props} {...voice} />;
+}
+
+function EnabledReadAloudButton({
+  id,
+  text,
+  buttonSize,
+  iconSize,
+  windowsDrivePaths,
+  settings,
+  withVoice,
+}: ReadAloudButtonProps & ReturnType<typeof useThreadReadAloudSettings>) {
+  const action = useSyncExternalStore(readAloudController.subscribe, () =>
+    readAloudButtonAction(readAloudController.getSnapshot(), id),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Loading the environment's local model while replies are on screen hides its startup from the first click.
   useEffect(() => warmReadAloud(settings), [settings]);
   const gt = useGT();
-  if (settings.provider === "off") return null;
-  const action = readAloudButtonAction(state, id);
   const reading = action !== "read";
   const label =
     action === "cancel"
@@ -70,7 +78,7 @@ export function ReadAloudButton({
       onPress={() => {
         const run = (voice: typeof settings) =>
           void readAloudController
-            .toggle(id, text, voice)
+            .toggle(id, text, voice, { windowsDrivePaths })
             .then(() => alertReadAloudError(id, gt`Could not read aloud`));
         if (reading) run(settings);
         else withVoice(run);

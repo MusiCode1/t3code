@@ -1,5 +1,6 @@
+import { useQuietThreadShell } from "../../state/entities";
 import { type GitActionProgress } from "../../state/use-vcs-action-state";
-import { useThreadShell } from "../../state/entities";
+
 import { selectWorkspaceDetail } from "../layout/workspace/workspace-detail-selection";
 import { T3KeyboardCommands } from "../../native/T3KeyboardCommands";
 import { StackActions, useNavigation } from "@react-navigation/native";
@@ -29,12 +30,12 @@ import { GitActionProgressOverlay } from "../threads/GitActionProgressOverlay";
 import { CommandPalette } from "./CommandPalette";
 import {
   dispatchHardwareKeyboardCommand,
-  getHardwareKeyboardCommandRegistrationVersion,
   getRegisteredHardwareKeyboardCommands,
   parseActiveThreadPath,
   subscribeToHardwareKeyboardCommandRegistrations,
   type HardwareKeyboardCommand,
 } from "./hardwareKeyboardCommands";
+import { threadJumpHints } from "./threadKeyboardShortcuts";
 
 const EMPTY_COPY_FEEDBACK: GitActionProgress = {
   phase: "idle",
@@ -59,7 +60,8 @@ export function HardwareKeyboardCommandProvider({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
-  const activeThread = useThreadShell(activeThreadRef);
+  // Quiet, so a streaming thread does not rebuild the copy target, `onCommand` and the palette.
+  const activeThread = useQuietThreadShell(activeThreadRef);
   const copyTarget = useMemo(
     () =>
       activeThreadRef === null
@@ -105,13 +107,13 @@ export function HardwareKeyboardCommandProvider({
     },
     [],
   );
-  const registrationVersion = useSyncExternalStore(
+  const registeredCommands = useSyncExternalStore(
     subscribeToHardwareKeyboardCommandRegistrations,
-    getHardwareKeyboardCommandRegistrationVersion,
-    getHardwareKeyboardCommandRegistrationVersion,
+    getRegisteredHardwareKeyboardCommands,
+    getRegisteredHardwareKeyboardCommands,
   );
   const enabledCommands = useMemo(() => {
-    const commands = new Set<HardwareKeyboardCommand>(getRegisteredHardwareKeyboardCommands());
+    const commands = new Set<HardwareKeyboardCommand>(registeredCommands);
     commands.add("newTask");
     commands.add("commandPalette");
     if (pathname !== "/" && !pathname.startsWith("/threads/")) {
@@ -128,11 +130,14 @@ export function HardwareKeyboardCommandProvider({
       if (pathname.split("/")[4] !== "terminal") commands.add("copyThreadReference");
     }
     return [...commands];
-    // oxlint-disable-next-line react/memo-dependencies -- registrationVersion invalidates the snapshot of the external keyboard-command registry.
-  }, [activeThreadRef, pathname, registrationVersion, navigation]);
+  }, [activeThreadRef, pathname, registeredCommands, navigation]);
 
   const onCommand = useCallback(
     (command: HardwareKeyboardCommand) => {
+      if (command === "threadJumpHold" || command === "threadJumpRelease") {
+        threadJumpHints.setModifierHeld(command === "threadJumpHold");
+        return;
+      }
       if (command === "commandPalette") {
         setPaletteOpen(true);
         return;

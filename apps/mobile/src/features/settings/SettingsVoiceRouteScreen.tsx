@@ -40,7 +40,12 @@ import {
   voiceGrantAtom,
   hasEnvironmentVoiceCapture,
 } from "../voice-input/voiceDestination";
-import { EnvironmentVoiceStatus, LocalModelChoice, VoiceStatusRow } from "./VoiceModelSection";
+import {
+  EnvironmentVoiceStatus,
+  LocalModelChoice,
+  ModelMemorySection,
+  VoiceStatusRow,
+} from "./VoiceModelSection";
 import { CloudVoiceChoice, CloudVoiceSheet, CloudVoiceStatus } from "./CloudVoiceSection";
 // fork(android-assistant) Android default assistant role
 import { AndroidAssistantSettings } from "../voice-controls/assistant/AndroidAssistantSettings";
@@ -217,6 +222,7 @@ function EnvironmentMethodSections({
           onSelect={() => saveDestination(id, m)}
         />
       </SettingsSection>
+      <ModelMemorySection environmentId={id} label={environment.label} />
       {cloudCapable ? (
         <SettingsSection title={gt`Cloud provider`}>
           <CloudVoiceChoice
@@ -485,9 +491,8 @@ export function SettingsVoiceAdvancedRouteScreen() {
   return (
     <SettingsScreen title={gt`Advanced`}>
       <ScrollView
-        // fork(voice-controls) handle-voice-settings-taps
-        keyboardShouldPersistTaps={Platform.OS === "android" ? "handled" : undefined}
         contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         className="flex-1"
         contentContainerClassName="gap-3 px-5 pt-4"

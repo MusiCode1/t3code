@@ -132,6 +132,7 @@ export class VoiceInputSession {
     this.dependencies = dependencies;
     this.controller = new VoiceInputController({
       ...dependencies,
+      retryFailedRecording: true,
       // fork(voice-controls) start-saved-recording
       canStart: () => dependencies.canStart(this.snapshot.rawAudio && !this.target?.savesRecording),
       keepInterruptedRecording: () => this.target?.savesRecording === true,

@@ -1,61 +1,11 @@
-export function resolveSelectionActionPlacement({
-  point,
-  size,
-  direction,
-  viewport,
-}: {
-  point: SelectionActionPoint;
-  size: { width: number; height: number };
-  direction: "ltr" | "rtl";
-  viewport: { width: number; height: number };
-}): SelectionActionPoint {
-  const right = point.x + 8;
-  const left = point.x - size.width - 8;
-  const preferred = direction === "rtl" ? left : right;
-  const alternate = direction === "rtl" ? right : left;
-  const fits = preferred >= 8 && preferred + size.width <= viewport.width - 8;
-  return {
-    x: Math.max(8, Math.min(fits ? preferred : alternate, viewport.width - size.width - 8)),
-    y: Math.max(8, Math.min(point.y + 4, viewport.height - size.height - 8)),
-  };
-}
-export type SelectionActionPoint = { x: number; y: number };
-
-export function resolveSelectionActionPosition(options: {
-  bounds: { left: number; top: number; width: number; height: number };
-  selectionRect: { left?: number; right: number; bottom: number } | null;
-  pointer: SelectionActionPoint | null;
-  viewport: { width: number; height: number };
-  direction?: "ltr" | "rtl";
-}): SelectionActionPoint {
-  const { bounds, selectionRect, pointer, viewport } = options;
-  const preferred = pointer ?? {
-    x: selectionRect?.right ?? bounds.left + bounds.width - 140,
-    y: selectionRect ? selectionRect.bottom + 4 : bounds.top + 12,
-  };
-  // A release inside a word must not put the action back over the selected text.
-  const x =
-    options.direction === "rtl"
-      ? Math.min(preferred.x, selectionRect?.left ?? preferred.x)
-      : options.direction === "ltr"
-        ? Math.max(preferred.x, selectionRect?.right ?? preferred.x)
-        : preferred.x;
-  return {
-    x: Math.max(
-      8,
-      Math.min(Math.max(bounds.left, x), bounds.left + bounds.width, viewport.width - 8),
-    ),
-    y: Math.max(
-      8,
-      Math.min(Math.max(bounds.top, preferred.y), bounds.top + bounds.height, viewport.height - 8),
-    ),
-  };
-}
-
 export const SELECTION_MULTI_CLICK_INTERVAL_MS = 500;
 const SELECTION_SCROLL_SETTLE_MS = 150;
 const SELECTION_TOOLBAR_GAP = 6;
 const SELECTION_TOOLBAR_MARGIN = 8;
+// Puts the pointer's x over the toolbar's first action, past the border and padding.
+const RELEASE_X_INSET = 16;
+
+export type SelectionPoint = { x: number; y: number };
 
 type SelectionToolbarSpace = {
   bounds: SelectionRect;
@@ -69,26 +19,49 @@ export function resolveSelectionToolbarMaxWidth({ bounds, viewport }: SelectionT
 }
 
 /**
- * Places a selection toolbar above the selection at `anchorLeft`, an edge that stays put
- * whichever way the selection was dragged and wherever its lines end. The toolbar goes below
- * the selection when there is no room above, and stays inside `bounds` and the window.
+ * Places the toolbar outside the selected lines, with its first action under `release`'s x after
+ * a mouse drag. Without `release` it aligns with `anchorLeft` above the selection, or below it.
+ * The toolbar stays inside `bounds` and the window.
  */
 export function resolveSelectionToolbarPosition(
   options: SelectionToolbarSpace & {
     selection: { top: number; bottom: number };
     anchorLeft: number;
+    direction?: "ltr" | "rtl";
+    release?: SelectionPoint | null;
     size: { width: number; height: number };
   },
 ) {
-  const { bounds, selection, anchorLeft, size, viewport } = options;
+  const { bounds, selection, anchorLeft, release, size, viewport } = options;
   const minLeft = Math.max(bounds.left, 0) + SELECTION_TOOLBAR_MARGIN;
   const maxLeft = Math.min(bounds.right, viewport.width) - SELECTION_TOOLBAR_MARGIN - size.width;
   const minTop = Math.max(bounds.top, 0) + SELECTION_TOOLBAR_MARGIN;
   const maxTop = Math.min(bounds.bottom, viewport.height) - SELECTION_TOOLBAR_MARGIN - size.height;
+  const rtl = options.direction === "rtl";
+  const releaseX = release
+    ? release.x - (rtl ? size.width - RELEASE_X_INSET : RELEASE_X_INSET)
+    : anchorLeft;
+  const x = Math.max(minLeft, Math.min(releaseX, maxLeft));
   const above = Math.max(selection.top, bounds.top) - SELECTION_TOOLBAR_GAP - size.height;
   const below = Math.min(selection.bottom, bounds.bottom) + SELECTION_TOOLBAR_GAP;
+  if (release) {
+    const fitsAbove = above >= minTop && above <= maxTop;
+    const fitsBelow = below >= minTop && below <= maxTop;
+    // Drag up from the bottom and release near the top, or the reverse. Single-line drags release
+    // around the middle, below the one-third mark, so they open below unless there is no room.
+    const preferAbove = release.y < selection.top + (selection.bottom - selection.top) / 3;
+    if (preferAbove && fitsAbove) return { x, y: above };
+    if (!preferAbove && fitsBelow) return { x, y: below };
+    if (fitsAbove) return { x, y: above };
+    if (fitsBelow) return { x, y: below };
+    // With no room outside the selection, leave the release point clear.
+    return {
+      x,
+      y: release.y < (minTop + maxTop + size.height) / 2 ? Math.max(minTop, maxTop) : minTop,
+    };
+  }
   return {
-    x: Math.max(minLeft, Math.min(anchorLeft, maxLeft)),
+    x,
     // A selection that fills the viewport leaves room on neither side, so the toolbar pins to its top.
     y: above >= minTop ? above : below <= maxTop ? below : minTop,
   };
@@ -124,11 +97,11 @@ export function observeSelectionActions({
   restoreAfterScroll?: boolean;
   /**
    * Show double- and triple-click selections at once instead of waiting out the multi-click
-   * interval. Their pointer is withheld so the action anchors below the selection, clear of
-   * the spot where a following click lands.
+   * interval. The action must then sit clear of the spot where a following click lands.
    */
   immediateMultiClick?: boolean;
-  onSelection: (pointer: SelectionActionPoint | null) => void;
+  /** `release` is where a single-click mouse or pen drag let go; null for every other selection. */
+  onSelection: (release: SelectionPoint | null) => void;
   onDismiss: (reason: "interaction" | "cancel") => void;
 }) {
   const document = element.ownerDocument;
@@ -137,9 +110,11 @@ export function observeSelectionActions({
   let gestureActive = false;
   let dismissed = false;
   let restorable = false;
-  let pointer: SelectionActionPoint | null = null;
+  let restoreOnFocus = false;
+  let release: SelectionPoint | null = null;
   let timer: number | null = null;
   let frame: number | null = null;
+  let touch = false;
 
   const isActionTarget = (target: EventTarget | null) =>
     target !== null && (getActionElement?.()?.contains(target as Node) ?? false);
@@ -152,9 +127,9 @@ export function observeSelectionActions({
   const cancel = () => {
     cancelPending();
     pointerDown = gestureActive = false;
-    pointer = null;
     dismissed = true;
-    restorable = false;
+    restorable = restoreOnFocus = false;
+    release = null;
   };
   const dismiss = () => {
     cancel();
@@ -164,14 +139,15 @@ export function observeSelectionActions({
     cancel();
     onDismiss("interaction");
   };
-  const schedule = (delay: number) => {
+  const schedule = (delay: number, point: SelectionPoint | null = null) => {
     restorable = true;
+    release = point;
     cancelPending();
     timer = view.setTimeout(() => {
       timer = null;
       frame = view.requestAnimationFrame(() => {
         frame = null;
-        onSelection(pointer);
+        onSelection(point);
       });
     }, delay);
   };
@@ -186,8 +162,8 @@ export function observeSelectionActions({
     const inside = element.contains(event.target as Node);
     gestureActive = false;
     dismissed = true;
-    restorable = false;
-    pointer = null;
+    restorable = restoreOnFocus = false;
+    release = null;
     if (inside) onDismiss("interaction");
     else if (getActionElement?.()) onDismiss("cancel");
   };
@@ -197,6 +173,7 @@ export function observeSelectionActions({
     if (target?.closest("button, [role=button]")) return;
     gestureActive = event.button === 0 && !event.defaultPrevented;
     dismissed = !gestureActive;
+    touch = event.pointerType === "touch";
   };
   const onPointerUp = (event: PointerEvent) => {
     // Preventing pointerdown (for example on a toolbar) can suppress mouseup.
@@ -207,9 +184,12 @@ export function observeSelectionActions({
     pointerDown = false;
     if (!gestureActive) return;
     gestureActive = false;
-    const multiClick = event.detail >= 2;
-    pointer = multiClick && immediateMultiClick ? null : { x: event.clientX, y: event.clientY };
-    schedule(multiClick && !immediateMultiClick ? SELECTION_MULTI_CLICK_INTERVAL_MS : 0);
+    if (event.detail >= 2) {
+      schedule(immediateMultiClick ? 0 : SELECTION_MULTI_CLICK_INTERVAL_MS);
+    } else {
+      // Under a finger the actions would be hidden.
+      schedule(0, touch ? null : { x: event.clientX, y: event.clientY });
+    }
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.currentTarget === document && event.composedPath().includes(element)) return;
@@ -224,7 +204,7 @@ export function observeSelectionActions({
     } else if (!pointerDown) {
       cancelPending();
       gestureActive = false;
-      pointer = null;
+      release = null;
       dismissed = false;
     }
   };
@@ -232,11 +212,22 @@ export function observeSelectionActions({
     if (isActionTarget(event.target)) cancel();
     else if (!pointerDown && getActionElement?.()) dismiss();
   };
+  const onBlur = () => {
+    // Focus inside the action element cancels the observer while its actions stay shown.
+    const restore = (!dismissed && restorable) || Boolean(getActionElement?.());
+    dismiss();
+    restoreOnFocus = restore;
+  };
+  const onFocus = () => {
+    if (!restoreOnFocus) return;
+    restoreOnFocus = dismissed = false;
+    schedule(0, release);
+  };
   const onScroll = () => {
     cancelPending();
+    release = null;
     // Autoscroll during a drag must not cancel that gesture's eventual release.
     if (!pointerDown) {
-      pointer = null;
       if (restoreAfterScroll && !dismissed && restorable) schedule(SELECTION_SCROLL_SETTLE_MS);
       else dismissed = true;
     }
@@ -253,7 +244,8 @@ export function observeSelectionActions({
   document.addEventListener("focusin", onFocusIn);
   element.addEventListener("contextmenu", onContextMenu, true);
   element.addEventListener("scroll", onScroll, true);
-  view.addEventListener("blur", dismiss);
+  view.addEventListener("blur", onBlur);
+  view.addEventListener("focus", onFocus);
   view.addEventListener("resize", dismiss);
 
   return {
@@ -266,7 +258,7 @@ export function observeSelectionActions({
       if (pointerDown || gestureActive) {
         onDismiss("cancel");
       } else if (!dismissed && timer === null && frame === null) {
-        schedule(0);
+        schedule(0, release);
       }
     },
     dispose() {
@@ -281,7 +273,8 @@ export function observeSelectionActions({
       document.removeEventListener("focusin", onFocusIn);
       element.removeEventListener("contextmenu", onContextMenu, true);
       element.removeEventListener("scroll", onScroll, true);
-      view.removeEventListener("blur", dismiss);
+      view.removeEventListener("blur", onBlur);
+      view.removeEventListener("focus", onFocus);
       view.removeEventListener("resize", dismiss);
     },
   };

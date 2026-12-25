@@ -1,4 +1,4 @@
-import { threadSettlementBlocked } from "./threadList";
+import { threadSettlementBlocked } from "@t3tools/client-runtime/state/thread-list";
 import { useUiLanguage } from "../../i18n";
 import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
@@ -80,6 +80,14 @@ export function ThreadHeader(props: {
   if (customFor !== null && customFor !== snoozeKey) setCustomFor(null);
   const titleMenu: AppBarMenuItem[] = [];
   if (thread && menu && serverConfig) {
+    const pin = menu.pin;
+    titleMenu.push({
+      id: pin,
+      ...(pin === "pinThread"
+        ? { title: gt({ context: "verb, thread action" })`Pin`, icon: "pin" }
+        : { title: gt({ context: "verb, thread action" })`Unpin`, icon: "pin.slash" }),
+      onPress: () => void triage[pin](thread),
+    });
     if (snoozeKey) {
       const date = new Date(now);
       const choices = threadTitleSnoozes(date, serverConfig.settings.snoozePresets, m, locale);

@@ -169,11 +169,14 @@ export function sortLogicalProjectsByRanks<
     .map(({ project }) => project);
 }
 
-export function useSidebarProjectGroups() {
-  return useSidebarProjectGroupLists(false).mixed;
+export function useSidebarProjectGroups(excludedEnvironmentIds?: ReadonlySet<EnvironmentId>) {
+  return useSidebarProjectGroupLists(false, excludedEnvironmentIds).mixed;
 }
 
-export function useSidebarProjectGroupLists(includeScoped: boolean) {
+export function useSidebarProjectGroupLists(
+  includeScoped: boolean,
+  excludedEnvironmentIds?: ReadonlySet<EnvironmentId>,
+) {
   const projects = useProjects();
   const projectOrder = useUiStateStore((store) => store.projectOrder);
   const sortOrder = useClientSettings((s) => s.sidebarProjectSortOrder);
@@ -199,6 +202,7 @@ export function useSidebarProjectGroupLists(includeScoped: boolean) {
     buildSidebarProjectSnapshots(
       {
         projects,
+        excludedEnvironmentIds,
         groupScratchProjects: true,
         settings: groupingSettings,
         primaryEnvironmentId,
@@ -210,6 +214,7 @@ export function useSidebarProjectGroupLists(includeScoped: boolean) {
   const projectsByEnvironment = new Map<EnvironmentId, Project[]>();
   if (includeScoped) {
     for (const project of source) {
+      if (excludedEnvironmentIds?.has(project.environmentId)) continue;
       const members = projectsByEnvironment.get(project.environmentId);
       if (members) members.push(project);
       else projectsByEnvironment.set(project.environmentId, [project]);

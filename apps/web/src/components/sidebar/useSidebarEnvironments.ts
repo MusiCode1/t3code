@@ -46,8 +46,12 @@ export function useSidebarEnvironmentOrder() {
   };
 }
 
-export function useSidebarEnvironments() {
+export function useSidebarEnvironments(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
   const order = useSidebarEnvironmentOrder();
+  const isIncluded = ({ environmentId }: { readonly environmentId: EnvironmentId }) =>
+    !excludedEnvironmentIds.has(environmentId);
+  const environments = order.environments.filter(isIncluded);
+  const orderedEnvironments = order.orderedEnvironments.filter(isIncluded);
   const enabled = useClientSettings((settings) => settings.sidebarEnvironmentGroupingEnabled);
   const [storedEnvironmentId, selectEnvironment] = useLocalStorage(
     "t3code:sidebar:environment",
@@ -59,7 +63,7 @@ export function useSidebarEnvironments() {
     [],
     environmentIdList,
   );
-  const selectedEnvironmentId = order.orderedEnvironments.some(
+  const selectedEnvironmentId = orderedEnvironments.some(
     ({ environmentId }) => environmentId === storedEnvironmentId,
   )
     ? storedEnvironmentId
@@ -70,7 +74,7 @@ export function useSidebarEnvironments() {
     buildEnvironmentThreadSections({
       enabled,
       selectedEnvironmentId,
-      environments: order.environments,
+      environments,
       environmentOrder: order.environmentOrder,
       collapsedEnvironmentIds: new Set(collapsed),
       threads,
@@ -78,6 +82,11 @@ export function useSidebarEnvironments() {
 
   return {
     ...order,
+    environments,
+    orderedEnvironments,
+    connectedEnvironmentIds: order.connectedEnvironmentIds.filter(
+      (id) => !excludedEnvironmentIds.has(id),
+    ),
     selectedEnvironmentId,
     selectEnvironment,
     groupThreads,

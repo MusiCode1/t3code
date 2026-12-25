@@ -138,6 +138,8 @@ export function ReadAloudMarkdownText(
                       voice,
                       from ?? undefined,
                       from !== null,
+                      undefined,
+                      { windowsDrivePaths: markdownProps.windowsDrivePaths },
                     )
                     .then(() => alertReadAloudError(readAloud.id, gt`Could not read aloud`));
                 });

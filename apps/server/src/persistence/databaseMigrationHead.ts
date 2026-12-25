@@ -5,6 +5,8 @@ import * as NodeSqlite from "node:sqlite";
 
 import * as Migrator from "effect/sql/Migrator";
 
+// fork(migrations) import-preflight
+import * as ForkMigrations from "./ForkMigrations.ts";
 import { BUILD_MIGRATION_HEAD } from "./Migrations.ts";
 
 // Creating a new database can discard committed pages in a previous database's WAL.
@@ -46,6 +48,9 @@ export function recordedMigrations(
       : [];
   }
   try {
+    // fork(migrations) preflight
+    const forkError = ForkMigrations.preflight(db);
+    if (forkError) return forkError;
     const hasTable = db
       .prepare(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'",
@@ -74,4 +79,23 @@ export function databaseMigrationHead(databasePath: string): number | undefined 
   return recorded === null || "message" in recorded
     ? undefined
     : Math.max(BUILD_MIGRATION_HEAD, ...recorded.map(({ id }) => id));
+}
+
+/** Bytes in pages SQLite uses, without the freelist. Undefined when the database cannot be read. */
+export function databaseLiveBytes(databasePath: string): number | undefined {
+  try {
+    const db = new NodeSqlite.DatabaseSync(databasePath, { readOnly: true });
+    try {
+      const row = db
+        .prepare(
+          "SELECT (page_count - freelist_count) * page_size AS bytes FROM pragma_page_count, pragma_freelist_count, pragma_page_size",
+        )
+        .get();
+      return row === undefined ? undefined : Number(row.bytes);
+    } finally {
+      db.close();
+    }
+  } catch {
+    return undefined;
+  }
 }

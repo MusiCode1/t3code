@@ -19,7 +19,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import {
-  makeEnvironmentThreadState,
+  EnvironmentThreads,
   onThreadApplication,
   ThreadSnapshotLoader,
   type ThreadApplicationFact,
@@ -492,6 +492,7 @@ const clientThreadStream = Effect.fnUntraced(function* (
     saveShell: () => Effect.void,
     loadThread: () => Effect.succeedSome({ snapshotSequence: 10, projection: cached }),
     saveThread: () => Effect.void,
+    saveThreadIfNewer: () => Effect.succeed(true),
     removeThread: () => Effect.void,
     loadServerConfig: () => Effect.succeedNone,
     saveServerConfig: () => Effect.void,
@@ -501,7 +502,7 @@ const clientThreadStream = Effect.fnUntraced(function* (
     clearVcsRefs: () => Effect.void,
     clear: () => Effect.void,
   });
-  const state = yield* makeEnvironmentThreadState(thread.threadId).pipe(
+  const state = yield* EnvironmentThreads.makeEnvironmentThreadState(thread.threadId).pipe(
     Effect.provideService(EnvironmentSupervisor, supervisor),
     Effect.provideService(EnvironmentCacheStore, cache),
     Effect.provideService(ThreadSnapshotLoader, {

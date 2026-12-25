@@ -2,7 +2,13 @@ import {
   buildEnvironmentThreadSections,
   environmentScopedKey,
 } from "@t3tools/client-runtime/state/environment-grouping";
-import { resolveOlderSettledScopes } from "@t3tools/client-runtime/state/thread-list";
+import {
+  buildThreadListItems,
+  buildThreadListRowItems,
+  resolveOlderSettledScopes,
+  THREAD_LIST_SETTLED_INITIAL_COUNT,
+  THREAD_LIST_SETTLED_PAGE_COUNT,
+} from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useMemo, useState } from "react";
 
@@ -14,20 +20,15 @@ import {
   useGroupedOlderSettledShelfGrowth,
   useGroupedOlderSettledShelves,
 } from "../../state/olderSettledShelf";
-import {
-  buildThreadListItems,
-  buildThreadListRowItems,
-  THREAD_LIST_SETTLED_INITIAL_COUNT,
-  THREAD_LIST_SETTLED_PAGE_COUNT,
-  type GroupedThreadListRowItem,
-} from "./threadList";
+import type { PendingNewTask } from "../../state/use-pending-new-tasks";
+import type { GroupedThreadListRowItem } from "./threadList";
 
 export function useGroupedThreadList(input: {
   readonly grouping: HomeEnvironmentGroupingInput | null;
   readonly activeCollapsedScopes?: ReadonlyArray<EnvironmentId | null> | undefined;
   readonly layout: Parameters<typeof buildThreadListItems>[0];
   readonly settlementEnvironmentIds: ReadonlySet<EnvironmentId>;
-  readonly rows: Omit<Parameters<typeof buildThreadListRowItems>[0], "items">;
+  readonly rows: Omit<Parameters<typeof buildThreadListRowItems<PendingNewTask>>[0], "items">;
   readonly pinReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly activeReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly workingShelfEnabled: boolean;

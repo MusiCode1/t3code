@@ -10,7 +10,6 @@
       "preserve-unfinished-spoken-token"
     ],
     "apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx": [
-      "handle-voice-settings-taps",
       "import-android-read-aloud-section",
       "primary-button-settings"
     ],

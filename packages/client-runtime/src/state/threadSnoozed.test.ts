@@ -6,7 +6,7 @@ import { RunId, RuntimeRequestId } from "@t3tools/contracts";
 import { ThreadId } from "@t3tools/contracts";
 import { TurnId } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   canSnooze,
@@ -17,7 +17,7 @@ import {
   isThreadWokeUnseen,
   type ThreadSnoozeShell,
 } from "./threadSettled.ts";
-import { isExpiredSnoozeRestoreFailure, planThreadUndo } from "./threadUndo.ts";
+import { isExpiredSnoozeRestoreFailure, planThreadUndo, restoreSnooze } from "./threadUndo.ts";
 
 const NOW = "2026-04-10T12:00:00.000Z";
 const SNOOZED_AT = "2026-04-10T09:00:00.000Z";
@@ -277,6 +277,18 @@ describe("resolveSnoozePresets", () => {
     expect(new Date(presets[0]!.snoozedUntil)).toEqual(localDate(2026, 4, 20, 9));
   });
 
+  it("keeps Tomorrow on the next calendar day across Nuuk's spring DST gap", () => {
+    vi.stubEnv("TZ", "America/Nuuk");
+    try {
+      const presets = resolveSnoozePresets(localDate(2026, 3, 27, 23, 30), { formatTime });
+      expect(presets.find((preset) => preset.id === "at:tomorrow:09:00")?.snoozedUntil).toBe(
+        localDate(2026, 3, 28, 9).toISOString(),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("names the real day gap: a Monday option on Sunday is Tomorrow, a weekday a week out is Next", () => {
     const theo: ReadonlyArray<SnoozePresetSetting> = [
       { kind: "at", day: "tomorrow", time: "21:00" },
@@ -492,5 +504,13 @@ describe("planThreadUndo snooze restoration", () => {
       isExpiredSnoozeRestoreFailure(new Error("Network error"), "2099-01-01T00:00:00.000Z"),
     ).toBe(false);
     expect(isExpiredSnoozeRestoreFailure(new Error("Network error"), PAST_WAKE)).toBe(true);
+  });
+
+  it("wakes after an undone snooze and skips after other undos when the wake time has passed", async () => {
+    const step = { action: "snooze", snoozedUntil: PAST_WAKE } as const;
+    const send = vi.fn();
+    expect(await restoreSnooze([step], step, send)).toBe("wake");
+    expect(await restoreSnooze([{ action: "pin" }, step], step, send)).toBe("skip");
+    expect(send).not.toHaveBeenCalled();
   });
 });

@@ -25,6 +25,7 @@ import {
   type McpAppHost,
   type McpAppHostContext,
 } from "@t3tools/client-runtime/mcp-apps";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   clampMcpAppHeight,
@@ -43,6 +44,7 @@ import { useEffect, useRef, useState, type FocusEvent, type ToggleEvent } from "
 import { flushSync } from "react-dom";
 
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
+import { useOpenLink } from "~/browser/useOpenLink";
 import { APP_VERSION } from "~/branding";
 import { isConfirmDialogActive, requestConfirmDialog } from "~/confirmDialog";
 import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
@@ -222,10 +224,12 @@ function ScopedMcpAppFrame(props: McpAppFrameProps & { readonly loadScope: strin
 
   const navigate = useNavigate();
   const view = useOwnerWindow();
+  const openLink = useOpenLink(scopeThreadRef(props.environmentId, props.conversationThreadId));
   // Read live values without rebuilding the host and losing the app session.
   const readLive = useStableCallback(() => ({
     navigate,
     fromPopout: view !== window,
+    openLink,
     theme,
     width,
     props,
@@ -390,7 +394,7 @@ function ScopedMcpAppFrame(props: McpAppFrameProps & { readonly loadScope: strin
           });
           return;
         }
-        window.open(url, "_blank", "noopener,noreferrer");
+        await readLive().openLink(url);
       },
       sendMessage: async (text) => {
         const send = readLive().props.onSendMessage;

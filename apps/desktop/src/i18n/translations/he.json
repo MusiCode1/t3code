@@ -2,22 +2,12 @@
   "eb8939d7f18bd058": "T3 Code לא הצליח להיפתח",
   "eb7a98801da6a8d7": "תיקיית הבית הזו של T3 אינה זמינה",
   "a296e790f9a214aa": ["לעבור אל ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": [
-    "המעבר יסגור את ",
-    ["runningApp"],
-    ". פקודות במסופים מקומיים ייעצרו ופעולת הסוכנים הפעילים עלולה להיקטע."
-  ],
+  "0ce4afa127b42905": ["המעבר יסגור את ", ["runningApp"], ". פקודות במסופים מקומיים ייעצרו ופעולת הסוכנים הפעילים עלולה להיקטע."],
   "ca6445ddae9080f7": ["מעבר אל ", ["requestedApp"]],
   "744985ab3a0d1e4e": "ביטול",
   "a1f25b9eb19f653d": ["לא ניתן לעבור אל ", ["requestedApp"]],
   "e596d72661bcd5cc": "יש לוודא שהאפליקציה עדיין מותקנת ושיש לך הרשאה לפתוח אותה.",
-  "bc6141a0927f0417": [
-    "האפליקציה ",
-    ["runningApp"],
-    " תיסגר אחרי ההודעה הזו. כדי להמשיך יש לפתוח את ",
-    ["requestedApp"],
-    " ידנית."
-  ],
+  "bc6141a0927f0417": ["האפליקציה ", ["runningApp"], " תיסגר אחרי ההודעה הזו. כדי להמשיך יש לפתוח את ", ["requestedApp"], " ידנית."],
   "64e0499bb84f2dbc": "הזינו את כתובת הבסיס של שרת פיתוח T3 Code שפועל במכשיר, ברשת המקומית או ברשת Tailscale שלכם.",
   "be9c862bf6362cf6": "הזינו נתיב מלא לתיקיית בנייה שמכילה את index.html.",
   "2fcf62b16083c240": "לא ניתן לשמור את בחירת הממשק",
@@ -43,30 +33,12 @@
   "c3833e8fb4e7d79b": "עובר לשרת Windows כדי לאפשר ל־T3 Code להיפתח. לאחר תיקון הפצת WSL, הפעל שוב את שרת WSL דרך הגדרות > שיתוף וגישה.",
   "f2fcf18e12c0e62e": "שרת T3 Code אחר, למשל שירות הרקע, משתמש בתיקיית הנתונים הזו, או ששירות רקע ישן יותר מוגדר להשתמש בה. עצור את השרת הזה או נסה `t3 update`. אם המשגר הישן אינו יכול להתעדכן, הרץ `t3 service uninstall`, ואם תרצה התקן שוב באמצעות `t3 service install` מממשק CLI עדכני. השתמש ב־`npx t3@latest` אם `t3` חסר או מיושן, והעבר לכל פקודה את `--base-dir` עם תיקיית הבית של T3 שבה משתמש השירות. לאחר מכן פתח מחדש את T3 Code. אפשר גם להגדיר T3CODE_HOME נפרד ולבצע צימוד עם השרת הפועל.",
   "f0c0472d40ded9c8": [
-    "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
+    "שרת T3 Code אחר, למשל שירות הרקע, משתמש בתיקיית הנתונים הזו, או שמוגדר עבורה שירות רקע ישן. עצרו את השרת או נסו להריץ `t3 update`. אם לא ניתן לעדכן דרך תוכנת ההפעלה הישנה, הריצו `t3 service uninstall` ובמידת הצורך התקינו מחדש באמצעות `t3 service install` מגרסת שורת פקודה עדכנית. אם `t3` חסר או מיושן, השתמשו ב־`npx t3@latest`. הוסיפו את `",
     ["flag"],
-    "` to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` לכל פקודה. לאחר מכן פתחו מחדש את T3 Code. אפשר גם להגדיר T3CODE_HOME נפרד ולהתאים את האפליקציה לשרת הפעיל."
   ],
-  "da633553704329ef": [
-    "The T3 Code background service is using this T3 home (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    ", version ",
-    ["version"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
-  "8d2a42527fff502b": [
-    "The T3 Code background service is using this T3 home (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
+  "da633553704329ef": ["שירות הרקע של T3 Code משתמש בתיקיית הבית הזו (מזהה תהליך ", ["pid"], ", יציאה ", ["port"], ", גרסה ", ["version"], "). עצרו אותו באמצעות `", ["command"], "` ופתחו מחדש את T3 Code. אפשר גם להגדיר T3CODE_HOME נפרד ולהתאים את האפליקציה לשרת הפעיל."],
+  "8d2a42527fff502b": ["שירות הרקע של T3 Code משתמש בתיקיית הבית הזו (מזהה תהליך ", ["pid"], ", יציאה ", ["port"], "). עצרו אותו באמצעות `", ["command"], "` ופתחו מחדש את T3 Code. אפשר גם להגדיר T3CODE_HOME נפרד ולהתאים את האפליקציה לשרת הפעיל."],
   "57a607f86f2e172e": [
     "שרת T3 Code אחר (למשל `t3 serve` או שרת שהופעל דרך SSH) משתמש בתיקיית הבית הזו של T3 (מזהה תהליך ",
     ["pid"],
@@ -147,17 +119,7 @@
   "2a756fa33474e953": "הפעל מחדש",
   "ff98238d55935e08": "בדיקת העדכונים נכשלה",
   "fd5639b545281ae6": "לא ניתן היה לחפש עדכונים.",
-  "e370358afa225f8f": [
-    "הבנייה הזו מערוץ ",
-    ["build"],
-    " אינה יכולה להתעדכן בעצמה מערוץ ",
-    ["saved"],
-    ". החזר את ערוץ העדכונים ל־",
-    ["build"],
-    ", או השתמש בסקירה שליד ערוץ העדכונים כדי לנסות שוב לעבור ל־",
-    ["saved"],
-    "."
-  ],
+  "e370358afa225f8f": ["הבנייה הזו מערוץ ", ["build"], " אינה יכולה להתעדכן בעצמה מערוץ ", ["saved"], ". החזר את ערוץ העדכונים ל־", ["build"], ", או השתמש בסקירה שליד ערוץ העדכונים כדי לנסות שוב לעבור ל־", ["saved"], "."],
   "1f5f812f6dfbddce": "אירעה שגיאה לא ידועה. נסה שוב מאוחר יותר.",
   "21f3082feec7a4a3": "עדכונים אינם זמינים",
   "f50c240922fc42a6": "עדכונים אוטומטיים אינם זמינים כרגע.",

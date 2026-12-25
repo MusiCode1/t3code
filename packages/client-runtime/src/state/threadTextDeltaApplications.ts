@@ -3,7 +3,7 @@ import type {
   OrchestrationV2ThreadTextDelta,
 } from "@t3tools/contracts";
 
-import type { ThreadApplicationFact } from "./threadApplications.ts";
+import type { ThreadApplicationFact } from "./threadApplicationFacts.ts";
 
 export function textDeltaApplicationFacts(
   delta: OrchestrationV2ThreadTextDelta,

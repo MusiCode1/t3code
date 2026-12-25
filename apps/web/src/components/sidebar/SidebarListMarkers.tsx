@@ -159,12 +159,14 @@ export function SidebarSectionHeader(props: {
       className={cn("relative mx-0.5 h-8", props.className)}
     >
       <CollapsibleSectionHeader
-        data-sidebar-row={sidebarShelfRowId(shelf[props.marker], props.environmentId)}
+        data-sidebar-row={
+          props.count > 0 ? sidebarShelfRowId(shelf[props.marker], props.environmentId) : undefined
+        }
         data-sidebar-parent={props.navigationParent}
-        onClick={props.toggle.onToggle}
-        expanded={props.toggle.expanded}
+        onClick={props.count > 0 ? props.toggle.onToggle : undefined}
+        expanded={props.count > 0 ? props.toggle.expanded : undefined}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={`sidebar-${shelf[props.marker]}-shelf-toggle`}
+        data-testid={props.count > 0 ? `sidebar-${shelf[props.marker]}-shelf-toggle` : undefined}
         accessory={<span className="font-normal tabular-nums">{props.count}</span>}
       >
         {uiT(props.label)}
