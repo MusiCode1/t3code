@@ -3745,7 +3745,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     () =>
       readAloudController
         .getSnapshot()
-        .id?.startsWith(`${props.environmentId}:${props.threadId}:`) === true,
+        .id?.startsWith(
+          messagePlaybackId({ environmentId: props.environmentId, threadId: props.threadId }, ""),
+        ) === true,
     [props.environmentId, props.threadId],
   );
   useFocusEffect(

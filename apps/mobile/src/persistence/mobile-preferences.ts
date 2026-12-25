@@ -172,6 +172,8 @@ export interface Preferences {
   readonly primaryVoiceButton?: PrimaryButton | null;
   readonly projectVoiceSelections?: ProjectVoiceSelections;
   readonly readModeThread?: typeof ReadModeThread.Type | null;
+  // fork(android-assistant) default-assistant-project
+  readonly assistantProject?: typeof ThreadProject.Type | null;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
   /** Whether pull requests or issues last held the tab bar slot they share. */
@@ -328,6 +330,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     primaryVoiceButton?: PrimaryButton | null;
     projectVoiceSelections?: ProjectVoiceSelections;
     readModeThread?: typeof ReadModeThread.Type;
+    assistantProject?: typeof ThreadProject.Type | null;
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
     sharedSlotTab?: "pullRequests" | "issues";
@@ -423,6 +426,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (isProjectVoiceSelections(parsed.projectVoiceSelections))
     preferences.projectVoiceSelections = parsed.projectVoiceSelections;
   if (isReadModeThread(parsed.readModeThread)) preferences.readModeThread = parsed.readModeThread;
+  if (parsed.assistantProject === null || isThreadProject(parsed.assistantProject)) {
+    preferences.assistantProject = parsed.assistantProject;
+  }
 
   if (Array.isArray(parsed.hiddenNavigationTabs)) {
     preferences.hiddenNavigationTabs = parsed.hiddenNavigationTabs.filter(

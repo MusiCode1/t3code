@@ -99,6 +99,10 @@ class VoiceOverlayService : Service() {
       main.post { instance?.applySnapshot(snapshot) }
     }
 
+    fun updateAudioLevels(levels: FloatArray) {
+      main.post { instance?.applyAudioLevels(levels) }
+    }
+
     fun peekReturnRequest(): Map<String, Any>? {
       val now = SystemClock.elapsedRealtime()
       return returnRequests.peek(now)?.payload(now)
@@ -238,7 +242,7 @@ class VoiceOverlayService : Service() {
 
   private fun label(key: String) = snapshot[key] as? String ?: ""
 
-  private fun notificationStatus() = listOf(label("microphoneLabel"), label("status"))
+  private fun notificationStatus() = listOf(label("status"), label("caption"))
     .filter(String::isNotBlank).distinct().joinToString(" · ")
 
   private fun notification(): Notification {
@@ -271,6 +275,11 @@ class VoiceOverlayService : Service() {
       end("lost")
       fallback
     }
+  }
+
+  private fun applyAudioLevels(levels: FloatArray) {
+    if (intentional) return
+    withWindow(Unit) { updateAudioLevels(levels) }
   }
 
   private fun applySnapshot(value: Map<String, Any?>) {

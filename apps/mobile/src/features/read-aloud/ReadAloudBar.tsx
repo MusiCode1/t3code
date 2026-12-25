@@ -25,6 +25,8 @@ import { alertReadAloudError } from "./ReadAloudButton";
 import { useReadAloudSettings } from "./useReadAloudSettings";
 // fork(voice-controls) import-voice-catalog-selection
 import { playbackOptions } from "./voiceCatalogSelection";
+// fork(voice-controls) match-message-playback-id
+import { messageInThread } from "../voice-controls/core/messagePlayback";
 import { readAloudController } from "./playback";
 import { getReadAloudAway, scrollToReadAloud, subscribeReadAloudAway } from "./readAloudFollow";
 
@@ -49,9 +51,9 @@ export function ReadAloudBar(props: {
     readAloudController.subscribe,
     readAloudController.getSnapshot,
   );
-  const id = state.id;
+  const id = messageInThread(props, state);
   if (
-    !id?.startsWith(`${props.environmentId}:${props.threadId}:`) ||
+    !id ||
     (state.status !== "loading" && state.status !== "playing" && state.status !== "paused")
   )
     return null;

@@ -134,6 +134,10 @@ class T3VoiceOverlayModule : Module() {
       VoiceOverlayService.setVisible(visible, expanded)
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("update") { snapshot: Map<String, Any?> -> VoiceOverlayService.update(snapshot) }
+    AsyncFunction("updateAudioLevels") { levels: List<Double> ->
+      val array = FloatArray(levels.size) { levels[it].toFloat() }
+      VoiceOverlayService.updateAudioLevels(array)
+    }
     AsyncFunction("stop") { sessionId: String, cancelReturn: Boolean ->
       overlayStart.stop(sessionId)
       appContext.reactContext?.let { VoiceOverlayService.stop(it, sessionId, cancelReturn) }

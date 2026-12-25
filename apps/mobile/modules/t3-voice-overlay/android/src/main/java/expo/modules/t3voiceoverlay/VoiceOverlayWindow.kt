@@ -100,9 +100,12 @@ internal class VoiceOverlayWindow(
   }
 
   fun update(snapshot: VoiceOverlaySnapshot) {
-    if (!data.isRecording && snapshot.isRecording) expanded = true
     data = snapshot
     layout()
+  }
+
+  fun updateAudioLevels(levels: FloatArray) {
+    current?.updateAudioLevels(levels)
   }
 
   fun setExpanded(value: Boolean): Boolean {
@@ -142,7 +145,7 @@ internal class VoiceOverlayWindow(
       return
     }
     bounds = visibleBounds()
-    val compactWidth = minOf(dp(212), bounds.width())
+    val compactWidth = minOf(dp(258), bounds.width())
     val panelWidth = minOf(dp(316), bounds.width())
     var selected: VoiceOverlayPanel? = null
     if (expanded && panelWidth >= dp(252)) {

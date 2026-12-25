@@ -41,5 +41,6 @@ export function messagePlayback(
     previous: index > 0,
     next: index + 1 < segments.length,
     currentText: segments[index]?.text,
+    ...(segments.length > 0 ? { index, count: segments.length } : {}),
   };
 }

@@ -45,6 +45,7 @@ export type VoiceControlAction =
   | "mute"
   | "record"
   | "cancelRecording"
+  | "saveRecording"
   | "previous"
   | "pause"
   | "next"
@@ -232,6 +233,11 @@ export function decideVoiceEvent(
       }
     }
     case "control": {
+      if (event.action === "saveRecording") {
+        return state.recording || state.recordingPreparing || state.recordingSending
+          ? ["saveRecording"]
+          : [];
+      }
       if (!voiceButtons(state).some((button) => button.action === event.action && button.enabled)) {
         return [];
       }

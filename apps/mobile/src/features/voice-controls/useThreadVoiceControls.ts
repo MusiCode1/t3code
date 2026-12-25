@@ -1,17 +1,28 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { setAudioModeAsync } from "expo-audio";
-import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  READ_ALOUD_SPEEDS,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-list";
+import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { useGT, useMessages } from "gt-react-native";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { messageFromError, resolveMarkedText } from "@t3tools/client-runtime/errors";
 
 import { useUiLanguage } from "../../i18n";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useEnvironmentPresentation } from "../../state/presentation";
+import { saveMobilePreferences } from "../../state/preferences";
+import { environmentProjects } from "../../state/projects";
 import { useEnvironmentScopeDenied } from "../../state/session";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { uuidv4 } from "../../lib/uuid";
 import {
   type AssistantMode,
@@ -25,31 +36,46 @@ import { usePrimaryButton } from "./primary-button/usePrimaryButton";
 import { useMessagePlayback } from "./useMessagePlayback";
 import { keepScreenAwakeWhileForeground } from "../../lib/keepScreenAwake";
 import { readAloudController } from "../read-aloud/playback";
+import { alertReadAloudError } from "../read-aloud/ReadAloudButton";
 import { rememberReadingEnvironment } from "../read-aloud/readingEnvironment";
 import { readAloudEnabled } from "../read-aloud/readAloudThreadControls";
 import { useReadAloudThreadSession } from "../read-aloud/useReadAloudThreadSession";
+import { useThreadReadAloudSettings } from "../read-aloud/useThreadReadAloudSettings";
+import { playbackOptions } from "../read-aloud/voiceCatalogSelection";
 import { useCodexRealtimeVoice } from "../threads/useCodexRealtimeVoice";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
+import { messagePlaybackId } from "./core/messagePlayback";
 import {
   canOpenVoiceOverlay,
   canSelectMode,
+  formatLiveDuration,
   overlayNeedsMicrophone,
   voiceButtons,
-  type VoiceControlIntent,
+  type VoiceControlAction,
   type VoiceControlState,
   type VoiceEffect,
   type VoiceEvent,
   type VoiceMode,
 } from "./core/voiceControls";
 import {
+  resolveVoiceDisplayState,
+  resolveVoiceTransportRow,
+  TRANSIENT_MIN_DISPLAY_MS,
+  type VoiceDisplayKind,
+  type VoiceTransportAction,
+  type VoiceTransportSlot,
+} from "./core/voiceState";
+import {
   addRecordingEndedListener,
   androidVoiceOverlay,
   liveClockNow,
   microphoneGranted,
   prepareAndroidVoiceOverlay,
+  type OverlaySlot,
   type OverlaySnapshot,
 } from "./io/androidVoiceOverlay";
 import { cancelVoiceInput, captureVoiceInput, saveVoiceInput } from "./io/captureVoiceInput";
+import { playSavedRecording } from "./io/playSavedRecording";
 import { rememberReadMode, useReadModeRemembered } from "./io/readModeThread";
 import { recordingService, requestRecordingNotification } from "./io/recordingService";
 import { savedRecordings, useSavedRecording } from "./io/savedRecordingStore";
@@ -67,29 +93,74 @@ import { readVoiceTargetAccess, sendVoiceTranscript } from "./io/sendVoiceTransc
 export interface ThreadVoiceControlsOptions {
   readonly thread: EnvironmentThreadShell;
   readonly threadRef: ScopedThreadRef;
+  readonly feed?: ReadonlyArray<ThreadFeedEntry>;
   readonly canOperate: boolean;
   readonly canRead: boolean;
   readonly canLive: boolean;
   readonly connected: boolean;
   readonly blocked: boolean;
   readonly pendingRequest: boolean;
+  readonly pendingRequestLabel?: string;
+  readonly activeWorkStartedAt?: string | null;
+  readonly windowsDrivePaths?: boolean;
+  readonly onStartNewThread?: () => void;
   readonly onModeChange: (mode: VoiceMode) => void;
   readonly dismissKeyboard: () => void;
+}
+
+function extractFeedVoiceContext(feed: ReadonlyArray<ThreadFeedEntry> | undefined) {
+  let latestUserPrompt: string | undefined;
+  let latestAssistantMessage: { readonly id: string; readonly text: string } | undefined;
+  if (!feed) return { latestUserPrompt, latestAssistantMessage };
+  for (let i = feed.length - 1; i >= 0; i--) {
+    const entry = feed[i];
+    if (!entry || entry.type !== "message") continue;
+    const text = entry.message.text.trim();
+    if (!text) continue;
+    if (!latestUserPrompt && entry.message.role === "user") {
+      latestUserPrompt = text;
+    } else if (!latestAssistantMessage && entry.message.role === "assistant") {
+      latestAssistantMessage = { id: entry.message.id, text: entry.message.text };
+    }
+    if (latestUserPrompt && latestAssistantMessage) break;
+  }
+  return { latestUserPrompt, latestAssistantMessage };
+}
+
+function isoToElapsedRealtimeMs(iso: string | null | undefined): number | undefined {
+  if (!iso) return undefined;
+  const wallMs = Date.parse(iso);
+  if (!Number.isFinite(wallMs)) return undefined;
+  const elapsed = Math.max(0, Date.now() - wallMs);
+  return Math.max(0, liveClockNow() - elapsed);
 }
 
 export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const { threadRef } = options;
   const { controls, snapshot: read } = useReadAloudThreadSession(threadRef);
   const gt = useGT();
+  const formattingLocale = useFormattingLocale();
   const { themeAppearance } = useAppearancePreferences();
   const { direction } = useUiLanguage();
   const { presentation } = useEnvironmentPresentation(threadRef.environmentId);
+  const projects = useAtomValue(environmentProjects.projectsAtom);
+  const projectTitle = projects.find(
+    (project) =>
+      project.environmentId === threadRef.environmentId && project.id === options.thread.projectId,
+  )?.title;
+  const readAloudVoice = useThreadReadAloudSettings(threadRef.environmentId, threadRef.threadId);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
   const assistantRequest = useAssistantRequest();
   const [assistantGoal, setAssistantGoal] = useState<AssistantMode | null>(null);
   const overlaySession = useRef<string | undefined>(undefined);
   const microphoneOverlay = useRef(false);
   const assistantLiveStarted = useRef(false);
   const [recordingStartedAtMs, setRecordingStartedAtMs] = useState<number>();
+  const [sentAtMs, setSentAtMs] = useState<number>();
+  const [lastSentTranscript, setLastSentTranscript] = useState<string>();
+  const [heldDelivery, setHeldDelivery] = useState<"transcribing" | "sending" | null>(null);
+  const heldDeliveryUntilRef = useRef(0);
+  const heldDeliveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navigation = useNavigation();
   const focused = useIsFocused();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- open speech settings on the most recently focused conversation's server
@@ -112,6 +183,9 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const [failure, setFailure] = useState<RecordingFailure | null>(null);
   const [lockedRecording, setLockedRecording] = useState(true);
   const savedRecording = useSavedRecording(threadRef);
+  const [savedPlaying, setSavedPlaying] = useState(false);
+  const [savedPlaybackProgress, setSavedPlaybackProgress] = useState(1);
+  const stopSavedPlayerRef = useRef<(() => void) | null>(null);
   const resolveMessage = useMessages();
   const [liveStartedAtMs, setLiveStartedAtMs] = useState<number>();
   const [overlay] = useState(() =>
@@ -156,7 +230,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const message = useMessagePlayback(threadRef);
   const messageReading = message !== undefined;
   const automatic = read !== null && readAloudEnabled(read.state);
-  const readEnabled = messageReading || automatic;
   const readReady = read?.state.controller.kind === "active";
   const activeVoice = liveBusy || messageReading || automatic || recordingBusy;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the currently focused native voice owner for system assistant launches
@@ -187,6 +260,42 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     floating,
     overlayOpening: overlayPending,
   };
+
+  const stopSavedPlayback = useCallback(() => {
+    stopSavedPlayerRef.current?.();
+    stopSavedPlayerRef.current = null;
+  }, []);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- release the saved-recording native player when leaving or when the recording is removed
+  useEffect(() => {
+    if (!savedRecording) stopSavedPlayback();
+    return () => stopSavedPlayback();
+  }, [savedRecording, stopSavedPlayback]);
+
+  const toggleSavedPlayback = () => {
+    if (savedPlaying) {
+      stopSavedPlayback();
+      return;
+    }
+    if (!savedRecording) return;
+    setSavedPlaying(true);
+    setSavedPlaybackProgress(0);
+    void (controls.getSnapshot()?.suspendForRecording() ?? Promise.resolve(false)).then(() => {
+      if (disposed.current) return;
+      const ended = () => {
+        stopSavedPlayerRef.current = null;
+        void controls.getSnapshot()?.resumeAfterRecording();
+        if (!disposed.current) {
+          setSavedPlaying(false);
+          setSavedPlaybackProgress(1);
+        }
+      };
+      stopSavedPlayerRef.current = playSavedRecording(savedRecording.uri, ended, (progress) => {
+        if (!disposed.current) setSavedPlaybackProgress(progress);
+      });
+    });
+  };
+
   const deliveryPorts = (): DeliveryPorts => {
     const currentRead = controls.getSnapshot();
     return {
@@ -205,14 +314,24 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       async transcribe(id, signal) {
         const recording = savedRecordings.get(id);
         if (!recording) return "";
-        if (recording.transcript) return recording.transcript;
+        if (recording.transcript) {
+          if (!disposed.current) setLastSentTranscript(recording.transcript);
+          return recording.transcript;
+        }
         const transcript = await transcribeRecording(recording.uri, signal);
-        if (transcript) savedRecordings.setTranscript(id, transcript);
+        if (transcript) {
+          savedRecordings.setTranscript(id, transcript);
+          if (!disposed.current) setLastSentTranscript(transcript);
+        }
         return transcript;
       },
       async send(id, text, signal) {
         const recording = savedRecordings.get(id);
         if (!recording) return false;
+        if (!disposed.current) {
+          setLastSentTranscript(text);
+          setSentAtMs(liveClockNow());
+        }
         const outcome = await sendVoiceTranscript(
           latestRoute.current.thread,
           recording,
@@ -226,17 +345,44 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       progress(phase) {
         if (phase === "opening") session.setOwnerFocused(owner, true);
         if (disposed.current) return;
+        if (heldDeliveryTimerRef.current) {
+          clearTimeout(heldDeliveryTimerRef.current);
+          heldDeliveryTimerRef.current = null;
+        }
         setDelivery(phase);
+        if (phase === "transcribing" || phase === "sending") {
+          setHeldDelivery(phase);
+          heldDeliveryUntilRef.current = Date.now() + TRANSIENT_MIN_DISPLAY_MS;
+        } else {
+          setHeldDelivery(null);
+        }
         setFailure(null);
       },
       failed(reason) {
-        if (!disposed.current) setFailure(reason);
+        if (heldDeliveryTimerRef.current) {
+          clearTimeout(heldDeliveryTimerRef.current);
+          heldDeliveryTimerRef.current = null;
+        }
+        if (!disposed.current) {
+          setHeldDelivery(null);
+          setFailure(reason);
+        }
       },
       finished() {
         session.setOwnerFocused(owner, false);
         if (disposed.current) return;
         setDelivery(null);
         setRecordingStartedAtMs(undefined);
+        const remaining = heldDeliveryUntilRef.current - Date.now();
+        if (remaining > 0) {
+          if (heldDeliveryTimerRef.current) clearTimeout(heldDeliveryTimerRef.current);
+          heldDeliveryTimerRef.current = setTimeout(() => {
+            heldDeliveryTimerRef.current = null;
+            if (!disposed.current) setHeldDelivery(null);
+          }, remaining);
+        } else {
+          setHeldDelivery(null);
+        }
       },
     };
   };
@@ -264,6 +410,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       },
     }).finally(recordingService.stop);
   const startRecording = () => {
+    stopSavedPlayback();
     const currentRead = controls.getSnapshot();
     if (!currentRead || voiceInputBlocksSubmission(session.getSnapshot().state)) return;
     if (message) message.invoke("stopCurrent");
@@ -280,7 +427,13 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     });
   };
   const sendSavedRecording = () => {
+    stopSavedPlayback();
     if (savedRecording) void recording.deliver(deliveryPorts(), savedRecording.id);
+  };
+  const removeSavedRecording = () => {
+    stopSavedPlayback();
+    setFailure(null);
+    if (savedRecording) savedRecordings.remove(savedRecording.id);
   };
   const saveRecording = () => {
     const phase = recording.phase();
@@ -306,6 +459,31 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const routePlayback = (action: "previous" | "next" | "pause" | "play" | "stopCurrent") => {
     if (message) message.invoke(action);
     else controls.getSnapshot()?.invoke(action);
+  };
+  const replayLastAssistant = () => {
+    const latest = extractFeedVoiceContext(latestRoute.current.feed).latestAssistantMessage;
+    if (!latest) return;
+    const id = messagePlaybackId(threadRef, latest.id);
+    readAloudVoice.withVoice((voice) => {
+      void readAloudController
+        .toggle(id, latest.text, voice, {
+          windowsDrivePaths: latestRoute.current.windowsDrivePaths,
+        })
+        .then(() => alertReadAloudError(id, gt`Could not read aloud`));
+    });
+  };
+  const cycleSpeed = () => {
+    const speeds = READ_ALOUD_SPEEDS;
+    const currentIndex = speeds.findIndex((speed) => speed === readAloudVoice.settings.speed);
+    const nextSpeed = speeds[(currentIndex + 1) % speeds.length] ?? speeds[0]!;
+    if (nextSpeed === readAloudVoice.settings.speed) return;
+    // fork(voice-catalog) speed changes do not create an explicit provider preference
+    void savePreferences(
+      Platform.OS === "android"
+        ? { readAloudPlayback: playbackOptions({ ...readAloudVoice.settings, speed: nextSpeed }) }
+        : { readAloud: { ...readAloudVoice.settings, speed: nextSpeed } },
+    );
+    void readAloudController.setSpeed(nextSpeed);
   };
   const manualHandoff = useRef(false);
   const adapters: Record<VoiceEffect, () => void> = {
@@ -389,70 +567,70 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       void current.resumeAfterRecording();
     }
   }, [controls, mode, permitted, messageReading, readReady, delivery, recordingBusy]);
-  const labels: Record<VoiceControlIntent, string> = {
-    stopPlayback: gt`Stop reading`,
-    previous: gt`Previous segment`,
-    pause: gt`Pause reading`,
-    resumeReading: gt`Resume reading`,
-    next: gt`Next segment`,
-    record: gt`Start recording`,
-    sendRecording: gt`Send recording`,
-    sendingRecording: gt`Sending…`,
-    openingMicrophone: gt`Opening microphone`,
-    cancelRecording: gt`Cancel recording`,
-    mute: gt`Mute microphone`,
-    unmute: gt`Unmute microphone`,
-    liveEnd: gt`Stop voice`,
-    cancelLive: gt`Cancel`,
-    liveStart: gt`Start voice`,
-  };
-  const buttons = voiceButtons(voiceState).map((button) => ({
-    ...button,
-    label: labels[button.intent],
-  }));
-  const liveStatus = {
-    idle: gt`Codex Live`,
-    microphone: gt`Opening microphone`,
-    signaling: gt`Waiting for Codex`,
-    loading: gt`Loading conversation…`,
-    connecting: gt`Connecting voice audio`,
-    connected: live.muted ? gt`Microphone muted` : gt`Listening`,
-    stopping: gt`Stopping voice`,
-    error: {
-      microphone: gt`Microphone unavailable`,
-      signaling: gt`Voice setup failed`,
-      connection: gt`Audio connection failed`,
-      provider: gt`Codex voice connection closed`,
-      unavailable: gt`Voice is unavailable for this thread`,
-      "not-idle": gt`Wait for Codex to finish before starting voice`,
-      "not-loaded": gt`Codex could not load this thread. Try starting voice again.`,
-      "already-started": gt`A voice call is already open for this thread`,
-      "runtime-policy": gt`Codex Live requires Approval required mode in this experiment`,
-    }[live.failure ?? "signaling"],
-  }[live.phase];
-  const readStatus =
-    recordingBusy || recordingPhase === "error"
-      ? (dictation.state.error ??
-        (recordingPhase === "recording"
-          ? lockedRecording
-            ? gt`Recording`
-            : gt`Recording. It stops and is saved if you leave the app.`
-          : gt`Transcribing…`))
-      : delivery !== null
-        ? {
-            opening: gt`Opening microphone`,
-            transcribing: gt`Transcribing…`,
-            sending: gt`Sending…`,
-          }[delivery]
-        : !options.connected
-          ? gt`Reconnecting…`
-          : !readEnabled
-            ? gt`Read aloud is unavailable for this thread`
-            : (!messageReading && !readReady) || playback?.waiting
-              ? gt`Preparing speech`
-              : playback && !playback.requested
-                ? gt`Read aloud paused`
-                : gt`Read aloud`;
+
+  // Unified display state & minimum 600ms hold on transcribing/sending
+  const threadStatus = resolveThreadListStatus(options.thread);
+  const readFailure =
+    read?.state.failure && read.state.failure !== "recording" ? read.state.failure : null;
+  const activeLiveCaption = live.captions.findLast((entry) => !entry.final)?.text;
+  const liveSpeaking =
+    live.phase === "connected" && !live.muted && Boolean(activeLiveCaption?.trim());
+  const canRecordNow = Boolean(
+    permitted &&
+    voiceState.canRecord &&
+    !options.blocked &&
+    !voiceState.recordingBusy &&
+    !dictation.isBusy,
+  );
+  const effectiveDelivery =
+    delivery ?? (recordingPhase === "idle" && !failure && !savedRecording ? heldDelivery : null);
+  const display = resolveVoiceDisplayState({
+    mode,
+    connected: options.connected,
+    pendingRequest: options.pendingRequest,
+    threadStatus,
+    recordingPhase,
+    delivery: effectiveDelivery,
+    hasSavedRecording: Boolean(savedRecording),
+    hasSendFailure: Boolean(failure),
+    hasReadFailure: readFailure !== null,
+    readEnabled: automatic,
+    readReady,
+    messageReading,
+    playback: playback ?? undefined,
+    canRecord: canRecordNow,
+    livePhase: live.phase,
+    liveMuted: live.muted,
+    liveSpeaking,
+  });
+
+  const { latestUserPrompt, latestAssistantMessage } = extractFeedVoiceContext(options.feed);
+  const canReplay = Boolean(latestAssistantMessage && readAloudVoice.settings.provider !== "off");
+  const canStartLiveNow = permitted && live.canStart && !options.blocked && !dictation.isBusy;
+  const transport = resolveVoiceTransportRow({
+    display,
+    playback: playback ?? undefined,
+    canReplay,
+    savedPlaying,
+    canStartLive: canStartLiveNow,
+    liveConnected: live.phase === "connected",
+    liveStopping: live.phase === "stopping",
+    liveMuted: live.muted,
+  });
+
+  // Push live audio levels to the floating overlay only while recording
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stream microphone metering to the native floating waveform only while recording
+  useEffect(() => {
+    if (!floating || recordingPhase !== "recording" || !androidVoiceOverlay?.updateAudioLevels) {
+      return;
+    }
+    const timer = setInterval(() => {
+      const levels = dictation.audioLevels.value;
+      if (levels.length > 0) void androidVoiceOverlay?.updateAudioLevels?.(levels);
+    }, 100);
+    return () => clearInterval(timer);
+  }, [floating, recordingPhase, dictation.audioLevels]);
+
   const failureText = () => {
     if (!failure) return undefined;
     switch (failure.kind) {
@@ -473,13 +651,198 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         return gt`Voice message could not be sent`;
     }
   };
-  const status = mode === "live" ? liveStatus : readStatus;
-  const caption =
-    mode === "live"
-      ? live.captions.findLast((entry) => !entry.final)?.text
-      : mode === "read"
-        ? playback?.currentText
-        : undefined;
+
+  const readFailureText = () => {
+    if (!readFailure) return undefined;
+    switch (readFailure) {
+      case "rate-limited":
+        return gt`Speech quota limit reached`;
+      case "rejected-key":
+      case "authorization":
+        return gt`Speech provider key was rejected`;
+      case "configuration":
+        return gt`Check speech provider settings`;
+      case "timeout":
+        return gt`Speech request timed out`;
+      case "audio":
+        return gt`Could not play audio`;
+      default:
+        return gt`Could not read aloud`;
+    }
+  };
+
+  const liveFailureText = () =>
+    ({
+      microphone: gt`Microphone unavailable`,
+      signaling: gt`Voice setup failed`,
+      connection: gt`Audio connection failed`,
+      provider: gt`Codex voice connection closed`,
+      unavailable: gt`Voice is unavailable for this thread`,
+      "not-idle": gt`Wait for Codex to finish before starting voice`,
+      "not-loaded": gt`Codex could not load this thread. Try starting voice again.`,
+      "already-started": gt`A voice call is already open for this thread`,
+      "runtime-policy": gt`Codex Live requires Approval required mode in this experiment`,
+    })[live.failure ?? "signaling"];
+
+  const statusWords: Record<VoiceDisplayKind, string> = {
+    openingThread: gt`Opening conversation`,
+    ready: gt`Ready`,
+    openingMic: gt`One moment`,
+    recording: gt`Recording`,
+    saved: gt`Recording saved`,
+    transcribing: gt`Transcribing`,
+    sending: gt`Sending`,
+    thinking: gt`Thinking`,
+    preparingSpeech: gt`Preparing speech`,
+    reading: gt`Reading aloud`,
+    paused: gt`Paused`,
+    needsYou: gt`Waiting for you`,
+    sendFailed: gt`Not sent`,
+    readFailed: gt`Could not read aloud`,
+    agentFailed: gt`Stopped`,
+    offline: gt`Offline`,
+    liveReady: gt`Live voice`,
+    liveConnecting: gt`Connecting`,
+    liveListening: gt`Listening`,
+    liveSpeaking: gt`Speaking`,
+    liveMuted: gt`Muted`,
+    liveFailed: gt`Could not connect`,
+  };
+  const statusWord = statusWords[display.kind];
+
+  const quotedPrompt = (text: string | undefined) => (text?.trim() ? `"${text.trim()}"` : "");
+  const displayCaption = (() => {
+    switch (display.kind) {
+      case "openingThread":
+        return projectTitle ?? options.thread.title;
+      case "ready":
+        return gt`Tap red and speak`;
+      case "openingMic":
+        return gt`Opening microphone`;
+      case "recording":
+        return lockedRecording ? gt`Tap again to send` : gt`Stops and saves if you leave the app`;
+      case "saved":
+        return gt`Not sent yet`;
+      case "transcribing":
+        return gt`Saved until sent`;
+      case "sending":
+        return quotedPrompt(savedRecording?.transcript ?? lastSentTranscript) || gt`Sending…`;
+      case "thinking":
+        return quotedPrompt(latestUserPrompt ?? lastSentTranscript) || gt`Working on your request`;
+      case "preparingSpeech":
+        return playback?.currentText ?? latestAssistantMessage?.text ?? gt`Preparing speech`;
+      case "reading":
+      case "paused":
+        return playback?.currentText ?? "";
+      case "needsYou":
+        return options.pendingRequestLabel ?? gt`The agent needs your response`;
+      case "sendFailed":
+        return failureText() ?? gt`Voice message could not be sent`;
+      case "readFailed":
+        return readFailureText() ?? gt`Could not read aloud`;
+      case "agentFailed":
+        return gt`The agent stopped with an error`;
+      case "offline":
+        return gt`Reconnecting…`;
+      case "liveReady":
+        return gt`Codex listens and replies by voice`;
+      case "liveConnecting":
+        return gt`Live call with Codex`;
+      case "liveListening":
+        return gt`You can speak`;
+      case "liveSpeaking":
+        return activeLiveCaption ?? gt`Codex is speaking`;
+      case "liveMuted":
+        return gt`The agent cannot hear you`;
+      case "liveFailed":
+        return liveFailureText();
+    }
+  })();
+
+  const disabledReasonLabel = (() => {
+    switch (display.disabledReason) {
+      case "openingThread":
+        return gt`Conversation is still opening`;
+      case "openingMic":
+        return gt`Opening microphone`;
+      case "sending":
+        return gt`You can record once sending finishes`;
+      case "thinking":
+        return gt`You can record once the agent finishes`;
+      case "needsYou":
+        return gt`Respond to the request first`;
+      case "offline":
+        return gt`You can record when the connection returns`;
+      case "busy":
+        return gt`Voice input is busy`;
+      case null:
+        return "";
+    }
+  })();
+
+  const slotLabel = (slot: VoiceTransportSlot): string => {
+    switch (slot.action) {
+      case "previous":
+        return gt`Previous segment`;
+      case "next":
+        return gt`Next segment`;
+      case "pause":
+        return slot.icon === "play" ? gt`Resume reading` : gt`Pause reading`;
+      case "replay":
+        return gt`Replay last reply`;
+      case "stopPlayback":
+        return gt`Stop reading`;
+      case "record":
+        return slot.icon === "send" ? gt`Send recording` : gt`Start recording`;
+      case "cancelRecording":
+        return gt`Cancel recording`;
+      case "saveRecording":
+        return gt`Stop and save`;
+      case "deleteSaved":
+        return gt`Delete recording`;
+      case "playSaved":
+        return savedPlaying ? gt`Pause recording` : gt`Play recording`;
+      case "stopSavedPlayback":
+        return gt`Stop playback`;
+      case "liveStart":
+        return gt`Start voice`;
+      case "liveEnd":
+        return gt`Stop voice`;
+      case "mute":
+        return slot.icon === "unmute" ? gt`Unmute microphone` : gt`Mute microphone`;
+    }
+  };
+
+  const toOverlaySlot = (slot: VoiceTransportSlot): OverlaySlot => ({
+    slot: slot.slot,
+    action: slot.action,
+    icon: slot.icon,
+    label: slotLabel(slot),
+    enabled: slot.enabled,
+    ...(slot.solid ? { solid: true } : {}),
+    ...(slot.halo ? { halo: true } : {}),
+    ...(slot.callGo ? { callGo: true } : {}),
+  });
+
+  const runTransportAction = (action: VoiceTransportAction) => {
+    switch (action) {
+      case "replay":
+        replayLastAssistant();
+        return;
+      case "playSaved":
+        toggleSavedPlayback();
+        return;
+      case "stopSavedPlayback":
+        stopSavedPlayback();
+        return;
+      case "deleteSaved":
+        // Handled locally via inline confirmation in panel
+        return;
+      default:
+        dispatch({ type: "control", action: action as VoiceControlAction });
+    }
+  };
+
   const overlayAction = useEffectEvent((action: string, sessionId?: string) => {
     if (sessionId !== undefined && sessionId !== overlaySession.current) return;
     if (!overlay.active() && !overlay.opening()) return;
@@ -496,8 +859,34 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       return;
     }
     if (!overlay.active()) return;
-    const control = buttons.find((entry) => entry.action === action);
-    if (control) dispatch({ type: "control", action: control.action });
+    switch (action) {
+      case "sendSaved":
+        sendSavedRecording();
+        return;
+      case "deleteSavedConfirmed":
+        removeSavedRecording();
+        return;
+      case "playSaved":
+        toggleSavedPlayback();
+        return;
+      case "stopSavedPlayback":
+        stopSavedPlayback();
+        return;
+      case "replay":
+        replayLastAssistant();
+        return;
+      case "cycleSpeed":
+        cycleSpeed();
+        return;
+      case "newThread":
+        options.onStartNewThread?.();
+        return;
+      case "retryRead":
+        controls.getSnapshot()?.invoke("toggle");
+        return;
+      default:
+        runTransportAction(action as VoiceTransportAction);
+    }
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- bridge native controls to the active scoped voice session
   useEffect(() => {
@@ -506,60 +895,121 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     );
     return () => listener?.remove();
   }, []);
-  const startedAtMs = live.phase === "connected" ? liveStartedAtMs : undefined;
-  const microphone =
-    live.phase === "connected" && live.muted
-      ? "muted"
-      : recordingPhase === "recording" ||
-          live.phase === "connected" ||
-          live.phase === "connecting" ||
-          live.phase === "signaling" ||
-          live.phase === "loading"
-        ? "active"
-        : "off";
+
+  const speedFormat = new Intl.NumberFormat(formattingLocale);
+  const speedLabel = `${speedFormat.format(readAloudVoice.settings.speed)}×`;
+  const showSpeed =
+    display.kind === "preparingSpeech" || display.kind === "reading" || display.kind === "paused";
+  const clockStartedAtMs = (() => {
+    switch (display.clock) {
+      case "recording":
+        return recordingStartedAtMs;
+      case "thinking":
+        return (
+          isoToElapsedRealtimeMs(
+            options.activeWorkStartedAt ?? options.thread.runtime?.activityStartedAt,
+          ) ?? sentAtMs
+        );
+      case "live":
+        return live.phase === "connected" ? liveStartedAtMs : undefined;
+      case "none":
+        return undefined;
+    }
+  })();
+  const durationLabel =
+    savedRecording &&
+    (display.kind === "transcribing" || display.kind === "saved" || display.kind === "sendFailed")
+      ? formatLiveDuration(0, savedRecording.durationMs)
+      : undefined;
+
+  const badgeLabel = display.savedBadge
+    ? gt`Unsent recording`
+    : display.pendingBadge
+      ? gt`Waiting for you`
+      : undefined;
+
+  const trackActionConfig = (() => {
+    switch (display.kind) {
+      case "needsYou":
+      case "agentFailed":
+        return {
+          trackAction: "open",
+          trackActionLabel: gt`Open conversation`,
+          trackActionIcon: "open",
+        };
+      case "saved":
+        return {
+          trackAction: "sendSaved",
+          trackActionLabel: gt({ context: "verb, send a voice recording" })`Send`,
+          trackActionIcon: "send",
+        };
+      case "sendFailed":
+        return {
+          trackAction: "sendSaved",
+          trackActionLabel: gt`Retry sending`,
+          trackActionIcon: "send",
+        };
+      case "readFailed":
+        return {
+          trackAction: "retryRead",
+          trackActionLabel: gt`Retry`,
+          trackActionIcon: "",
+        };
+      case "liveFailed":
+        return {
+          trackAction: "liveStart",
+          trackActionLabel: gt`Retry`,
+          trackActionIcon: "",
+        };
+      default:
+        return {};
+    }
+  })();
+
+  const displayTitle =
+    options.thread.title === "New thread" ? gt`New thread` : options.thread.title;
+
   const snapshot: OverlaySnapshot = {
-    title: options.thread.title,
+    title: displayTitle,
+    ...(projectTitle ? { projectTitle } : {}),
     environmentId: threadRef.environmentId,
     threadId: threadRef.threadId,
     ...(presentation ? { serverTitle: presentation.entry.target.label } : {}),
     appearance: themeAppearance,
     direction,
     mode: mode === "live" ? "live" : "read",
-    ...(recordingStartedAtMs === undefined ? {} : { recordingStartedAtMs }),
-    status: options.pendingRequest ? gt`Open the conversation to continue` : status,
-    microphone,
-    microphoneLabel:
-      microphone === "muted"
-        ? gt`Microphone muted`
-        : microphone === "active"
-          ? gt`Microphone active`
-          : "",
-    ...(caption && !options.pendingRequest ? { caption } : {}),
-    ...(startedAtMs === undefined ? {} : { liveStartedAtMs: startedAtMs }),
+    kind: display.kind,
+    tone: display.tone,
+    icon: display.icon,
+    workingDots: display.workingDots,
+    status: statusWord,
+    ...(displayCaption ? { caption: displayCaption } : {}),
+    ...(badgeLabel ? { badgeLabel } : {}),
+    ...(clockStartedAtMs === undefined ? {} : { clockStartedAtMs }),
+    ...(durationLabel ? { durationLabel } : {}),
+    ...(showSpeed ? { speedLabel, speedAccessibilityLabel: gt`Reading speed` } : {}),
+    ...(display.kind === "ready" && options.onStartNewThread
+      ? { newThreadLabel: gt`New thread` }
+      : {}),
+    ...trackActionConfig,
+    ...(playback?.index === undefined ? {} : { segmentIndex: playback.index }),
+    ...(playback?.count === undefined ? {} : { segmentCount: playback.count }),
+    savedPlaying,
+    savedPlaybackProgress,
+    deletePromptLabel: gt`Delete recording?`,
+    deleteConfirmLabel: gt({ context: "verb, delete a voice recording" })`Delete`,
+    deleteCancelLabel: gt`Back`,
+    ...(disabledReasonLabel ? { disabledReasonLabel } : {}),
+    callLayout: transport.callLayout,
+    slots: transport.slots.map(toOverlaySlot),
+    ...(transport.compactSecondary
+      ? { compactSecondary: toOverlaySlot(transport.compactSecondary) }
+      : {}),
+    compactRed: toOverlaySlot(transport.compactRed),
     panelTitle: mode === "live" ? gt`Codex Live` : gt`Read aloud`,
     collapseLabel: gt`Collapse voice controls`,
     openLabel: gt`Open conversation`,
     endLabel: gt`End voice controls`,
-    controls: buttons.map((control) => ({
-      ...control,
-      glyph: {
-        liveStart: "▶",
-        liveEnd: "×",
-        cancelLive: "×",
-        mute: "◉",
-        unmute: "⊘",
-        record: "●",
-        sendRecording: "↑",
-        sendingRecording: "…",
-        openingMicrophone: "…",
-        cancelRecording: "×",
-        previous: "⏮",
-        pause: "Ⅱ",
-        resumeReading: "▶",
-        next: "⏭",
-        stopPlayback: "■",
-      }[control.intent],
-    })),
   };
   const overlaySnapshot = JSON.stringify(snapshot);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publish only changed snapshots to the native overlay
@@ -714,7 +1164,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       }
     },
   );
-  const assistantLiveReady = buttons.some(
+  const assistantLiveReady = voiceButtons(voiceState).some(
     (control) => control.action === "liveStart" && control.enabled,
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- prepare the service only after the selected voice mode is mounted
@@ -745,16 +1195,33 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     });
     return () => {
       disposed.current = true;
+      if (heldDeliveryTimerRef.current) clearTimeout(heldDeliveryTimerRef.current);
       subscription.remove();
       leaveCurrent();
     };
   }, []);
+
   return {
-    buttons,
-    caption,
-    liveStartedAtMs: startedAtMs,
-    status,
     mode,
+    display,
+    transport,
+    slotLabel,
+    statusWord,
+    caption: displayCaption,
+    badgeLabel,
+    clockStartedAtMs,
+    durationLabel,
+    speedLabel: showSpeed ? speedLabel : undefined,
+    cycleSpeed,
+    segmentIndex: playback?.index ?? 0,
+    segmentCount: playback?.count ?? 0,
+    disabledReasonLabel,
+    audioLevels: dictation.audioLevels,
+    savedPlaying,
+    savedPlaybackProgress,
+    sendSavedRecording,
+    removeSavedRecording,
+    retryRead: () => controls.getSnapshot()?.invoke("toggle"),
     saved:
       savedRecording && delivery === null && !recordingBusy
         ? {
@@ -762,10 +1229,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
             failure: failureText(),
             canSend: permitted && !options.blocked && !dictation.isBusy,
             send: sendSavedRecording,
-            remove: () => {
-              setFailure(null);
-              savedRecordings.remove(savedRecording.id);
-            },
+            remove: removeSavedRecording,
             suspendReading: () =>
               controls.getSnapshot()?.suspendForRecording() ?? Promise.resolve(false),
             resumeReading: () => void controls.getSnapshot()?.resumeAfterRecording(),
@@ -773,7 +1237,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         : undefined,
     select: (next: VoiceMode) => dispatch({ type: "select", mode: next }),
     canSelect: (next: VoiceMode) => canSelectMode(voiceState, next),
-    run: (action: (typeof buttons)[number]["action"]) => dispatch({ type: "control", action }),
+    runTransport: runTransportAction,
     end,
     floating,
     beginOverlay,

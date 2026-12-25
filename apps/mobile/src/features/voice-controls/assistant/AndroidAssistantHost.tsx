@@ -14,8 +14,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText } from "../../../components/ui/AppText";
 import { useUiLanguage } from "../../../i18n";
+import { rootNavigationRef, whenRootNavigationReady } from "../../../lib/rootNavigation";
 import { useAppearancePreferences } from "../../settings/appearance/AppearancePreferencesProvider";
 import { appAtomRegistry } from "../../../state/atom-registry";
+import { environmentPresentations } from "../../../state/presentation";
+import { mobilePreferencesAtom } from "../../../state/preferences";
+import { environmentProjects } from "../../../state/projects";
+import { environmentThreadShells } from "../../../state/threads";
 import {
   addAssistantLaunchListener,
   addAssistantPanelDismissedListener,
@@ -31,16 +36,29 @@ import {
 } from "./androidAssistant";
 import { openAssistantThread } from "./assistantNavigation";
 import {
+  pickAssistantProjectThread,
+  resolveAssistantProjectStatus,
+  type AssistantProjectRef,
+} from "./assistantProjectThread";
+import {
   assistantLauncherStatus,
   sameAssistantTarget,
   selectAssistantTarget,
 } from "./assistantTarget";
+import { createEmptyAssistantThread } from "./createAssistantThread";
 
 import { assistantDestinationsAtom } from "./assistantDestinations";
 import "../io/assistantPanelRefresh";
 
+function configuredAssistantProject(): AssistantProjectRef | null {
+  const result = appAtomRegistry.get(mobilePreferencesAtom);
+  if (result._tag !== "Success") return null;
+  return result.value.assistantProject ?? null;
+}
+
 export function AndroidAssistantHost() {
   const [open, setOpen] = useState(false);
+  const [directProject, setDirectProject] = useState<AssistantProjectRef | null>(null);
   const nativePanel = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consume cold and warm Android assistant invocations once
   useEffect(() => {
@@ -65,9 +83,11 @@ export function AndroidAssistantHost() {
             !target ||
             (selection.mode !== "open" && (target.blocked || !target[selection.mode]))
           ) {
+            setDirectProject(null);
             setOpen(true);
             return;
           }
+          setDirectProject(null);
           setOpen(false);
           openAssistantThread(ref, selection.mode === "open" ? undefined : selection.mode);
           return;
@@ -75,10 +95,21 @@ export function AndroidAssistantHost() {
         const launch = await native.takeAssistantLaunch?.();
         if (!launch || !mounted || AppState.currentState !== "active") return;
         const active = readForegroundVoice();
-        if (active) openAssistantThread(active, "resume");
-        else {
-          await loadAssistantPin();
-          if (mounted && AppState.currentState === "active") setOpen(true);
+        if (active) {
+          setDirectProject(null);
+          openAssistantThread(active, "resume");
+          return;
+        }
+        const project = configuredAssistantProject();
+        if (project) {
+          setOpen(false);
+          setDirectProject(project);
+          return;
+        }
+        await loadAssistantPin();
+        if (mounted && AppState.currentState === "active") {
+          setDirectProject(null);
+          setOpen(true);
         }
       })().catch(() => undefined);
     };
@@ -87,7 +118,10 @@ export function AndroidAssistantHost() {
         void loadAssistantPin();
         consume();
       }
-      if (state === "background" && !nativePanel.current) setOpen(false);
+      if (state === "background" && !nativePanel.current) {
+        setOpen(false);
+        setDirectProject(null);
+      }
     });
     const request = addAssistantLaunchListener(consume);
     const dismissed = addAssistantPanelDismissedListener(() => {
@@ -103,6 +137,29 @@ export function AndroidAssistantHost() {
       dismissed?.remove();
     };
   }, []);
+
+  if (directProject) {
+    return (
+      <AssistantProjectLauncher
+        project={directProject}
+        close={() => {
+          setDirectProject(null);
+          void androidVoiceOverlay?.returnToPreviousApp?.();
+        }}
+        openVoiceSettings={() => {
+          setDirectProject(null);
+          whenRootNavigationReady(() => {
+            rootNavigationRef.navigate("SettingsVoice" as never);
+          });
+        }}
+        activate={(ref) => {
+          setDirectProject(null);
+          openAssistantThread(ref, "read");
+        }}
+      />
+    );
+  }
+
   return open ? (
     <AssistantLauncher
       claimNativePanel={() => {
@@ -123,6 +180,138 @@ export function AndroidAssistantHost() {
       }}
     />
   ) : null;
+}
+
+function AssistantProjectLauncher(props: {
+  readonly project: AssistantProjectRef;
+  readonly close: () => void;
+  readonly openVoiceSettings: () => void;
+  readonly activate: (ref: ScopedThreadRef) => void;
+}) {
+  const gt = useGT();
+  const insets = useSafeAreaInsets();
+  const { direction } = useUiLanguage();
+  const { isReady, statuses } = useAtomValue(assistantDestinationsAtom);
+  const projects = useAtomValue(environmentProjects.projectsAtom);
+  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  const threads = useAtomValue(environmentThreadShells.threadShellsAtom);
+  const [createError, setCreateError] = useState(false);
+  const launchingRef = useRef(false);
+
+  const envId = EnvironmentId.make(props.project.environmentId);
+  const environmentStatus = statuses.get(envId);
+  const projectRecord = projects.find(
+    (candidate) =>
+      candidate.environmentId === props.project.environmentId &&
+      candidate.id === props.project.projectId,
+  );
+  const config = presentations.get(envId)?.serverConfig ?? null;
+  const canRead = Boolean(
+    config &&
+    config.environment.capabilities.cloudVoiceSynthesis === true &&
+    config.runDispatchProvenance === true,
+  );
+  const status = resolveAssistantProjectStatus({
+    catalogReady: isReady,
+    environmentStatus,
+    projectExists: Boolean(projectRecord),
+    canRead,
+  });
+
+  const { close, activate } = props;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Android Back dismisses this launcher
+  useEffect(() => {
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      close();
+      return true;
+    });
+    return () => listener.remove();
+  }, [close]);
+
+  const launchNow = useEffectEvent(() => {
+    if (launchingRef.current || status !== "ready") return;
+    launchingRef.current = true;
+    setCreateError(false);
+    const picked = pickAssistantProjectThread({
+      project: props.project,
+      threads,
+      nowMs: Date.now(),
+    });
+    if (picked.kind === "existing") {
+      activate({
+        environmentId: picked.thread.environmentId,
+        threadId: picked.thread.id,
+      });
+      return;
+    }
+    void createEmptyAssistantThread(props.project).then((created) => {
+      launchingRef.current = false;
+      if (created) activate(created);
+      else setCreateError(true);
+    });
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- open or create the configured project's thread as soon as the environment is ready
+  useEffect(() => {
+    if (status === "ready") launchNow();
+  }, [status]);
+
+  const message = createError
+    ? gt`Could not open a conversation in this project.`
+    : status === "loading" || status === "ready"
+      ? projectRecord
+        ? gt`In project ${{ project: projectRecord.title }}`
+        : gt`Connecting…`
+      : status === "offline"
+        ? gt`Server is unavailable right now.`
+        : status === "denied"
+          ? gt`Limited permissions`
+          : status === "unsupported"
+            ? gt`Read aloud is unavailable for this server.`
+            : gt`The configured assistant project was not found.`;
+
+  const isFailed = createError || (status !== "loading" && status !== "ready");
+
+  return (
+    <View
+      accessibilityViewIsModal
+      className="absolute inset-0 justify-end bg-black/50 px-3"
+      style={{ paddingBottom: insets.bottom + 12, direction }}
+    >
+      <View className="mx-auto w-full max-w-[316px] gap-3 rounded-3xl bg-card p-4">
+        <View className="flex-row items-center gap-2">
+          <AppText accessibilityRole="header" className="flex-1 text-lg font-semibold">
+            {isFailed ? gt`Assistant unavailable` : gt`Opening conversation`}
+          </AppText>
+          <LauncherButton label={gt`Close`} action={close} />
+        </View>
+        <View className="flex-row items-center gap-2">
+          {!isFailed ? <ActivityIndicator /> : null}
+          <AppText accessibilityLiveRegion="polite" className="flex-1 text-foreground-secondary">
+            {message}
+          </AppText>
+        </View>
+        {!isFailed ? (
+          <AppText className="text-xs text-foreground-secondary">
+            {gt`Microphone stays off until you tap.`}
+          </AppText>
+        ) : (
+          <View className="flex-row flex-wrap gap-2">
+            <LauncherButton
+              label={gt`Retry`}
+              tone="read"
+              action={() => {
+                launchingRef.current = false;
+                setCreateError(false);
+                launchNow();
+              }}
+            />
+            <LauncherButton label={gt`Open settings`} action={props.openVoiceSettings} />
+          </View>
+        )}
+      </View>
+    </View>
+  );
 }
 
 function AssistantLauncher(props: {

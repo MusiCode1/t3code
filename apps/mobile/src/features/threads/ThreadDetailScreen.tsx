@@ -296,6 +296,8 @@ import {
   AndroidThreadVoiceControls,
   type VoiceMode,
 } from "../voice-controls/AndroidThreadVoiceControls";
+// fork(voice-controls) start-new-thread-from-overlay
+import { startNewVoiceThreadInProject } from "../voice-controls/assistant/createAssistantThread";
 
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 
@@ -2121,6 +2123,11 @@ function ThreadDetailBody(
                       key={`${props.selectedThreadDetailRef.environmentId}:${props.selectedThreadDetailRef.threadId}`}
                       thread={props.selectedThread}
                       threadRef={props.selectedThreadDetailRef}
+                      feed={props.selectedThreadFeed}
+                      activeWorkStartedAt={props.activeWorkStartedAt}
+                      windowsDrivePaths={
+                        props.serverConfig?.environment.capabilities.windowsDrivePaths
+                      }
                       canOperate={props.canOperateThread}
                       canRead={
                         props.serverConfig?.environment.capabilities.cloudVoiceSynthesis === true &&
@@ -2131,6 +2138,17 @@ function ThreadDetailBody(
                       pendingRequest={Boolean(
                         props.activePendingApproval || props.activePendingUserInput,
                       )}
+                      pendingRequestLabel={
+                        props.activePendingApproval?.detail ??
+                        props.activePendingUserInput?.questions[0]?.question
+                      }
+                      onStartNewThread={() => {
+                        void startNewVoiceThreadInProject({
+                          environmentId: props.selectedThread.environmentId,
+                          projectId: props.selectedThread.projectId,
+                          currentThreadId: props.selectedThread.id,
+                        });
+                      }}
                       blocked={Boolean(
                         props.activePendingApproval ||
                         props.activePendingUserInput ||
@@ -2290,7 +2308,7 @@ function ThreadDetailBody(
                       <Animated.View
                         className="shrink-0 gap-3 px-4 pb-3"
                         style={
-                          activeUserInputRequestId !== null
+                          activeUserInputRequestId !== null || voiceComposerHidden
                             ? { paddingBottom: composerBottomInset }
                             : undefined
                         }

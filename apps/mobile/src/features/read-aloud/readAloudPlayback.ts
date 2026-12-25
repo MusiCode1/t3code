@@ -47,6 +47,8 @@ export type ReadAloudPlaybackState = {
   readonly waiting: boolean;
   readonly rateLimited: boolean;
   readonly currentText?: string;
+  readonly index?: number;
+  readonly count?: number;
 };
 type Entry = PlaylistItem & {
   segment: ReadAloudSegment;
@@ -101,8 +103,11 @@ export function createReadAloudPlayback(ports: {
     if (!owns()) return;
     const current = entries[cursor];
     const currentText = selected?.file ? selected.segment.text : undefined;
-    const state = {
+    const state: ReadAloudPlaybackState = {
       ...(currentText === undefined ? {} : { currentText }),
+      ...(entries.length > 0
+        ? { index: Math.min(cursor, entries.length - 1), count: entries.length }
+        : {}),
       requested,
       previous: entries[cursor - 1]?.file !== undefined,
       next: entries[cursor + 1]?.file !== undefined,

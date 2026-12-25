@@ -27,6 +27,10 @@ export async function sendVoiceTranscript(
   text: string,
   signal: AbortSignal,
 ): Promise<"sent" | "unconfirmed" | "refused"> {
+  const trimmed = text.trim();
+  const needsTitle =
+    trimmed.length > 0 &&
+    (thread.title === "New thread" || thread.latestUserAuthoredMessageAt == null);
   const result = await runAtomCommand(
     appAtomRegistry,
     threadEnvironment.startTurn,
@@ -43,6 +47,7 @@ export async function sendVoiceTranscript(
         createdAt: new Date().toISOString(),
         dispatchMode: "start",
         resendAfterSocketLoss: false,
+        ...(needsTitle ? { titleSeed: trimmed.slice(0, 120) } : {}),
       },
     },
     { signal, reportFailure: false, reportDefect: false },

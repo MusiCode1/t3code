@@ -6,11 +6,17 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.Chronometer
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -18,182 +24,405 @@ import android.widget.TextView
 import kotlin.math.roundToInt
 
 internal class VoiceOverlaySnapshot(private val data: Map<String, Any?>) {
-  data class Control(val action: String, val intent: String, val label: String, val enabled: Boolean)
+  data class Slot(
+    val slot: String,
+    val action: String,
+    val icon: String,
+    val label: String,
+    val enabled: Boolean,
+    val solid: Boolean,
+    val halo: Boolean,
+    val callGo: Boolean,
+  )
 
   fun text(key: String) = data[key] as? String ?: ""
+  fun bool(key: String) = data[key] == true
+  fun int(key: String, fallback: Int = 0) = (data[key] as? Number)?.toInt() ?: fallback
+  fun float(key: String, fallback: Float = 0f) = (data[key] as? Number)?.toFloat() ?: fallback
   fun time(key: String) = (data[key] as? Number)?.toLong()
-  val controls = (data["controls"] as? List<*>)?.mapNotNull { item ->
-    val fields = item as? Map<*, *> ?: return@mapNotNull null
-    val action = fields["action"] as? String ?: return@mapNotNull null
-    val label = fields["label"] as? String ?: return@mapNotNull null
-    val intent = fields["intent"] as? String ?: when {
-      action == "record" && text("microphone") == "active" -> "sendRecording"
-      action == "mute" && text("microphone") == "muted" -> "unmute"
-      action == "pause" && fields["glyph"] == "▶" -> "resumeReading"
-      else -> action
-    }
-    Control(action, intent, label, fields["enabled"] == true)
-  }.orEmpty()
-  val isLive = controls.any { it.action == "liveStart" || it.action == "liveEnd" || it.action == "mute" }
-  val isRecording = controls.any { it.intent == "sendRecording" }
+
+  private fun parseSlot(raw: Any?): Slot? {
+    val fields = raw as? Map<*, *> ?: return null
+    val slot = fields["slot"] as? String ?: return null
+    val action = fields["action"] as? String ?: return null
+    val icon = fields["icon"] as? String ?: return null
+    val label = fields["label"] as? String ?: ""
+    return Slot(
+      slot = slot,
+      action = action,
+      icon = icon,
+      label = label,
+      enabled = fields["enabled"] == true,
+      solid = fields["solid"] == true,
+      halo = fields["halo"] == true,
+      callGo = fields["callGo"] == true,
+    )
+  }
+
+  val slots: List<Slot> = (data["slots"] as? List<*>)?.mapNotNull(::parseSlot).orEmpty()
+  val compactSecondary: Slot? = parseSlot(data["compactSecondary"])
+  val compactRed: Slot? = parseSlot(data["compactRed"])
+  val kind: String = text("kind").ifBlank { "ready" }
+  val tone: String = text("tone").ifBlank { "idle" }
+  val callLayout: Boolean = bool("callLayout")
+  val isRecording: Boolean = kind == "recording"
+  val workingDots: Boolean = bool("workingDots")
 }
 
 internal class VoiceOverlayPanel(
   context: Context,
   private val form: Form,
-  private val onAction: (String) -> Unit
+  private val onAction: (String) -> Unit,
 ) : LinearLayout(context) {
   enum class Form { BAR, FULL, SHORT }
 
-  private inner class Key(val container: LinearLayout, val icon: ImageButton, val label: TextView?) {
-    var control: VoiceOverlaySnapshot.Control? = null
-    var colors: Pair<Int, Int>? = null
-    var symbol: String? = null
-  }
-
-  private val keys = mutableMapOf<String, Key>()
   private val bar = form == Form.BAR
   private val short = form == Form.SHORT
-  private val status = text(if (bar) 13f else 15f, if (bar) 1 else 2, bold = true).apply {
+  private val handler = Handler(Looper.getMainLooper())
+
+  private var darkMode: Boolean? = null
+  private var palette = voiceOverlayPalette(false)
+  private var currentTone = "idle"
+  private var currentSnapshot = VoiceOverlaySnapshot(emptyMap())
+  private var confirmingDelete = false
+  private var whyMessage = ""
+  private var dotStep = 0
+  private var dotsRunning = false
+
+  private val clearWhyRunnable = Runnable {
+    whyMessage = ""
+    bindCaption(currentSnapshot)
+  }
+  private val dotTickRunnable = object : Runnable {
+    override fun run() {
+      if (!dotsRunning || !isAttachedToWindow) return
+      dotStep = (dotStep + 1) % 3
+      updateDotAlpha()
+      handler.postDelayed(this, 500)
+    }
+  }
+
+  // Shared views
+  private val statusIcon = ImageView(context).apply {
+    scaleType = ImageView.ScaleType.CENTER
+    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+  }
+  private val statusWord = TextView(context).apply {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (bar) 16f else 22f)
+    setTypeface(typeface, Typeface.BOLD)
+    setSingleLine()
+    ellipsize = TextUtils.TruncateAt.END
     accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-    minLines = if (bar) 1 else 2
+  }
+  private val dotViews = Array(3) {
+    View(context).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+  }
+  private val dotsContainer = LinearLayout(context).apply {
+    orientation = HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
+    visibility = GONE
+    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    for (i in 0 until 3) {
+      addView(dotViews[i], LayoutParams(dp(5), dp(5)).apply {
+        marginStart = if (i == 0) dp(4) else dp(3)
+      })
+    }
   }
   private val clock = Chronometer(context).apply {
-    typeface = Typeface.MONOSPACE
-    textSize = 12f
-    gravity = Gravity.CENTER
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (bar) 15f else 22f)
+    textDirection = TEXT_DIRECTION_LTR
+    setSingleLine()
+    visibility = GONE
+    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+  }
+  private var clockStart: Long? = null
+
+  // Full / Short header + display views
+  private val titleView = TextView(context).apply {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+    setTypeface(typeface, Typeface.BOLD)
+    setSingleLine()
+    ellipsize = TextUtils.TruncateAt.END
+  }
+  private val subtitleView = TextView(context).apply {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+    setSingleLine()
+    ellipsize = TextUtils.TruncateAt.END
+  }
+  private val durationView = TextView(context).apply {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
     textDirection = TEXT_DIRECTION_LTR
     setSingleLine()
     visibility = GONE
   }
-  private var clockStart: Long? = null
-  private val target = text(14f, 1)
-  private val caption = text(13f, 1).apply { minLines = 1 }
-  private val wave = ImageView(context).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
-  private val primary = row()
-  private val media = LinearLayout(context).apply { layoutDirection = LAYOUT_DIRECTION_LTR }
-  val handle = LinearLayout(context).apply {
-    orientation = VERTICAL
+  private val endPill = LinearLayout(context).apply {
+    orientation = HORIZONTAL
     gravity = Gravity.CENTER
-    if (bar) {
-      isFocusable = true
-      setOnClickListener { onAction("expand") }
-    } else {
-      importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    visibility = GONE
+    setPadding(dp(11), 0, dp(11), 0)
+  }
+  private val endPillIcon = ImageView(context).apply {
+    scaleType = ImageView.ScaleType.CENTER
+    visibility = GONE
+    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+  }
+  private val endPillLabel = TextView(context).apply {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+    setTypeface(typeface, Typeface.BOLD)
+    setSingleLine()
+  }
+  private val captionView = TextView(context).apply {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+    setSingleLine()
+    ellipsize = TextUtils.TruncateAt.END
+  }
+  private val badgeView = TextView(context).apply {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+    setTypeface(typeface, Typeface.BOLD)
+    setSingleLine()
+    setPadding(dp(9), dp(2), dp(9), dp(2))
+    visibility = GONE
+  }
+  private val trackRow = LinearLayout(context).apply {
+    orientation = HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
+  }
+  private val waveformView = VoiceOverlayWaveformView(context)
+  private val trackActionButton = LinearLayout(context).apply {
+    orientation = HORIZONTAL
+    gravity = Gravity.CENTER
+    visibility = GONE
+    setPadding(dp(15), 0, dp(15), 0)
+  }
+  private val trackActionIcon = ImageView(context).apply {
+    scaleType = ImageView.ScaleType.CENTER
+    visibility = GONE
+    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+  }
+  private val trackActionText = TextView(context).apply {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+    setTypeface(typeface, Typeface.BOLD)
+    setSingleLine()
+  }
+  private val deletePromptView = TextView(context).apply {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+    setTypeface(typeface, Typeface.BOLD)
+    setSingleLine()
+    ellipsize = TextUtils.TruncateAt.END
+    visibility = GONE
+  }
+  private val deleteConfirmButton = TextView(context).apply {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+    setTypeface(typeface, Typeface.BOLD)
+    gravity = Gravity.CENTER
+    setSingleLine()
+    setPadding(dp(13), 0, dp(13), 0)
+    visibility = GONE
+    setOnClickListener {
+      confirmingDelete = false
+      onAction("deleteSavedConfirmed")
+      bindTrack(currentSnapshot)
     }
   }
+  private val deleteCancelButton = TextView(context).apply {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+    setTypeface(typeface, Typeface.BOLD)
+    gravity = Gravity.CENTER
+    setSingleLine()
+    setPadding(dp(13), 0, dp(13), 0)
+    visibility = GONE
+    setOnClickListener {
+      confirmingDelete = false
+      bindTrack(currentSnapshot)
+    }
+  }
+
+  private val collapseButton = headerIconButton("collapse")
+  private val openButton = headerIconButton("open")
+  private val closeButton = headerIconButton("end")
+
+  // Transport slots (always LTR!)
+  private val transportRow = LinearLayout(context).apply {
+    orientation = HORIZONTAL
+    layoutDirection = LAYOUT_DIRECTION_LTR
+    gravity = Gravity.CENTER_VERTICAL
+  }
+  private val slotButtons = mutableMapOf<String, ImageButton>()
+  private val slotWrappers = mutableMapOf<String, FrameLayout>()
+  private var compactSecondaryButton: ImageButton? = null
+  private var compactRedButton: ImageButton? = null
+
+  val handle: LinearLayout
   val toggle: View
-  private var darkMode: Boolean? = null
-  private var palette = voiceOverlayPalette(false)
 
   init {
-    orientation = if (bar) HORIZONTAL else VERTICAL
-    gravity = Gravity.CENTER
-    elevation = dp(6).toFloat()
-    val pad = dp(if (bar) 6 else 8)
-    setPadding(pad, pad, pad, pad)
-    val heading = row().apply {
-      addView(wave, LayoutParams(dp(18), dp(18)))
-      addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-    }
-    if (!bar) {
-      val grip = View(context).apply { alpha = 0.4f }
-      handle.addView(grip, LayoutParams(dp(28), dp(3)))
-      grip.background = shape(Color.GRAY, 2)
-    }
-    handle.addView(heading, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-    handle.addView(clock)
+    elevation = dp(10).toFloat()
     if (bar) {
+      orientation = HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      setPaddingRelative(dp(15), 0, dp(6), 0)
+      minimumHeight = dp(68)
+      handle = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        isFocusable = true
+        isClickable = true
+        setOnClickListener { onAction("expand") }
+        addView(statusIcon, LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(7) })
+        addView(statusWord, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(dotsContainer, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(clock, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+          marginStart = dp(6)
+        })
+      }
       toggle = handle
-      addView(handle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-      minimumHeight = dp(64)
-      for (action in listOf("mute", "liveStart", "liveEnd", "pause", "record", "cancelRecording", "end")) {
-        addKey(this, action, 48)
-      }
+      addView(handle, LayoutParams(0, dp(56), 1f))
+      val sec = circleButton(dp(46)).apply { visibility = GONE }
+      compactSecondaryButton = sec
+      addView(sec, LayoutParams(dp(46), dp(46)).apply { marginStart = dp(6) })
+      val red = circleButton(dp(56))
+      compactRedButton = red
+      addView(red, LayoutParams(dp(56), dp(56)).apply { marginStart = dp(6) })
     } else {
-      val top = row()
-      addKey(top, "collapse", 48)
-      toggle = keys.getValue("collapse").icon
-      handle.minimumHeight = dp(48)
-      top.addView(handle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-      addKey(top, "end", 48)
-      addView(top, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-      val conversation = row().apply {
-        setPaddingRelative(dp(8), 0, 0, 0)
-        addView(target, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+      orientation = VERTICAL
+      setPadding(dp(14), 0, dp(14), dp(if (short) 10 else 16))
+
+      // Top header with grip bar
+      val header = LinearLayout(context).apply {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
       }
-      addKey(conversation, "open", 48)
-      addView(conversation, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-        topMargin = dp(8)
+      val grip = View(context).apply {
+        alpha = 0.35f
+        background = roundedRect(Color.GRAY, 2)
+      }
+      header.addView(grip, LayoutParams(dp(32), dp(4)).apply { topMargin = dp(7) })
+
+      val headerRow = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(46)
+      }
+      headerRow.addView(collapseButton, LayoutParams(dp(44), dp(44)))
+      val titleBox = LinearLayout(context).apply {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPaddingRelative(dp(4), 0, dp(4), 0)
+        addView(titleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(subtitleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+      }
+      headerRow.addView(titleBox, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+      headerRow.addView(openButton, LayoutParams(dp(44), dp(44)))
+      headerRow.addView(closeButton, LayoutParams(dp(44), dp(44)))
+      header.addView(headerRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+      handle = header
+      toggle = collapseButton
+      addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(if (short) 52 else 58)))
+
+      // Row 1: status icon + word + dots + end slot (clock / duration / speed / newThread)
+      endPill.addView(endPillIcon, LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(5) })
+      endPill.addView(endPillLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+      val row1 = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(statusIcon, LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(9) })
+        addView(statusWord, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(dotsContainer, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(View(context), LayoutParams(0, 1, 1f))
+        addView(clock, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(durationView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(endPill, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)))
+      }
+      addView(row1, LayoutParams(LayoutParams.MATCH_PARENT, dp(36)))
+
+      // Row 2: caption + optional badge
+      val row2 = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(captionView, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(badgeView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+          marginStart = dp(8)
+        })
+      }
+      addView(row2, LayoutParams(LayoutParams.MATCH_PARENT, dp(23)).apply { topMargin = dp(4) })
+
+      // Row 3: track / action / delete confirmation
+      trackActionButton.addView(trackActionIcon, LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(6) })
+      trackActionButton.addView(trackActionText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+      trackRow.addView(waveformView, LayoutParams(0, dp(36), 1f))
+      trackRow.addView(trackActionButton, LayoutParams(LayoutParams.WRAP_CONTENT, dp(40)))
+      trackRow.addView(deletePromptView, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+      trackRow.addView(deleteConfirmButton, LayoutParams(LayoutParams.WRAP_CONTENT, dp(40)).apply {
+        marginStart = dp(7)
       })
-      if (!short) addView(caption, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-      val actions = row()
-      val first = row().apply { layoutDirection = LAYOUT_DIRECTION_LTR }
-      val second = if (short) row().apply { layoutDirection = LAYOUT_DIRECTION_LTR } else first
-      addKey(first, "stopPlayback", if (short) 48 else 56)
-      addKey(first, "previous", if (short) 48 else 56)
-      addKey(second, "pause", if (short) 48 else 56)
-      addKey(second, "next", if (short) 48 else 56)
-      media.orientation = VERTICAL
-      media.addView(first)
-      if (short) media.addView(second)
-      for (action in listOf("mute", "liveEnd", "liveStart", "record", "cancelRecording")) {
-        addKey(primary, action, if (short) 48 else if (action == "record" || action == "cancelRecording") 96 else 88, labeled = true)
+      trackRow.addView(deleteCancelButton, LayoutParams(LayoutParams.WRAP_CONTENT, dp(40)).apply {
+        marginStart = dp(7)
+      })
+      addView(trackRow, LayoutParams(LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(4) })
+
+      // Row 4: transport keys (always LTR)
+      val normalSize = dp(if (short) 44 else 48)
+      val redSize = dp(if (short) 56 else 64)
+      for (slotName in listOf("prev", "play", "red", "stop", "next")) {
+        val isRed = slotName == "red"
+        val size = if (isRed) redSize else normalSize
+        val wrapper = FrameLayout(context).apply { clipChildren = false }
+        val btn = circleButton(size)
+        wrapper.addView(btn, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+        slotButtons[slotName] = btn
+        slotWrappers[slotName] = wrapper
+        transportRow.addView(wrapper)
       }
-      if (short) {
-        actions.addView(media)
-        actions.addView(primary, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        addView(actions, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-      } else {
-        addView(media)
-        addView(primary, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-      }
+      addView(transportRow, LayoutParams(LayoutParams.MATCH_PARENT, redSize).apply {
+        topMargin = dp(if (short) 8 else 12)
+      })
     }
   }
 
   private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
-  private fun row() = LinearLayout(context).apply { gravity = Gravity.CENTER }
-  private fun text(size: Float, lines: Int, bold: Boolean = false) = TextView(context).apply {
-    textSize = size
-    maxLines = lines
-    ellipsize = TextUtils.TruncateAt.END
-    gravity = Gravity.CENTER
-    if (bold) setTypeface(typeface, Typeface.BOLD)
+
+  private fun roundedRect(color: Int, radiusDp: Int, strokeColor: Int = 0, strokeDp: Int = 0) =
+    GradientDrawable().apply {
+      setColor(color)
+      cornerRadius = dp(radiusDp).toFloat()
+      if (strokeColor != 0 && strokeDp > 0) setStroke(dp(strokeDp), strokeColor)
+    }
+
+  private fun headerIconButton(action: String) = ImageButton(context).apply {
+    setPadding(0, 0, 0, 0)
+    scaleType = ImageView.ScaleType.CENTER
+    minimumWidth = 0
+    minimumHeight = 0
+    stateListAnimator = null
+    background = RippleDrawable(ColorStateList.valueOf(0x28808080), null, roundedRect(Color.WHITE, 22))
+    setOnClickListener { onAction(action) }
   }
 
-  private fun shape(color: Int, radius: Int) = GradientDrawable().apply {
-    setColor(color)
-    cornerRadius = dp(radius).toFloat()
+  private fun circleButton(sizePx: Int) = ImageButton(context).apply {
+    setPadding(0, 0, 0, 0)
+    scaleType = ImageView.ScaleType.CENTER
+    minimumWidth = 0
+    minimumHeight = 0
+    stateListAnimator = null
+    layoutParams = LayoutParams(sizePx, sizePx)
   }
 
-  private fun addKey(row: LinearLayout, action: String, diameter: Int, labeled: Boolean = false) {
-    val size = dp(diameter)
-    val key = LinearLayout(context).apply {
-      orientation = VERTICAL
-      gravity = Gravity.CENTER
-    }
-    val button = ImageButton(context).apply {
-      setPadding(0, 0, 0, 0)
-      scaleType = ImageView.ScaleType.CENTER
-      minimumWidth = 0
-      minimumHeight = 0
-      stateListAnimator = null
-      setOnClickListener { onAction(action) }
-    }
-    key.addView(button, LayoutParams(size, size))
-    val label = if (labeled) text(13f, 2, bold = true).apply {
-      importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-      minLines = 2
-      key.addView(this, LayoutParams(dp(if (short) 76 else 110), LayoutParams.WRAP_CONTENT))
-    } else null
-    row.addView(key, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-      marginStart = dp(2)
-      marginEnd = dp(2)
-    })
-    keys[action] = Key(key, button, label)
+  fun updateAudioLevels(levels: FloatArray) {
+    if (!bar) waveformView.setLiveLevels(levels)
   }
 
   fun bind(snapshot: VoiceOverlaySnapshot) {
+    val previousKind = currentSnapshot.kind
+    currentSnapshot = snapshot
+    if (previousKind != snapshot.kind) {
+      confirmingDelete = false
+      if (whyMessage.isNotEmpty()) {
+        handler.removeCallbacks(clearWhyRunnable)
+        whyMessage = ""
+      }
+    }
+
     val dark = when (snapshot.text("appearance")) {
       "dark" -> true
       "light" -> false
@@ -205,115 +434,429 @@ internal class VoiceOverlayPanel(
       else -> resources.configuration.layoutDirection
     }
     if (layoutDirection != direction) layoutDirection = direction
-    if (dark != darkMode) {
+
+    val tone = snapshot.tone
+    val paletteChanged = dark != darkMode
+    val toneChanged = tone != currentTone
+    if (paletteChanged) {
       darkMode = dark
       palette = voiceOverlayPalette(dark)
-      background = shape(palette.surface, if (bar) 32 else 26)
-      status.setTextColor(palette.text)
-      target.setTextColor(palette.text)
-      caption.setTextColor(palette.muted)
-      clock.setTextColor(palette.muted)
+    }
+    currentTone = tone
+
+    if (paletteChanged || toneChanged) {
+      val bg = palette.panelBackground(tone)
+      background = roundedRect(bg, if (bar) 34 else 30, palette.borderStroke(), 1)
+      statusWord.setTextColor(palette.text)
+      clock.setTextColor(palette.text)
+      titleView.setTextColor(palette.text)
+      subtitleView.setTextColor(palette.muted)
+      durationView.setTextColor(palette.muted)
+      endPillLabel.setTextColor(palette.text)
+      deletePromptView.setTextColor(palette.text)
+      deleteConfirmButton.setTextColor(Color.WHITE)
+      deleteConfirmButton.background = RippleDrawable(
+        ColorStateList.valueOf(0x33ffffff),
+        roundedRect(palette.stop, 20),
+        null,
+      )
+      deleteCancelButton.setTextColor(palette.text)
+      deleteCancelButton.background = RippleDrawable(
+        ColorStateList.valueOf(0x28808080),
+        roundedRect(palette.buttonSoft(tone), 20),
+        null,
+      )
+      badgeView.setTextColor(palette.text)
+      badgeView.background = roundedRect(palette.need.bg, 10)
+      if (!bar) {
+        collapseButton.setImageDrawable(VoiceOverlayIcon("collapse", palette.muted, dp(22)))
+        openButton.setImageDrawable(VoiceOverlayIcon("open", palette.muted, dp(21)))
+        closeButton.setImageDrawable(VoiceOverlayIcon("close", palette.muted, dp(22)))
+      }
     }
 
-    val state = snapshot.text("status").ifBlank { snapshot.text("panelTitle") }
-    val mic = snapshot.text("microphoneLabel").takeUnless { it.isBlank() || it == state }
-    val compactStatus = if (bar && snapshot.text("microphone") == "muted") mic ?: state else state
-    if (status.text != compactStatus) status.text = compactStatus
-    val spoken = listOfNotNull(state, mic).joinToString(" · ")
+    // Status icon + word + dots + clock
+    val toneColors = palette.tone(tone)
+    val iconName = snapshot.text("icon").ifBlank { "mic" }
+    val iconKey = iconName to toneColors.solid
+    if (statusIcon.tag != iconKey) {
+      statusIcon.tag = iconKey
+      statusIcon.setImageDrawable(VoiceOverlayIcon(iconName, toneColors.solid, dp(if (bar) 20 else 25)))
+    }
+    val word = snapshot.text("status").ifBlank { snapshot.text("panelTitle") }
+    if (statusWord.text != word) statusWord.text = word
+
+    bindWorkingDots(snapshot.workingDots, toneColors.solid)
+    bindClock(snapshot.time("clockStartedAtMs"))
+
     val handleLabel = if (bar) {
-      "${resources.getString(R.string.t3_overlay_expand)} · $spoken"
+      "${resources.getString(R.string.t3_overlay_expand)} · $word"
     } else {
       resources.getString(R.string.t3_overlay_move)
     }
     if (handle.contentDescription != handleLabel) handle.contentDescription = handleLabel
 
-    val isLive = snapshot.isLive
-    val primaryDirection = if (isLive) LAYOUT_DIRECTION_RTL else direction
-    if (primary.layoutDirection != primaryDirection) primary.layoutDirection = primaryDirection
-    val muted = snapshot.text("microphone") == "muted"
-    val active = snapshot.text("microphone") == "active"
-    val indicator = when {
-      muted -> "muted"
-      active || snapshot.controls.any { it.action == "pause" && it.enabled && it.intent == "pause" } -> "wave"
-      else -> null
-    }
-    val waveStyle = indicator to if (active && isLive) palette.active else palette.read
-    if (wave.tag != waveStyle) {
-      wave.tag = waveStyle
-      wave.setImageDrawable(indicator?.let { VoiceOverlayIcon(it, waveStyle.second, dp(17)) })
-      wave.visibility = if (indicator == null) GONE else VISIBLE
+    if (bar) {
+      bindCompactBar(snapshot)
+      return
     }
 
-    bindClock(snapshot.time(if (isLive) "liveStartedAtMs" else "recordingStartedAtMs"))
-    if (!bar) {
-      val title = listOf(snapshot.text("serverTitle"), snapshot.text("title"))
-        .filter(String::isNotBlank).joinToString(" · ")
-      if (target.text != title) target.text = title
-      val excerpt = snapshot.text("caption")
-      if (caption.text != excerpt) caption.text = excerpt
-      caption.visibility = if (excerpt.isBlank()) INVISIBLE else VISIBLE
-    }
+    // Header labels & buttons
+    val title = snapshot.text("title")
+    val subtitle = snapshot.text("projectTitle").ifBlank { snapshot.text("serverTitle") }
+    if (titleView.text != title) titleView.text = title
+    if (subtitleView.text != subtitle) subtitleView.text = subtitle
+    subtitleView.visibility = if (subtitle.isBlank()) GONE else VISIBLE
+    collapseButton.contentDescription = snapshot.text("collapseLabel")
+    openButton.contentDescription = snapshot.text("openLabel")
+    closeButton.contentDescription = snapshot.text("endLabel")
 
-    val byAction = snapshot.controls.associateBy { it.action }
-    val recordingControls = snapshot.isRecording || byAction.containsKey("cancelRecording") ||
-      byAction["record"]?.intent in setOf("sendingRecording", "openingMicrophone")
-    media.visibility = if (!isLive && !recordingControls) VISIBLE else GONE
-    for ((action, key) in keys) {
-      val control = when (action) {
-        "collapse" -> VoiceOverlaySnapshot.Control(action, action, snapshot.text("collapseLabel"), true)
-        "open" -> VoiceOverlaySnapshot.Control(action, action, snapshot.text("openLabel"), true)
-        "end" -> if (!isLive) {
-          VoiceOverlaySnapshot.Control(action, action, snapshot.text("endLabel"), true)
-        } else null
-        "pause" -> byAction[action]?.takeIf { !bar || !recordingControls && it.enabled }
-        else -> byAction[action]
-      }
-      val shown = control != null && (!bar || action != "end" || !byAction.containsKey("record"))
-      key.container.visibility = when {
-        shown -> VISIBLE
-        action == "end" && !bar -> INVISIBLE
-        else -> GONE
-      }
-      if (control != null && shown) bindKey(key, control)
+    // End slot in Row 1
+    bindEndSlot(snapshot)
+
+    // Row 2: caption + badge
+    bindCaption(snapshot)
+
+    // Row 3: waveform / progress / action / delete confirmation
+    bindTrack(snapshot)
+
+    // Row 4: transport keys
+    bindTransportRow(snapshot)
+  }
+
+  private fun bindCompactBar(snapshot: VoiceOverlaySnapshot) {
+    val sec = compactSecondaryButton ?: return
+    val red = compactRedButton ?: return
+    val secondarySlot = snapshot.compactSecondary
+    if (secondarySlot != null) {
+      sec.visibility = VISIBLE
+      bindCircleSlot(sec, secondarySlot, 21, isRed = false)
+    } else {
+      sec.visibility = GONE
+    }
+    val redSlot = snapshot.compactRed
+    if (redSlot != null) {
+      red.visibility = VISIBLE
+      bindCircleSlot(red, redSlot, 24, isRed = true)
+    } else {
+      red.visibility = GONE
     }
   }
 
-  private fun bindKey(key: Key, control: VoiceOverlaySnapshot.Control) {
-    val intent = control.intent
-    val icon = when (intent) {
-      "mute" -> "mic"
-      "unmute" -> "muted"
-      "liveStart", "record" -> "mic"
-      "liveEnd" -> "phone"
-      "cancelLive", "cancelRecording", "end" -> "close"
-      "sendRecording" -> "send"
-      "sendingRecording", "openingMicrophone" -> "busy"
-      "resumeReading" -> "play"
-      "stopPlayback" -> "stop"
-      else -> intent
+  private fun bindEndSlot(snapshot: VoiceOverlaySnapshot) {
+    val hasClock = snapshot.time("clockStartedAtMs") != null
+    val duration = snapshot.text("durationLabel")
+    val speedLabel = snapshot.text("speedLabel")
+    val newThreadLabel = snapshot.text("newThreadLabel")
+
+    durationView.visibility = if (!hasClock && duration.isNotBlank()) VISIBLE else GONE
+    if (duration.isNotBlank() && durationView.text != duration) durationView.text = duration
+
+    when {
+      !hasClock && duration.isBlank() && speedLabel.isNotBlank() -> {
+        endPill.visibility = VISIBLE
+        endPill.background = RippleDrawable(
+          ColorStateList.valueOf(0x28808080),
+          roundedRect(palette.buttonSoft(currentTone), 16),
+          null,
+        )
+        endPillIcon.visibility = GONE
+        endPillLabel.text = speedLabel
+        endPill.contentDescription = snapshot.text("speedAccessibilityLabel").ifBlank { speedLabel }
+        endPill.setOnClickListener { onAction("cycleSpeed") }
+      }
+      !hasClock && duration.isBlank() && newThreadLabel.isNotBlank() -> {
+        endPill.visibility = VISIBLE
+        endPill.background = RippleDrawable(
+          ColorStateList.valueOf(0x28808080),
+          roundedRect(palette.buttonSoft(currentTone), 16),
+          null,
+        )
+        endPillIcon.visibility = VISIBLE
+        endPillIcon.setImageDrawable(VoiceOverlayIcon("newThread", palette.text, dp(16)))
+        endPillLabel.text = newThreadLabel
+        endPill.contentDescription = newThreadLabel
+        endPill.setOnClickListener { onAction("newThread") }
+      }
+      else -> {
+        endPill.visibility = GONE
+      }
     }
-    val colors = when {
-      !control.enabled -> palette.soft to palette.muted
-      intent in setOf("liveEnd", "record", "cancelLive") -> 0xffad2037.toInt() to Color.WHITE
-      intent in setOf("mute", "liveStart", "sendRecording") -> palette.activeBg to palette.active
-      intent in setOf("pause", "resumeReading") -> palette.readBg to palette.read
-      else -> palette.soft to palette.text
+  }
+
+  private fun bindCaption(snapshot: VoiceOverlaySnapshot) {
+    val showingWhy = whyMessage.isNotBlank()
+    val caption = if (showingWhy) whyMessage else snapshot.text("caption")
+    if (captionView.text != caption) captionView.text = caption
+    captionView.setTextColor(if (showingWhy) palette.text else palette.muted)
+    captionView.setTypeface(captionView.typeface, if (showingWhy) Typeface.BOLD else Typeface.NORMAL)
+    val badge = snapshot.text("badgeLabel")
+    if (badge.isNotBlank()) {
+      badgeView.text = badge
+      badgeView.visibility = VISIBLE
+    } else {
+      badgeView.visibility = GONE
     }
-    if (key.colors != colors || key.symbol != icon) {
-      key.colors = colors
-      key.symbol = icon
-      key.icon.background = RippleDrawable(ColorStateList.valueOf(0x33808080), shape(colors.first, 60), null)
-      val drawable = VoiceOverlayIcon(icon, colors.second, dp(if (bar || key.label == null || short) 23 else 36))
-      key.icon.setImageDrawable(drawable)
+  }
+
+  private fun bindTrack(snapshot: VoiceOverlaySnapshot) {
+    val kind = snapshot.kind
+    val toneColors = palette.tone(currentTone)
+    val trackCol = palette.trackColor(currentTone)
+
+    if (confirmingDelete && (kind == "saved" || kind == "sendFailed")) {
+      waveformView.visibility = GONE
+      trackActionButton.visibility = GONE
+      deletePromptView.visibility = VISIBLE
+      deleteConfirmButton.visibility = VISIBLE
+      deleteCancelButton.visibility = VISIBLE
+      deletePromptView.text = snapshot.text("deletePromptLabel").ifBlank { "Delete?" }
+      deleteConfirmButton.text = snapshot.text("deleteConfirmLabel").ifBlank { "Delete" }
+      deleteCancelButton.text = snapshot.text("deleteCancelLabel").ifBlank { "Back" }
+      return
     }
-    key.label?.let { label ->
-      if (label.currentTextColor != palette.text) label.setTextColor(palette.text)
+
+    deletePromptView.visibility = GONE
+    deleteConfirmButton.visibility = GONE
+    deleteCancelButton.visibility = GONE
+
+    val primaryAction = snapshot.text("trackAction")
+    val primaryActionLabel = snapshot.text("trackActionLabel")
+    val primaryActionIcon = snapshot.text("trackActionIcon")
+
+    when (kind) {
+      "needsYou", "agentFailed", "readFailed", "liveFailed" -> {
+        waveformView.visibility = GONE
+        if (primaryAction.isNotBlank() && primaryActionLabel.isNotBlank()) {
+          showTrackAction(primaryAction, primaryActionLabel, primaryActionIcon, fullWidth = true, useInk = false)
+        } else {
+          trackActionButton.visibility = GONE
+        }
+      }
+      "saved", "sendFailed" -> {
+        waveformView.visibility = VISIBLE
+        (waveformView.layoutParams as LayoutParams).apply {
+          width = 0
+          weight = 1f
+          marginEnd = dp(10)
+        }
+        val progress = snapshot.float("savedPlaybackProgress", 1f)
+        waveformView.configure(
+          mode = VoiceOverlayWaveformView.Mode.STATIC,
+          activeColor = toneColors.solid,
+          trackColor = trackCol,
+          staticProgress = if (snapshot.bool("savedPlaying")) progress else 1f,
+        )
+        if (primaryAction.isNotBlank() && primaryActionLabel.isNotBlank()) {
+          showTrackAction(primaryAction, primaryActionLabel, primaryActionIcon, fullWidth = false, useInk = kind == "saved")
+        } else {
+          trackActionButton.visibility = GONE
+        }
+      }
+      "recording" -> {
+        trackActionButton.visibility = GONE
+        waveformView.visibility = VISIBLE
+        (waveformView.layoutParams as LayoutParams).apply { width = 0; weight = 1f; marginEnd = 0 }
+        waveformView.configure(
+          mode = VoiceOverlayWaveformView.Mode.LIVE,
+          activeColor = toneColors.solid,
+          trackColor = trackCol,
+        )
+      }
+      "transcribing" -> {
+        trackActionButton.visibility = GONE
+        waveformView.visibility = VISIBLE
+        (waveformView.layoutParams as LayoutParams).apply { width = 0; weight = 1f; marginEnd = 0 }
+        waveformView.configure(
+          mode = VoiceOverlayWaveformView.Mode.STATIC,
+          activeColor = toneColors.solid,
+          trackColor = trackCol,
+          staticProgress = 1f,
+        )
+      }
+      "preparingSpeech", "reading", "paused" -> {
+        trackActionButton.visibility = GONE
+        waveformView.visibility = VISIBLE
+        (waveformView.layoutParams as LayoutParams).apply { width = 0; weight = 1f; marginEnd = 0 }
+        waveformView.configure(
+          mode = VoiceOverlayWaveformView.Mode.PROGRESS,
+          activeColor = toneColors.solid,
+          trackColor = trackCol,
+          segmentIndex = snapshot.int("segmentIndex", 0),
+          segmentCount = snapshot.int("segmentCount", 1),
+          segmentFilled = kind != "preparingSpeech",
+        )
+      }
+      "liveReady", "liveConnecting", "liveListening", "liveSpeaking", "liveMuted" -> {
+        trackActionButton.visibility = GONE
+        waveformView.visibility = INVISIBLE
+        waveformView.configure(VoiceOverlayWaveformView.Mode.NONE, toneColors.solid, trackCol)
+      }
+      else -> {
+        trackActionButton.visibility = GONE
+        waveformView.visibility = VISIBLE
+        (waveformView.layoutParams as LayoutParams).apply { width = 0; weight = 1f; marginEnd = 0 }
+        waveformView.configure(VoiceOverlayWaveformView.Mode.DOTS, toneColors.solid, trackCol)
+      }
     }
-    if (key.control == control) return
-    key.control = control
-    key.icon.contentDescription = control.label
-    key.icon.isEnabled = control.enabled
-    key.label?.text = control.label
+  }
+
+  private fun showTrackAction(
+    action: String,
+    label: String,
+    iconName: String,
+    fullWidth: Boolean,
+    useInk: Boolean,
+  ) {
+    val bgColor = if (useInk) palette.ink else palette.tone(currentTone).solid
+    val fgColor = if (useInk) palette.onInk else palette.onSolid
+    trackActionButton.visibility = VISIBLE
+    trackActionButton.layoutParams = LayoutParams(
+      if (fullWidth) LayoutParams.MATCH_PARENT else LayoutParams.WRAP_CONTENT,
+      dp(40),
+    )
+    trackActionButton.background = RippleDrawable(
+      ColorStateList.valueOf(0x33ffffff),
+      roundedRect(bgColor, 20),
+      null,
+    )
+    trackActionText.setTextColor(fgColor)
+    trackActionText.text = label
+    if (iconName.isNotBlank()) {
+      trackActionIcon.visibility = VISIBLE
+      trackActionIcon.setImageDrawable(VoiceOverlayIcon(iconName, fgColor, dp(18)))
+    } else {
+      trackActionIcon.visibility = GONE
+    }
+    trackActionButton.contentDescription = label
+    trackActionButton.setOnClickListener { onAction(action) }
+  }
+
+  private fun bindTransportRow(snapshot: VoiceOverlaySnapshot) {
+    val slotsById = snapshot.slots.associateBy { it.slot }
+    val callLayout = snapshot.callLayout
+    transportRow.gravity = if (callLayout) Gravity.CENTER else Gravity.CENTER_VERTICAL
+    val ordered = listOf("prev", "play", "red", "stop", "next")
+    val normalSize = dp(if (short) 44 else 48)
+    val redSize = dp(if (short) 56 else 64)
+
+    for (slotId in ordered) {
+      val wrapper = slotWrappers[slotId] ?: continue
+      val button = slotButtons[slotId] ?: continue
+      val slot = slotsById[slotId]
+      val isRed = slotId == "red"
+      if (slot == null) {
+        wrapper.visibility = GONE
+        continue
+      }
+      wrapper.visibility = VISIBLE
+      wrapper.layoutParams = if (callLayout) {
+        LayoutParams(if (isRed) redSize else normalSize, redSize).apply {
+          marginStart = if (isRed && slotsById.containsKey("play")) dp(26) else 0
+        }
+      } else {
+        LayoutParams(0, redSize, 1f)
+      }
+      bindCircleSlot(button, slot, if (isRed) (if (short) 26 else 30) else (if (short) 20 else 23), isRed)
+    }
+  }
+
+  private fun bindCircleSlot(
+    button: ImageButton,
+    slot: VoiceOverlaySnapshot.Slot,
+    iconDp: Int,
+    isRed: Boolean,
+  ) {
+    val active = slot.enabled || (isRed && slot.solid)
+    val bgColor = when {
+      isRed && slot.callGo && active -> palette.callGo
+      isRed && active -> palette.stop
+      isRed -> palette.pale
+      active -> palette.buttonSoft(currentTone)
+      else -> Color.TRANSPARENT
+    }
+    val fgColor = when {
+      isRed && active -> Color.WHITE
+      isRed -> palette.onPale
+      active -> palette.text
+      else -> palette.disabledIcon(currentTone)
+    }
+
+    val visualKey = listOf(slot.icon, bgColor, fgColor, slot.halo, iconDp)
+    if (button.tag != visualKey) {
+      button.tag = visualKey
+      val circle = roundedRect(bgColor, 60)
+      val baseDrawable = if (isRed && slot.halo) {
+        val halo = GradientDrawable().apply {
+          shape = GradientDrawable.OVAL
+          setColor(palette.haloColor())
+        }
+        val inner = GradientDrawable().apply {
+          shape = GradientDrawable.OVAL
+          setColor(bgColor)
+        }
+        LayerDrawable(arrayOf(halo, inner)).apply {
+          val inset = dp(4)
+          setLayerInset(1, inset, inset, inset, inset)
+        }
+      } else {
+        circle
+      }
+      button.background = if (active) {
+        RippleDrawable(ColorStateList.valueOf(0x33808080), baseDrawable, roundedRect(Color.WHITE, 60))
+      } else {
+        baseDrawable
+      }
+      button.setImageDrawable(VoiceOverlayIcon(slot.icon, fgColor, dp(iconDp)))
+    }
+
+    button.contentDescription = slot.label
+    // Keep disabled red button clickable so tapping it explains why recording is blocked.
+    button.isEnabled = slot.enabled || isRed
+    button.setOnClickListener {
+      when {
+        slot.action == "deleteSaved" && slot.enabled -> {
+          confirmingDelete = true
+          bindTrack(currentSnapshot)
+        }
+        slot.enabled -> onAction(slot.action)
+        isRed -> showDisabledReason()
+      }
+    }
+  }
+
+  private fun showDisabledReason() {
+    val reason = currentSnapshot.text("disabledReasonLabel")
+    if (reason.isBlank()) return
+    whyMessage = reason
+    bindCaption(currentSnapshot)
+    handler.removeCallbacks(clearWhyRunnable)
+    handler.postDelayed(clearWhyRunnable, 2600)
+  }
+
+  private fun bindWorkingDots(show: Boolean, color: Int) {
+    if (!show) {
+      dotsRunning = false
+      handler.removeCallbacks(dotTickRunnable)
+      dotsContainer.visibility = GONE
+      return
+    }
+    dotsContainer.visibility = VISIBLE
+    for (dot in dotViews) dot.background = roundedRect(color, 3)
+    updateDotAlpha()
+    val reducedMotion = runCatching {
+      Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }.getOrDefault(false)
+    if (!reducedMotion && !dotsRunning) {
+      dotsRunning = true
+      if (isAttachedToWindow) handler.postDelayed(dotTickRunnable, 500)
+    }
+  }
+
+  private fun updateDotAlpha() {
+    for (i in 0 until 3) {
+      dotViews[i].alpha = if (i == dotStep) 1f else 0.25f
+    }
   }
 
   private fun bindClock(start: Long?) {
@@ -332,10 +875,16 @@ internal class VoiceOverlayPanel(
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     if (clockStart != null) clock.start()
+    if (dotsRunning) {
+      handler.removeCallbacks(dotTickRunnable)
+      handler.postDelayed(dotTickRunnable, 500)
+    }
   }
 
   override fun onDetachedFromWindow() {
     clock.stop()
+    handler.removeCallbacks(dotTickRunnable)
+    handler.removeCallbacks(clearWhyRunnable)
     super.onDetachedFromWindow()
   }
 }

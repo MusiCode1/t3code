@@ -3,42 +3,79 @@ import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 
 import type { OverlayFailure } from "./voiceOverlayLease";
-import type { VoiceControlAction, VoiceControlIntent } from "../core/voiceControls";
+import type {
+  VoiceDisplayIcon,
+  VoiceDisplayKind,
+  VoiceTone,
+  VoiceTransportAction,
+  VoiceTransportIcon,
+  VoiceTransportSlotId,
+} from "../core/voiceState";
 
-export interface VoiceControl {
-  readonly action: VoiceControlAction;
+export interface OverlaySlot {
+  readonly slot: VoiceTransportSlotId;
+  readonly action: VoiceTransportAction;
+  readonly icon: VoiceTransportIcon;
   readonly label: string;
   readonly enabled: boolean;
-  readonly intent?: VoiceControlIntent;
-  readonly glyph?: string;
-  readonly kind?: "primary" | "danger";
-  readonly size?: number;
+  readonly solid?: boolean;
+  readonly halo?: boolean;
+  readonly callGo?: boolean;
 }
 
 export interface OverlaySnapshot {
   readonly title: string;
+  readonly projectTitle?: string;
   readonly sessionId?: string;
   readonly environmentId?: string;
   readonly threadId?: string;
   readonly serverTitle?: string;
   readonly direction?: "ltr" | "rtl";
-  readonly recordingStartedAtMs?: number;
   readonly microphoneService?: boolean;
   readonly appearance?: "light" | "dark";
   readonly mode?: "read" | "live";
+  readonly kind: VoiceDisplayKind;
+  readonly tone: VoiceTone;
+  readonly icon: VoiceDisplayIcon;
+  readonly workingDots: boolean;
   readonly status: string;
-  readonly microphone: "active" | "muted" | "off";
-  readonly microphoneLabel: string;
   readonly caption?: string;
-  readonly liveStartedAtMs?: number;
+  readonly badgeLabel?: string;
+  readonly clockStartedAtMs?: number;
+  readonly durationLabel?: string;
+  readonly speedLabel?: string;
+  readonly speedAccessibilityLabel?: string;
+  readonly newThreadLabel?: string;
+  readonly trackAction?: string;
+  readonly trackActionLabel?: string;
+  readonly trackActionIcon?: string;
+  readonly segmentIndex?: number;
+  readonly segmentCount?: number;
+  readonly savedPlaying?: boolean;
+  readonly savedPlaybackProgress?: number;
+  readonly deletePromptLabel?: string;
+  readonly deleteConfirmLabel?: string;
+  readonly deleteCancelLabel?: string;
+  readonly disabledReasonLabel?: string;
+  readonly callLayout: boolean;
+  readonly slots: ReadonlyArray<OverlaySlot>;
+  readonly compactSecondary?: OverlaySlot;
+  readonly compactRed: OverlaySlot;
   readonly panelTitle: string;
   readonly collapseLabel: string;
   readonly openLabel: string;
   readonly endLabel: string;
-  readonly controls: ReadonlyArray<VoiceControl>;
 }
 
-type OverlayAction = VoiceControlAction | "end" | "lost";
+type OverlayAction =
+  | VoiceTransportAction
+  | "sendSaved"
+  | "deleteSavedConfirmed"
+  | "cycleSpeed"
+  | "newThread"
+  | "retryRead"
+  | "end"
+  | "lost";
 
 interface AssistantPanelTarget {
   readonly environmentId: string;
@@ -105,6 +142,7 @@ interface AndroidVoiceOverlay {
   requestOverlayPermission(): Promise<boolean>;
   start(snapshot: OverlaySnapshot): Promise<boolean>;
   update(snapshot: OverlaySnapshot): Promise<void>;
+  updateAudioLevels?(levels: ReadonlyArray<number>): Promise<void>;
   stop(sessionId: string, cancelReturn: boolean): Promise<void>;
   addListener(
     event: "onAction",
