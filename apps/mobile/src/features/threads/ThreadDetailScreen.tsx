@@ -1555,11 +1555,11 @@ function ThreadDetailBody(
     (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
   );
   // fork(voice-controls) codex-live-capability
-  const canUseLive =
-    realtimeVoiceTransport(
-      props.serverConfig?.environment.capabilities ?? {},
-      providerSubagentProvider?.driver ?? "",
-    ) === "webrtc" && !isProviderSubagent;
+  const liveTransport = realtimeVoiceTransport(
+    props.serverConfig?.environment.capabilities ?? {},
+    providerSubagentProvider?.driver ?? "",
+  );
+  const canUseLive = liveTransport === "webrtc" && !isProviderSubagent;
   const providerSubagentModelSlug = providerSubagentProvider
     ? resolveSelectableModel(
         providerSubagentProvider.driver,
