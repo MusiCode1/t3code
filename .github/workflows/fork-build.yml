@@ -245,8 +245,7 @@ jobs:
   desktop_linux_x64:
     name: Desktop Linux x64
     needs: [build_linux_x64]
-    # Set the repository variable T3_FORK_CLI_ONLY to true to publish only the Linux CLI archive.
-    if: ${{ !cancelled() && needs.build_linux_x64.result == 'success' && vars.T3_FORK_CLI_ONLY != 'true' }}
+    if: ${{ !cancelled() && needs.build_linux_x64.result == 'success' }}
     uses: ./.github/workflows/release-desktop.yml
     with:
       version: ${{ needs.build_linux_x64.outputs.version }}
@@ -269,7 +268,7 @@ jobs:
   desktop_windows_x64:
     name: Desktop Windows x64
     needs: [build_linux_x64]
-    # Set the repository variable T3_FORK_CLI_ONLY to true to publish only the Linux CLI archive.
+    # Set the repository variable T3_FORK_CLI_ONLY to true to publish only the Linux CLI archive and desktop client.
     if: ${{ !cancelled() && needs.build_linux_x64.result == 'success' && vars.T3_FORK_CLI_ONLY != 'true' }}
     uses: ./.github/workflows/release-desktop.yml
     secrets: inherit
@@ -295,7 +294,7 @@ jobs:
   desktop_macos:
     name: Desktop macOS ${{ matrix.arch }}
     needs: [build_linux_x64]
-    # Set the repository variable T3_FORK_CLI_ONLY to true to publish only the Linux CLI archive.
+    # Set the repository variable T3_FORK_CLI_ONLY to true to publish only the Linux CLI archive and desktop client.
     if: ${{ !cancelled() && needs.build_linux_x64.result == 'success' && vars.T3_FORK_CLI_ONLY != 'true' }}
     strategy:
       fail-fast: false
@@ -331,7 +330,7 @@ jobs:
   android:
     name: Android APK
     needs: [build_linux_x64]
-    # Set the repository variable T3_FORK_CLI_ONLY to true to publish only the Linux CLI archive.
+    # Set the repository variable T3_FORK_CLI_ONLY to true to publish only the Linux CLI archive and desktop client.
     if: >-
       !cancelled() && github.repository == 'MusiCode1/t3code' && vars.T3_FORK_CLI_ONLY != 'true' &&
       (needs.build_linux_x64.result == 'success' ||
@@ -368,6 +367,26 @@ jobs:
           shopt -s nullglob
           assets=(release-macos/*.dmg release-macos/*.zip release-macos/*-mac*.yml release-macos/*.blockmap)
           gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+
+  # publish_desktop covers Linux too when the Windows client is built.
+  publish_linux_desktop:
+    name: Publish Linux desktop client
+    needs: [build_linux_x64, desktop_linux_x64]
+    if: ${{ !cancelled() && needs.desktop_linux_x64.result == 'success' && vars.T3_FORK_CLI_ONLY == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download Linux desktop client
+        uses: actions/download-artifact@v8
+        with:
+          name: desktop-linux-x64
+          path: release-desktop
+
+      - name: Add Linux desktop client to personal release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build_linux_x64.outputs.tag }}
+        run: gh release upload "$RELEASE_TAG" release-desktop/* --clobber --repo "$GITHUB_REPOSITORY"
 
   publish_desktop:
     name: Publish desktop clients
