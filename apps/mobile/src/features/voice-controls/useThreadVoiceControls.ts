@@ -642,9 +642,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           access: gt`This connection cannot send it.`,
         }[failure.reason];
       case "transcription": {
-        if (!(failure.error instanceof Error)) return gt`Could not transcribe this recording.`;
-        const { message, i18nMessage } = messageFromError(failure.error);
-        return i18nMessage === undefined ? message : resolveMarkedText(i18nMessage, resolveMessage);
+        const i18nMessage =
+          failure.error instanceof Error ? messageFromError(failure.error).i18nMessage : undefined;
+        return i18nMessage === undefined
+          ? gt`Could not transcribe this recording.`
+          : resolveMarkedText(i18nMessage, resolveMessage);
       }
       case "no-speech":
         return gt`No speech was detected.`;
