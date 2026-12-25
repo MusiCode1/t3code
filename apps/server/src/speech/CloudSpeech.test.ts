@@ -159,11 +159,12 @@ it.effect("transcribes Hebrew with Gemini and reports an invalid key", () =>
     const body = yield* Effect.promise(() => new Response(init?.body ?? null).json());
     expect(body).toMatchObject({
       store: false,
+      // "RIFF" in base64: the samples travel as a WAV file.
+      input: [{ data: expect.stringMatching(/^UklGR/) }],
       generation_config: {
         transcription_config: { language_codes: ["he-IL"], custom_vocabulary: ["T3 Code"] },
       },
     });
-    expect(Buffer.from(body.input[0].data, "base64").toString("latin1", 0, 4)).toBe("RIFF");
     upstream.mockResolvedValueOnce(
       Response.json({ error: { details: [{ reason: "API_KEY_INVALID" }] } }, { status: 400 }),
     );
