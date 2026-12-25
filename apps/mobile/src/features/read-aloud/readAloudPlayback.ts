@@ -105,9 +105,7 @@ export function createReadAloudPlayback(ports: {
     const currentText = selected?.file ? selected.segment.text : undefined;
     const state: ReadAloudPlaybackState = {
       ...(currentText === undefined ? {} : { currentText }),
-      ...(entries.length > 0
-        ? { index: Math.min(cursor, entries.length - 1), count: entries.length }
-        : {}),
+      ...(current === undefined ? {} : { index: cursor, count: entries.length }),
       requested,
       previous: entries[cursor - 1]?.file !== undefined,
       next: entries[cursor + 1]?.file !== undefined,

@@ -175,7 +175,11 @@ function resolveKind(input: VoiceDisplayInput): VoiceDisplayKind {
     return "transcribing";
   }
   if (input.delivery === "sending") return "sending";
-  if (input.playback && !input.playback.waiting) {
+  if (
+    input.playback &&
+    !input.playback.waiting &&
+    (input.messageReading || input.playback.index !== undefined)
+  ) {
     return input.playback.requested ? "reading" : "paused";
   }
   if (input.hasSavedRecording && input.hasSendFailure) return "sendFailed";

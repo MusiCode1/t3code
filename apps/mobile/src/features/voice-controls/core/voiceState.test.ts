@@ -124,6 +124,26 @@ describe("voiceState", () => {
     expect(thinking.disabledReason).toBe("thinking");
   });
 
+  it("shows the thread status when the playback queue has no current segment", () => {
+    const playback = { requested: true, waiting: false, previous: false, next: false };
+    expect(resolveVoiceDisplayState({ ...base, playback }).kind).toBe("ready");
+    expect(
+      resolveVoiceDisplayState({
+        ...base,
+        threadStatus: "working",
+        playback: { ...playback, previous: true },
+      }).kind,
+    ).toBe("thinking");
+    expect(
+      resolveVoiceDisplayState({
+        ...base,
+        hasSavedRecording: true,
+        hasSendFailure: true,
+        playback,
+      }).kind,
+    ).toBe("sendFailed");
+  });
+
   it("tints the surface only when the microphone is open or the user is needed", () => {
     const tintedKinds = new Set([
       "recording",
@@ -144,8 +164,8 @@ describe("voiceState", () => {
       { delivery: "sending" },
       { threadStatus: "working" },
       { readReady: false },
-      { playback: { requested: true, waiting: false, previous: false, next: false } },
-      { playback: { requested: false, waiting: false, previous: false, next: false } },
+      { playback: { requested: true, waiting: false, previous: false, next: false, index: 0 } },
+      { playback: { requested: false, waiting: false, previous: false, next: false, index: 0 } },
       { pendingRequest: true },
       { hasSavedRecording: true, hasSendFailure: true },
       { hasReadFailure: true },

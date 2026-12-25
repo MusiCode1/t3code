@@ -319,6 +319,7 @@ describe("read-aloud HTTP/file/native playlist", () => {
     expect(h.events.at(-1)).toBe("continue:false");
     h.playback.setRequested(true);
     h.event({ kind: "state", uri: "file://1.mp3", ended: true, failed: false });
+    expect(h.states.at(-1)?.index).toBeUndefined();
     for (const segment of h.segments("next-item", "A late third sentence.")) h.accept(segment);
     h.requests[2]!.resolve(mp3);
     await flush();
