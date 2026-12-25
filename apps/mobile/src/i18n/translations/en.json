@@ -6315,7 +6315,7 @@
   "3d99040e64e890ed": "Shows the full Pi status",
   "fb9c21fffbf9a7a4": ["Open agents, ", ["agents"]],
   "da53e8b2e6b0f117": "Opens this turn's subagents",
-  "04d0a2d5603e4a17": "You · Codex Live",
+  "ec1994530b13a011": "You · Live",
   "f7868e6f4f77c279": [["count", "plural", { "one": ["Open queue, ", ["count"], " message"], "other": ["Open queue, ", ["count"], " messages"] }]],
   "ae8b77333f48483d": "Opens queued messages to send now, edit, or remove",
   "17b875b68b15c9d7": "Scroll to end",

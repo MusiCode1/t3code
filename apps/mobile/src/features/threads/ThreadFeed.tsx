@@ -2736,7 +2736,7 @@ function renderFeedEntry(
       return (
         <View className={cn("mb-2 gap-1 px-2", isUser && "items-end")}>
           <Text className="text-start text-2xs font-t3-medium text-foreground-muted">
-            {isUser ? m(msg("You · Codex Live")) : m(msg("Codex Live"))}
+            {isUser ? m(msg("You · Live")) : m(msg("Live"))}
           </Text>
           <ContentText
             className="text-sm"
