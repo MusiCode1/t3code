@@ -171,19 +171,11 @@ it.effect("transcribes Hebrew with Gemini and reports an invalid key", () =>
   }).pipe(
     Effect.provide(
       CloudSpeech.layer.pipe(
+        Layer.provide(SecretResolverLayer.layer),
+        Layer.provide(NodeCrypto.layerSecureRandom),
         Layer.provide(NodeServices.layer),
         Layer.provide(FetchHttpClient.layer),
         Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
-        Layer.provide(
-          Layer.succeed(
-            SecretResolver.SecretResolver,
-            SecretResolver.SecretResolver.of({
-              read: () => Effect.succeed([]),
-              label: () => Effect.succeed("Work"),
-              invalidate: () => Effect.void,
-            }),
-          ),
-        ),
       ),
     ),
   ),

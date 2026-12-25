@@ -47,21 +47,25 @@ export const makeWebCors = Effect.fn("GatewayWebOrigins.makeWebCors")(function* 
     allowedOrigins: (origin) => origins.has(origin),
     credentials: true,
   });
-  return <E, R, E2, R2>(
+  return Effect.fnUntraced(function* <E, R>(
     httpEffect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
-    otherwise: Effect.Effect<HttpServerResponse.HttpServerResponse, E2, R2>,
-  ) =>
-    Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
-      const origin = request.headers.origin;
-      // A cached answer to one origin must not satisfy a credentialed request from another.
-      if (origin === undefined || !origins.has(origin) || isOwnOrigin(origin, request.headers))
-        return Effect.map(otherwise, varyOrigin);
-      return cors(
-        Effect.provideService(
-          httpEffect,
-          HttpServerRequest.HttpServerRequest,
-          request.modify({ headers: Headers.remove(request.headers, "cookie") }),
-        ),
-      );
-    });
+    otherwise: Effect.Effect<
+      HttpServerResponse.HttpServerResponse,
+      E,
+      R | HttpServerRequest.HttpServerRequest
+    >,
+  ) {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const origin = request.headers.origin;
+    // A cached answer to one origin must not satisfy a credentialed request from another.
+    if (origin === undefined || !origins.has(origin) || isOwnOrigin(origin, request.headers))
+      return varyOrigin(yield* otherwise);
+    return yield* cors(
+      Effect.provideService(
+        httpEffect,
+        HttpServerRequest.HttpServerRequest,
+        request.modify({ headers: Headers.remove(request.headers, "cookie") }),
+      ),
+    );
+  });
 });

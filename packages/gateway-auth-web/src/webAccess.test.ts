@@ -1,4 +1,3 @@
-// oxlint-disable effecttsgo/node-builtin-import -- the test encrypts as the server does.
 import * as NodeCrypto from "node:crypto";
 import { webCallbackUrl, webHandoffChannel } from "@t3tools/gateway-auth-core/core";
 import { afterEach, expect, it, vi } from "vite-plus/test";
@@ -26,6 +25,7 @@ function setup() {
 
 function send(fragment: string) {
   const channel = new BroadcastChannel(webHandoffChannel);
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel has no target origin.
   channel.postMessage(fragment);
   channel.close();
 }

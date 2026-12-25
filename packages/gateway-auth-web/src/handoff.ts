@@ -76,6 +76,7 @@ export async function createWebHandoff(origin: string, webOrigin: string) {
   }
 
   return {
+    state,
     code: code.join("").toUpperCase(),
     url: `${origin}${handoffPath}?${new URLSearchParams({ pub, state, [webOriginParam]: webOrigin })}`,
     /** The pairing credential, null when denied, or undefined for another sign-in's message. */

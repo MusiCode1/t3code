@@ -69,7 +69,7 @@ export function createWebAccess(origins: GatewayOrigins) {
       if (attempt !== undefined && !attempt.signal.aborted) return null;
       const controller = new AbortController();
       attempt = {
-        id: crypto.randomUUID(),
+        id: handoff.state,
         origin,
         handoff,
         controller,

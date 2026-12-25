@@ -18,8 +18,8 @@ export function installGatewayTransport() {
   window.addEventListener("storage", (event) => {
     if (event.key === null || event.key === origins.storageKey) origins.reload();
   });
-  const fetch = window.fetch.bind(window);
-  window.fetch = (input, init) => {
+  const fetch = globalThis.fetch.bind(globalThis);
+  globalThis.fetch = (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     return fetch(input, origins.covers(url) ? { ...init, credentials: "include" } : init);
   };
