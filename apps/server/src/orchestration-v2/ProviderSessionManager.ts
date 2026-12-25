@@ -4192,11 +4192,19 @@ export const layerWithOptions = (
                   if (entry === undefined || voice === undefined) {
                     return yield* new VoiceOperationError({ reason: "unavailable" });
                   }
+                  const loadKey = entry.loadedProviderThreadKeyByThread.get(threadId);
+                  // fork(agy-live) reserve-single-thread-session: Only shared sessions track unloads.
+                  const tracksUnloads =
+                    entry.supportsMultipleProviderThreads &&
+                    entry.exposedRuntime.unloadThread !== undefined;
                   const loaded = entry.idleThreadUnloads.get(providerThread.id)?.providerThread;
                   if (
-                    loaded === undefined ||
-                    !entry.loadedProviderThreadKeyByThread.has(threadId) ||
-                    providerThreadRuntimeKey(loaded) !== providerThreadRuntimeKey(providerThread)
+                    loadKey === undefined ||
+                    (tracksUnloads
+                      ? loaded === undefined ||
+                        providerThreadRuntimeKey(loaded) !==
+                          providerThreadRuntimeKey(providerThread)
+                      : !isLoadKeyFor(loadKey, providerThread))
                   ) {
                     return yield* new VoiceOperationError({ reason: "not-loaded" });
                   }

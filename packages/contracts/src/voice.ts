@@ -9,7 +9,8 @@ export const VoiceCallInput = Schema.Struct({
 });
 export const VoiceStartInput = Schema.Struct({
   ...VoiceCallInput.fields,
-  offer: SessionDescription,
+  /** WebRTC offer. Omit it for a provider whose transport is `pcm`. */
+  offer: Schema.optionalKey(SessionDescription),
   language: Schema.optionalKey(
     Schema.String.check(
       Schema.isMaxLength(35),
@@ -19,8 +20,40 @@ export const VoiceStartInput = Schema.Struct({
 });
 export const VoiceStartResult = Schema.Struct({
   callId: VoiceCallInput.fields.callId,
-  answer: SessionDescription,
+  /** Answers `offer`. A `pcm` call has none; its audio runs on `VOICE_AUDIO_PATH`. */
+  answer: Schema.optionalKey(SessionDescription),
 });
+
+/** fork(agy-live) voice-transports: `webrtc` exchanges session descriptions; `pcm` carries audio over `VOICE_AUDIO_PATH`. */
+export type VoiceTransport = "webrtc" | "pcm";
+
+/**
+ * Audio of a started `pcm` call, with `threadId` and `callId` in the query. Binary frames are mono
+ * little-endian PCM16: 16 kHz from the client, 24 kHz from the server. Text frames are
+ * `VoiceAudioEvent`. A client that has nothing to say keeps sending silence.
+ */
+export const VOICE_AUDIO_PATH = "/ws/voice-call";
+export const VOICE_AUDIO_MAX_FRAME_BYTES = 32_000;
+
+export const VoiceAudioEvent = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("ready") }),
+  /** The user interrupted: drop audio that has not played yet. */
+  Schema.Struct({ type: Schema.Literal("clear") }),
+]);
+export type VoiceAudioEvent = typeof VoiceAudioEvent.Type;
+
+/** How a client talks to a driver's voice, or undefined when the server does not offer it. */
+export function realtimeVoiceTransport(
+  capabilities: {
+    readonly codexRealtimeVoice?: boolean | undefined;
+    readonly realtimeVoice?: Readonly<Record<string, string>> | undefined;
+  },
+  driver: string,
+): VoiceTransport | undefined {
+  const transport = capabilities.realtimeVoice?.[driver];
+  if (transport === "webrtc" || transport === "pcm") return transport;
+  return driver === "codex" && capabilities.codexRealtimeVoice === true ? "webrtc" : undefined;
+}
 export const VoiceCallEvent = Schema.Struct({
   status: Schema.Literals(["started", "closed", "error"]),
 });
@@ -56,13 +89,13 @@ export class VoiceOperationError extends Schema.TaggedError<VoiceOperationError>
       case "not-idle":
         return "Wait for the thread to become idle before starting voice.";
       case "not-loaded":
-        return "Codex could not load this thread for voice.";
+        return "The provider could not load this thread for voice.";
       case "already-started":
         return "A voice call is already open for this thread.";
       case "runtime-policy":
-        return "The selected thread mode cannot be enforced for Codex voice.";
+        return "The selected thread mode cannot be enforced for voice.";
       case "signaling":
-        return "Codex could not establish the voice connection.";
+        return "The provider could not establish the voice connection.";
     }
   }
 }

@@ -586,6 +586,8 @@ export class ProviderAdapterEventStreamError extends Schema.TaggedError<Provider
 const ProviderAdapterFailureReason = Schema.Literals([
   "previous_turn_active",
   "attachment_unreadable",
+  // fork(agy-live) voice-failure-reason
+  "voice_call_open",
 ]);
 export type ProviderAdapterFailureReason = typeof ProviderAdapterFailureReason.Type;
 
@@ -878,8 +880,19 @@ export type ProviderAdapterSubagentOutcome = {
   readonly result: OrchestrationV2Subagent["result"];
 };
 
+/** fork(agy-live) server-audio: Audio of a call that runs through the server, as mono little-endian PCM16. */
+export interface ProviderAdapterVoiceAudio {
+  /** 16 kHz microphone audio. */
+  readonly capture: (pcm: Uint8Array) => void;
+  /** 24 kHz speech; "clear" drops what has not played yet. The latest listener wins. */
+  readonly listen: (listener: (event: Uint8Array | "clear") => void) => () => void;
+}
+
 export interface ProviderAdapterRealtimeVoiceCall {
-  readonly answer: string;
+  /** Answers a WebRTC offer. */
+  readonly answer?: string;
+  /** Set when the client sends and receives audio through the server. */
+  readonly audio?: ProviderAdapterVoiceAudio;
   readonly awaitTerminal: Effect.Effect<"closed" | "error">;
 }
 
@@ -901,7 +914,7 @@ export interface ProviderAdapterRealtimeVoice {
   /** The operation scope owns teardown of the native connection. */
   readonly start: (input: {
     readonly providerThread: OrchestrationV2ProviderThread;
-    readonly offer: string;
+    readonly offer?: string;
     readonly language?: string;
     readonly callId: string;
     readonly runtimePolicy: ProviderAdapterRuntimePolicy;

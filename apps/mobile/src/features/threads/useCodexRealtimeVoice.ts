@@ -302,12 +302,17 @@ export function useCodexRealtimeVoice(
         await stop(failAt);
         return;
       }
+      const { answer } = result.value;
+      if (answer === undefined) {
+        await stop("signaling");
+        return;
+      }
       setCallId(call.callId);
       setPhase("connecting");
       call.deadline = setTimeout(() => void stop("connection"), iceConnectionTimeoutMs);
       failAt = "connection";
       await peer.setRemoteDescription(
-        new webrtc.RTCSessionDescription({ type: "answer", sdp: result.value.answer }),
+        new webrtc.RTCSessionDescription({ type: "answer", sdp: answer }),
       );
     };
     await connect().catch(async () => {

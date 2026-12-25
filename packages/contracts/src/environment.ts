@@ -202,6 +202,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Hosts headless Chromium tabs streamed over /api/preview-stream for clients without a local runtime. */
   serverBrowser: Schema.optionalKey(Schema.Boolean),
   codexRealtimeVoice: Schema.optionalKey(Schema.Boolean),
+  /** fork(agy-live) voice-transports: Transport by driver; read it with `realtimeVoiceTransport`, which ignores unknown ones. */
+  realtimeVoice: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   remoteBrowserOnly: Schema.optionalKey(Schema.Boolean),
   remoteBrowserTabs: Schema.optionalKey(Schema.Boolean),
   remoteBrowserProfile: Schema.optionalKey(Schema.Boolean),

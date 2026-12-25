@@ -149,6 +149,8 @@ export interface AntigravityAdapterOptions {
   readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
   /** The agent's GEMINI_HOME. Its session logs show turns that ended on an upstream error. */
   readonly profileDirectory?: string;
+  // fork(agy-live) adapter-option
+  readonly realtimeVoice?: AcpAdapterFlavor["realtimeVoice"];
 }
 
 /**
@@ -411,6 +413,7 @@ export function makeAntigravityAcpAdapterFlavor(
     deferMcpTools: "proxy",
     sessionCarriesPullRequestLinking: antigravityAppendsSystemPrompt,
     makeRuntime,
+    ...(options.realtimeVoice === undefined ? {} : { realtimeVoice: options.realtimeVoice }),
     buildAttachmentPrompt: ({ text, attachments, resolveAttachmentPath, promptCapabilities }) =>
       buildAntigravityPrompt({
         input: text,

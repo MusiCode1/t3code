@@ -1,5 +1,5 @@
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, realtimeVoiceTransport } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
@@ -56,13 +56,13 @@ export const assistantDestinationsAtom = Atom.make((get) => {
           config.environment.capabilities.cloudVoiceSynthesis === true &&
           config.runDispatchProvenance === true,
         live:
-          config.environment.capabilities.codexRealtimeVoice === true &&
           providers
             .get(thread.environmentId)
             ?.some(
               (provider) =>
                 provider.instanceId === thread.modelSelection.instanceId &&
-                provider.driver === "codex",
+                realtimeVoiceTransport(config.environment.capabilities, provider.driver) ===
+                  "webrtc",
             ) === true,
       },
     ];

@@ -39,7 +39,8 @@ interface LiveCall {
   readonly callId: string;
   readonly scope: Scope.Closeable;
   readonly terminal: Deferred.Deferred<"closed" | "error">;
-  answer?: string;
+  /** Set once the provider accepted the call. */
+  started?: Pick<ProviderAdapter.ProviderAdapterRealtimeVoiceCall, "answer" | "audio">;
   closing: boolean;
   subscribers: number;
   leaseRevision: number;
@@ -55,6 +56,14 @@ export class RealtimeVoice extends Context.Service<
     readonly subscribe: (
       input: VoiceCallInput,
     ) => Stream.Stream<VoiceCallEvent, VoiceOperationError>;
+    /** fork(agy-live) server-audio: Audio of a call that runs through the server. Holding it keeps the call open. */
+    readonly openAudio: (
+      input: VoiceCallInput,
+    ) => Effect.Effect<
+      ProviderAdapter.ProviderAdapterVoiceAudio & { readonly ended: Effect.Effect<void> },
+      VoiceOperationError,
+      Scope.Scope
+    >;
   }
 >()("t3/orchestration-v2/RealtimeVoice") {}
 
@@ -64,6 +73,14 @@ export const unavailable = RealtimeVoice.of({
   ),
   stop: Effect.fn("RealtimeVoice.unavailable.stop")(() => Effect.void),
   subscribe: () => Stream.succeed({ status: "closed" }),
+  openAudio: Effect.fn("RealtimeVoice.unavailable.openAudio")(() =>
+    Effect.fail(new VoiceOperationError({ reason: "unavailable" })),
+  ),
+});
+
+const startResult = (callId: string, { answer }: NonNullable<LiveCall["started"]>) => ({
+  callId,
+  ...(answer === undefined ? {} : { answer }),
 });
 
 const reconnectGrace = "45 seconds";
@@ -139,6 +156,20 @@ const make = Effect.gen(function* () {
       Effect.forkIn(layerScope),
     );
   });
+
+  const observe = (threadId: ThreadId, call: LiveCall) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        call.subscribers++;
+        call.leaseRevision++;
+      }),
+      () =>
+        Effect.suspend(() =>
+          --call.subscribers === 0 && !call.closing
+            ? expireWhenUnobserved(threadId, call)
+            : Effect.void,
+        ),
+    );
 
   const loadError = () => new VoiceOperationError({ reason: "not-loaded" });
 
@@ -427,8 +458,8 @@ const make = Effect.gen(function* () {
       const attempt = Effect.gen(function* () {
         const active = calls.get(threadId);
         if (active !== undefined) {
-          if (active.callId === callId && active.answer !== undefined) {
-            return { callId, answer: active.answer };
+          if (active.callId === callId && active.started !== undefined) {
+            return startResult(callId, active.started);
           }
           return yield* new VoiceOperationError({ reason: "already-started" });
         }
@@ -505,7 +536,7 @@ const make = Effect.gen(function* () {
                     callId: call.callId,
                     providerThread: loaded,
                     runtimePolicy: policy,
-                    offer,
+                    ...(offer === undefined ? {} : { offer }),
                     ...(language === undefined ? {} : { language }),
                     ...(yield* handlersFor({ thread, policy, session, loaded }, call)),
                   })
@@ -520,7 +551,7 @@ const make = Effect.gen(function* () {
             ).pipe(
               Effect.onError((cause) => finish(threadId, call, "error", Exit.failCause(cause))),
             );
-            call.answer = started.answer;
+            call.started = started;
             yield* expireWhenUnobserved(threadId, call);
             yield* started.awaitTerminal.pipe(
               Effect.flatMap((status) => locks.withLock(threadId, finish(threadId, call, status))),
@@ -532,7 +563,7 @@ const make = Effect.gen(function* () {
               callId: call.callId,
               status: "started",
             });
-            return { callId: call.callId, answer: started.answer };
+            return startResult(call.callId, started);
           }),
         );
       });
@@ -569,29 +600,31 @@ const make = Effect.gen(function* () {
     (effect, { threadId }) => locks.withLock(threadId, effect),
   );
 
+  const openAudio = Effect.fn("RealtimeVoice.openAudio")(function* ({
+    threadId,
+    callId,
+  }: VoiceCallInput) {
+    const call = calls.get(threadId);
+    const audio = call?.started?.audio;
+    if (call?.callId !== callId || audio === undefined || call.closing) {
+      return yield* new VoiceOperationError({ reason: "unavailable" });
+    }
+    yield* observe(threadId, call);
+    return { ...audio, ended: Effect.asVoid(Deferred.await(call.terminal)) };
+  });
+
   return RealtimeVoice.of({
     start,
     stop,
+    openAudio,
     subscribe: ({ threadId, callId }) =>
       Stream.unwrap(
         Effect.gen(function* () {
           const call = calls.get(threadId);
-          if (call?.callId !== callId || call.answer === undefined || call.closing) {
+          if (call?.callId !== callId || call.started === undefined || call.closing) {
             return Stream.succeed({ status: "closed" } as const);
           }
-          yield* Effect.acquireRelease(
-            Effect.sync(() => {
-              call.subscribers++;
-              call.leaseRevision++;
-            }),
-            () =>
-              Effect.suspend(() => {
-                if (--call.subscribers === 0 && !call.closing) {
-                  return expireWhenUnobserved(threadId, call);
-                }
-                return Effect.void;
-              }),
-          );
+          yield* observe(threadId, call);
           return Stream.concat(
             Stream.succeed({ status: "started" } as const),
             Stream.fromEffect(

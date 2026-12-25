@@ -45,6 +45,8 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as AcpErrors from "effect-acp/errors";
 
+// fork(agy-live) voice-capability
+import { isAgyLiveEnabled, loadAgyLive, withAgyLive } from "../../agy-live/capability.ts";
 import {
   makeLazyProviderAdapter,
   makeLazyProviderTextGeneration,
@@ -1232,6 +1234,18 @@ export const AntigravityDriver: ProviderDriver<
         { makeAcpNativeLoggerFactory },
       ]) {
         const makeNativeLogger = yield* makeAcpNativeLoggerFactory();
+        // fork(agy-live) connect-voice
+        const realtimeVoice = (yield* isAgyLiveEnabled)
+          ? yield* loadAgyLive({
+              profileDirectory,
+              userHome,
+              withProcess: authFlow.withProcess,
+              prepareSpawn: (cwd, environment) =>
+                prepareSpawn(cwd, { ...processEnvironment, ...environment }).pipe(
+                  Effect.map(({ spawn }) => spawn),
+                ),
+            })
+          : undefined;
         return yield* makeAntigravityAdapter({
           instanceId,
           selfInvocation,
@@ -1241,6 +1255,7 @@ export const AntigravityDriver: ProviderDriver<
           models: Effect.map(provider.snapshot.getSnapshot, (snapshot) => snapshot.models),
           supportsNativeGoals,
           profileDirectory,
+          ...(realtimeVoice === undefined ? {} : { realtimeVoice }),
           onSessionStarted: (started, cwd, session) =>
             provider
               .onSessionStarted(started, cwd, session)
@@ -1262,7 +1277,7 @@ export const AntigravityDriver: ProviderDriver<
             }),
         });
       }),
-    });
+    }).pipe(Effect.flatMap(withAgyLive));
     const textGeneration = yield* makeLazyProviderTextGeneration({
       driver: DRIVER,
       load: Effect.promise(() => import("../../textGeneration/AntigravityTextGeneration.ts")).pipe(

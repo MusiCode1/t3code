@@ -4171,6 +4171,44 @@ describe("AcpAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  // fork(agy-live) voice-owns-conversation
+  it.effect("lets a voice call own the conversation and loads it again for the next turn", () =>
+    Effect.gen(function* () {
+      const runtimesClosedAtStart: Array<number> = [];
+      const acp = yield* openAcpHarness({
+        flavor: {
+          realtimeVoice: () =>
+            Effect.sync(() => {
+              runtimesClosedAtStart.push(acp.closedRuntimes());
+              return { awaitTerminal: Effect.never };
+            }),
+        },
+      });
+      const providerThread = acp.thread.currentProviderThread();
+      const voice = acp.harness.session.realtimeVoice!;
+      const voiceInput = {
+        providerThread,
+        callId: "call",
+        runtimePolicy: acp.runtimePolicy,
+        adoptHandoff: () => Effect.succeed(false),
+        persistTranscript: () => Effect.void,
+      };
+      const callScope = yield* Scope.make();
+      yield* voice.start(voiceInput).pipe(Scope.provide(callScope));
+      assert.deepEqual(runtimesClosedAtStart, [1]);
+      const second = yield* voice.start(voiceInput).pipe(Effect.scoped, Effect.flip);
+      assert.equal("reason" in second && second.reason, "already-started");
+
+      const turn = yield* acp.turnInputFor(providerThread, "hello");
+      yield* acp.harness.session.startTurn(turn).pipe(Effect.flip);
+      assert.equal(acp.spawnCount(), 1);
+
+      yield* Scope.close(callScope, Exit.void);
+      yield* acp.harness.session.startTurn(turn);
+      assert.equal(acp.spawnCount(), 2);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("closes the ACP runtime when the agent never answers session/close", () =>
     Effect.gen(function* () {
       const closeCalled = yield* Deferred.make<void>();

@@ -135,6 +135,7 @@ import {
   AuthOrchestrationOperateScope,
   isProviderNativeSubagentThread,
   type AssistantCitation,
+  realtimeVoiceTransport,
 } from "@t3tools/contracts";
 import type { QueuedRunEdit } from "../../state/queued-run-edit";
 
@@ -1555,9 +1556,10 @@ function ThreadDetailBody(
   );
   // fork(voice-controls) codex-live-capability
   const canUseLive =
-    props.serverConfig?.environment.capabilities.codexRealtimeVoice === true &&
-    providerSubagentProvider?.driver === "codex" &&
-    !isProviderSubagent;
+    realtimeVoiceTransport(
+      props.serverConfig?.environment.capabilities ?? {},
+      providerSubagentProvider?.driver ?? "",
+    ) === "webrtc" && !isProviderSubagent;
   const providerSubagentModelSlug = providerSubagentProvider
     ? resolveSelectableModel(
         providerSubagentProvider.driver,

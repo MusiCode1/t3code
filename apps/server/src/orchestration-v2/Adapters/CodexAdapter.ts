@@ -10180,6 +10180,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             : {
                 realtimeVoice: {
                   start: Effect.fn("CodexAdapter.realtimeVoice.start")(function* (voiceInput) {
+                    // fork(agy-live) require-webrtc-offer
+                    if (voiceInput.offer === undefined) {
+                      return yield* new VoiceOperationError({ reason: "signaling" });
+                    }
                     const nativeThreadId = yield* getNativeThreadId(voiceInput.providerThread);
                     yield* ensureInitialized.pipe(
                       Effect.mapError(() => toProtocolError("Codex voice initialization failed.")),

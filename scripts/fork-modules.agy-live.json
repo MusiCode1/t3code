@@ -1,0 +1,15 @@
+[
+  "apps/server/src/agy-live/agyLive",
+  "apps/server/src/agy-live/agyLive.test",
+  "apps/server/src/agy-live/capability",
+  "apps/server/src/agy-live/core/audioProtocol",
+  "apps/server/src/agy-live/core/core.test",
+  "apps/server/src/agy-live/core/launch",
+  "apps/server/src/agy-live/core/microphoneBuffer",
+  "apps/server/src/agy-live/core/voiceCommand",
+  "apps/server/src/agy-live/io/audioEndpoint",
+  "apps/server/src/agy-live/io/liveHome",
+  "apps/server/src/agy-live/io/liveTerminal",
+  "apps/server/src/agy-live/io/voiceAudioRoute",
+  "apps/server/src/agy-live/io/voiceAudioRoute.test"
+]

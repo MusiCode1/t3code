@@ -74,6 +74,8 @@ import * as CloudTtsCatalog from "./speech/catalog/CloudTtsCatalog.ts";
 import { catalogHttpApiLayer } from "./speech/catalog/catalogHttp.ts";
 import * as OpenRouterSignIn from "./speech/OpenRouterSignIn.ts";
 import { speechStreamRouteLayer } from "./speech/stream.ts";
+// fork(agy-live): carry call audio for providers without WebRTC.
+import { voiceAudioRouteLayer } from "./agy-live/io/voiceAudioRoute.ts";
 import * as SpeechSynthesisStreams from "./speech/synthesisStreams.ts";
 import * as PullRequestProviderRegistry from "./pullRequest/PullRequestProviderRegistry.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
@@ -1070,6 +1072,8 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerHttp.layerStaticAndDevRoute,
     Ws.layer,
     speechStreamRouteLayer,
+    // fork(agy-live): carry call audio for providers without WebRTC.
+    voiceAudioRouteLayer,
     SpeechSynthesisStreams.speechSynthesisAudioRouteLayer,
   ),
   McpGatewayHttp.layer.pipe(
