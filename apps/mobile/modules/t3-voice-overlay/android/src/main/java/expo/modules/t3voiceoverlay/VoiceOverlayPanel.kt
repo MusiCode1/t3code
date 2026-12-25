@@ -110,6 +110,8 @@ internal class VoiceOverlayPanel(
   private val statusWord = TextView(context).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_SP, if (bar) 16f else 22f)
     setTypeface(typeface, Typeface.BOLD)
+    textAlignment = TEXT_ALIGNMENT_VIEW_START
+    gravity = Gravity.START or Gravity.CENTER_VERTICAL
     setSingleLine()
     ellipsize = TextUtils.TruncateAt.END
     accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
@@ -141,11 +143,15 @@ internal class VoiceOverlayPanel(
   private val titleView = TextView(context).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
     setTypeface(typeface, Typeface.BOLD)
+    textAlignment = TEXT_ALIGNMENT_VIEW_START
+    gravity = Gravity.START or Gravity.CENTER_VERTICAL
     setSingleLine()
     ellipsize = TextUtils.TruncateAt.END
   }
   private val subtitleView = TextView(context).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+    textAlignment = TEXT_ALIGNMENT_VIEW_START
+    gravity = Gravity.START or Gravity.CENTER_VERTICAL
     setSingleLine()
     ellipsize = TextUtils.TruncateAt.END
   }
@@ -173,6 +179,8 @@ internal class VoiceOverlayPanel(
   }
   private val captionView = TextView(context).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+    textAlignment = TEXT_ALIGNMENT_VIEW_START
+    gravity = Gravity.START or Gravity.CENTER_VERTICAL
     setSingleLine()
     ellipsize = TextUtils.TruncateAt.END
   }
@@ -207,6 +215,8 @@ internal class VoiceOverlayPanel(
   private val deletePromptView = TextView(context).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
     setTypeface(typeface, Typeface.BOLD)
+    textAlignment = TEXT_ALIGNMENT_VIEW_START
+    gravity = Gravity.START or Gravity.CENTER_VERTICAL
     setSingleLine()
     ellipsize = TextUtils.TruncateAt.END
     visibility = GONE
@@ -246,6 +256,8 @@ internal class VoiceOverlayPanel(
     orientation = HORIZONTAL
     layoutDirection = LAYOUT_DIRECTION_LTR
     gravity = Gravity.CENTER_VERTICAL
+    clipChildren = false
+    clipToPadding = false
   }
   private val slotButtons = mutableMapOf<String, ImageButton>()
   private val slotWrappers = mutableMapOf<String, FrameLayout>()
@@ -257,6 +269,8 @@ internal class VoiceOverlayPanel(
 
   init {
     elevation = dp(10).toFloat()
+    clipChildren = false
+    clipToPadding = false
     if (bar) {
       orientation = HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
@@ -412,7 +426,7 @@ internal class VoiceOverlayPanel(
     if (!bar) waveformView.setLiveLevels(levels)
   }
 
-  fun bind(snapshot: VoiceOverlaySnapshot) {
+  fun bind(snapshot: VoiceOverlaySnapshot, systemDark: Boolean? = null) {
     val previousKind = currentSnapshot.kind
     currentSnapshot = snapshot
     if (previousKind != snapshot.kind) {
@@ -426,7 +440,7 @@ internal class VoiceOverlayPanel(
     val dark = when (snapshot.text("appearance")) {
       "dark" -> true
       "light" -> false
-      else -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+      else -> systemDark ?: (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
     }
     val direction = when (snapshot.text("direction")) {
       "rtl" -> LAYOUT_DIRECTION_RTL
@@ -754,6 +768,8 @@ internal class VoiceOverlayPanel(
         LayoutParams(if (isRed) redSize else normalSize, redSize).apply {
           marginStart = if (isRed && slotsById.containsKey("play")) dp(26) else 0
         }
+      } else if (isRed) {
+        LayoutParams(redSize, redSize)
       } else {
         LayoutParams(0, redSize, 1f)
       }
@@ -831,7 +847,7 @@ internal class VoiceOverlayPanel(
     whyMessage = reason
     bindCaption(currentSnapshot)
     handler.removeCallbacks(clearWhyRunnable)
-    handler.postDelayed(clearWhyRunnable, 2600)
+    handler.postDelayed(clearWhyRunnable, 3500)
   }
 
   private fun bindWorkingDots(show: Boolean, color: Int) {

@@ -264,4 +264,14 @@ describe("voiceState", () => {
       }),
     ).toEqual({ effective: "sendFailed", remainingMs: 0 });
   });
+
+  it("reports unavailable when dictation is not configured on the environment", () => {
+    const state = resolveVoiceDisplayState({
+      ...base,
+      canRecord: false,
+      dictationAvailable: false,
+    });
+    expect(state.kind).toBe("ready");
+    expect(state.disabledReason).toBe("unavailable");
+  });
 });

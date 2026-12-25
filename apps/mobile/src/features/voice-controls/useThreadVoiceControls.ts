@@ -140,7 +140,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const { controls, snapshot: read } = useReadAloudThreadSession(threadRef);
   const gt = useGT();
   const formattingLocale = useFormattingLocale();
-  const { themeAppearance } = useAppearancePreferences();
+  const { themeAppearance, themeMode } = useAppearancePreferences();
   const { direction } = useUiLanguage();
   const { presentation } = useEnvironmentPresentation(threadRef.environmentId);
   const projects = useAtomValue(environmentProjects.projectsAtom);
@@ -599,6 +599,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     messageReading,
     playback: playback ?? undefined,
     canRecord: canRecordNow,
+    dictationAvailable: dictation.isAvailable,
     livePhase: live.phase,
     liveMuted: live.muted,
     liveSpeaking,
@@ -773,6 +774,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         return gt`Respond to the request first`;
       case "offline":
         return gt`You can record when the connection returns`;
+      case "unavailable":
+        return gt`Voice dictation is not set up for this environment`;
       case "busy":
         return gt`Voice input is busy`;
       case null:
@@ -975,7 +978,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     environmentId: threadRef.environmentId,
     threadId: threadRef.threadId,
     ...(presentation ? { serverTitle: presentation.entry.target.label } : {}),
-    appearance: themeAppearance,
+    appearance: themeMode === "system" ? "system" : themeAppearance,
     direction,
     mode: mode === "live" ? "live" : "read",
     kind: display.kind,

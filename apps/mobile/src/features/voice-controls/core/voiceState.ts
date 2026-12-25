@@ -51,6 +51,7 @@ export type VoiceDisabledReason =
   | "thinking"
   | "needsYou"
   | "offline"
+  | "unavailable"
   | "busy"
   | null;
 
@@ -87,6 +88,7 @@ export interface VoiceDisplayInput {
       }
     | undefined;
   readonly canRecord: boolean;
+  readonly dictationAvailable?: boolean;
   readonly livePhase:
     | "idle"
     | "microphone"
@@ -209,6 +211,7 @@ function disabledReasonFor(kind: VoiceDisplayKind, input: VoiceDisplayInput): Vo
       if (!input.connected) return "offline";
       if (input.pendingRequest) return "needsYou";
       if (input.threadStatus === "working" || input.threadStatus === "waiting") return "thinking";
+      if (input.dictationAvailable === false) return "unavailable";
       return "busy";
   }
 }

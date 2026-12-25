@@ -361,7 +361,7 @@ export function AndroidThreadVoiceControls(
     whyTimer.current = setTimeout(() => {
       setWhyState(null);
       whyTimer.current = null;
-    }, 2600);
+    }, 3500);
   };
 
   if (voice.mode === "write") {

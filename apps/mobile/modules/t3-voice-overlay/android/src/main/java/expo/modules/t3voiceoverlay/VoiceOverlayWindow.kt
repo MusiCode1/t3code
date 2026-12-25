@@ -1,6 +1,7 @@
 package expo.modules.t3voiceoverlay
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
@@ -42,6 +43,8 @@ internal class VoiceOverlayWindow(
   private var expanded = false
   private var bounds = Rect()
   private var data = VoiceOverlaySnapshot(emptyMap())
+  private var systemDark =
+    context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
   private val panels = mutableMapOf<VoiceOverlayPanel.Form, VoiceOverlayPanel>()
   private var current: VoiceOverlayPanel? = null
   private val recalculate = Runnable {
@@ -115,7 +118,9 @@ internal class VoiceOverlayWindow(
     return current != null && current != panels[VoiceOverlayPanel.Form.BAR]
   }
 
-  fun configurationChanged() {
+  fun configurationChanged(newConfig: Configuration? = null) {
+    val cfg = newConfig ?: context.resources.configuration
+    systemDark = cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     cancelGesture()
     removePanels()
     layout()
@@ -141,7 +146,7 @@ internal class VoiceOverlayWindow(
 
   private fun layout() {
     if (dragging) {
-      current?.bind(data)
+      current?.bind(data, systemDark)
       return
     }
     bounds = visibleBounds()
@@ -188,7 +193,7 @@ internal class VoiceOverlayWindow(
     val panel = panels.getOrPut(form) {
       VoiceOverlayPanel(context, form, onAction).also { wireMovement(it.handle) }
     }
-    panel.bind(data)
+    panel.bind(data, systemDark)
     return panel
   }
 

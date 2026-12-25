@@ -345,7 +345,7 @@ class VoiceOverlayService : Service() {
 
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
-    if (instance === this && !intentional) withWindow(Unit) { configurationChanged() }
+    if (instance === this && !intentional) withWindow(Unit) { configurationChanged(newConfig) }
   }
 
   override fun onDestroy() {

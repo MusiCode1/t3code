@@ -32,7 +32,7 @@ export interface OverlaySnapshot {
   readonly serverTitle?: string;
   readonly direction?: "ltr" | "rtl";
   readonly microphoneService?: boolean;
-  readonly appearance?: "light" | "dark";
+  readonly appearance?: "light" | "dark" | "system";
   readonly mode?: "read" | "live";
   readonly kind: VoiceDisplayKind;
   readonly tone: VoiceTone;
