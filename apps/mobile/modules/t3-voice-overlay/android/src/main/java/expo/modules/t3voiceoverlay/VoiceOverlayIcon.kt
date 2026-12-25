@@ -89,6 +89,11 @@ internal class VoiceOverlayIcon(
         line(12f, 4f, 12f, 20f)
       }
       "chat" -> path(4f, 5f, 20f, 5f, 20f, 16f, 10f, 16f, 4f, 20f, 4f, 5f)
+      "open" -> {
+        path(10f, 5f, 5f, 5f, 5f, 19f, 19f, 19f, 19f, 14f)
+        path(14f, 5f, 19f, 5f, 19f, 10f)
+        line(11f, 13f, 19f, 5f)
+      }
       "expand" -> path(6f, 15f, 12f, 9f, 18f, 15f)
       "collapse" -> path(6f, 9f, 12f, 15f, 18f, 9f)
       "close" -> {

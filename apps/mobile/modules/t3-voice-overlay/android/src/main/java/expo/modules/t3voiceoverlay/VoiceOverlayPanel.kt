@@ -10,7 +10,6 @@ import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.Chronometer
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -68,16 +67,7 @@ internal class VoiceOverlayPanel(
     visibility = GONE
   }
   private var clockStart: Long? = null
-  private val target = Button(context).apply {
-    isAllCaps = false
-    textSize = 14f
-    maxLines = 1
-    ellipsize = TextUtils.TruncateAt.END
-    minHeight = dp(48)
-    minimumHeight = dp(48)
-    setPadding(dp(8), 0, dp(8), 0)
-    setOnClickListener { onAction("open") }
-  }
+  private val target = text(14f, 1)
   private val caption = text(13f, 1).apply { minLines = 1 }
   private val wave = ImageView(context).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
   private val primary = row()
@@ -128,7 +118,12 @@ internal class VoiceOverlayPanel(
       top.addView(handle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
       addKey(top, "end", 48)
       addView(top, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-      addView(target, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+      val conversation = row().apply {
+        setPaddingRelative(dp(8), 0, 0, 0)
+        addView(target, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+      }
+      addKey(conversation, "open", 48)
+      addView(conversation, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
       if (!short) addView(caption, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
       val actions = row()
       val first = row().apply { layoutDirection = LAYOUT_DIRECTION_LTR }
@@ -208,14 +203,12 @@ internal class VoiceOverlayPanel(
       else -> resources.configuration.layoutDirection
     }
     if (layoutDirection != direction) layoutDirection = direction
-    val themeChanged = dark != darkMode
-    if (themeChanged) {
+    if (dark != darkMode) {
       darkMode = dark
       palette = voiceOverlayPalette(dark)
       background = shape(palette.surface, if (bar) 32 else 26)
       status.setTextColor(palette.text)
       target.setTextColor(palette.text)
-      target.background = RippleDrawable(ColorStateList.valueOf(0x33808080), shape(palette.soft, 16), null)
       caption.setTextColor(palette.muted)
       clock.setTextColor(palette.muted)
     }
@@ -252,16 +245,8 @@ internal class VoiceOverlayPanel(
     bindClock(snapshot.time(if (isLive) "liveStartedAtMs" else "recordingStartedAtMs"))
     if (!bar) {
       val title = listOf(snapshot.text("serverTitle"), snapshot.text("title"))
-        .filter(String::isNotBlank).joinToString(" · ").ifBlank { snapshot.text("openLabel") }
+        .filter(String::isNotBlank).joinToString(" · ")
       if (target.text != title) target.text = title
-      val targetLabel = listOf(snapshot.text("openLabel"), title).distinct().joinToString(" · ")
-      if (target.contentDescription != targetLabel) target.contentDescription = targetLabel
-      if (themeChanged) {
-        target.setCompoundDrawablesRelativeWithIntrinsicBounds(
-          VoiceOverlayIcon("chat", palette.text, dp(18)), null, null, null
-        )
-        target.compoundDrawablePadding = dp(5)
-      }
       val excerpt = snapshot.text("caption")
       if (caption.text != excerpt) caption.text = excerpt
       caption.visibility = if (excerpt.isBlank()) INVISIBLE else VISIBLE
@@ -274,6 +259,7 @@ internal class VoiceOverlayPanel(
     for ((action, key) in keys) {
       val control = when (action) {
         "collapse" -> VoiceOverlaySnapshot.Control(action, action, snapshot.text("collapseLabel"), true)
+        "open" -> VoiceOverlaySnapshot.Control(action, action, snapshot.text("openLabel"), true)
         "end" -> if (!isLive) {
           VoiceOverlaySnapshot.Control(action, action, snapshot.text("endLabel"), true)
         } else null

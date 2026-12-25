@@ -6,8 +6,6 @@ import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { useThreadVoiceControls, type ThreadVoiceControlsOptions } from "./useThreadVoiceControls";
 import { formatLiveDuration, type VoiceControlIntent } from "./core/voiceControls";
-import { useAssistantPin, saveAssistantPin } from "./assistant/androidAssistant";
-import { sameAssistantTarget } from "./assistant/assistantTarget";
 import { SavedRecordingCard } from "./SavedRecordingCard";
 import { liveClockNow } from "./io/androidVoiceOverlay";
 export type { VoiceMode } from "./core/voiceControls";
@@ -49,8 +47,6 @@ export function AndroidThreadVoiceControls(
   const gt = useGT();
   const { colors } = useControlTheme();
   const voice = useThreadVoiceControls(props);
-  const assistantPin = useAssistantPin();
-  const pinned = sameAssistantTarget(assistantPin, props.threadRef);
   const modes = [
     { mode: "write", label: gt`Write` },
     ...(props.canRead || voice.mode === "read"
@@ -111,17 +107,6 @@ export function AndroidThreadVoiceControls(
           </Pressable>
         ))}
       </View>
-      {voice.overlayAvailable && props.canOperate && props.connected ? (
-        <Pressable
-          accessibilityRole="button"
-          className="min-h-12 items-center justify-center"
-          onPress={() => void saveAssistantPin(pinned ? null : props.threadRef)}
-        >
-          <AppText className="text-sm">
-            {pinned ? gt`Unpin from assistant` : gt`Pin to assistant`}
-          </AppText>
-        </Pressable>
-      ) : null}
       {voice.saved ? <SavedRecordingCard key={voice.saved.recording.id} {...voice.saved} /> : null}
       {voice.mode !== "write" ? (
         <>
