@@ -699,6 +699,9 @@ importers:
       '@t3tools/client-runtime':
         specifier: workspace:*
         version: link:../../packages/client-runtime
+      '@t3tools/cloud-speech-gemini':
+        specifier: workspace:*
+        version: link:../../packages/cloud-speech-gemini
       '@t3tools/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -1154,6 +1157,9 @@ importers:
       '@muse-code/sdk':
         specifier: 1.4.6
         version: 1.4.6(patch_hash=e77dbb28105a39fad317279d9f89343903dcdd4e7048dfc6733338cdb9c234f9)(@types/node@24.12.4)
+      '@t3tools/cloud-speech-gemini':
+        specifier: workspace:*
+        version: link:../../packages/cloud-speech-gemini
       '@t3tools/gateway-auth-cloudflare':
         specifier: workspace:*
         version: link:../../packages/gateway-auth-cloudflare
@@ -1434,12 +1440,18 @@ importers:
       '@t3tools/client-runtime':
         specifier: workspace:*
         version: link:../../packages/client-runtime
+      '@t3tools/cloud-speech-gemini':
+        specifier: workspace:*
+        version: link:../../packages/cloud-speech-gemini
       '@t3tools/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
       '@t3tools/gateway-auth-electron':
         specifier: workspace:*
         version: link:../../packages/gateway-auth-electron
+      '@t3tools/gateway-auth-web':
+        specifier: workspace:*
+        version: link:../../packages/gateway-auth-web
       '@t3tools/provider-core':
         specifier: workspace:*
         version: link:../../packages/provider-core
@@ -1948,6 +1960,19 @@ importers:
         specifier: 1.9.0
         version: 1.9.0(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
 
+  packages/cloud-speech-gemini:
+    dependencies:
+      '@t3tools/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
+    devDependencies:
+      vite-plus:
+        specifier: 1.9.0
+        version: 1.9.0(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
+
   packages/contracts:
     dependencies:
       effect:
@@ -2100,6 +2125,19 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
+
+  packages/gateway-auth-web:
+    dependencies:
+      '@t3tools/gateway-auth-core':
+        specifier: workspace:*
+        version: link:../gateway-auth-core
+    devDependencies:
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      vite-plus:
+        specifier: 1.9.0
+        version: 1.9.0(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
 
   packages/issue-tracker-jira:
     dependencies:

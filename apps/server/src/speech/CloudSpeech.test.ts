@@ -74,6 +74,7 @@ it.effect.each(["openai", "xai", "elevenlabs"] as const)(
         xai: provider !== "elevenlabs",
         openrouter: false,
         elevenlabs: provider === "elevenlabs",
+        gemini: false,
       });
       yield* Effect.flip(transcribe(new Uint8Array(3)));
       expect(upstream).not.toHaveBeenCalled();
@@ -131,6 +132,61 @@ it.effect.each(["openai", "xai", "elevenlabs"] as const)(
       });
       expect(upstream).toHaveBeenCalledTimes(3);
     }),
+);
+
+// fork(cloud-speech-gemini)
+it.effect("transcribes Hebrew with Gemini and reports an invalid key", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        status: "completed",
+        steps: [{ type: "model_output", content: [{ type: "text", text: "שלום" }] }],
+      }),
+    );
+    const service = yield* CloudSpeech.CloudSpeech;
+    yield* service.setKey("gemini", Redacted.make("chosen"));
+    const transcribe = service
+      .transcribe("gemini", new Uint8Array(new Float32Array([0, 0.5]).buffer), {
+        ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+        speechLanguage: "he",
+        speechCustomWords: [{ term: "T3 Code", aliases: [] }],
+      })
+      .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    expect(yield* transcribe).toBe("שלום");
+    const [url, init] = upstream.mock.calls[0]!;
+    expect(String(url)).toBe("https://generativelanguage.googleapis.com/v1beta/interactions");
+    expect(new Headers(init?.headers).get("x-goog-api-key")).toBe("chosen");
+    const body = yield* Effect.promise(() => new Response(init?.body ?? null).json());
+    expect(body).toMatchObject({
+      store: false,
+      generation_config: {
+        transcription_config: { language_codes: ["he-IL"], custom_vocabulary: ["T3 Code"] },
+      },
+    });
+    expect(Buffer.from(body.input[0].data, "base64").toString("latin1", 0, 4)).toBe("RIFF");
+    upstream.mockResolvedValueOnce(
+      Response.json({ error: { details: [{ reason: "API_KEY_INVALID" }] } }, { status: 400 }),
+    );
+    expect(yield* Effect.flip(transcribe)).toMatchObject({ reason: "rejected-key" });
+  }).pipe(
+    Effect.provide(
+      CloudSpeech.layer.pipe(
+        Layer.provide(NodeServices.layer),
+        Layer.provide(FetchHttpClient.layer),
+        Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+        Layer.provide(
+          Layer.succeed(
+            SecretResolver.SecretResolver,
+            SecretResolver.SecretResolver.of({
+              read: () => Effect.succeed([]),
+              label: () => Effect.succeed("Work"),
+              invalidate: () => Effect.void,
+            }),
+          ),
+        ),
+      ),
+    ),
+  ),
 );
 
 it.effect.each([

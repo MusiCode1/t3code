@@ -1,4 +1,6 @@
 import { elevenLabsIcon, openRouterIcon, xaiIcon } from "@t3tools/client-runtime/provider-clients";
+// fork(cloud-speech-gemini)
+import { geminiIcon } from "@t3tools/cloud-speech-gemini/icon";
 import {
   CLOUD_SPEECH_LABELS,
   ProviderDriverKind,
@@ -23,6 +25,8 @@ export function SpeechProviderIcon({
     return <ProviderPackageIcon icon={elevenLabsIcon} aria-hidden className="size-4 shrink-0" />;
   if (provider === "xai")
     return <ProviderPackageIcon icon={xaiIcon} aria-hidden className="size-4 shrink-0" />;
+  if (provider === "gemini")
+    return <ProviderPackageIcon icon={geminiIcon} aria-hidden className="size-4 shrink-0" />;
   return (
     <ProviderInstanceIcon
       driverKind={ProviderDriverKind.make("codex")}

@@ -1,3 +1,5 @@
+// fork(cloud-speech-gemini)
+import { geminiSpeechLanguages } from "@t3tools/cloud-speech-gemini/core";
 import {
   cloudSpeechLanguages,
   effectiveSpeechLanguage,
@@ -107,7 +109,10 @@ export function createBrowserVoiceInputPlatform(input: {
       );
       throwIfVoiceTranscriptionAborted(options.signal);
       return {
-        locale: effectiveSpeechLanguage(cloudSpeechLanguages, recordingOptions.speechLanguage),
+        locale: effectiveSpeechLanguage(
+          input.cloudProvider === "gemini" ? geminiSpeechLanguages : cloudSpeechLanguages,
+          recordingOptions.speechLanguage,
+        ),
         transcribe: transcribeRecording,
       };
     }
