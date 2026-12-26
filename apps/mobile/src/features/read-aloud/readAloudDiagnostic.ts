@@ -33,6 +33,9 @@ const booleans = [
   "current",
 ] as const;
 const enums = {
+  command: ["app", "key", "controller", "notification"],
+  focus: ["granted", "denied", "lost", "gap", "released", "interrupted"],
+  transition: ["auto", "ended", "selected", "waiting"],
   state: ["off", "starting", "pending", "active", "unavailable", "error"],
   source: ["live", "catch-up", "socket-snapshot", "http-snapshot", "page"],
   factType: ["run.created", "run.updated", "turn-item.updated"],
@@ -107,6 +110,9 @@ const events = [
   "native-intent",
   "first-audio-byte",
   "native-playing",
+  "navigation",
+  "native-transition",
+  "audio-focus",
   "audio-stream-complete",
   "app-intent",
 ] as const;

@@ -223,6 +223,14 @@ export function createReadAloudPlayback(ports: {
     }
     const index = entries.indexOf(nativeEntry);
     if (index < 0 || (nativeEntry.state === "done" && selected !== nativeEntry)) return;
+    if (event.ended || nativeEntry !== selected) {
+      ports.capture?.record("native-transition", {
+        generation: ports.generation,
+        revision,
+        cursor: index,
+        transition: event.ended ? "ended" : "auto",
+      });
+    }
     if (event.ended) {
       if (selected !== nativeEntry) return;
       nativeEntry.state = "done";
@@ -422,6 +430,12 @@ export function createReadAloudPlayback(ports: {
       const target = entries[cursor + direction];
       if (!target?.file) return;
       cursor += direction;
+      ports.capture?.record("navigation", {
+        generation: ports.generation,
+        revision,
+        cursor,
+        command: "app",
+      });
       selected = undefined;
       target.state = "ready";
       drive();
