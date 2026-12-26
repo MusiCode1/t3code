@@ -277,7 +277,7 @@ const serveRaw = <E, R>(
     ),
   );
 
-it.effect("does not follow a login redirect during direct peer discovery", () =>
+it.live("does not follow a login redirect during direct peer discovery", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const loginRequests = yield* Ref.make(0);
