@@ -11,7 +11,6 @@ import {
 import {
   emptyMicrophone,
   MICROPHONE_FRAME_BYTES,
-  type MicrophoneBuffer,
   nextMicrophoneFrame,
   pushMicrophone,
 } from "./microphoneBuffer.ts";
@@ -66,26 +65,46 @@ describe("speaker connection", () => {
 describe("microphone buffer", () => {
   const silence = new Uint8Array(MICROPHONE_FRAME_BYTES);
   const tone = (value: number) => new Uint8Array(MICROPHONE_FRAME_BYTES).fill(value);
-  const drain = (start: MicrophoneBuffer, count: number) => {
-    let buffer = start;
-    return Array.from({ length: count }, () => {
-      const next = nextMicrophoneFrame(buffer);
+
+  it("waits on early wakeups and recovers from stalls without a burst or lasting delay", () => {
+    const idle = nextMicrophoneFrame(emptyMicrophone, 0).buffer;
+    let buffer = pushMicrophone(idle, new Uint8Array(8 * MICROPHONE_FRAME_BYTES).fill(1));
+    let nowMs = 0;
+    const sent: number[] = [];
+    for (const wakeupErrorMs of [0, -1, 0, 2, 60, -1, 0, 0, 0, 0]) {
+      nowMs += wakeupErrorMs;
+      const next = nextMicrophoneFrame(buffer, 2_000 + nowMs);
+      if (next.frame) sent.push(nowMs);
+      buffer = next.buffer;
+      nowMs += next.waitMs;
+    }
+    expect(sent).toEqual([0, 40, 82, 180, 200, 220, 240, 280]);
+  });
+
+  it("plays through a delayed packet without inserting silence in the middle of a word", () => {
+    let buffer = emptyMicrophone;
+    const tick = (...arrivals: number[]) => {
+      for (const value of arrivals) buffer = pushMicrophone(buffer, tone(value));
+      const next = nextMicrophoneFrame(buffer, buffer.wakeMs);
       buffer = next.buffer;
       return next.frame;
-    });
-  };
+    };
 
-  it("sends silence until enough audio arrived, then plays it in order", () => {
-    expect(drain(emptyMicrophone, 1)).toEqual([silence]);
-    const one = pushMicrophone(emptyMicrophone, tone(1));
-    expect(drain(one, 1)).toEqual([silence]);
-    expect(drain(pushMicrophone(one, tone(2)), 3)).toEqual([tone(1), tone(2), silence]);
+    expect(tick(1)).toEqual(silence);
+    expect(tick(2)).toEqual(silence);
+    expect(tick(3)).toEqual(tone(1));
+    expect(tick()).toEqual(tone(2));
+    expect(tick()).toEqual(tone(3));
+    expect(tick(4, 5, 6)).toEqual(tone(4));
+    expect(tick()).toEqual(tone(5));
+    expect(tick()).toEqual(tone(6));
+    expect(tick()).toEqual(silence);
   });
 
   it("keeps only recent whole samples after a network stall", () => {
     let buffer = emptyMicrophone;
     for (let index = 0; index < 100; index++) buffer = pushMicrophone(buffer, tone(index));
-    expect(drain(buffer, 1)).toEqual([tone(75)]);
+    expect(nextMicrophoneFrame(buffer, 0).frame).toEqual(tone(75));
   });
 });
 

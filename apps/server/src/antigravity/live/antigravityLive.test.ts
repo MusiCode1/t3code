@@ -15,7 +15,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
 import { expect } from "vite-plus/test";
+import { MICROPHONE_FRAME_BYTES } from "./core/microphoneBuffer.ts";
 import { loadAntigravityLive } from "./load.ts";
+
+const speech = (value: number) => new Uint8Array(3 * MICROPHONE_FRAME_BYTES).fill(value);
 
 // Behaves like agy 1.6.4: refuses voice while loading, then opens a silent microphone connection
 // and a speaker connection that repeats what it heard.
@@ -169,7 +172,7 @@ it.live("carries audio both ways and leaves no process behind", () =>
       if (event === "clear") Deferred.doneUnsafe(cleared, Effect.void);
       else if (event.includes(7)) Deferred.doneUnsafe(heard, Effect.void);
     });
-    call.audio!.capture(new Uint8Array(2560).fill(7));
+    call.audio!.capture(speech(7));
     yield* Deferred.await(heard);
     yield* Deferred.await(cleared);
 
@@ -183,7 +186,7 @@ it.live("ends the call when agy hangs up", () =>
   Effect.gen(function* () {
     const test = yield* setup();
     const call = yield* test.start();
-    call.audio!.capture(new Uint8Array(2560).fill(99));
+    call.audio!.capture(speech(99));
     expect(yield* call.awaitTerminal).toBe("closed");
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -265,7 +268,7 @@ it.live(
         .pipe(Scope.provide(scope));
 
       // Trigger a running tool in transcript.jsonl and verify it streams BEFORE the call ends.
-      call.audio!.capture(new Uint8Array(2560).fill(55));
+      call.audio!.capture(speech(55));
       yield* Deferred.await(sawRunningTool).pipe(Effect.timeout("5 seconds"));
       expect(adopted).toEqual(["תריץ בדיקה"]);
       expect(emitted.some((e) => e.kind === "tool" && e.toolCall.status === "inProgress")).toBe(
@@ -273,7 +276,7 @@ it.live(
       );
 
       // Complete the tool and turn while the call is still open.
-      call.audio!.capture(new Uint8Array(2560).fill(56));
+      call.audio!.capture(speech(56));
       yield* Deferred.await(sawFinishedTurn).pipe(Effect.timeout("5 seconds"));
       expect(emitted.some((e) => e.kind === "tool" && e.toolCall.status === "completed")).toBe(
         true,

@@ -1,16 +1,11 @@
 import * as NodeNet from "node:net";
 import type { ProviderAdapterVoiceAudio } from "@t3tools/provider-core/server/ProviderAdapter";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { newSpeaker, readSpeaker, SPEAKER_ACCEPT } from "../core/audioProtocol.ts";
-import {
-  emptyMicrophone,
-  MICROPHONE_FRAME_MS,
-  nextMicrophoneFrame,
-  pushMicrophone,
-} from "../core/microphoneBuffer.ts";
+import { emptyMicrophone, nextMicrophoneFrame, pushMicrophone } from "../core/microphoneBuffer.ts";
 
 // agy's microphone connection sends nothing; its speaker connection introduces itself at once.
 const MICROPHONE_SILENCE_MS = 400;
@@ -89,13 +84,18 @@ export const openAudioEndpoint = Effect.fn("antigravityLive.openAudioEndpoint")(
       }),
   );
 
-  yield* Effect.sync(() => {
-    const next = nextMicrophoneFrame(buffer);
-    buffer = next.buffer;
-    if (microphone && microphone.writableLength < MAX_UNSENT_MICROPHONE_BYTES) {
-      microphone.write(next.frame);
+  yield* Effect.gen(function* () {
+    const clock = yield* Clock.Clock;
+    for (;;) {
+      const nowMs = Number(clock.monotonicTimeNanosUnsafe() / 1_000_000n);
+      const next = nextMicrophoneFrame(buffer, nowMs);
+      buffer = next.buffer;
+      if (next.frame && microphone && microphone.writableLength < MAX_UNSENT_MICROPHONE_BYTES) {
+        microphone.write(next.frame);
+      }
+      yield* Effect.sleep(next.waitMs);
     }
-  }).pipe(Effect.repeat(Schedule.fixed(MICROPHONE_FRAME_MS)), Effect.forkScoped);
+  }).pipe(Effect.forkScoped);
 
   const audio: ProviderAdapterVoiceAudio = {
     capture: (pcm) => {
