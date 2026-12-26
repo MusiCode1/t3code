@@ -69,6 +69,10 @@ function fixture(
       remove: async (index) => {
         events.push(`remove:${index}`);
       },
+      arm(requested, revision) {
+        nativeRequested = requested;
+        nativeRevision = revision;
+      },
       requestPlay(requested, revision) {
         nativeRevision = revision;
         nativeRequested = requested;
@@ -143,6 +147,7 @@ function fixture(
   };
   const accept = (segment: ReadAloudSegment) =>
     playback.accept({ kind: "segment", generation: "generation", segment });
+  expect(events).not.toContain("intent:true:1");
   events.length = 0;
   return {
     playback,
@@ -177,6 +182,80 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("read-aloud HTTP/file/native playlist", () => {
+  it("replays the final two segments through the origin before a new update", async () => {
+    const h = fixture();
+    const state = (n: number, ended = false) =>
+      h.event({
+        kind: "state",
+        uri: `file://${n}.mp3`,
+        automatic: !ended,
+        ended,
+        failed: false,
+      });
+    h.playback.setHeld(true);
+    h.playback.setHeld(false);
+    expect(h.events).toEqual([]);
+    for (const n of [0, 1, 2]) {
+      h.accept(h.segments(String(n), `This is sentence number ${n}.`)[0]!);
+      h.requests[n]!.resolve(mp3);
+      await flush();
+      state(n, true);
+    }
+    h.playback.clear(true);
+    await h.playback.settled;
+    h.playback.navigate(-1);
+    expect(h.states.at(-1)?.index).toBe(2);
+    h.playback.navigate(-1);
+    state(2, true);
+    expect(h.states.at(-1)?.index).toBe(1);
+    h.accept(h.segments("more", "A later update.")[0]!);
+    state(2);
+    await flush();
+    h.requests[3]!.resolve(mp3);
+    await flush();
+    state(3);
+    expect(h.states.at(-1)?.currentText).toBe("A later update.");
+    expect(h.requests).toHaveLength(4);
+    await h.playback.dispose();
+  });
+
+  it("detaches the oldest source before deleting it and retains 64 replay targets", async () => {
+    const h = fixture();
+    for (let n = 0; n < 65; n++) {
+      h.accept(h.segments(String(n), `This is sentence number ${n}.`)[0]!);
+      h.requests[n]!.resolve(mp3);
+      await flush();
+      h.event({ kind: "state", uri: `file://${n}.mp3`, ended: true, failed: false });
+      await h.playback.settled;
+    }
+    expect(h.events.indexOf("remove:0")).toBeGreaterThan(-1);
+    expect(h.events.indexOf("delete:file://0.mp3")).toBeGreaterThan(h.events.indexOf("remove:0"));
+    h.playback.navigate(-1);
+    expect(h.states.at(-1)).toMatchObject({
+      index: 63,
+      count: 64,
+      currentText: "This is sentence number 64.",
+    });
+    await h.playback.dispose();
+  });
+
+  it("silences the previous selection while waiting for the next file", async () => {
+    const h = fixture();
+    for (const segment of h.segments("reply", "First complete sentence. Second complete sentence."))
+      h.accept(segment);
+    h.requests[0]!.resolve(mp3);
+    await flush();
+    expect(h.states.at(-1)?.next).toBe(true);
+    h.playback.navigate(1);
+    expect(h.states.at(-1)).toMatchObject({ waiting: true, next: false, previous: true });
+    h.playback.navigate(-1);
+    h.requests[1]!.resolve(mp3);
+    await flush();
+    expect(h.states.at(-1)?.index).toBe(0);
+    expect(h.requests).toHaveLength(2);
+    await h.playback.dispose();
+  });
+
   it.each([false, true])(
     "attaches the progressive source before its tail (cancel=%s)",
     async (cancel) => {
@@ -273,7 +352,7 @@ describe("read-aloud HTTP/file/native playlist", () => {
       "add:file://1.mp3",
     ]);
     expect(h.requests).toHaveLength(2);
-    h.event({ kind: "state", uri: "file://1.mp3", ended: false, failed: false });
+    h.event({ kind: "state", uri: "file://1.mp3", automatic: true, ended: false, failed: false });
     expect(h.requests).toHaveLength(3);
     await h.playback.dispose();
     expect(h.requests[2]!.signal.aborted).toBe(true);
@@ -290,13 +369,10 @@ describe("read-aloud HTTP/file/native playlist", () => {
     await flush();
     expect(h.events.filter((event) => event.startsWith("intent:true"))).toHaveLength(0);
     h.event({ kind: "state", uri: "file://0.mp3", ended: true, failed: false });
-    h.requests[1]!.resolve(mp3);
-    await flush();
-    expect(h.events.filter((event) => event.startsWith("intent:true"))).toHaveLength(0);
+    expect(h.requests).toHaveLength(1);
     h.playback.navigate(-1);
     expect(h.events.filter((event) => event.startsWith("select:"))).toEqual([
       "select:0",
-      "select:1",
       "select:0",
     ]);
     h.event({ kind: "intent", requested: true, revision: 0 });
@@ -361,12 +437,14 @@ describe("read-aloud HTTP/file/native playlist", () => {
     await flush();
     expect(h.states.at(-1)?.waiting).toBe(false);
     for (const segment of h.segments("later", "A later answer.")) h.accept(segment);
+    expect(h.requests).toHaveLength(1);
+    h.playback.setRequested(true);
     expect(h.requests.at(-1)?.text).toBe("A later answer.");
     expect(h.states.at(-1)?.waiting).toBe(true);
     h.requests.at(-1)!.resolve(mp3);
     await flush();
     expect(h.events.filter((event) => event.startsWith("add:"))).toEqual(["add:file://0.mp3"]);
-    expect(h.events.at(-1)).toBe("continue:false");
+    expect(h.events.at(-1)).toBe("continue:true");
     expect(h.states.at(-1)?.waiting).toBe(false);
     await h.playback.dispose();
   });

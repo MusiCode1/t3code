@@ -1,5 +1,7 @@
+import { segmentNavigation, evictReadAloudHead } from "@t3tools/client-runtime/read-aloud-queue";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
+  PlaylistReplay,
   insertPlaylistItem,
   playlistRequestWindow,
 } from "@t3tools/voice-kit/audio-playlist-admission";
@@ -19,17 +21,24 @@ export type ReadAloudNativeEvent =
       ended: boolean;
       failed: boolean;
       playing?: boolean;
+      automatic?: boolean;
+      selection?: number;
     };
 export type ReadAloudNative = {
   add(uri: string): void;
-  select(index: number): void;
+  arm(requested: boolean, revision: number): void;
+  select(index: number, selection: number): void;
   remove(index: number): Promise<void>;
   requestPlay(requested: boolean, revision: number): void;
   continueRequested(): void;
   listen(listener: (event: ReadAloudNativeEvent) => void): () => void;
   detach(): Promise<void>;
 };
-export type ReadAloudFile = { readonly uri: string; remove(): void };
+export type ReadAloudFile = {
+  readonly uri: string;
+  exists?(): boolean;
+  remove(): void | Promise<void>;
+};
 export type ReadAloudStreamFile = ReadAloudFile & {
   append(bytes: Uint8Array): Promise<void>;
   finish(): Promise<void>;
@@ -55,6 +64,8 @@ type Entry = PlaylistItem & {
   abort: AbortController;
   file?: ReadAloudFile;
   playingReported?: boolean;
+  complete?: boolean;
+  bytes: number;
 };
 
 export function createReadAloudPlayback(ports: {
@@ -86,6 +97,7 @@ export function createReadAloudPlayback(ports: {
   const attached: Entry[] = [];
   const files = new Set<ReadAloudFile>();
   const cycle = { kind: "automatic" } as const;
+  const replay = new PlaylistReplay();
   let cursor = 0;
   let requested = true;
   let held = false;
@@ -102,6 +114,8 @@ export function createReadAloudPlayback(ports: {
   const owns = () => !closed && ports.owns();
   const usable = (entry: Entry, signal?: AbortSignal) =>
     owns() && !entry.abort.signal.aborted && !signal?.aborted;
+  const navigation = () =>
+    segmentNavigation(cursor, entries.length, attached.length, held || clearInProgress);
   const publish = () => {
     if (!owns()) return;
     const current = entries[cursor];
@@ -110,8 +124,7 @@ export function createReadAloudPlayback(ports: {
       ...(currentText === undefined ? {} : { currentText }),
       ...(current === undefined ? {} : { index: cursor, count: entries.length }),
       requested,
-      previous: entries[cursor - 1]?.file !== undefined,
-      next: entries[cursor + 1]?.file !== undefined,
+      ...navigation(),
       waiting: current !== undefined && current.file === undefined,
       rateLimited,
     };
@@ -134,7 +147,7 @@ export function createReadAloudPlayback(ports: {
       const ownership = owns();
       const canRequest = ownership ? ports.canRequest() : undefined;
       const window =
-        ownership && canRequest
+        ownership && canRequest && requested && !held
           ? playlistRequestWindow(entries, cursor, "playing", (id) =>
               entries.some((entry) => entry.segmentId === id && entry.file !== undefined),
             )
@@ -163,8 +176,37 @@ export function createReadAloudPlayback(ports: {
     },
   );
   const serialize = (operation: () => Promise<void> | void) => {
-    mutation = mutation.then(operation).catch(fail);
-    return mutation;
+    const task = mutation.then(operation);
+    mutation = task.catch(fail);
+    return task;
+  };
+  const removeFile = async (file: ReadAloudFile) => {
+    await file.remove();
+    files.delete(file);
+  };
+  const release = async (entry: Entry) => {
+    if (entry.file) await removeFile(entry.file);
+    bytesWritten -= entry.bytes;
+    entry.bytes = 0;
+  };
+  const trim = async (extra = 0) => {
+    while (evictReadAloudHead(cursor, bytesWritten + extra, entries.length)) {
+      const first = entries[0];
+      if (!first?.complete || first === selected || first !== attached[0]) break;
+      editing = true;
+      try {
+        await ports.native.remove(0);
+        attached.shift();
+        if (entries[0] === first) {
+          entries.shift();
+          cursor--;
+        }
+        await release(first);
+      } finally {
+        editing = false;
+      }
+    }
+    publish();
   };
   const drive = () => {
     if (!owns() || editing || clearInProgress) return;
@@ -181,21 +223,17 @@ export function createReadAloudPlayback(ports: {
     if (current?.file && attached.includes(current)) {
       if (selected !== current) {
         selected = current;
-        ports.native.select(attached.indexOf(current));
+        ports.native.select(attached.indexOf(current), replay.revision);
         if (!owns() || selected !== current || entries[cursor] !== current) return;
-        ports.native.continueRequested();
+        if (!held) ports.native.continueRequested();
       }
     }
     if (!owns()) return;
     // A partially downloaded entry is already billable and remains available for replay.
-    if (!ports.stream) queue.retainActive(current?.segmentId, entries[cursor + 1]?.segmentId);
-    else queue.pump();
+    queue.pump();
     publish();
   };
-  const removeFile = (file: ReadAloudFile) => {
-    file.remove();
-    files.delete(file);
-  };
+
   const unlisten = ports.native.listen((event) => {
     if (!owns()) return;
     if (event.kind === "intent") {
@@ -207,23 +245,38 @@ export function createReadAloudPlayback(ports: {
       });
       if (event.revision < revision) return;
       requested = event.requested;
-      publish();
+      drive();
       return;
     }
-    if (editing || clearInProgress || event.revision < revision) return;
+    if (
+      editing ||
+      held ||
+      clearInProgress ||
+      event.revision < revision ||
+      (event.selection !== undefined && event.selection !== replay.revision)
+    )
+      return;
     if (event.failed) {
       fail(new ReadAloudFailure("audio"));
       return;
     }
     const nativeEntry = attached.find((entry) => entry.file?.uri === event.uri);
     if (!nativeEntry || nativeEntry.abort.signal.aborted) return;
+    const index = entries.indexOf(nativeEntry);
+    if (index < 0 || !selected) return;
+    if (nativeEntry !== selected) {
+      if (!event.automatic || index !== cursor + 1) return;
+      selected.state = "done";
+      if (nativeEntry.state === "done" && !replay.shouldReplay(nativeEntry)) return;
+      selected = nativeEntry;
+      cursor = index;
+    }
     if (event.playing && !nativeEntry.playingReported) {
       nativeEntry.playingReported = true;
       ports.capture?.record("native-playing", { item: nativeEntry.bubbleId });
     }
-    const index = entries.indexOf(nativeEntry);
-    if (index < 0 || (nativeEntry.state === "done" && selected !== nativeEntry)) return;
-    if (event.ended || nativeEntry !== selected) {
+
+    if (event.ended || event.automatic) {
       ports.capture?.record("native-transition", {
         generation: ports.generation,
         revision,
@@ -242,6 +295,7 @@ export function createReadAloudPlayback(ports: {
       nativeEntry.state = "playing";
     }
     drive();
+    if (cursor > 64) void serialize(() => trim());
   });
 
   const playback = {
@@ -262,6 +316,11 @@ export function createReadAloudPlayback(ports: {
         const cancelled = entries.filter((entry) => entry.bubbleId === output.itemId);
         for (const entry of cancelled) entry.abort.abort();
         if (cancelled.length === 0) return;
+        if (selected && cancelled.includes(selected)) {
+          selected = undefined;
+          replay.navigate(undefined, undefined);
+          ports.native.arm(requested && !held, ++revision);
+        }
         void serialize(async () => {
           editing = true;
           try {
@@ -272,7 +331,7 @@ export function createReadAloudPlayback(ports: {
               attached.splice(index, 1);
             }
             for (const entry of cancelled) {
-              if (entry.file) removeFile(entry.file);
+              await release(entry);
               const index = entries.indexOf(entry);
               if (index < cursor) cursor--;
               if (selected === entry) selected = undefined;
@@ -293,7 +352,7 @@ export function createReadAloudPlayback(ports: {
         });
         return;
       }
-      if (entries.length >= 1024) {
+      if (entries.length >= 1024 && (!cursor || !entries[0]?.complete)) {
         fail(new ReadAloudFailure("cache"));
         return;
       }
@@ -303,6 +362,7 @@ export function createReadAloudPlayback(ports: {
         bubbleId: segment.itemId,
         orderKey: segment.order,
         state: "reserved",
+        bytes: 0,
         abort: new AbortController(),
       };
       if (insertPlaylistItem(entries, entry, cursor)) cursor++;
@@ -312,6 +372,7 @@ export function createReadAloudPlayback(ports: {
         entryCount: entries.length,
         rejectionReason: "none",
       });
+      if (entries.length > 1024) void serialize(() => trim());
       void queue
         .request({
           cycle,
@@ -328,13 +389,17 @@ export function createReadAloudPlayback(ports: {
             const canSend = () => usable(entry, attempt.signal);
             try {
               if (!canSend()) return;
-              const reserveBytes = (length: number) => {
+              const reserveBytes = async (length: number) => {
+                if (entry.bytes + length > 16 * 1024 * 1024) throw new ReadAloudFailure("cache");
+                if (bytesWritten + length > 32 * 1024 * 1024) await trim(length);
+                if (!canSend()) return;
+                entry.bytes += length;
                 if (bytesWritten + length > 32 * 1024 * 1024) throw new ReadAloudFailure("cache");
                 bytesWritten += length;
               };
               const admit = async (file: ReadAloudFile) => {
                 if (!canSend()) {
-                  removeFile(file);
+                  await removeFile(file);
                   return;
                 }
                 entry.file = file;
@@ -348,7 +413,8 @@ export function createReadAloudPlayback(ports: {
                 try {
                   await ports.stream(segment.text, attempt.signal, canSend, async (chunk) => {
                     if (!canSend()) throw new ReadAloudFailure("authorization");
-                    reserveBytes(chunk.byteLength);
+                    await serialize(() => reserveBytes(chunk.byteLength));
+                    if (!canSend() || closed) return;
                     const first = file === undefined;
                     file ??= await open();
                     files.add(file);
@@ -360,9 +426,12 @@ export function createReadAloudPlayback(ports: {
                       await admit(file);
                     }
                   });
-                  if (file && canSend()) await file.finish();
+                  if (file && canSend()) {
+                    await file.finish();
+                    entry.complete = true;
+                  }
                 } finally {
-                  if (file && entry.file !== file) removeFile(file);
+                  if (file && entry.file !== file) await removeFile(file);
                 }
                 if (file && canSend())
                   ports.capture?.record("audio-stream-complete", { item: segment.itemId });
@@ -373,7 +442,9 @@ export function createReadAloudPlayback(ports: {
               (ports.validateAudio ?? validateReadAloudMp3)(bytes);
               onAudio();
               if (!canSend()) return;
-              reserveBytes(bytes.length);
+              await serialize(() => reserveBytes(bytes.length));
+              if (!canSend()) return;
+              entry.complete = true;
               const file = await ports.write(bytes);
               files.add(file);
               await admit(file);
@@ -390,45 +461,73 @@ export function createReadAloudPlayback(ports: {
         });
       drive();
     },
+    get idle() {
+      return requested && !held && !clearInProgress && !entries[cursor];
+    },
     refresh: drive,
     setRequested(next: boolean) {
       if (!owns()) return;
       requested = next;
-      ports.native.requestPlay(next && !held && !clearInProgress, ++revision);
+      if (selected && !held && !clearInProgress) ports.native.requestPlay(next, ++revision);
+      else ports.native.arm(next && !held, ++revision);
       ports.capture?.record("app-intent", { requested: next, revision });
-      publish();
+      drive();
     },
     setHeld(next: boolean) {
       if (!owns() || held === next) return;
       held = next;
-      ports.native.requestPlay(requested && !held && !clearInProgress, ++revision);
+      if (selected && !clearInProgress) ports.native.requestPlay(requested && !held, ++revision);
+      else ports.native.arm(requested && !held, ++revision);
+      drive();
     },
-    clear() {
+    clear(keepHistory = false) {
       if (!owns() || clearInProgress) return;
       clearInProgress = true;
-      for (const entry of entries) entry.abort.abort();
-      const removed = entries.splice(0);
+      const keep = keepHistory
+        ? entries
+            .slice(0, cursor + 1)
+            .filter((entry) => entry.complete && (entry.state === "done" || entry.playingReported))
+        : [];
+      const removed = entries.filter((entry) => !keep.includes(entry));
+      for (const entry of removed) entry.abort.abort();
+      entries.splice(0, entries.length, ...keep);
+      replay.navigate(undefined, undefined);
       queue.cancelAll();
-      cursor = 0;
+      cursor = keep.length;
       selected = undefined;
       ports.native.requestPlay(false, ++revision);
       publish();
       void serialize(async () => {
         for (let index = attached.length - 1; index >= 0; index--) {
+          if (!removed.includes(attached[index]!)) continue;
           await ports.native.remove(index);
           attached.splice(index, 1);
         }
-        for (const entry of removed) if (entry.file) removeFile(entry.file);
+        for (const entry of removed) await release(entry);
         clearInProgress = false;
         if (!owns()) return;
-        ports.native.requestPlay(requested && !held, ++revision);
+        ports.native.arm(requested && !held, ++revision);
         drive();
       });
     },
     navigate(direction: -1 | 1) {
       if (!owns()) return;
       const target = entries[cursor + direction];
-      if (!target?.file) return;
+      if (!target || !navigation()[direction === -1 ? "previous" : "next"]) return;
+      if (target.file?.exists?.() === false) {
+        playback.accept({
+          kind: "cancel-item",
+          generation: ports.generation,
+          itemId: target.bubbleId,
+        });
+        return;
+      }
+      replay.navigate(
+        target.segmentId,
+        direction < 0 ? (entries[cursor] ?? entries.at(-1))?.orderKey : undefined,
+      );
+      replay.shouldReplay(target);
+      if (!target.file) ports.native.arm(requested, ++revision);
       cursor += direction;
       ports.capture?.record("navigation", {
         generation: ports.generation,
@@ -437,7 +536,7 @@ export function createReadAloudPlayback(ports: {
         command: "app",
       });
       selected = undefined;
-      target.state = "ready";
+      if (target.file) target.state = "ready";
       drive();
     },
     dispose(): Promise<void> {
@@ -452,8 +551,8 @@ export function createReadAloudPlayback(ports: {
       } catch {}
       disposed = mutation
         .then(() => ports.native.detach())
-        .then(() => {
-          for (const file of files) removeFile(file);
+        .then(async () => {
+          for (const file of files) await removeFile(file);
           entries.length = 0;
           attached.length = 0;
         });
@@ -463,7 +562,7 @@ export function createReadAloudPlayback(ports: {
       return mutation;
     },
   };
-  ports.native.requestPlay(true, ++revision);
+  ports.native.arm(true, ++revision);
   publish();
   return playback;
 }

@@ -19,5 +19,11 @@ export function writeReadAloudAudioFile(bytes: Uint8Array, extension: "mp3" | "w
     remove();
     throw new ReadAloudFailure("cache");
   }
-  return { uri: file.uri, remove };
+  return {
+    uri: file.uri,
+    exists: () => file.exists,
+    remove: () => {
+      if (file.exists) file.delete();
+    },
+  };
 }

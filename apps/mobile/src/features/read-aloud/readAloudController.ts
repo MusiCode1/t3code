@@ -60,6 +60,7 @@ export type ReadAloudPorts = {
   readonly locale: string;
   readonly labels: SpeakableLabels;
   readonly maxSegmentCodePoints?: number;
+  readonly canAnnounce?: () => boolean;
   readonly toolDescriptions?: { readonly enabled: () => boolean; readonly now: () => number };
   readonly mountThread: (ref: ScopedThreadRef) => () => void;
   readonly access: (ref: ScopedThreadRef) => ReadAloudAccess;
@@ -217,7 +218,11 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         return;
       tool = undefined;
       announcedTools.add(next.id);
-      if (ports.toolDescriptions.now() < speechEndsAt + TOOL_GAP_MS) return;
+      if (
+        ports.canAnnounce?.() === false ||
+        ports.toolDescriptions.now() < speechEndsAt + TOOL_GAP_MS
+      )
+        return;
       const update = processor.update({
         itemId: JSON.stringify([id, "tool", next.id]),
         text: next.description,
@@ -588,7 +593,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         selectionSerial++;
         stoppedThrough = cursor;
         tool = undefined;
-        for (const item of items.values()) cancelItem(item);
+        for (const item of items.values()) processor.forgetItem(item.id);
       },
       close() {
         closed = true;

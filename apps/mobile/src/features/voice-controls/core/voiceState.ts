@@ -214,6 +214,7 @@ function resolveKind(input: VoiceDisplayInput): VoiceDisplayKind {
   if (input.hasSavedRecording) return "saved";
   if (!input.connected) return "offline";
   if (input.pendingRequest) return "needsYou";
+  if (input.playback?.waiting && !input.playback.requested) return "paused";
   if (input.playback?.waiting || (!input.messageReading && input.readEnabled && !input.readReady)) {
     return "preparingSpeech";
   }
@@ -387,7 +388,11 @@ export function resolveVoiceTransportRow(input: {
             slot: "prev",
             action: "previous",
             icon: "previous",
-            enabled: reading && input.playback?.previous === true,
+            enabled:
+              !savingStop &&
+              kind !== "sending" &&
+              kind !== "openingThread" &&
+              input.playback?.previous === true,
           };
 
   const play: VoiceTransportSlot = hasSaved

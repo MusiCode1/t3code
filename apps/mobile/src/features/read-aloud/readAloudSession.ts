@@ -360,6 +360,7 @@ export function createReadAloudSession(
               return;
             }
             controller = createReadAloudController({
+              canAnnounce: () => playback?.idle === true && !suspended,
               ...ports,
               // Android limits system speech input in UTF-16 code units.
               ...(configured.provider === "system" ? { maxSegmentCodePoints: 2_000 } : {}),
@@ -407,7 +408,7 @@ export function createReadAloudSession(
       },
       stopCurrent() {
         initialSelection = undefined;
-        playback?.clear();
+        playback?.clear(true);
         controller?.stopCurrent();
       },
       async suspendForRecording() {

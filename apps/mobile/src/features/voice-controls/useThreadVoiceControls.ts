@@ -547,7 +547,9 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     setLockedRecording(true);
     void recording.start({
       ...deliveryPorts(),
-      playbackRequested: currentRead?.state.playback?.requested === true,
+      playbackRequested:
+        currentRead?.state.playback?.requested === true &&
+        currentRead.state.playback.index !== undefined,
       stopCurrent: () => currentRead?.invoke("stopCurrent"),
       async suspend() {
         await requestRecordingNotification();

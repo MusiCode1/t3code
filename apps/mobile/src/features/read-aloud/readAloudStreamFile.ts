@@ -21,9 +21,7 @@ export function readAloudStreamFileFactory(): (() => Promise<ReadAloudStreamFile
         uri,
         append: (bytes) => audio.appendReadAloudStream!(uri, bytes),
         finish: () => audio.finishReadAloudStream!(uri),
-        remove: () => {
-          void audio.removeReadAloudStream!(uri).catch(() => {});
-        },
+        remove: () => audio.removeReadAloudStream!(uri),
       };
     } catch {
       throw new ReadAloudFailure("cache");

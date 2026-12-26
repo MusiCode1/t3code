@@ -254,7 +254,11 @@ export function createEnvironmentReadAloudSession(options: {
       });
       return {
         add: (uri) => playlist.add({ uri }),
-        select: (index) => playlist.skipTo(index),
+        arm: (requested, revision) => {
+          lastRevision = revision;
+          playlist.armReadAloud(requested, revision);
+        },
+        select: (index, selection) => playlist.selectReadAloud(index, selection),
         remove: (index) => playlist.removeReadAloudSource(index),
         requestPlay: (requested, revision) => {
           lastRevision = revision;

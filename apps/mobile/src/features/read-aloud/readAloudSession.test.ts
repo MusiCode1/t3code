@@ -191,7 +191,7 @@ function fixture(
   const playlist: string[] = [];
   const played: string[] = [];
   let files = 0;
-  const beginPlayback = () => {
+  const beginPlayback = (automatic = false) => {
     const uri = playlist[selected];
     if (!options.testPlayer || !nativeRequested || playing || !uri) return;
     playing = true;
@@ -202,6 +202,7 @@ function fixture(
       uri,
       ended: false,
       failed: false,
+      automatic,
       playing: true,
     });
   };
@@ -296,6 +297,10 @@ function fixture(
           if (selected === index) playing = false;
           if (selected >= index) selected--;
         },
+        arm(requested, revision) {
+          nativeRequested = requested;
+          nativeRevision = revision;
+        },
         requestPlay: (requested, revision) => {
           nativeRevision = revision;
           nativeRequested = requested;
@@ -384,7 +389,7 @@ function fixture(
       playing = false;
       if (playlist[selected + 1]) {
         selected++;
-        beginPlayback();
+        beginPlayback(true);
       } else {
         nativeListener?.({
           kind: "state",
@@ -1144,13 +1149,14 @@ describe("read-aloud session causal path", () => {
       expect(h.streamTexts).toEqual(["Read the selected sentence."]);
       h.access(ready);
       await flush();
-      expect(h.streamTexts).toEqual(["Read the selected sentence.", "The second reply."]);
+      expect(h.streamTexts).toEqual(["Read the selected sentence."]);
       expect(h.played).toHaveLength(1);
       expect(h.session.getSnapshot().playback?.requested).toBe(false);
 
       h.tail.resolve();
       await flush();
       h.session.play();
+      await flush();
       h.finishPlayback();
       await flush();
       expect(h.session.getSnapshot().playback?.currentText).toBe("The second reply.");
@@ -1217,7 +1223,11 @@ describe("read-aloud session causal path", () => {
     expect(h.session.getSnapshot().playback?.requested).toBe(false);
     expect(h.events.filter((event) => event === "acquire")).toHaveLength(3);
     expect(h.events.filter((event) => event === "marker")).toHaveLength(1);
-    expect(h.events.slice(-4)).toEqual(["write", "add", "select", "pause"]);
+    expect(h.events).not.toContain("play");
+    expect(h.events).not.toContain("write");
+    h.session.play();
+    await flush();
+    expect(h.events).toContain("play");
     h.close();
   });
 
