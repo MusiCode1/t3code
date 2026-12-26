@@ -364,7 +364,7 @@ internal class VoiceOverlayPanel(
     minimumHeight = dp(44)
     visibility = GONE
   }
-  private val inputEditText = EditText(context).apply {
+  private val inputEditText: EditText = EditText(context).apply {
     background = null
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
     textAlignment = TEXT_ALIGNMENT_VIEW_START
@@ -396,7 +396,7 @@ internal class VoiceOverlayPanel(
       override fun afterTextChanged(s: Editable?) {
         if (!updatingDraft) onDraftChanged(s?.toString().orEmpty())
         updateSendButtonState()
-        val lines = inputEditText.lineCount.coerceIn(1, 3)
+        val lines = this@apply.lineCount.coerceIn(1, 3)
         if (lines != lastInputLines) {
           lastInputLines = lines
           onRequestLayout()
