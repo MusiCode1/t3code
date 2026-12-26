@@ -13,6 +13,13 @@ import type { ReadAloudCapture } from "./readAloudDiagnostic";
 import type { ReadAloudSegment } from "./readAloudText";
 
 export type ReadAloudNativeEvent =
+  | {
+      kind: "navigation";
+      revision: number;
+      direction: -1 | 1;
+      operation: number;
+      command: "key" | "controller" | "notification";
+    }
   | { kind: "intent"; requested: boolean; revision: number }
   | {
       kind: "state";
@@ -25,6 +32,7 @@ export type ReadAloudNativeEvent =
       selection?: number;
     };
 export type ReadAloudNative = {
+  navigation?(previous: boolean, next: boolean, active: boolean): void;
   add(uri: string): void;
   arm(requested: boolean, revision: number): void;
   select(index: number, selection: number): void;
@@ -103,6 +111,7 @@ export function createReadAloudPlayback(ports: {
   let held = false;
   let clearInProgress = false;
   let revision = 0;
+  let operation = 0;
   let bytesWritten = 0;
   let rateLimited = false;
   let closed = false;
@@ -128,9 +137,10 @@ export function createReadAloudPlayback(ports: {
       waiting: current !== undefined && current.file === undefined,
       rateLimited,
     };
-    const key = JSON.stringify(state);
+    const key = JSON.stringify([state, held, clearInProgress]);
     if (key !== lastState) {
       lastState = key;
+      ports.native.navigation?.(state.previous, state.next, !held && !clearInProgress);
       ports.changed(state);
     }
   };
@@ -236,6 +246,12 @@ export function createReadAloudPlayback(ports: {
 
   const unlisten = ports.native.listen((event) => {
     if (!owns()) return;
+    if (event.kind === "navigation") {
+      if (event.operation <= operation || event.revision !== revision) return;
+      operation = event.operation;
+      playback.navigate(event.direction, event.command);
+      return;
+    }
     if (event.kind === "intent") {
       if (held || clearInProgress) return;
       ports.capture?.record("native-intent", {
@@ -510,7 +526,7 @@ export function createReadAloudPlayback(ports: {
         drive();
       });
     },
-    navigate(direction: -1 | 1) {
+    navigate(direction: -1 | 1, command = "app") {
       if (!owns()) return;
       const target = entries[cursor + direction];
       if (!target || !navigation()[direction === -1 ? "previous" : "next"]) return;
@@ -533,7 +549,8 @@ export function createReadAloudPlayback(ports: {
         generation: ports.generation,
         revision,
         cursor,
-        command: "app",
+        command,
+        sequence: operation,
       });
       selected = undefined;
       if (target.file) target.state = "ready";

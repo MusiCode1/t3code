@@ -11,7 +11,7 @@ index cd195cb99ade25e2234f84ca5824fd6d01e7d936..d3c97b8a326501d9ea335ca0e21ce942
    implementation 'androidx.core:core-ktx:1.15.0'
  
 diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..c30f6e0e8992d26c72d4f04d63670fdd7d4505cd 100644
+index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..18671c350ab8c220eaa8cb92e4091c2942450d88 100644
 --- a/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioModule.kt
 @@ -28,6 +28,7 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -129,10 +129,14 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..c30f6e0e8992d26c72d4f04d63670fdd
            )
            playlist.loopMode = loop
            playlist.setMediaItemCreator { source ->
-@@ -1111,6 +1143,50 @@ class AudioModule : Module() {
+@@ -1111,6 +1143,54 @@ class AudioModule : Module() {
          }
        }
  
++      Function("setReadAloudNavigation") { playlist: AudioPlaylist, previous: Boolean, next: Boolean, active: Boolean ->
++        runOnMain { playlist.updateNavigation(previous, next, active) }
++      }
++
 +      Function("armReadAloud") { playlist: AudioPlaylist, requested: Boolean, revision: Int ->
 +        runOnMain {
 +          playlist.readAloudRevision = revision
@@ -181,18 +185,20 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..c30f6e0e8992d26c72d4f04d63670fdd
          runOnMain {
            playlist.clearLockScreenControls()
 diff --git a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
-index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..c3e5b5c7efded93d04b047ad474be48f1736ff33 100644
+index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..a282f4b6f712f9c2eb80e621b8f41ece5931e676 100644
 --- a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
-@@ -1,6 +1,7 @@
+@@ -1,6 +1,9 @@
  package expo.modules.audio
  
  import android.content.Context
++import android.media.AudioManager
++import android.view.KeyEvent
 +import androidx.media3.common.ForwardingPlayer
  import androidx.media3.common.AudioAttributes
  import androidx.media3.common.MediaItem
  import androidx.media3.common.PlaybackException
-@@ -37,13 +38,83 @@ class AudioPlaylist(
+@@ -37,16 +40,150 @@ class AudioPlaylist(
  ),
    LockScreenPlayable {
    private var sources: MutableList<AudioSource> = initialSources.toMutableList()
@@ -222,7 +228,70 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..c3e5b5c7efded93d04b047ad474be48f
 +    }
 +  }
 +
++  private var previousAvailable = false
++  private var nextAvailable = false
++  private var operation = 0
++  private val manager = context.getSystemService(AudioManager::class.java)
++  private val commandListeners = mutableSetOf<Player.Listener>()
++  private val navigation: (KeyEvent) -> Boolean = { key ->
++    val direction = when (key.keyCode) {
++      KeyEvent.KEYCODE_MEDIA_NEXT -> 1
++      KeyEvent.KEYCODE_MEDIA_PREVIOUS -> -1
++      else -> 0
++    }
++    if (direction != 0 && key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0 &&
++      (ref.isPlaying || !manager.isMusicActive)) {
++      navigate(direction, "key")
++    }
++    direction != 0
++  }
++
++  fun updateNavigation(previous: Boolean, next: Boolean, active: Boolean) {
++    if (active) MediaButtonInterceptor.navigation = navigation
++    else if (MediaButtonInterceptor.navigation === navigation) MediaButtonInterceptor.navigation = null
++    if (previousAvailable == previous && nextAvailable == next) return
++    previousAvailable = previous
++    nextAvailable = next
++    val commands = readAloudSessionPlayer(ref).availableCommands
++    commandListeners.toList().forEach { it.onAvailableCommandsChanged(commands) }
++    serviceConnection.playbackServiceBinder?.service?.refreshNavigation(this)
++  }
++
++  private fun navigate(direction: Int, command: String) {
++    val revision = readAloudRevision ?: return
++    if (if (direction < 0) !previousAvailable else !nextAvailable) return
++    emit("readAloudStatus", mapOf(
++      "kind" to "navigation", "revision" to revision, "command" to command,
++      "operation" to ++operation, "direction" to direction
++    ))
++  }
++
 +  fun readAloudSessionPlayer(player: Player): Player = object : ForwardingPlayer(player) {
++    override fun addListener(listener: Player.Listener) {
++      super.addListener(listener)
++      commandListeners.add(listener)
++    }
++    override fun removeListener(listener: Player.Listener) {
++      commandListeners.remove(listener)
++      super.removeListener(listener)
++    }
++    override fun getAvailableCommands(): Player.Commands {
++      if (readAloudRevision == null) return super.getAvailableCommands()
++      return super.getAvailableCommands().buildUpon().apply {
++        for (command in listOf(Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)) {
++          if (previousAvailable) add(command) else remove(command)
++        }
++        for (command in listOf(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)) {
++          if (nextAvailable) add(command) else remove(command)
++        }
++      }.build()
++    }
++    override fun isCommandAvailable(command: Int) = availableCommands.contains(command)
++    override fun seekToPrevious() = if (readAloudRevision == null) super.seekToPrevious() else navigate(-1, "controller")
++    override fun seekToPreviousMediaItem() = if (readAloudRevision == null) super.seekToPreviousMediaItem() else navigate(-1, "controller")
++    override fun seekToNext() = if (readAloudRevision == null) super.seekToNext() else navigate(1, "controller")
++    override fun seekToNextMediaItem() = if (readAloudRevision == null) super.seekToNextMediaItem() else navigate(1, "controller")
++
 +    override fun pause() {
 +      if (readAloudRevision == null) {
 +        super.pause()
@@ -258,6 +327,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..c3e5b5c7efded93d04b047ad474be48f
 +  }
 +
 +  fun detachReadAloud() {
++    updateNavigation(false, false, false)
 +    readAloudRevision = null
 +    ref.removeListener(readAloudListener)
 +    serviceConnection.playbackServiceBinder?.service?.unregisterReadAloud(this)
@@ -275,9 +345,14 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..c3e5b5c7efded93d04b047ad474be48f
 -  override var mediaSession: MediaSession = buildBasicMediaSession(context, ref) { requestPlay() }
 +  override var mediaSession: MediaSession = buildBasicMediaSession(context, readAloudSessionPlayer(ref)) { requestReadAloudPlay() }
    override val serviceConnection = AudioPlaybackServiceConnection(WeakReference(this), appContext)
-   override val supportsNextTrack = true
-   override val supportsPreviousTrack = true
-@@ -55,6 +126,7 @@ class AudioPlaylist(
+-  override val supportsNextTrack = true
+-  override val supportsPreviousTrack = true
++  override val supportsNextTrack get() = readAloudRevision == null || nextAvailable
++  override val supportsPreviousTrack get() = readAloudRevision == null || previousAvailable
+ 
+   val currentTrackIndex get() = ref.currentMediaItemIndex
+   val trackCount get() = ref.mediaItemCount
+@@ -55,6 +192,7 @@ class AudioPlaylist(
  
    init {
      installPlayerListeners()
@@ -285,7 +360,23 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..c3e5b5c7efded93d04b047ad474be48f
      startUpdating()
    }
  
-@@ -198,7 +270,7 @@ class AudioPlaylist(
+@@ -118,6 +256,7 @@ class AudioPlaylist(
+   }
+ 
+   fun next() {
++    if (readAloudRevision != null) return navigate(1, "notification")
+     if (ref.hasNextMediaItem()) {
+       ref.seekToNextMediaItem()
+     } else if (loopMode == LoopMode.ALL && trackCount > 0) {
+@@ -126,6 +265,7 @@ class AudioPlaylist(
+   }
+ 
+   fun previous() {
++    if (readAloudRevision != null) return navigate(-1, "notification")
+     if (ref.hasPreviousMediaItem()) {
+       ref.seekToPreviousMediaItem()
+     } else if (loopMode == LoopMode.ALL && trackCount > 0) {
+@@ -198,7 +338,7 @@ class AudioPlaylist(
  
    override fun assignBasicMediaSession() {
      mediaSession.release()
@@ -294,10 +385,11 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..c3e5b5c7efded93d04b047ad474be48f
    }
  
    override fun currentStatus(): Map<String, Any?> {
-@@ -248,6 +320,7 @@ class AudioPlaylist(
+@@ -248,6 +388,8 @@ class AudioPlaylist(
    }
  
    override fun releasePlayer() {
++    if (MediaButtonInterceptor.navigation === navigation) MediaButtonInterceptor.navigation = null
 +    ref.removeListener(readAloudListener)
      serviceConnection.release()
      mediaSession.release()
@@ -552,10 +644,10 @@ index 81819c1d771bdeec093bb35a65a5e1e1af0cf9d7..d23127b03e73a733076379757d3b1f97
  }
 diff --git a/android/src/main/java/expo/modules/audio/MediaButtonInterceptor.kt b/android/src/main/java/expo/modules/audio/MediaButtonInterceptor.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..ab941bb74eded1ee15bece08c60bc0df7e0431cc
+index 0000000000000000000000000000000000000000..fd8439606eed0049d0e584ed163ee99726e4d018
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/MediaButtonInterceptor.kt
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,17 @@
 +package expo.modules.audio
 +
 +import android.content.Intent
@@ -566,10 +658,11 @@ index 0000000000000000000000000000000000000000..ab941bb74eded1ee15bece08c60bc0df
 +object MediaButtonInterceptor {
 +  @Volatile var handler: ((KeyEvent) -> Boolean)? = null
 +
++  @Volatile var navigation: ((KeyEvent) -> Boolean)? = null
++
 +  fun intercept(intent: Intent): Boolean {
-+    val claim = handler ?: return false
 +    val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
-+    return key != null && claim(key)
++    return key != null && (handler?.invoke(key) == true || navigation?.invoke(key) == true)
 +  }
 +}
 diff --git a/android/src/main/java/expo/modules/audio/ReadAloudSpool.kt b/android/src/main/java/expo/modules/audio/ReadAloudSpool.kt
@@ -852,7 +945,7 @@ index 0000000000000000000000000000000000000000..0a7543a558d6ce9ad9f0ae089d2db679
 +  @Volatile var active: Boolean = false
 +}
 diff --git a/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt b/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
-index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..bb8042c2ec23afb093e6a2a97284920fdce54f83 100644
+index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..abb0212b99467323f5ab0961a4aa7c9db8d4c83c 100644
 --- a/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
 +++ b/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
 @@ -24,6 +24,7 @@ import androidx.media3.session.MediaSessionService
@@ -872,10 +965,11 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..bb8042c2ec23afb093e6a2a97284920f
      val context = appContext
      if (playable == null || currentPlayer == null || context == null) {
        stopForeground(STOP_FOREGROUND_REMOVE)
-@@ -76,18 +77,23 @@ class AudioControlsService : MediaSessionService() {
+@@ -76,18 +77,24 @@ class AudioControlsService : MediaSessionService() {
      }
  
      context.mainQueue.launch {
++      if (currentPlayable !== playable) return@launch
 +      val requestedPlaying = if (playable is AudioPlaylist && playable.readAloudRevision != null) {
 +        playable.readAloudRequested
 +      } else {
@@ -899,7 +993,7 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..bb8042c2ec23afb093e6a2a97284920f
            }
  
          ACTION_SEEK_FORWARD -> seekForward()
-@@ -401,7 +407,10 @@ class AudioControlsService : MediaSessionService() {
+@@ -401,7 +408,10 @@ class AudioControlsService : MediaSessionService() {
    }
  
    private fun resolveSessionPlayer(playable: LockScreenPlayable, options: AudioLockScreenOptions?): Player {
@@ -911,7 +1005,7 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..bb8042c2ec23afb093e6a2a97284920f
      val isLive = options?.isLiveStream ?: playable.isLive
      val forwardMs = seekIntervalMs(options?.seekForwardIntervalSeconds)
      val backwardMs = seekIntervalMs(options?.seekBackwardIntervalSeconds)
-@@ -557,6 +566,10 @@ class AudioControlsService : MediaSessionService() {
+@@ -557,6 +567,10 @@ class AudioControlsService : MediaSessionService() {
      }
    }
  
@@ -922,8 +1016,21 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..bb8042c2ec23afb093e6a2a97284920f
    fun unregisterPlayable() {
      clearSessionInternal()
    }
+@@ -575,6 +589,12 @@ class AudioControlsService : MediaSessionService() {
+     }
+   }
+ 
++  fun refreshNavigation(owner: AudioPlaylist) {
++    if (currentPlayable !== owner) return
++    updateSessionCustomLayout(owner.player.isPlaying)
++    postOrStartForegroundNotification(startInForeground = false)
++  }
++
+   fun nextTrack() {
+     currentPlayable?.takeIf { it.supportsNextTrack }?.nextTrack()
+   }
 diff --git a/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt b/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
-index ee83be1fa02e01f15d9040e6f5fedb3c7e1ac34a..b1900f6f9a95701eaddb8e925b0138d29f18f2b7 100644
+index ee83be1fa02e01f15d9040e6f5fedb3c7e1ac34a..bfdf2a87ae02d0431f6c2595160518977557a388 100644
 --- a/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
 +++ b/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
 @@ -1,5 +1,6 @@
@@ -949,6 +1056,33 @@ index ee83be1fa02e01f15d9040e6f5fedb3c7e1ac34a..b1900f6f9a95701eaddb8e925b0138d2
    override fun onConnect(
      session: MediaSession,
      controller: MediaSession.ControllerInfo
+@@ -24,11 +29,11 @@ class AudioMediaSessionCallback(
+         .add(Player.COMMAND_SEEK_FORWARD)
+         .add(Player.COMMAND_SEEK_BACK)
+         .apply {
+-          if (service.supportsPreviousTrack()) {
++          run {
+             add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+             add(Player.COMMAND_SEEK_TO_PREVIOUS)
+           }
+-          if (service.supportsNextTrack()) {
++          run {
+             add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+             add(Player.COMMAND_SEEK_TO_NEXT)
+           }
+@@ -39,10 +44,10 @@ class AudioMediaSessionCallback(
+         .add(SessionCommand(AudioControlsService.ACTION_SEEK_BACKWARD, Bundle.EMPTY))
+         .add(SessionCommand(AudioControlsService.ACTION_SEEK_FORWARD, Bundle.EMPTY))
+         .apply {
+-          if (service.supportsPreviousTrack()) {
++          run {
+             add(SessionCommand(AudioControlsService.ACTION_PREVIOUS_TRACK, Bundle.EMPTY))
+           }
+-          if (service.supportsNextTrack()) {
++          run {
+             add(SessionCommand(AudioControlsService.ACTION_NEXT_TRACK, Bundle.EMPTY))
+           }
+         }
 diff --git a/android/src/test/java/expo/modules/audio/ReadAloudSpoolTest.kt b/android/src/test/java/expo/modules/audio/ReadAloudSpoolTest.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..e3c7ca2ebdf1a1a6312de37082b256e2b52279ea
@@ -1082,7 +1216,7 @@ index 332b0c2f38310616c6bff64cb86fc8d5688d1280..ae3937de9f8c3f6af880c9dadbc27b95
       * Whether audio recording should continue when the app moves to the background.
       *
 diff --git a/build/AudioModule.types.d.ts b/build/AudioModule.types.d.ts
-index 0d63c9b949cfae7a101902fc3bb70fcf46094f68..923bb3f1a9cb77f54eeb58df38b87a27b754a3d2 100644
+index 0d63c9b949cfae7a101902fc3bb70fcf46094f68..e7b327dfd60718012ed2dee4b753e478a21701c8 100644
 --- a/build/AudioModule.types.d.ts
 +++ b/build/AudioModule.types.d.ts
 @@ -8,6 +8,8 @@ import type { AudioStream } from './AudioStream.types';
@@ -1109,16 +1243,17 @@ index 0d63c9b949cfae7a101902fc3bb70fcf46094f68..923bb3f1a9cb77f54eeb58df38b87a27
   * Use `playlist.addListener()` to subscribe to these events.
   */
  export type AudioPlaylistEvents = {
-+    readAloudStatus(event: { kind: 'intent'; revision: number; requested: boolean } | { kind: 'state'; revision: number; selection: number; automatic: boolean; playing: boolean; uri: string | null; ended: boolean; failed: boolean }): void;
++    readAloudStatus(event: { kind: 'intent'; revision: number; requested: boolean } | { kind: 'navigation'; revision: number; direction: -1 | 1; operation: number; command: 'key' | 'controller' | 'notification' } | { kind: 'state'; revision: number; selection: number; automatic: boolean; playing: boolean; uri: string | null; ended: boolean; failed: boolean }): void;
      /** Fired when the playlist's status changes (play/pause/seek/load/track change). */
      playlistStatusUpdate(status: AudioPlaylistStatus): void;
      /** Fired when the current track changes (next/previous/skip). */
-@@ -321,6 +325,12 @@ export type AudioPlaylistEvents = {
+@@ -321,6 +325,13 @@ export type AudioPlaylistEvents = {
      }): void;
  };
  export declare class AudioPlaylist extends SharedObject<AudioPlaylistEvents> {
 +    setReadAloudPlayback(requested: boolean, revision: number): void;
-+    armReadAloud(requested: boolean, revision: number): void;
++    setReadAloudNavigation(previous: boolean, next: boolean, active: boolean): void;
++  armReadAloud(requested: boolean, revision: number): void;
 +  selectReadAloud(index: number, selection: number): void;
 +  continueReadAloudPlayback(): void;
 +    detachReadAloud(): Promise<void>;
@@ -1300,7 +1435,7 @@ index fe5f5c3a08d2be39b0fdb1da6ae6b158931cac4c..a5538db8d9118cd4fcb0ddb17b14137d
     * Whether audio recording should continue when the app moves to the background.
     *
 diff --git a/src/AudioModule.types.ts b/src/AudioModule.types.ts
-index 3194a8ebd1b91793d03a1692c563b5d2e83c2738..f16998319a04fc631f136e14dd82dad5c664d088 100644
+index 3194a8ebd1b91793d03a1692c563b5d2e83c2738..b951bc8b3971c4ad3fe15ed5e103f5c421077631 100644
 --- a/src/AudioModule.types.ts
 +++ b/src/AudioModule.types.ts
 @@ -24,6 +24,8 @@ import type { AudioStream } from './AudioStream.types';
@@ -1330,17 +1465,18 @@ index 3194a8ebd1b91793d03a1692c563b5d2e83c2738..f16998319a04fc631f136e14dd82dad5
 +  /** Android opt-in read-aloud intent and source lifecycle. */
 +  readAloudStatus(event:
 +    | { kind: 'intent'; revision: number; requested: boolean }
-+    | { kind: 'state'; revision: number; selection: number; automatic: boolean; playing: boolean; uri: string | null; ended: boolean; failed: boolean }
++    | { kind: 'navigation'; revision: number; direction: -1 | 1; operation: number; command: 'key' | 'controller' | 'notification' } | { kind: 'state'; revision: number; selection: number; automatic: boolean; playing: boolean; uri: string | null; ended: boolean; failed: boolean }
 +  ): void;
    /** Fired when the playlist's status changes (play/pause/seek/load/track change). */
    playlistStatusUpdate(status: AudioPlaylistStatus): void;
    /** Fired when the current track changes (next/previous/skip). */
-@@ -395,6 +403,15 @@ export type AudioPlaylistEvents = {
+@@ -395,6 +403,16 @@ export type AudioPlaylistEvents = {
  };
  
  export declare class AudioPlaylist extends SharedObject<AudioPlaylistEvents> {
 +  /** Android only. Opts this playlist into explicit playWhenReady intent events. */
 +  setReadAloudPlayback(requested: boolean, revision: number): void;
++  setReadAloudNavigation(previous: boolean, next: boolean, active: boolean): void;
 +  armReadAloud(requested: boolean, revision: number): void;
 +  selectReadAloud(index: number, selection: number): void;
 +  continueReadAloudPlayback(): void;

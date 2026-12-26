@@ -252,7 +252,7 @@ it("keeps a new pause while resume activates playback", async () => {
   }
 });
 
-it("keeps a reading paused or resumed as it is when a speed change reads it again", async () => {
+it.each(["seek", "speed"])("preserves pause when %s prepares a fresh reading", async (action) => {
   const maths: Array<ReturnType<typeof deferred<(tex: string) => string>>> = [];
   const started = deferred<void>();
   const controller = createReadAloudController(
@@ -295,7 +295,7 @@ it("keeps a reading paused or resumed as it is when a speed change reads it agai
   controller.pause();
 
   const pausedRestart = restarted();
-  const paused = controller.setSpeed(1.5);
+  const paused = action === "seek" ? controller.seek("1", 0) : controller.setSpeed(1.5);
   maths[1]!.resolve((tex) => tex);
   expect(await pausedRestart).toBe("paused");
 

@@ -1,5 +1,5 @@
 import { readOverlayPlaybackTarget } from "../voice-controls/io/voiceOverlayPlayback";
-import { messageInThread } from "../voice-controls/core/messagePlayback";
+import { messageInThread, messageSegments } from "../voice-controls/core/messagePlayback";
 import {
   appleSystemSpeechRate,
   createEnvironmentReadAloud,
@@ -12,7 +12,7 @@ import { markdownMathRanges } from "@t3tools/shared/markdownMath";
 import { spokenWordAt, type SpeakMath } from "@t3tools/shared/read-aloud";
 import { getLocale, getMessages } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
-import { createAudioPlayer } from "expo-audio";
+import { createAudioPlayer, createAudioPlaylist, type AudioPlaylist } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import * as Speech from "expo-speech";
 import * as Option from "effect/Option";
@@ -65,6 +65,138 @@ function watchForeground(settings: ReadAloudSettings) {
     if (!backgroundReadingAllowed(settings) && state !== "active") readAloudController.pause();
   });
   return () => subscription.remove();
+}
+
+function bindMessageNavigation(update: (previous: boolean, next: boolean) => void) {
+  const id = readAloudController.getSnapshot().id;
+  const speech = id ? readAloudController.getReadingSpeech(id) : undefined;
+  const segments = speech ? messageSegments(speech) : [];
+  const index = () => {
+    const at = id ? readAloudController.getSpokenOffset(id) : undefined;
+    return at === undefined
+      ? -1
+      : Math.max(
+          0,
+          segments.findLastIndex((segment) => segment.at <= at),
+        );
+  };
+  let last = -2;
+  const refresh = () => {
+    const current = index();
+    if (last === current) return;
+    last = current;
+    update(current > 0, current >= 0 && current + 1 < segments.length);
+  };
+  refresh();
+  return {
+    navigate(direction: -1 | 1) {
+      if (!id || readAloudController.getReadingSpeech(id) !== speech) return;
+      const segment = segments[index() + direction];
+      if (segment) void readAloudController.seek(id, segment.source);
+    },
+    remove: readAloudController.subscribeHighlight(refresh),
+  };
+}
+
+function bindPlaylistNavigation(playlist: AudioPlaylist) {
+  playlist.armReadAloud(false, 0);
+  const target = bindMessageNavigation((previous, next) =>
+    playlist.setReadAloudNavigation(previous, next, true),
+  );
+  const subscription = playlist.addListener("readAloudStatus", (event) => {
+    if (event.kind === "navigation") target.navigate(event.direction);
+  });
+  return () => {
+    subscription.remove();
+    target.remove();
+  };
+}
+
+function androidEnvironmentPlayback(
+  speech: Awaited<ReturnType<typeof environmentReadAloud.start>>,
+  settings: ReadAloudSettings,
+): SpeechPlayback {
+  const playlist = createAudioPlaylist({
+    sources: [{ uri: speech.url }],
+    updateInterval: 300,
+    loop: "none",
+  });
+  playlist.playbackRate = speech.rate(settings.speed);
+  const unbind = bindPlaylistNavigation(playlist);
+  const stopWatching = watchForeground(settings);
+  let revision = 0;
+  let opensAt = 0;
+  const session = createAudioPlaybackSession(
+    {
+      play: () => playlist.setReadAloudPlayback(true, ++revision),
+      pause: () => playlist.setReadAloudPlayback(false, ++revision),
+    },
+    false,
+    (requested) => {
+      if (!requested) readAloudController.pause();
+    },
+    settings.backgroundPlayback,
+    settings.backgroundPlayback,
+  );
+  const timed = speech.timedWords(
+    () => ({
+      seconds: opensAt + playlist.currentTime,
+      rate: playlist.playbackRate,
+      playing: playlist.playing,
+    }),
+    true,
+  );
+  const done = Promise.withResolvers<void>();
+  const status = playlist.addListener("playlistStatusUpdate", () => timed.refresh());
+  const intent = playlist.addListener("readAloudStatus", (event) => {
+    if (event.revision !== revision) return;
+    if (event.kind === "intent") {
+      if (event.requested) void readAloudController.resume();
+      else readAloudController.pause();
+    } else if (event.kind === "state") {
+      if (event.failed) done.reject(new Error("Could not play the generated speech."));
+      else if (event.ended) done.resolve();
+    }
+  });
+  return {
+    async play() {
+      if (pauseInBackground(settings)) return;
+      if (settings.backgroundPlayback)
+        playlist.setActiveForLockScreen(
+          true,
+          { title: "T3 Code" },
+          { showPreviousTrack: true, showNextTrack: true },
+        );
+      if (!(await session.play())) throw new Error("Finish recording before reading aloud.");
+    },
+    pause: () => session.pause(),
+    stop() {
+      unbind();
+      timed.stop();
+      stopWatching();
+      status.remove();
+      intent.remove();
+      session.stop();
+      void playlist.detachReadAloud().finally(() => playlist.release());
+      done.resolve();
+    },
+    finished: done.promise,
+    words: timed.subscribe,
+    setSpeed(speed) {
+      playlist.playbackRate = speech.rate(speed);
+    },
+    seek(at) {
+      const seconds = timed.secondsAt(at);
+      if (seconds === undefined) return false;
+      opensAt = seconds;
+      playlist.clear();
+      playlist.add({ uri: speech.urlAt(seconds) });
+      playlist.selectReadAloud(0, 0);
+      playlist.continueReadAloudPlayback();
+      timed.refresh();
+      return true;
+    },
+  };
 }
 
 function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayback {
@@ -228,6 +360,7 @@ export const readAloudController = createReadAloudController<PlaybackSettings>(
         return JSON.stringify(catalogVoice(selection)) === JSON.stringify(settings.catalogVoice);
       };
       return prepareCatalogPlayback({
+        bindNavigation: bindPlaylistNavigation,
         prepared,
         text,
         settings,
@@ -262,6 +395,7 @@ export const readAloudController = createReadAloudController<PlaybackSettings>(
       });
     }
     const speech = await environmentReadAloud.start(text, settings, signal, from);
+    if (Platform.OS === "android") return androidEnvironmentPlayback(speech, settings);
     const rate = speech.rate(settings.speed);
     // AVPlayer plays a stream of unknown length only at 1×, so iOS waits for the whole speech
     // to play it faster or slower.
@@ -271,8 +405,7 @@ export const readAloudController = createReadAloudController<PlaybackSettings>(
     signal.throwIfAborted();
     const player = createAudioPlayer(file?.uri ?? speech.url, { updateInterval: 500 });
     if (rate !== 1) player.setPlaybackRate(rate);
-    // Where in the speech the player's audio starts: Android opens it again to seek.
-    let opensAt = 0;
+
     const stopWatching = watchForeground(settings);
     const session = createAudioPlaybackSession(
       {
@@ -298,7 +431,7 @@ export const readAloudController = createReadAloudController<PlaybackSettings>(
     const timedWords = () =>
       (timed ??= speech.timedWords(
         () => ({
-          seconds: opensAt + player.currentTime,
+          seconds: player.currentTime,
           rate: player.playbackRate,
           playing: player.playing,
         }),
@@ -320,10 +453,8 @@ export const readAloudController = createReadAloudController<PlaybackSettings>(
         else if (
           session.requested &&
           status.isLoaded &&
-          // ExoPlayer can be ready with no known duration for streamed speech.
-          (Platform.OS === "android"
-            ? status.playbackState === "ready"
-            : status.duration > 0 && status.currentTime < status.duration) &&
+          status.duration > 0 &&
+          status.currentTime < status.duration &&
           !status.playing &&
           !status.isBuffering &&
           status.timeControlStatus === "paused" &&
@@ -353,16 +484,10 @@ export const readAloudController = createReadAloudController<PlaybackSettings>(
       seek: (at) => {
         const seconds = timed?.secondsAt(at);
         if (seconds === undefined) return false;
-        if (Platform.OS === "android") {
-          // ExoPlayer cannot seek a stream of unknown length; the environment opens it there.
-          opensAt = seconds;
-          player.replace(speech.urlAt(seconds));
-          timed?.refresh();
-        } else
-          void player.seekTo(seconds).then(
-            () => timed?.refresh(),
-            () => {},
-          );
+        void player.seekTo(seconds).then(
+          () => timed?.refresh(),
+          () => {},
+        );
         return true;
       },
       // A new rate is ignored on an iOS stream, so the controller reads on from the current word.

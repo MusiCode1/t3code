@@ -1,6 +1,7 @@
 package expo.modules.t3mediabuttons
 
 import android.content.Intent
+import android.media.AudioManager
 import android.media.session.MediaSession
 import android.view.KeyEvent
 import expo.modules.audio.MediaButtonInterceptor
@@ -38,7 +39,7 @@ class T3MediaButtonsModule : Module() {
           isActive = true
         }
         // Android sends media keys to the app that most recently started playing audio.
-        MediaButtonTone.SILENCE.play()
+        if (keyCodes.size > 4 || !context.getSystemService(AudioManager::class.java).isMusicActive) MediaButtonTone.SILENCE.play()
       }
       true
     }.runOnQueue(Queues.MAIN)

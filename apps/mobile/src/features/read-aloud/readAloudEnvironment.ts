@@ -253,6 +253,8 @@ export function createEnvironmentReadAloudSession(options: {
         notify?.({ kind: "intent", requested: false, revision: lastRevision });
       });
       return {
+        navigation: (previous, next, active) =>
+          playlist.setReadAloudNavigation(previous, next, active),
         add: (uri) => playlist.add({ uri }),
         arm: (requested, revision) => {
           lastRevision = revision;

@@ -31,6 +31,7 @@ function deferredAudio() {
 }
 
 export async function prepareCatalogPlayback(input: {
+  readonly bindNavigation?: (playlist: ReturnType<typeof createAudioPlaylist>) => () => void;
   readonly prepared: PreparedConnection;
   readonly text: string;
   readonly settings: MobileReadAloudSettings;
@@ -134,8 +135,9 @@ export async function prepareCatalogPlayback(input: {
     settings.backgroundPlayback,
     settings.backgroundPlayback,
   );
+  const unbindNavigation = input.bindNavigation?.(playlist);
   const intent = playlist.addListener("readAloudStatus", (event) => {
-    if (event.revision !== revision) return;
+    if (event.revision !== revision || event.kind === "navigation") return;
     if (event.kind === "intent") {
       if (event.requested && !requested) input.resume();
       else if (!event.requested && requested) input.paused();
@@ -163,7 +165,11 @@ export async function prepareCatalogPlayback(input: {
       }
       requested = true;
       if (settings.backgroundPlayback)
-        playlist.setActiveForLockScreen(true, { title: "T3 Code", artist: "Read aloud" });
+        playlist.setActiveForLockScreen(
+          true,
+          { title: "T3 Code", artist: "Read aloud" },
+          { showPreviousTrack: true, showNextTrack: true },
+        );
       if (!(await session.play())) throw new ReadAloudFailure("audio");
     },
     pause() {
@@ -178,6 +184,7 @@ export async function prepareCatalogPlayback(input: {
       unbind();
       visibility.remove();
       status.remove();
+      unbindNavigation?.();
       intent.remove();
       session.stop();
       playlist.setActiveForLockScreen(false);
