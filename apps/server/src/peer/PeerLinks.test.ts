@@ -277,6 +277,31 @@ const serveRaw = <E, R>(
     ),
   );
 
+it.effect("does not follow a login redirect during direct peer discovery", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const loginRequests = yield* Ref.make(0);
+      const login = yield* serveRaw(() =>
+        Ref.update(loginRequests, (count) => count + 1).pipe(
+          Effect.as(HttpServerResponse.text("Sign in")),
+        ),
+      );
+      const peer = yield* serveRaw(() =>
+        Effect.succeed(HttpServerResponse.empty({ status: 302, headers: { location: login } })),
+      );
+      const local = yield* makeA(laptop);
+
+      const error = yield* local.links
+        .link({ url: peer, pairingCode: "unused-pairing-code", access: "auto" })
+        .pipe(Effect.flip);
+
+      expect(error.reason).toBe("not_a_t3_environment");
+      expect(yield* Ref.get(loginRequests)).toBe(0);
+      expect(yield* local.links.list).toEqual([]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect("never follows a peer's redirect with the pairing code", () =>
   Effect.scoped(
     Effect.gen(function* () {
