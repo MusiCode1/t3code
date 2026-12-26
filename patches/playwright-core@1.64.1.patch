@@ -1,0 +1,19 @@
+diff --git a/lib/coreBundle.js b/lib/coreBundle.js
+index 6893f1c..9d813f8 100644
+--- a/lib/coreBundle.js
++++ b/lib/coreBundle.js
+@@ -39839,7 +39839,13 @@ var init_crBrowser = __esm({
+         if (targetInfo.type === "browser")
+           return;
+         const session = this._session.createChildSession(sessionId);
+-        assert(targetInfo.browserContextId, "targetInfo: " + JSON.stringify(targetInfo, null, 2));
++        if (!targetInfo.browserContextId) {
++          // Chrome can keep listing service workers of a disposed context. They belong to no context
++          // and may never answer, so detach through the browser session without waiting for them.
++          session._sendMayFail("Runtime.runIfWaitingForDebugger");
++          this._session._sendMayFail("Target.detachFromTarget", { sessionId });
++          return;
++        }
+         let context = this._contexts.get(targetInfo.browserContextId) || null;
+         if (!context) {
+           context = this._defaultContext;
