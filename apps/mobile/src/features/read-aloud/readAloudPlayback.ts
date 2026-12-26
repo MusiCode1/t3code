@@ -77,7 +77,10 @@ export function createReadAloudPlayback(ports: {
   readonly now: () => number;
   readonly schedule: SchedulePlaybackTask;
   readonly changed: (state: ReadAloudPlaybackState) => void;
-  readonly failed: (failure: ReturnType<typeof readAloudFailure>) => void;
+  readonly failed: (
+    failure: ReturnType<typeof readAloudFailure>,
+    unplayed: readonly ReadAloudSegment[],
+  ) => void;
 }) {
   const entries: Entry[] = [];
   const attached: Entry[] = [];
@@ -119,7 +122,12 @@ export function createReadAloudPlayback(ports: {
     }
   };
   const fail = (error: unknown) => {
-    if (owns()) ports.failed(readAloudFailure(error));
+    if (!owns()) return;
+    const unplayed = entries
+      .slice(cursor)
+      .filter((entry) => !entry.abort.signal.aborted)
+      .map((entry) => entry.segment);
+    ports.failed(readAloudFailure(error), unplayed);
   };
   const queue = new TtsRequestQueue(
     () => {

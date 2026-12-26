@@ -5,6 +5,7 @@ import type { ReadAloudSessionState } from "./readAloudSession";
 type Action =
   | "holdForManual"
   | "toggle"
+  | "retry"
   | "disable"
   | "stopCurrent"
   | "play"

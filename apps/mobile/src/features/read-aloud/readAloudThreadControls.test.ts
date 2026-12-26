@@ -9,6 +9,7 @@ it("rejects controls from a replaced route or after its authorization is revoked
   const session = {
     getSnapshot: () => ({ controller: { kind: "off" } as const, failure: null, playback: null }),
     toggle: vi.fn(),
+    retry: vi.fn(),
     disable: vi.fn(),
     stopCurrent: vi.fn(),
     play: vi.fn(),
@@ -42,6 +43,8 @@ it("rejects controls from a replaced route or after its authorization is revoked
   current.invoke("toggle");
   expect(session.toggle).toHaveBeenCalledOnce();
   permitted = false;
+  current.invoke("retry");
+  expect(session.retry).not.toHaveBeenCalled();
   expect(await current.suspendForRecording()).toBe(false);
   current.invoke("disable");
   expect(session.disable).toHaveBeenCalledOnce();

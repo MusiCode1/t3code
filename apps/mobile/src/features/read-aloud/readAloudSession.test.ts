@@ -165,6 +165,7 @@ function fixture(
     environment?: string;
     clientThread?: ScopedThreadRef;
     testPlayer?: boolean;
+    synthesize?: (text: string) => Promise<Uint8Array>;
   } = {},
 ) {
   const thread = options.clientThread ?? ref(options.environment);
@@ -319,11 +320,11 @@ function fixture(
         },
       };
     },
-    synthesize: async (_text, signal, canSend) => {
+    synthesize: async (text, signal, canSend) => {
       signals.push(signal);
       if (!canSend()) throw new Error("Unpermitted request");
       events.push("synthesize");
-      return synth.promise;
+      return options.synthesize?.(text) ?? synth.promise;
     },
     ...(options.streamingSynthesis
       ? {
@@ -1340,6 +1341,32 @@ describe("read-aloud session causal path", () => {
     expect(h.events).toContain("unmount");
     await vi.advanceTimersByTimeAsync(65000);
     expect(h.events.filter((event) => event === "synthesize")).toHaveLength(1);
+    h.close();
+  });
+
+  it("retries speech that failed before the new playback marker", async () => {
+    const synthesize = vi
+      .fn<(text: string) => Promise<Uint8Array>>()
+      .mockRejectedValueOnce(new CloudTtsUnavailableError({}))
+      .mockResolvedValue(mp3);
+    const h = fixture({ synthesize });
+    await h.begin();
+    h.apply("live", 11, [runFact(h.thread), item(h.thread)]);
+    await flush();
+
+    expect(h.session.getSnapshot().failure).toBe("failed");
+    expect(synthesize).toHaveBeenCalledTimes(1);
+    expect(h.events).not.toContain("write");
+
+    h.session.retry();
+    await flush();
+
+    expect(synthesize.mock.calls).toEqual([
+      ["A complete answer that is long enough."],
+      ["A complete answer that is long enough."],
+    ]);
+    expect(h.session.getSnapshot().failure).toBeNull();
+    expect(h.events).toContain("write");
     h.close();
   });
 

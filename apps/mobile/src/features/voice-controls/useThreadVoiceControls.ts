@@ -675,7 +675,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       case "audio":
         return gt`Could not play audio`;
       default:
-        return gt`Could not read aloud`;
+        return undefined;
     }
   };
 
@@ -747,7 +747,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       case "sendFailed":
         return failureText() ?? gt`Voice message could not be sent`;
       case "readFailed":
-        return readFailureText() ?? gt`Could not read aloud`;
+        return readFailureText() ?? "";
       case "agentFailed":
         return gt`The agent stopped with an error`;
       case "offline":
@@ -892,7 +892,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         options.onStartNewThread?.();
         return;
       case "retryRead":
-        controls.getSnapshot()?.invoke("toggle");
+        controls.getSnapshot()?.invoke("retry");
         return;
       default:
         runTransportAction(action as VoiceTransportAction);
@@ -1231,7 +1231,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     savedPlaybackProgress,
     sendSavedRecording,
     removeSavedRecording,
-    retryRead: () => controls.getSnapshot()?.invoke("toggle"),
+    retryRead: () => controls.getSnapshot()?.invoke("retry"),
     saved:
       savedRecording && delivery === null && !recordingBusy
         ? {

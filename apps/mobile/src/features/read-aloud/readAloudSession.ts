@@ -17,7 +17,7 @@ import {
   type ReadAloudStreamFile,
   type ReadAloudStreamConsumer,
 } from "./readAloudPlayback";
-import type { ReadAloudSelection } from "./readAloudText";
+import type { ReadAloudSegment, ReadAloudSelection } from "./readAloudText";
 import type { ReadAloudCapture, ReadAloudDiagnostic } from "./readAloudDiagnostic";
 import type { SchedulePlaybackTask } from "@t3tools/voice-kit/tts-request-queue";
 
@@ -65,21 +65,32 @@ export function createReadAloudSession(
 ) {
   let state: ReadAloudSessionState = { controller: { kind: "off" }, failure: null, playback: null };
   let current: ReturnType<typeof generation> | undefined;
+  let retrySegments: readonly ReadAloudSegment[] = [];
   let disposed = false;
   let revision = 0;
   const publish = (next: ReadAloudSessionState) => {
     state = next;
     ports.changed();
   };
-  const stop = (failure: ReadAloudSessionState["failure"] = null) => {
+  const stop = (
+    failure: ReadAloudSessionState["failure"] = null,
+    unplayed: readonly ReadAloudSegment[] = [],
+  ) => {
     const operation = ++revision;
     const previous = current;
     current = undefined;
     previous?.close();
-    if (revision === operation) publish({ controller: { kind: "off" }, playback: null, failure });
+    if (revision === operation) {
+      retrySegments = unplayed;
+      publish({ controller: { kind: "off" }, playback: null, failure });
+    }
     return operation;
   };
-  function generation(capture: ReadAloudCapture | undefined, held: boolean) {
+  function generation(
+    capture: ReadAloudCapture | undefined,
+    held: boolean,
+    unplayed: readonly ReadAloudSegment[],
+  ) {
     const abort = new AbortController();
     let playback: ReturnType<typeof createReadAloudPlayback> | undefined;
     let controller: ReturnType<typeof createReadAloudController> | undefined;
@@ -160,7 +171,7 @@ export function createReadAloudSession(
         else wake();
       });
     };
-    const failed = (error: unknown) => {
+    const failed = (error: unknown, pending = unplayed) => {
       if (!owns()) return;
       capture?.record("failure", { result: "failure" });
       const failure = readAloudFailure(error);
@@ -170,6 +181,7 @@ export function createReadAloudSession(
           : failure.reason === "rate-limited"
             ? "rate-limited"
             : "failed",
+        pending,
       );
     };
     const preparePlayback = (generation: string) => {
@@ -228,6 +240,15 @@ export function createReadAloudSession(
       }
       playback = next;
       if (suspended) next.setHeld(true);
+      // These segments precede any output admitted after the new controller's marker.
+      for (const [segmentIndex, segment] of unplayed.entries()) {
+        next.accept({
+          kind: "segment",
+          generation,
+          segment: { ...segment, order: { seq: -1, segmentIndex } },
+        });
+      }
+      unplayed = [];
     };
     const active = {
       close() {
@@ -427,24 +448,30 @@ export function createReadAloudSession(
     };
     return active;
   }
+  const start = (held: boolean, unplayed: readonly ReadAloudSegment[] = []) => {
+    retrySegments = [];
+    revision++;
+    const capture = ports.diagnostic?.begin(ports.ref);
+    try {
+      const next = generation(capture, held, unplayed);
+      current = next;
+      publish({ controller: { kind: "starting" }, failure: null, playback: null });
+      void next.start();
+    } catch (error) {
+      capture?.end("startup-failed");
+      throw error;
+    }
+  };
   return {
     getSnapshot: () => state,
     toggle(held = false) {
       if (disposed) return;
-      if (current) {
-        stop();
-        return;
-      }
-      revision++;
-      const capture = ports.diagnostic?.begin(ports.ref);
-      try {
-        const next = generation(capture, held);
-        current = next;
-        publish({ controller: { kind: "starting" }, failure: null, playback: null });
-        void next.start();
-      } catch (error) {
-        capture?.end("startup-failed");
-        throw error;
+      if (current) stop();
+      else start(held);
+    },
+    retry() {
+      if (!disposed && !current && (state.failure !== null || state.controller.kind === "error")) {
+        start(false, retrySegments);
       }
     },
     disable() {
