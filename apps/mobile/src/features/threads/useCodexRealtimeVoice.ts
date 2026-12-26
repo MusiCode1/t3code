@@ -1,51 +1,18 @@
-import { useLocale } from "gt-react-native";
-import { useAtomValue } from "@effect/atom-react";
-import {
-  createEnvironmentRpcCommand,
-  createEnvironmentRpcSubscriptionAtomFamily,
-  runAtomCommand,
-} from "@t3tools/client-runtime/state/runtime";
-import {
-  WS_METHODS,
-  type EnvironmentId,
-  type ThreadId,
-  type VoiceOperationError,
-} from "@t3tools/contracts";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { AppState } from "react-native";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useCallback, useState } from "react";
 import type { MediaStream, RTCPeerConnection } from "react-native-webrtc";
-import { connectionAtomRuntime } from "../../connection/runtime";
+// fork(realtime-voice) shared-call-session
+import type { VoiceCallEnd, VoiceCallFailure } from "../voice-controls/core/voiceCall";
 import {
-  acquireAudioSession,
-  isAudioSessionOwner,
-  releaseAudioSession,
-} from "../../lib/audioSession";
-import { keepScreenAwakeWhileForeground } from "../../lib/keepScreenAwake";
-import { uuidv4 } from "../../lib/uuid";
-import { appAtomRegistry } from "../../state/atom-registry";
-import { useEnvironmentQuery } from "../../state/query";
-import { useAtomCommand } from "../../state/use-atom-command";
-import { retryVoiceStop } from "./codexRealtimeVoiceStop";
+  createVoiceCall,
+  useVoiceCallSession,
+  type VoiceCall,
+} from "../voice-controls/useVoiceCallSession";
 import {
   parseVoiceCaption,
   updateVoiceCaptions,
   type VoiceCaption,
 } from "./codexRealtimeVoiceEvents";
-
-const startVoice = createEnvironmentRpcCommand(connectionAtomRuntime, {
-  label: "voice:start",
-  tag: WS_METHODS.voiceStart,
-});
-const stopVoice = createEnvironmentRpcCommand(connectionAtomRuntime, {
-  label: "voice:stop",
-  tag: WS_METHODS.voiceStop,
-});
-const voiceEvents = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
-  label: "voice:events",
-  tag: WS_METHODS.voiceSubscribe,
-  completeWhen: (event) => event.status !== "started",
-  idleTtlMs: 0,
-});
 
 // fork(voice-controls) separate-live-timeouts
 const offerTimeoutMs = 15_000;
@@ -63,18 +30,15 @@ type Phase =
   | "connected"
   | "stopping"
   | "error";
-type Failure = VoiceOperationError["reason"] | "microphone" | "connection" | "provider";
-interface Call {
-  readonly controller: AbortController;
-  readonly releaseScreenWakeLock: () => void;
+interface Call extends VoiceCall {
   peer?: RTCPeerConnection;
   microphone?: MediaStream;
-  audio?: ReturnType<typeof acquireAudioSession>;
-  readonly callId: string;
-  startRequested?: true;
-  deadline?: ReturnType<typeof setTimeout>;
-  closed: boolean;
   captionSequence: number;
+}
+
+function closeWebRtc(call: Call) {
+  call.peer?.close();
+  call.microphone?.release();
 }
 
 const loadWebRtc = () => import("react-native-webrtc");
@@ -116,117 +80,38 @@ export function useCodexRealtimeVoice(
   // fork(voice-controls) accept-live-connected-observer
   onConnected?: () => void,
 ) {
-  // fork(voice-controls) read-live-overlay-lease
-  const backgroundAllowed = useEffectEvent(() => allowBackground?.() === true);
-  const language = useLocale();
-  const canStart = useAtomValue(startVoice.permissionAtom(environmentId));
-  const options = { reportFailure: false, reportDefect: false };
-  const sendStart = useAtomCommand(startVoice, options);
-  const sendStop = useCallback(
-    (callId: string) =>
-      retryVoiceStop(async (signal) => {
-        const result = await runAtomCommand(
-          appAtomRegistry,
-          stopVoice,
-          { environmentId, input: { threadId, callId } },
-          { reportFailure: false, reportDefect: false, signal },
-        );
-        return result._tag === "Success";
-      }),
-    [environmentId, threadId],
-  );
   const [phase, setPhase] = useState<Phase>("idle");
   const [muted, setMuted] = useState(false);
   const [captions, setCaptions] = useState<ReadonlyArray<VoiceCaption>>([]);
-  const [failure, setFailure] = useState<Failure | null>(null);
-  const [callId, setCallId] = useState<string | null>(null);
-  const current = useRef<Call | null>(null);
-  const event = useEnvironmentQuery(
-    callId === null
-      ? null
-      : voiceEvents({
-          environmentId,
-          input: { threadId, callId },
-        }),
-  );
-
-  const closeLocal = useCallback((call: Call) => {
-    if (call.closed) return;
-    call.closed = true;
-    call.releaseScreenWakeLock();
-    clearTimeout(call.deadline);
-    call.controller.abort();
-    call.peer?.close();
-    call.microphone?.release();
-    if (call.audio) void releaseAudioSession(call.audio).catch(() => undefined);
-  }, []);
-
-  const stop = useCallback(
-    async (reason?: Failure) => {
-      const call = current.current;
-      if (call === null || call.closed) return;
+  const [failure, setFailure] = useState<VoiceCallFailure | null>(null);
+  const onEnd = useCallback((event: VoiceCallEnd) => {
+    setMuted(false);
+    if (event.type === "stopping") {
       setPhase("stopping");
-      setCallId(null);
-      setMuted(false);
-      closeLocal(call);
-      if (call.startRequested && !(await sendStop(call.callId))) {
-        reason = reason ?? "provider";
-      }
-      if (current.current === call) {
-        current.current = null;
-        setFailure(reason ?? null);
-        setPhase(reason === undefined ? "idle" : "error");
-      }
-    },
-    [closeLocal, sendStop],
+      return;
+    }
+    setFailure(event.failure ?? null);
+    setPhase(event.failure === undefined ? "idle" : "error");
+  }, []);
+  const { canStart, begin, getCall, acquireMicrophone, startOnServer, stop } = useVoiceCallSession(
+    environmentId,
+    threadId,
+    allowBackground,
+    closeWebRtc,
+    onEnd,
   );
-
-  // The effect tears down native audio and a server call on backgrounding or unmount.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- responds to app lifecycle and releases native media
-  useEffect(() => {
-    const stopOnBackground = AppState.addEventListener("change", (state) => {
-      // fork(voice-controls) enforce-live-overlay-lease
-      if (state === "background" && !backgroundAllowed()) void stop();
-    });
-    return () => {
-      stopOnBackground.remove();
-      const call = current.current;
-      current.current = null;
-      if (call === null || call.closed) return;
-      closeLocal(call);
-      if (call.startRequested) {
-        void sendStop(call.callId);
-      }
-    };
-  }, [closeLocal, sendStop, stop]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- remote terminal event releases the native peer and audio
-  useEffect(() => {
-    if (event.data?.status === "closed") void stop();
-    if (event.data?.status === "error" || event.error !== null) void stop("provider");
-  }, [event.data, event.error, stop]);
 
   const start = async () => {
-    if (!canStart || current.current !== null) return;
-    const call: Call = {
-      controller: new AbortController(),
-      releaseScreenWakeLock: keepScreenAwakeWhileForeground(),
-      callId: uuidv4(),
-      closed: false,
-      captionSequence: 0,
-    };
-    current.current = call;
+    const call = begin(() => ({ ...createVoiceCall(), captionSequence: 0 }));
+    if (!call) return;
     setCaptions([]);
     setPhase("microphone");
     setFailure(null);
-    let failAt: Failure = "microphone";
+    let failAt: VoiceCallFailure = "microphone";
     const connect = async () => {
       const webrtc = await loadWebRtc();
       if (call.closed) return;
-      call.audio = acquireAudioSession("recording", () => {
-        if (!call.closed) void stop();
-      });
-      if (!isAudioSessionOwner(call.audio)) {
+      if (!acquireMicrophone(call)) {
         await stop("microphone");
         return;
       }
@@ -285,29 +170,19 @@ export function useCodexRealtimeVoice(
       }
       // fork(voice-controls) show-live-warmup
       setPhase("loading");
-      call.startRequested = true;
       // fork(voice-controls) limit-live-start
-      clearTimeout(call.deadline);
-      call.deadline = setTimeout(() => void stop("signaling"), startTimeoutMs);
-      const result = await sendStart(
-        { environmentId, input: { threadId, callId: call.callId, offer, language } },
-        { signal: call.controller.signal },
-      );
-      if (call.closed) return;
-      clearTimeout(call.deadline);
-      if (result._tag === "Failure") {
-        const cause = result.cause.reasons.find((reason) => reason._tag === "Fail");
-        const error = cause?.error;
-        if (error?._tag === "VoiceOperationError") failAt = error.reason;
-        await stop(failAt);
+      const result = await startOnServer(call, startTimeoutMs, offer);
+      if (!result || call.closed) return;
+      const { answer } = result;
+      if (answer === undefined) {
+        await stop("signaling");
         return;
       }
-      setCallId(call.callId);
       setPhase("connecting");
       call.deadline = setTimeout(() => void stop("connection"), iceConnectionTimeoutMs);
       failAt = "connection";
       await peer.setRemoteDescription(
-        new webrtc.RTCSessionDescription({ type: "answer", sdp: result.value.answer }),
+        new webrtc.RTCSessionDescription({ type: "answer", sdp: answer }),
       );
     };
     await connect().catch(async () => {
@@ -316,7 +191,7 @@ export function useCodexRealtimeVoice(
   };
 
   const toggleMute = () => {
-    const call = current.current;
+    const call = getCall();
     if (call?.closed !== false || call.microphone === undefined) return;
     const tracks = call.microphone.getAudioTracks();
     const nextMuted = tracks.some((track) => track.enabled);

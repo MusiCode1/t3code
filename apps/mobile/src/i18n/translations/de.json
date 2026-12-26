@@ -6962,7 +6962,6 @@
   "3d99040e64e890ed": "Zeigt den vollständigen Pi-Status",
   "fb9c21fffbf9a7a4": ["Agenten öffnen, ", ["agents"]],
   "da53e8b2e6b0f117": "Öffnet die Subagenten dieser Runde",
-  "04d0a2d5603e4a17": "You · Codex Live",
   "f7868e6f4f77c279": [["count", "plural", { "one": ["Warteschlange öffnen, ", ["count"], " Nachricht"], "other": ["Warteschlange öffnen, ", ["count"], " Nachrichten"] }]],
   "ae8b77333f48483d": "Öffnet eingereihte Nachrichten, um sie jetzt zu senden, zu bearbeiten oder zu entfernen",
   "17b875b68b15c9d7": "Zum Ende scrollen",
@@ -7182,7 +7181,6 @@
   "61c370c2415ab989": "Codex hört zu und antwortet per Sprache",
   "c5f2224b8a5cc70d": "Live-Anruf mit Codex",
   "f224d8d3cbe71508": "Du kannst sprechen",
-  "768b04aa29123ce6": "Codex spricht",
   "548ecb985f2f8c42": "Der Agent hört dich nicht",
   "47aa6b249760b427": "Gespräch wird noch geöffnet",
   "d8377f91945338d5": "Aufnahme nach dem Senden möglich",
@@ -8072,5 +8070,11 @@
   "55253b2649fa3c7a": "Die T3-Connect-Anmeldung dieses Geräts wurde nicht geladen",
   "c2ab471c74abf17c": "Lade T3 Code auf diesem Gerät neu oder starte es neu.",
   "9e2a4250338e7b0b": "Wenn sie dann immer noch nicht lädt, melde dich in den Einstellungen erneut bei T3 Connect an.",
-  "69b9a667f6add019": ["Referenz in ", ["source"]]
+  "69b9a667f6add019": ["Referenz in ", ["source"]],
+  "ec1994530b13a011": "Du · Live",
+  "5c445241e8572a3c": "Sprachverbindung wird aufgebaut",
+  "97bd6b36ea8e615d": "Sprachverbindung geschlossen",
+  "ef26f5e6c7f38996": "Warte, bis der Agent fertig ist, bevor du den Sprachchat startest",
+  "24e4463ca46c7ff7": "Dieser Chat konnte nicht geladen werden. Versuche erneut, den Sprachchat zu starten.",
+  "864b57da004c9d5e": "Live ist im beaufsichtigten Modus und im Planungsmodus nicht verfügbar"
 }

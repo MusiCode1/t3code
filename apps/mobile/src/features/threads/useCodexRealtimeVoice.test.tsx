@@ -4,6 +4,9 @@ import { act, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 import { useCodexRealtimeVoice } from "./useCodexRealtimeVoice";
+// fork(realtime-voice) pcm-session-test
+import { usePcmRealtimeVoice } from "../voice-controls/usePcmRealtimeVoice";
+import type { NativePcmVoiceStateEvent } from "../voice-controls/io/androidPcmVoice";
 
 const native = vi.hoisted(() => ({
   getUserMedia: vi.fn(),
@@ -11,6 +14,10 @@ const native = vi.hoisted(() => ({
   startRpc: vi.fn(),
   stopRpc: vi.fn(),
   keepScreenAwake: vi.fn(() => () => {}),
+  pcmStart: vi.fn(async () => true),
+  pcmStop: vi.fn(async () => {}),
+  pcmMute: vi.fn(async () => {}),
+  pcmEvent: undefined as undefined | ((event: NativePcmVoiceStateEvent) => void),
   appState: undefined as undefined | ((state: string) => void),
 }));
 
@@ -63,15 +70,33 @@ vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: null }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null, error: null }) }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => native.startRpc }));
 
-function mountVoice(allowBackground?: () => boolean) {
+vi.mock("../voice-controls/io/androidPcmVoice", () => ({
+  androidPcmVoice: {
+    available: true,
+    start: native.pcmStart,
+    stop: native.pcmStop,
+    setMuted: native.pcmMute,
+    addStateListener: (listener: (event: NativePcmVoiceStateEvent) => void) => {
+      native.pcmEvent = listener;
+      return {
+        remove: () => {
+          native.pcmEvent = undefined;
+        },
+      };
+    },
+  },
+  ensureMicrophonePermission: async () => true,
+  resolveVoiceAudioUrl: async () => "wss://server.test/ws/voice-call",
+}));
+
+function mountVoice(
+  allowBackground?: () => boolean,
+  useVoice: typeof useCodexRealtimeVoice = useCodexRealtimeVoice,
+) {
   const root = createRoot(document.createElement("div"));
   let voice: ReturnType<typeof useCodexRealtimeVoice>;
   function Probe() {
-    const current = useCodexRealtimeVoice(
-      EnvironmentId.make("env"),
-      ThreadId.make("thread"),
-      allowBackground,
-    );
+    const current = useVoice(EnvironmentId.make("env"), ThreadId.make("thread"), allowBackground);
     useLayoutEffect(() => {
       voice = current;
     });
@@ -203,4 +228,39 @@ it.each([false, true])("background retains capture only with a lease: %s", async
   } finally {
     await client.unmount();
   }
+});
+
+it("keeps a PCM call in the floating window and releases both ends exactly once", async () => {
+  native.startRpc.mockResolvedValueOnce({ _tag: "Success", value: { callId: "call-id" } });
+  native.stopRpc.mockClear().mockResolvedValue({ _tag: "Success" });
+  const client = mountVoice(() => true, usePcmRealtimeVoice);
+  try {
+    await client.mount();
+    await act(async () => {
+      await client.voice.start();
+    });
+    expect(native.startRpc.mock.lastCall?.[0].input).not.toHaveProperty("offer");
+    expect(native.pcmStart).toHaveBeenCalledWith("call-id", "wss://server.test/ws/voice-call");
+    expect(client.voice.phase).toBe("connecting");
+    await act(async () => {
+      native.pcmEvent?.({ callId: "old-call", state: "error" });
+      native.pcmEvent?.({ callId: "call-id", state: "connected" });
+      native.appState?.("background");
+    });
+    expect(client.voice.phase).toBe("connected");
+    await act(async () => client.voice.toggleMute());
+    expect(client.voice.muted).toBe(true);
+    expect(native.pcmMute).toHaveBeenCalledWith("call-id", true);
+    await act(async () => {
+      await client.voice.stop();
+    });
+    expect(client.voice.phase).toBe("idle");
+    expect(client.voice.muted).toBe(false);
+  } finally {
+    await client.unmount();
+  }
+  expect(native.pcmStop).toHaveBeenCalledExactlyOnceWith("call-id");
+  expect(native.stopRpc).toHaveBeenCalledOnce();
+  expect(native.stopRpc.mock.lastCall?.[2].input.callId).toBe("call-id");
+  expect(native.pcmEvent).toBeUndefined();
 });

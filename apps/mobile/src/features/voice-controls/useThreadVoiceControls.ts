@@ -5,6 +5,7 @@ import {
   READ_ALOUD_SPEEDS,
   type OrchestrationV2ThreadProjection,
   type ScopedThreadRef,
+  type VoiceTransport,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-list";
@@ -51,6 +52,8 @@ import { useReadAloudThreadSession } from "../read-aloud/useReadAloudThreadSessi
 import { useThreadReadAloudSettings } from "../read-aloud/useThreadReadAloudSettings";
 import { playbackOptions } from "../read-aloud/voiceCatalogSelection";
 import { useCodexRealtimeVoice } from "../threads/useCodexRealtimeVoice";
+import { activeVoiceTransport } from "./core/voiceCall";
+import { usePcmRealtimeVoice } from "./usePcmRealtimeVoice";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import { messagePlaybackId } from "./core/messagePlayback";
 import {
@@ -112,7 +115,7 @@ export interface ThreadVoiceControlsOptions {
   readonly feed?: ReadonlyArray<ThreadFeedEntry>;
   readonly canOperate: boolean;
   readonly canRead: boolean;
-  readonly canLive: boolean;
+  readonly liveTransport: VoiceTransport | undefined;
   readonly connected: boolean;
   readonly blocked: boolean;
   readonly pendingRequest: boolean;
@@ -303,15 +306,25 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     latestRoute.current = options;
   }, [options]);
   const canBackground = useCallback(() => overlay.active() && microphoneOverlay.current, [overlay]);
-  const live = useCodexRealtimeVoice(
+  const onLiveConnected = () => {
+    const now = liveClockNow();
+    setLiveStartedAtMs((startedAtMs) => startedAtMs ?? now);
+  };
+  const codexLive = useCodexRealtimeVoice(
     threadRef.environmentId,
     threadRef.threadId,
     canBackground,
-    () => {
-      const now = liveClockNow();
-      setLiveStartedAtMs((startedAtMs) => startedAtMs ?? now);
-    },
+    onLiveConnected,
   );
+  const pcmLive = usePcmRealtimeVoice(
+    threadRef.environmentId,
+    threadRef.threadId,
+    canBackground,
+    onLiveConnected,
+  );
+  const isPcmLive =
+    activeVoiceTransport(options.liveTransport, pcmLive.phase, codexLive.phase) === "pcm";
+  const live = isPcmLive ? pcmLive : codexLive;
   const dictation = useGlobalVoiceInput();
   const { session } = dictation;
   const owner = JSON.stringify(["voice-controls", threadRef.environmentId, threadRef.threadId]);
@@ -339,11 +352,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     liveBusy,
     recordingBusy: recordingBusy || delivery !== null,
     canRead: permitted && options.canRead && read !== null,
-    canLive: permitted && options.canLive,
+    canLive: permitted && options.liveTransport !== undefined,
     permitted,
     blocked: options.blocked,
     audioInputBusy: dictation.isBusy,
-    canStartLive: live.canStart,
+    canStartLive: options.liveTransport !== undefined && live.canStart,
     liveConnected: live.phase === "connected",
     liveStopping: live.phase === "stopping",
     muted: live.muted,
@@ -746,7 +759,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     ? liveStreamingReply
     : latestAssistantMessage?.text;
   const canReplay = Boolean(latestAssistantMessage && readAloudVoice.settings.provider !== "off");
-  const canStartLiveNow = permitted && live.canStart && !options.blocked && !dictation.isBusy;
+  const canStartLiveNow =
+    permitted && voiceState.canStartLive && !options.blocked && !dictation.isBusy;
   const transport = resolveVoiceTransportRow({
     display,
     playback: playback ?? undefined,
@@ -824,12 +838,18 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       microphone: gt`Microphone unavailable`,
       signaling: gt`Voice setup failed`,
       connection: gt`Audio connection failed`,
-      provider: gt`Codex voice connection closed`,
+      provider: isPcmLive ? gt`Voice connection closed` : gt`Codex voice connection closed`,
       unavailable: gt`Voice is unavailable for this thread`,
-      "not-idle": gt`Wait for Codex to finish before starting voice`,
-      "not-loaded": gt`Codex could not load this thread. Try starting voice again.`,
+      "not-idle": isPcmLive
+        ? gt`Wait for the agent to finish before starting voice`
+        : gt`Wait for Codex to finish before starting voice`,
+      "not-loaded": isPcmLive
+        ? gt`Could not load this thread. Try starting voice again.`
+        : gt`Codex could not load this thread. Try starting voice again.`,
       "already-started": gt`A voice call is already open for this thread`,
-      "runtime-policy": gt`Codex Live requires Approval required mode in this experiment`,
+      "runtime-policy": isPcmLive
+        ? gt`Live is unavailable in Supervised or Plan mode`
+        : gt`Codex Live requires Approval required mode in this experiment`,
     })[live.failure ?? "signaling"];
 
   const statusWords: Record<VoiceDisplayKind, string> = {
@@ -908,13 +928,13 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       case "offline":
         return gt`Reconnecting…`;
       case "liveReady":
-        return gt`Codex listens and replies by voice`;
+        return isPcmLive ? gt`Start voice` : gt`Codex listens and replies by voice`;
       case "liveConnecting":
-        return gt`Live call with Codex`;
+        return isPcmLive ? gt`Starting voice` : gt`Live call with Codex`;
       case "liveListening":
         return gt`You can speak`;
       case "liveSpeaking":
-        return activeLiveCaption ?? gt`Codex is speaking`;
+        return activeLiveCaption ?? gt`Speaking`;
       case "liveMuted":
         return gt`The agent cannot hear you`;
       case "liveFailed":
@@ -1273,7 +1293,14 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
             enabled: true,
           }
         : toOverlaySlot(transport.compactRed),
-    panelTitle: mode === "live" ? gt`Codex Live` : mode === "write" ? gt`T3 Code` : gt`Read aloud`,
+    panelTitle:
+      mode === "live"
+        ? isPcmLive
+          ? gt`Live`
+          : gt`Codex Live`
+        : mode === "write"
+          ? gt`T3 Code`
+          : gt`Read aloud`,
     collapseLabel: gt`Collapse voice controls`,
     openLabel: gt`Open conversation`,
     endLabel: gt`End voice controls`,
@@ -1345,7 +1372,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           route.threadRef.threadId === threadRef.threadId &&
           route.canOperate &&
           route.connected &&
-          (mode !== "live" || (route.canLive && (requested !== "live" || !route.blocked))) &&
+          (mode !== "live" ||
+            (route.liveTransport !== undefined && (requested !== "live" || !route.blocked))) &&
           (mode !== "read" || route.canRead || messageReading)
         );
       },

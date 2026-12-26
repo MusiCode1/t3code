@@ -6572,7 +6572,6 @@
   "3d99040e64e890ed": "Visar hela Pi-statusen",
   "fb9c21fffbf9a7a4": ["Öppna agenter, ", ["agents"]],
   "da53e8b2e6b0f117": "Öppnar omgångens subagenter",
-  "04d0a2d5603e4a17": "You · Codex Live",
   "f7868e6f4f77c279": [["count", "plural", { "one": ["Öppna kön, ", ["count"], " meddelande"], "other": ["Öppna kön, ", ["count"], " meddelanden"] }]],
   "ae8b77333f48483d": "Öppnar köade meddelanden för att skicka nu, redigera eller ta bort",
   "17b875b68b15c9d7": "Rulla till slutet",
@@ -6786,7 +6785,6 @@
   "61c370c2415ab989": "Codex lyssnar och svarar med röst",
   "c5f2224b8a5cc70d": "Livesamtal med Codex",
   "f224d8d3cbe71508": "Du kan tala",
-  "768b04aa29123ce6": "Codex talar",
   "548ecb985f2f8c42": "Agenten hör dig inte",
   "47aa6b249760b427": "Konversationen öppnas fortfarande",
   "d8377f91945338d5": "Du kan spela in när sändningen är klar",
@@ -7672,5 +7670,11 @@
   "55253b2649fa3c7a": "Den här enhetens T3 Connect-inloggning lästes inte in",
   "c2ab471c74abf17c": "Läs in igen eller starta om T3 Code på den här enheten.",
   "9e2a4250338e7b0b": "Om den fortfarande inte läses in loggar du in på T3 Connect igen under Inställningar.",
-  "69b9a667f6add019": ["Referens i ", ["source"]]
+  "69b9a667f6add019": ["Referens i ", ["source"]],
+  "ec1994530b13a011": "Du · Live",
+  "5c445241e8572a3c": "Startar röstsamtal",
+  "97bd6b36ea8e615d": "Röstanslutningen stängdes",
+  "ef26f5e6c7f38996": "Vänta tills agenten är klar innan du startar röstsamtalet",
+  "24e4463ca46c7ff7": "Det gick inte att läsa in tråden. Försök starta röstsamtalet igen.",
+  "864b57da004c9d5e": "Live är inte tillgängligt i övervakat läge eller planeringsläge"
 }

@@ -171,6 +171,32 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
         });
       }),
   );
+  // fork(realtime-voice) voice-and-phone-capabilities
+  it.effect.each([
+    { agy: "0", transports: { codex: "webrtc" } },
+    { agy: "1", transports: { codex: "webrtc", antigravity: "pcm" } },
+  ] as const)(
+    "retains phone control and legacy Codex voice with AGY Live set to $agy",
+    ({ agy, transports }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const baseDir = yield* fs.makeTempDirectoryScoped();
+        const descriptor = yield* ServerEnvironment.ServerEnvironment.use(
+          (server) => server.getDescriptor,
+        ).pipe(
+          Effect.provide(layerServerEnvironment(baseDir)),
+          Effect.provideService(HostProcess.Platform, "linux"),
+          Effect.provideService(HostProcess.Environment, {
+            T3CODE_EXPERIMENTAL_CODEX_VOICE: "1",
+            T3CODE_EXPERIMENTAL_AGY_LIVE: agy,
+          }),
+        );
+        expect(descriptor.capabilities.phoneControl).toBe(true);
+        expect(descriptor.capabilities.codexRealtimeVoice).toBe(true);
+        expect(descriptor.capabilities.realtimeVoice).toEqual(transports);
+      }),
+  );
+
   it.effect.each([
     { platform: "darwin", architecture: "arm64", supported: true },
     { platform: "linux", architecture: "x64", libc: "musl", supported: false },

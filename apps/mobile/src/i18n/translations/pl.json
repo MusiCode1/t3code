@@ -7277,7 +7277,6 @@
   "3d99040e64e890ed": "Pokazuje pełny status Pi",
   "fb9c21fffbf9a7a4": ["Otwórz agentów, ", ["agents"]],
   "da53e8b2e6b0f117": "Otwiera subagentów tej wymiany",
-  "04d0a2d5603e4a17": "You · Codex Live",
   "f7868e6f4f77c279": [["count", "plural", { "other": ["Otwórz kolejkę, ", ["count"], " wiadomości"] }]],
   "ae8b77333f48483d": "Otwiera wiadomości w kolejce do wysłania teraz, edycji lub usunięcia",
   "17b875b68b15c9d7": "Przewiń na koniec",
@@ -7541,7 +7540,6 @@
   "61c370c2415ab989": "Codex słucha i odpowiada głosem",
   "c5f2224b8a5cc70d": "Rozmowa na żywo z Codex",
   "f224d8d3cbe71508": "Możesz mówić",
-  "768b04aa29123ce6": "Codex mówi",
   "548ecb985f2f8c42": "Agent Cię nie słyszy",
   "47aa6b249760b427": "Rozmowa wciąż się otwiera",
   "d8377f91945338d5": "Nagrywanie będzie możliwe po wysłaniu",
@@ -8529,5 +8527,11 @@
   "55253b2649fa3c7a": "Nie udało się załadować logowania T3 Connect na tym urządzeniu",
   "c2ab471c74abf17c": "Odśwież lub uruchom ponownie T3 Code na tym urządzeniu.",
   "9e2a4250338e7b0b": "Jeśli nadal się nie ładuje, zaloguj się ponownie do T3 Connect w Ustawieniach.",
-  "69b9a667f6add019": ["Odwołanie w ", ["source"]]
+  "69b9a667f6add019": ["Odwołanie w ", ["source"]],
+  "ec1994530b13a011": "Ty · Live",
+  "5c445241e8572a3c": "Rozpoczynanie rozmowy głosowej",
+  "97bd6b36ea8e615d": "Połączenie głosowe zostało zakończone",
+  "ef26f5e6c7f38996": "Zaczekaj, aż agent skończy pracę, zanim rozpoczniesz rozmowę głosową",
+  "24e4463ca46c7ff7": "Nie udało się wczytać tego wątku. Spróbuj ponownie rozpocząć rozmowę głosową.",
+  "864b57da004c9d5e": "Tryb Live jest niedostępny w trybie nadzorowanym i w trybie planowania"
 }

@@ -298,6 +298,8 @@ import {
 } from "../voice-controls/AndroidThreadVoiceControls";
 // fork(voice-controls) start-new-thread-from-overlay
 import { startNewVoiceThreadInProject } from "../voice-controls/assistant/createAssistantThread";
+import { resolveLiveVoiceTransport } from "../voice-controls/core/voiceCall";
+import { hasAndroidPcmVoice } from "../voice-controls/io/androidPcmVoice";
 
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 
@@ -1556,10 +1558,13 @@ function ThreadDetailBody(
     (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
   );
   // fork(voice-controls) codex-live-capability
-  const canUseLive =
-    props.serverConfig?.environment.capabilities.codexRealtimeVoice === true &&
-    providerSubagentProvider?.driver === "codex" &&
-    !isProviderSubagent;
+  const liveTransport = isProviderSubagent
+    ? undefined
+    : resolveLiveVoiceTransport(
+        props.serverConfig?.environment.capabilities ?? {},
+        providerSubagentProvider?.driver ?? "",
+        hasAndroidPcmVoice,
+      );
   const providerSubagentModelSlug = providerSubagentProvider
     ? resolveSelectableModel(
         providerSubagentProvider.driver,
@@ -1938,7 +1943,7 @@ function ThreadDetailBody(
       !props.draftMode &&
       // fork(voice-controls) legacy-live-fallback
       !hasReadAloudControls &&
-      canUseLive ? (
+      liveTransport === "webrtc" ? (
         <CodexRealtimeVoicePane
           key={selectedThreadKey}
           environmentId={props.environmentId}
@@ -2136,7 +2141,7 @@ function ThreadDetailBody(
                         props.serverConfig?.environment.capabilities.cloudVoiceSynthesis === true &&
                         props.serverConfig.runDispatchProvenance === true
                       }
-                      canLive={canUseLive}
+                      liveTransport={liveTransport}
                       connected={props.connectionStateLabel === "connected"}
                       pendingRequest={Boolean(
                         props.activePendingApproval || props.activePendingUserInput,

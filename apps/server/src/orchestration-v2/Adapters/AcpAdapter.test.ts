@@ -4171,6 +4171,90 @@ describe("AcpAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  // fork(realtime-voice) voice-owns-conversation
+  it.effect("lets a voice call own the conversation and loads it again for the next turn", () =>
+    Effect.gen(function* () {
+      const runtimesClosedAtStart: Array<number> = [];
+      let capturedEmitter:
+        | Parameters<NonNullable<AcpAdapterFlavor["realtimeVoice"]>>[0]["turnEmitter"]
+        | undefined;
+      const acp = yield* openAcpHarness({
+        flavor: {
+          realtimeVoice: ({ turnEmitter }) =>
+            Effect.sync(() => {
+              runtimesClosedAtStart.push(acp.closedRuntimes());
+              capturedEmitter = turnEmitter;
+              return { awaitTerminal: Effect.never };
+            }),
+        },
+      });
+      const providerThread = acp.thread.currentProviderThread();
+      const voice = acp.harness.session.realtimeVoice!;
+      const voiceInput = {
+        providerThread,
+        callId: "call",
+        runtimePolicy: acp.runtimePolicy,
+        adoptHandoff: () => Effect.succeed(false),
+        persistTranscript: () => Effect.void,
+      };
+      const callScope = yield* Scope.make();
+      yield* voice.start(voiceInput).pipe(Scope.provide(callScope));
+      assert.deepEqual(runtimesClosedAtStart, [1]);
+      assert.isDefined(capturedEmitter);
+      const providerTurnId = capturedEmitter!.deriveTurnId("voice-turn-1");
+      const voiceTurnInput = yield* acp.turnInputFor(providerThread, "run");
+      const now = yield* DateTime.now;
+      yield* capturedEmitter!.emitEntry({
+        turnInput: voiceTurnInput,
+        providerTurnId,
+        nativeItemId: "voice-tool-1",
+        ordinal: 101,
+        startedAt: now,
+        entry: {
+          kind: "tool",
+          itemId: "step:3:tool:0",
+          toolCall: {
+            toolCallId: "step:3:tool:0",
+            kind: "execute",
+            status: "completed",
+            title: "Run echo",
+            data: { rawInput: { command: "echo hi" }, rawOutput: "hi" },
+          },
+        },
+      });
+      yield* capturedEmitter!.finishTurn({
+        turnInput: voiceTurnInput,
+        providerTurnId,
+        status: "completed",
+      });
+      const emitted = yield* acp.harness.session.events.pipe(
+        Stream.filter(
+          (event) => event.type === "turn_item.updated" || event.type === "turn.terminal",
+        ),
+        Stream.take(2),
+        Stream.runCollect,
+      );
+      assert.deepEqual(
+        emitted.map((event) => event.type),
+        ["turn_item.updated", "turn.terminal"],
+      );
+      assert.equal(
+        emitted[0]?.type === "turn_item.updated" ? emitted[0].turnItem.type : undefined,
+        "command_execution",
+      );
+      const second = yield* voice.start(voiceInput).pipe(Effect.scoped, Effect.flip);
+      assert.equal("reason" in second && second.reason, "already-started");
+
+      const turn = yield* acp.turnInputFor(providerThread, "hello");
+      yield* acp.harness.session.startTurn(turn).pipe(Effect.flip);
+      assert.equal(acp.spawnCount(), 1);
+
+      yield* Scope.close(callScope, Exit.void);
+      yield* acp.harness.session.startTurn(turn);
+      assert.equal(acp.spawnCount(), 2);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("closes the ACP runtime when the agent never answers session/close", () =>
     Effect.gen(function* () {
       const closeCalled = yield* Deferred.make<void>();

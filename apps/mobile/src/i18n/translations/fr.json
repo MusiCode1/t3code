@@ -6830,7 +6830,6 @@
   "3d99040e64e890ed": "Affiche le statut complet de Pi",
   "fb9c21fffbf9a7a4": ["Ouvrir les agents, ", ["agents"]],
   "da53e8b2e6b0f117": "Ouvre les sous-agents de ce tour",
-  "04d0a2d5603e4a17": "You · Codex Live",
   "f7868e6f4f77c279": [["count", "plural", { "one": ["Ouvrir la file d’attente, ", ["count"], " message"], "other": ["Ouvrir la file d’attente, ", ["count"], " messages"] }]],
   "ae8b77333f48483d": "Ouvre les messages en file d’attente pour les envoyer maintenant, les modifier ou les supprimer",
   "17b875b68b15c9d7": "Faire défiler jusqu’à la fin",
@@ -7046,7 +7045,6 @@
   "61c370c2415ab989": "Codex écoute et répond à la voix",
   "c5f2224b8a5cc70d": "Appel en direct avec Codex",
   "f224d8d3cbe71508": "Vous pouvez parler",
-  "768b04aa29123ce6": "Codex parle",
   "548ecb985f2f8c42": "L’agent ne vous entend pas",
   "47aa6b249760b427": "La conversation est encore en cours d’ouverture",
   "d8377f91945338d5": "Vous pourrez enregistrer après l’envoi",
@@ -7932,5 +7930,11 @@
   "55253b2649fa3c7a": "La connexion T3 Connect de cet appareil ne s’est pas chargée",
   "c2ab471c74abf17c": "Rechargez ou redémarrez T3 Code sur cet appareil.",
   "9e2a4250338e7b0b": "Si elle ne se charge toujours pas, reconnectez-vous à T3 Connect dans les Paramètres.",
-  "69b9a667f6add019": ["Référence dans ", ["source"]]
+  "69b9a667f6add019": ["Référence dans ", ["source"]],
+  "ec1994530b13a011": "Vous · Live",
+  "5c445241e8572a3c": "Démarrage de la conversation vocale",
+  "97bd6b36ea8e615d": "Connexion vocale fermée",
+  "ef26f5e6c7f38996": "Attendez que l’agent ait terminé avant de démarrer la conversation vocale",
+  "24e4463ca46c7ff7": "Impossible de charger cette conversation. Réessayez de démarrer l’appel vocal.",
+  "864b57da004c9d5e": "Live est indisponible en mode supervisé et en mode planification"
 }

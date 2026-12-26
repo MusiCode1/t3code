@@ -355,7 +355,9 @@ export function AndroidThreadVoiceControls(
     ...(props.canRead || voice.mode === "read"
       ? [{ mode: "read" as const, label: gt`Read aloud` }]
       : []),
-    ...(props.canLive || voice.mode === "live" ? [{ mode: "live" as const, label: gt`Live` }] : []),
+    ...(props.liveTransport !== undefined || voice.mode === "live"
+      ? [{ mode: "live" as const, label: gt`Live` }]
+      : []),
   ];
   if (modes.length === 1 && !voice.overlayAvailable) return null;
   const compactModeRow = width < 360 * fontScale;

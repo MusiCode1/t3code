@@ -6768,7 +6768,6 @@
   "3d99040e64e890ed": "Mostra o status completo do Pi",
   "fb9c21fffbf9a7a4": ["Abrir agentes, ", ["agents"]],
   "da53e8b2e6b0f117": "Abre os subagentes deste turno",
-  "04d0a2d5603e4a17": "You · Codex Live",
   "f7868e6f4f77c279": [["count", "plural", { "one": ["Abrir fila, ", ["count"], " mensagem"], "other": ["Abrir fila, ", ["count"], " mensagens"] }]],
   "ae8b77333f48483d": "Abre as mensagens da fila para enviar agora, editar ou remover",
   "17b875b68b15c9d7": "Rolar até o fim",
@@ -6988,7 +6987,6 @@
   "61c370c2415ab989": "Codex ouve e responde por voz",
   "c5f2224b8a5cc70d": "Chamada ao vivo com Codex",
   "f224d8d3cbe71508": "Pode falar",
-  "768b04aa29123ce6": "Codex está falando",
   "548ecb985f2f8c42": "O agente não consegue ouvir você",
   "47aa6b249760b427": "A conversa ainda está abrindo",
   "d8377f91945338d5": "Você poderá gravar após o envio",
@@ -7876,5 +7874,11 @@
   "55253b2649fa3c7a": "O login do T3 Connect deste dispositivo não carregou",
   "c2ab471c74abf17c": "Recarregue ou reinicie o T3 Code neste dispositivo.",
   "9e2a4250338e7b0b": "Se ainda não carregar, entre no T3 Connect novamente em Configurações.",
-  "69b9a667f6add019": ["Referência em ", ["source"]]
+  "69b9a667f6add019": ["Referência em ", ["source"]],
+  "ec1994530b13a011": "Você · Live",
+  "5c445241e8572a3c": "Iniciando conversa por voz",
+  "97bd6b36ea8e615d": "Conexão de voz encerrada",
+  "ef26f5e6c7f38996": "Aguarde o agente terminar antes de iniciar a conversa por voz",
+  "24e4463ca46c7ff7": "Não foi possível carregar esta conversa. Tente iniciar a chamada de voz novamente.",
+  "864b57da004c9d5e": "O Live não está disponível no modo supervisionado nem no modo de planejamento"
 }
