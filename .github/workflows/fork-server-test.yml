@@ -29,8 +29,8 @@ jobs:
 
       - name: Typecheck the merged apps
         run: |
-          (cd apps/server && vp run typecheck)
-          (cd apps/mobile && vp run typecheck)
+          vp exec effect-tsgo tsrs --noEmit -p apps/server
+          vp exec effect-tsgo tsrs --noEmit -p apps/mobile
 
       - name: Run sign-in and voice tests
         working-directory: apps/server
@@ -39,8 +39,10 @@ jobs:
           src/orchestration-v2/VoiceTranscript.test.ts
           src/orchestration-v2/Adapters/CodexVoiceTurnGate.test.ts
           src/orchestration-v2/Adapters/CodexRealtimeVoice.test.ts
-          src/orchestration-v2/Adapters/CodexAdapterV2.test.ts
-          src/orchestration-v2/testkit/OrchestratorReplayRecovery.integration.test.ts
+          src/orchestration-v2/Adapters/CodexAdapter.test.ts
+          src/orchestration-v2/ProjectionRecovery.test.ts
+          src/device/phoneControl.test.ts
+          src/mcp/McpDeviceToolkit.test.ts
 
       - id: release
         name: Identify build
