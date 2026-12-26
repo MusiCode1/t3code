@@ -17,15 +17,7 @@ import {
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { messageFromError, resolveMarkedText } from "@t3tools/client-runtime/errors";
 
@@ -866,18 +858,15 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   };
   const statusWord = statusWords[display.kind];
 
-  const toolLabel = useMemo(
-    () =>
-      display.kind === "thinking"
-        ? runningToolLabel(
-            options.feed,
-            timelineItems,
-            options.thread.latestRun?.runId,
-            resolveMessage,
-          )
-        : undefined,
-    [display.kind, options.feed, timelineItems, options.thread.latestRun?.runId, resolveMessage],
-  );
+  const toolLabel =
+    display.kind === "thinking"
+      ? runningToolLabel(
+          options.feed,
+          timelineItems,
+          options.thread.latestRun?.runId,
+          resolveMessage,
+        )
+      : undefined;
   const quotedPrompt = (text: string | undefined) => (text?.trim() ? `"${text.trim()}"` : "");
   const displayCaption = (() => {
     switch (display.kind) {
