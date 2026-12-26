@@ -54,12 +54,23 @@ class SharedPhoneService : AccessibilityService() {
   private var confirmation: AlertDialog? = null
   private val expire = Runnable { stop() }
 
+  private val screenOff = object : android.content.BroadcastReceiver() {
+    override fun onReceive(context: android.content.Context, intent: Intent) {
+      if (intent.action == Intent.ACTION_SCREEN_OFF) stop()
+    }
+  }
+
+  override fun onCreate() {
+    super.onCreate()
+    registerReceiver(screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF))
+  }
   override fun onServiceConnected() { active = this }
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (lease != null && !awake()) stop()
   }
   override fun onInterrupt() = stop()
   override fun onDestroy() {
+    unregisterReceiver(screenOff)
     stop()
     if (active === this) active = null
     super.onDestroy()

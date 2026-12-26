@@ -287,11 +287,25 @@ it.effect("registers the device tools and returns the screenshot as image conten
     Effect.gen(function* () {
       const server = yield* McpServer.McpServer;
       const names = server.tools.map(({ tool }) => tool.name).toSorted();
-      expect(names).toEqual(["device_close", "device_list", "device_open", "device_screenshot"]);
+      expect(names).toEqual([
+        "device_close",
+        "device_list",
+        "device_open",
+        "device_screenshot",
+        "phone_control",
+      ]);
 
       const callWith = (capabilities: ReadonlyArray<McpInvocationContext.McpCapability>) =>
         Effect.provideService(McpInvocationContext.McpInvocationContext, invocation(capabilities));
 
+      const phone = yield* server
+        .callTool({ name: "phone_control", arguments: { action: "snapshot" } })
+        .pipe(callWith(["device"]), Effect.provideService(McpSchema.McpServerClient, client));
+      expect(phone.structuredContent).toEqual({ message: "No phone shared with this thread." });
+      const deniedPhone = yield* server
+        .callTool({ name: "phone_control", arguments: { action: "snapshot" } })
+        .pipe(callWith([]), Effect.provideService(McpSchema.McpServerClient, client));
+      expect(deniedPhone.isError).toBe(true);
       const opened = yield* server
         .callTool({ name: "device_open", arguments: { platform: "ios" } })
         .pipe(callWith(["device"]), Effect.provideService(McpSchema.McpServerClient, client));

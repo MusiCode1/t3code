@@ -255,6 +255,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Server can transcribe 16 kHz mono PCM audio on the environment machine. */
   voiceTranscription: Schema.optionalKey(Schema.Boolean),
   cloudVoiceTranscription: Schema.optionalKey(Schema.Boolean),
+  phoneControl: Schema.optionalKey(Schema.Boolean),
   cloudVoiceSynthesis: Schema.optionalKey(Schema.Boolean),
   // fork(read-aloud-latency) checked-stream-capability
   cloudVoiceSynthesisStream: Schema.optionalKey(Schema.Boolean),

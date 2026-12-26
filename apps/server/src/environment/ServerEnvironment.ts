@@ -310,6 +310,7 @@ export const make = Effect.gen(function* () {
       voiceTranscription: isSpeechPlatformSupported(hostPlatform, hostArchitecture, hostLibc),
       cloudVoiceTranscription: true,
       ...(codexRealtimeVoice ? { codexRealtimeVoice: true } : {}),
+      phoneControl: true,
       cloudVoiceSynthesis: true,
       // fork(read-aloud-latency) advertise-checked-stream
       cloudVoiceSynthesisStream: true,

@@ -2120,6 +2120,9 @@ function ThreadDetailBody(
                   {/* fork(voice-controls) mount-conversation-controls */}
                   {hasReadAloudControls && props.selectedThreadDetailRef ? (
                     <AndroidThreadVoiceControls
+                      phoneControl={
+                        props.serverConfig?.environment.capabilities.phoneControl === true
+                      }
                       key={`${props.selectedThreadDetailRef.environmentId}:${props.selectedThreadDetailRef.threadId}`}
                       thread={props.selectedThread}
                       threadRef={props.selectedThreadDetailRef}

@@ -324,6 +324,7 @@ function SegmentProgress({
 
 export function AndroidThreadVoiceControls(
   props: ThreadVoiceControlsOptions & {
+    readonly phoneControl?: boolean;
     readonly onLayout: (event: LayoutChangeEvent) => void;
     readonly bottomInset: number;
   },
@@ -659,7 +660,10 @@ export function AndroidThreadVoiceControls(
             );
           })}
         </View>
-        {androidVoiceOverlay?.sharePhone && props.canOperate && props.connected ? (
+        {props.phoneControl &&
+        androidVoiceOverlay?.sharePhone &&
+        props.canOperate &&
+        props.connected ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={gt`Share`}

@@ -48,7 +48,7 @@ private class ScreenSession(private val host: Context) : VoiceInteractionSession
     if (host.unlocked()) {
       val intent = VoiceAssistantLaunch.appIntent(host)
       if (intent != null) {
-        if (image != null) AssistantScreen.offer(image)
+        if (image != null) AssistantScreen.offer(host, image)
         VoiceAssistantLaunch.request()
         try {
           startAssistantActivity(intent)
@@ -96,7 +96,16 @@ internal object AssistantScreen {
 
   private val expire = Runnable { clear() }
 
+  private var receiverContext: Context? = null
+  private val screenOff = object : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      if (intent.action == Intent.ACTION_SCREEN_OFF) clear()
+    }
+  }
+
   fun clear() {
+    receiverContext?.unregisterReceiver(screenOff)
+    receiverContext = null
     main.removeCallbacks(expire)
     overlay.get()?.keepScreenOn = false
     bitmap = null
@@ -107,8 +116,10 @@ internal object AssistantScreen {
     previous?.dismiss()
   }
 
-  fun offer(image: Bitmap) {
+  fun offer(context: Context, image: Bitmap) {
     clear()
+    context.applicationContext.registerReceiver(screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF))
+    receiverContext = context.applicationContext
     val scale = minOf(1.0, 1440.0 / maxOf(image.width, image.height))
     bitmap = Bitmap.createScaledBitmap(image, maxOf(1,(image.width * scale).toInt()),
       maxOf(1,(image.height * scale).toInt()), true)
