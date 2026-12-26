@@ -1,17 +1,11 @@
 <resources>
-  <string name="t3_access_title">שיתוף אפליקציה עם T3</string>
-  <string name="t3_access_detail">רק בזמן השיתוף השיחה שנבחרה יכולה לקרוא טקסט גלוי ולבקש פעולות באפליקציה אחת. בחר את האפליקציה בטלפון. המסך יישאר דולק עד שתי דקות.</string>
+  <string name="t3_access_title">שיתוף הטלפון עם T3</string>
+  <string name="t3_access_detail">בזמן השיתוף השיחה יכולה לקרוא, לצלם ולשלוט באפליקציה הפעילה עד שתי דקות. לחיצה ארוכה על לחצן הטלפון מגבילה את השיתוף לאפליקציה אחת.</string>
   <string name="t3_access_settings">פתיחת הגדרות הנגישות</string>
   <string name="t3_access_start">התחלת שיתוף עם %1$s</string>
-  <string name="t3_access_choose">פתח אפליקציה ולחץ כאן כדי לשתף אותה</string>
-  <string name="t3_access_share">שיתוף %1$s</string>
-  <string name="t3_access_stop">עצירת שיתוף</string>
+  <string name="t3_access_choose">שיתוף האפליקציה הזו</string>
+  <string name="t3_access_stop">עצירת שיתוף · %1$s</string>
   <string name="t3_access_voice">קול בלבד</string>
-  <string name="t3_access_allow">לאפשר %1$s בתוך %2$s?</string>
-  <string name="t3_access_tap">לחיצה</string>
-  <string name="t3_access_scroll">גלילה</string>
-  <string name="t3_access_type">הזנת טקסט</string>
-  <string name="t3_access_back">חזרה</string>
   <string name="t3_access_yes">אישור</string>
   <string name="t3_access_no">ביטול</string>
 </resources>

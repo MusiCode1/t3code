@@ -3,15 +3,33 @@ import { ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 const Key = TrimmedNonEmptyString.check(Schema.isMaxLength(100));
 export const PhoneAction = Schema.Struct({
-  action: Schema.Literals(["status", "snapshot", "tap", "scroll", "type", "back", "stop"]),
+  action: Schema.Literals([
+    "status",
+    "snapshot",
+    "screenshot",
+    "tap",
+    "scroll",
+    "type",
+    "back",
+    "stop",
+  ]),
   snapshot: Schema.optionalKey(Key),
   node: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 199 }))),
   text: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
 });
 export type PhoneAction = typeof PhoneAction.Type;
 export const PhoneResult = Schema.Struct({
+  screenshot: Schema.optionalKey(
+    Schema.Struct({
+      mimeType: Schema.Literal("image/jpeg"),
+      data: Schema.String.check(Schema.isMaxLength(800000)),
+      width: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1600 })),
+      height: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1600 })),
+    }),
+  ),
   message: Schema.String.check(Schema.isMaxLength(24000)),
 });
+export type PhoneResult = typeof PhoneResult.Type;
 export const PhoneExchange = Schema.Struct({
   threadId: ThreadId,
   lease: Key,

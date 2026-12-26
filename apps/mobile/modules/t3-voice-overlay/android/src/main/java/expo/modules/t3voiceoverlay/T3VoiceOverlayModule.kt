@@ -60,10 +60,10 @@ class T3VoiceOverlayModule : Module() {
     AsyncFunction("chooseAssistant") {
       appContext.currentActivity?.let(VoiceAssistantSettings::choose) ?: false
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("sharePhone") { title: String, lease: String, promise: Promise ->
+    AsyncFunction("sharePhone") { title: String, lease: String, singleApp: Boolean, promise: Promise ->
       val activity = appContext.currentActivity
       if (activity == null || activity.isFinishing || activity.isDestroyed) promise.resolve(false)
-      else SharedPhoneService.ask(activity,title,lease) { promise.resolve(it) }
+      else SharedPhoneService.ask(activity,title,lease,singleApp) { promise.resolve(it) }
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("stopSharingPhone") { lease: String ->
       SharedPhoneService.active?.release(lease)

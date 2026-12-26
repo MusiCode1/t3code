@@ -7,7 +7,7 @@ import { serverEnvironment } from "../../../state/server";
 import { androidVoiceOverlay } from "./androidVoiceOverlay";
 import { readVoiceTargetAccess } from "./sendVoiceTranscript";
 
-export async function sharePhone(ref: ScopedThreadRef, title: string) {
+export async function sharePhone(ref: ScopedThreadRef, title: string, singleApp = false) {
   const native = androidVoiceOverlay;
   if (!native?.sharePhone || !native.phoneShared || !native.phoneAction) return;
   const lease = uuidv4();
@@ -24,7 +24,7 @@ export async function sharePhone(ref: ScopedThreadRef, title: string) {
       },
       { reportFailure: false },
     );
-  if (!(await native.sharePhone(title, lease).catch(() => false))) return;
+  if (!(await native.sharePhone(title, lease, singleApp).catch(() => false))) return;
   try {
     let result = await exchange("start");
     while (
@@ -37,8 +37,14 @@ export async function sharePhone(ref: ScopedThreadRef, title: string) {
         break;
       const request = result.value.request;
       if (request) {
-        const message = await native.phoneAction(lease, request);
-        result = await exchange("next", { id: request.id, message });
+        const response = await native.phoneAction(lease, request);
+        const reply = typeof response === "string" ? { message: response } : response;
+        if (
+          !(await native.phoneShared(lease)) ||
+          readVoiceTargetAccess(ref).connection !== initial.connection
+        )
+          break;
+        result = await exchange("next", { id: request.id, ...reply });
       } else {
         result = await exchange("next");
       }

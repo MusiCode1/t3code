@@ -2,5 +2,6 @@
     android:description="@string/t3_access_detail"
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
+    android:canTakeScreenshot="true"
     android:canRetrieveWindowContent="true"
     android:notificationTimeout="100" />

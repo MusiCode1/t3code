@@ -1,17 +1,11 @@
 <resources>
-  <string name="t3_access_title">Share one app with T3</string>
-  <string name="t3_access_detail">Only while sharing, the selected conversation can read visible text and request actions in one app. Choose the app on your phone. The screen stays awake for up to two minutes.</string>
+  <string name="t3_access_title">Share phone with T3</string>
+  <string name="t3_access_detail">During sharing, this conversation can read, capture and control the active app for up to two minutes. Hold the phone button to limit sharing to one app.</string>
   <string name="t3_access_settings">Open accessibility settings</string>
   <string name="t3_access_start">Start sharing with %1$s</string>
-  <string name="t3_access_choose">Open an app, then tap here to share it</string>
-  <string name="t3_access_share">Share %1$s</string>
-  <string name="t3_access_stop">Stop sharing</string>
+  <string name="t3_access_choose">Share this app</string>
+  <string name="t3_access_stop">Stop sharing · %1$s</string>
   <string name="t3_access_voice">Voice only</string>
-  <string name="t3_access_allow">Allow %1$s in %2$s?</string>
-  <string name="t3_access_tap">Tap</string>
-  <string name="t3_access_scroll">Scroll</string>
-  <string name="t3_access_type">Enter text</string>
-  <string name="t3_access_back">Back</string>
   <string name="t3_access_yes">Allow</string>
   <string name="t3_access_no">Cancel</string>
 </resources>

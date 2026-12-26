@@ -1,4 +1,4 @@
-import type { PhoneAction, UploadChatImageAttachment } from "@t3tools/contracts";
+import type { PhoneAction, PhoneResult, UploadChatImageAttachment } from "@t3tools/contracts";
 import { requireOptionalNativeModule } from "expo";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { AppState, PermissionsAndroid, Platform } from "react-native";
@@ -132,10 +132,10 @@ interface AndroidVoiceOverlay {
     thread: string,
     id: string,
   ): Promise<UploadChatImageAttachment | null>;
-  sharePhone?(title: string, lease: string): Promise<boolean>;
+  sharePhone?(title: string, lease: string, singleApp: boolean): Promise<boolean>;
   stopSharingPhone?(lease: string): Promise<void>;
   phoneShared?(lease: string): Promise<boolean>;
-  phoneAction?(lease: string, action: PhoneAction): Promise<string>;
+  phoneAction?(lease: string, action: PhoneAction): Promise<string | PhoneResult>;
   takeAssistantLaunch?(): Promise<boolean>;
   showAssistantPanel?(model: AssistantPanelModel): Promise<boolean>;
   awaitAssistantPanelDismissal?(panelId: string): Promise<void>;

@@ -668,6 +668,7 @@ export function AndroidThreadVoiceControls(
             accessibilityRole="button"
             accessibilityLabel={gt`Share`}
             onPress={() => void sharePhone(props.threadRef, props.thread.title)}
+            onLongPress={() => void sharePhone(props.threadRef, props.thread.title, true)}
             className="size-10 items-center justify-center rounded-full active:opacity-70"
           >
             <IconDeviceMobile size={20} color={palette.muted} strokeWidth={2} />
