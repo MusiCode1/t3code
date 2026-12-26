@@ -1,6 +1,7 @@
 package expo.modules.t3voiceoverlay
 
 import android.Manifest
+import expo.modules.audio.VoiceOverlayRecordingLease
 import android.app.Activity
 import android.app.KeyguardManager
 import android.app.Notification
@@ -244,6 +245,7 @@ class VoiceOverlayService : Service() {
       requireNotNull(overlayWindow).attach(initial)
       setRecording(initial.isRecording)
       instance = this
+      VoiceOverlayRecordingLease.mediaPlayback = true
       VoiceRecordingLease.set(LEASE, microphoneService)
       val screenOff = IntentFilter(Intent.ACTION_SCREEN_OFF)
       if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, screenOff, RECEIVER_NOT_EXPORTED)
@@ -383,6 +385,7 @@ class VoiceOverlayService : Service() {
     if (screenReceiverRegistered) unregisterReceiver(screenReceiver)
     if (instance === this) {
       instance = null
+      VoiceOverlayRecordingLease.mediaPlayback = false
       VoiceRecordingLease.set(LEASE, false)
       SharedPhoneService.stopSharing()
       if (!intentional) emit?.invoke("lost", sessionId)

@@ -148,12 +148,17 @@ function androidEnvironmentPlayback(
   let opensAt = 0;
   const session = createAudioPlaybackSession(
     {
-      play: () => playlist.setReadAloudPlayback(true, ++revision),
+      play: () => {
+        if (!pauseInBackground(settings)) playlist.setReadAloudPlayback(true, ++revision);
+      },
       pause: () => playlist.setReadAloudPlayback(false, ++revision),
     },
     false,
-    (requested) => {
-      if (!requested) readAloudController.pause();
+    (requested, reason) => {
+      if (!requested) {
+        if (reason !== "pause") playlist.setActiveForLockScreen(false);
+        readAloudController.pause();
+      }
     },
     settings.backgroundPlayback,
     settings.backgroundPlayback,

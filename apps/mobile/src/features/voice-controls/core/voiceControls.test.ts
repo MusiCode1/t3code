@@ -104,6 +104,14 @@ describe("voice controls", () => {
     expect(decidePrimaryPress(reading, true)).toEqual(record);
     expect(decidePrimaryPress(reading, false)).toEqual({ kind: "rejected" });
     expect(decidePrimaryPress(recording, false)).toEqual(record);
+    for (const action of ["previous", "next"] as const) {
+      expect(
+        decideVoiceEvent(
+          { ...recording, playback: { requested: true, previous: true, next: true } },
+          { type: "control", action },
+        ),
+      ).toEqual([]);
+    }
   });
 
   it("treats a held remote button's burst as one press", () => {

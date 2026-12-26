@@ -177,6 +177,20 @@ describe("voiceState", () => {
   it("shows the thread status when the playback queue has no current segment", () => {
     const playback = { requested: true, waiting: false, previous: false, next: false };
     expect(resolveVoiceDisplayState({ ...base, playback }).kind).toBe("ready");
+    for (const threadStatus of ["ready", "working"] as const) {
+      const history = { ...playback, previous: true };
+      const row = resolveVoiceTransportRow({
+        display: resolveVoiceDisplayState({ ...base, threadStatus, playback: history }),
+        playback: history,
+        canReplay: false,
+        savedPlaying: false,
+        canStartLive: false,
+        liveConnected: false,
+        liveStopping: false,
+        liveMuted: false,
+      });
+      expect(row.slots[0]).toMatchObject({ action: "previous", enabled: true });
+    }
     expect(
       resolveVoiceDisplayState({
         ...base,

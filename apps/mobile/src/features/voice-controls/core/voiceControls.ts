@@ -148,7 +148,10 @@ export function voiceButtons(state: VoiceControlState): readonly VoiceButton[] {
       },
     ];
   }
-  const playback = state.playback;
+  const playback =
+    state.recordingBusy || state.recording || state.recordingPreparing || state.recordingSending
+      ? undefined
+      : state.playback;
   return [
     { action: "stopPlayback", intent: "stopPlayback", enabled: Boolean(playback), size: 56 },
     { action: "previous", intent: "previous", enabled: playback?.previous === true, size: 56 },

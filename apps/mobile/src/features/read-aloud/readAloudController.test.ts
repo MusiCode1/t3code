@@ -144,6 +144,7 @@ function setup(
   thread = ref(),
   onOutput?: (output: ReadAloudOutput) => void,
   toolDescriptions?: { enabled: () => boolean; now: () => number },
+  canAnnounce = () => true,
 ) {
   let publisher = makeThreadApplicationPublisher(thread, 0);
   publisher.progress(0, true, true);
@@ -173,6 +174,7 @@ function setup(
     sessionId: "test",
     locale: "en",
     labels,
+    canAnnounce,
     ...(toolDescriptions === undefined ? {} : { toolDescriptions }),
     mountThread: () => {
       mounted++;
@@ -254,7 +256,13 @@ describe("read-aloud causal controller", () => {
   it("speaks a running tool's description only when enabled and never as a backlog", async () => {
     let enabled = false;
     let clock = 0;
-    const h = setup(ref(), undefined, { enabled: () => enabled, now: () => clock });
+    let replaying = false;
+    const h = setup(
+      ref(),
+      undefined,
+      { enabled: () => enabled, now: () => clock },
+      () => !replaying,
+    );
     const spoken = () => h.segments().map((segment) => segment.text);
     try {
       h.controller.enable(h.thread);
@@ -279,6 +287,12 @@ describe("read-aloud causal controller", () => {
       h.apply("live", 18, [tool(h.thread, "second", "Checking the diff")]);
       h.apply("live", 19, [tool(h.thread, "third", "Building the app")]);
       h.progress(19);
+      replaying = true;
+      clock = 120_000;
+      h.apply("live", 20, [tool(h.thread, "during-replay", "Reviewing the changes")]);
+      h.progress(20);
+      replaying = false;
+      h.progress(21);
       expect(spoken()).toEqual(["Running the tests", "Building the app"]);
       expect(h.outputs.some((output) => output.kind === "cancel-item")).toBe(false);
     } finally {

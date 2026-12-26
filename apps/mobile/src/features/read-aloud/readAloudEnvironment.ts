@@ -12,7 +12,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, AtomRegistry, type Atom } from "effect/reactivity";
 import { createAudioPlaylist } from "expo-audio";
-import { AppState } from "react-native";
+import { getMessages, msg } from "gt-react-native";
+import { AppState, ToastAndroid } from "react-native";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import {
   acquireAudioSession,
@@ -275,7 +276,18 @@ export function createEnvironmentReadAloudSession(options: {
         continueRequested: () => playlist.continueReadAloudPlayback(),
         listen: (listener) => {
           notify = listener;
-          const subscription = playlist.addListener("readAloudStatus", listener);
+          const subscription = playlist.addListener("readAloudStatus", (event) => {
+            if (
+              event.kind === "focus" &&
+              event.focus === "denied" &&
+              event.revision === lastRevision
+            ) {
+              void getMessages().then((m) =>
+                ToastAndroid.show(m(msg("Could not read aloud")), ToastAndroid.SHORT),
+              );
+            }
+            listener(event);
+          });
           return () => {
             notify = undefined;
             subscription.remove();

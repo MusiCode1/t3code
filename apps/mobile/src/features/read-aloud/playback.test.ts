@@ -3,7 +3,12 @@ import { DEFAULT_READ_ALOUD_SETTINGS, EnvironmentId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import * as Speech from "expo-speech";
 import { AppState, Platform } from "react-native";
-import { createAudioPlayer, setAudioModeAsync, type AudioStatus } from "expo-audio";
+import {
+  createAudioPlayer,
+  createAudioPlaylist,
+  setAudioModeAsync,
+  type AudioStatus,
+} from "expo-audio";
 import { File } from "expo-file-system";
 import { acquireAudioSession, releaseAudioSession } from "../../lib/audioSession";
 import { readAloudController } from "./playback";
@@ -34,6 +39,7 @@ vi.mock("expo-audio", () => ({
   setAudioModeAsync: vi.fn(async () => {}),
   setIsAudioActiveAsync: vi.fn(async () => {}),
   createAudioPlayer: vi.fn(),
+  createAudioPlaylist: vi.fn(),
 }));
 vi.mock("expo-file-system", () => ({
   Paths: { cache: "file:///cache" },
@@ -51,7 +57,12 @@ vi.mock("expo-file-system", () => ({
 vi.mock("expo-crypto", () => ({ randomUUID: () => "uuid" }));
 vi.mock("../../state/atom-registry", async () => {
   const Option = await import("effect/Option");
-  return { appAtomRegistry: { get: () => Option.some({ environmentId: "host" }) } };
+  return {
+    appAtomRegistry: {
+      subscribe: () => () => {},
+      get: () => Option.some({ environmentId: "host" }),
+    },
+  };
 });
 vi.mock("../../state/preferences", () => ({ mobilePreferencesAtom: {} }));
 vi.mock("../../state/session", () => ({
@@ -122,6 +133,37 @@ it.each([
   }
 });
 
+function mockSpeechPlaylist(started: () => void) {
+  let revision = 0;
+  type Intent = { kind: "intent"; revision: number; requested: boolean };
+  const listeners = new Set<(event: Intent) => void>();
+  const playlist = {
+    playbackRate: 1,
+    setReadAloudPlayback(requested: boolean, version: number) {
+      revision = version;
+      if (requested) started();
+    },
+    setActiveForLockScreen: vi.fn(),
+    setReadAloudDucking: vi.fn(),
+    armReadAloud: vi.fn(),
+    setReadAloudNavigation: vi.fn(),
+    detachReadAloud: async () => {},
+    release() {},
+    addListener(event: string, listener: (event: Intent) => void) {
+      if (event === "readAloudStatus") listeners.add(listener);
+      return { remove: () => listeners.delete(listener) };
+    },
+    intent(requested: boolean) {
+      const event = { kind: "intent", revision, requested } as const;
+      for (const listener of listeners) listener(event);
+    },
+  };
+  vi.mocked(createAudioPlaylist).mockReturnValue(
+    playlist as unknown as ReturnType<typeof createAudioPlaylist>,
+  );
+  return playlist;
+}
+
 it.each(["ios", "android"] as const)("syncs system controls on %s", async (os) => {
   using _os = vi.spyOn(Platform, "OS", "get").mockReturnValue(os);
   vi.mocked(File.downloadFileAsync).mockClear();
@@ -147,6 +189,7 @@ it.each(["ios", "android"] as const)("syncs system controls on %s", async (os) =
   vi.mocked(createAudioPlayer).mockReturnValue(
     player as unknown as ReturnType<typeof createAudioPlayer>,
   );
+  const playlist = mockSpeechPlaylist(started.resolve);
   const run = readAloudController.start("cloud", "reply", {
     ...DEFAULT_READ_ALOUD_SETTINGS,
     provider: "openrouter",
@@ -156,24 +199,35 @@ it.each(["ios", "android"] as const)("syncs system controls on %s", async (os) =
   });
   await started.promise;
   await playing.promise;
-  expect(player.setPlaybackRate).toHaveBeenCalledWith(1.25);
-  // Audio the provider did not speed up follows a new speed through the player rate alone.
+  const rate = () =>
+    os === "android" ? playlist.playbackRate : player.setPlaybackRate.mock.lastCall?.[0];
+  expect(rate()).toBe(1.25);
   await readAloudController.setSpeed(1.5);
-  expect(player.setPlaybackRate).toHaveBeenLastCalledWith(1.5);
-  // AVPlayer plays a stream of unknown length only at 1×, so iOS plays the downloaded speech.
-  expect(createAudioPlayer).toHaveBeenLastCalledWith(
-    os === "ios"
-      ? "file:///cache/read-aloud-uuid.mp3"
-      : "https://host.test/api/voice/synthesis/audio?token=stream",
-    expect.anything(),
-  );
+  expect(rate()).toBe(1.5);
+  if (os === "android") {
+    expect(createAudioPlaylist).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sources: [{ uri: "https://host.test/api/voice/synthesis/audio?token=stream" }],
+      }),
+    );
+  } else {
+    expect(createAudioPlayer).toHaveBeenLastCalledWith(
+      "file:///cache/read-aloud-uuid.mp3",
+      expect.anything(),
+    );
+  }
   expect(File.downloadFileAsync).toHaveBeenCalledTimes(os === "ios" ? 1 : 0);
   expect(startSpeechSynthesis).toHaveBeenLastCalledWith(
     expect.anything(),
     "openrouter",
     expect.objectContaining({ model: "server-model", speed: 1.25 }),
   );
-  const statusChanged = player.addListener.mock.calls[0]![1];
+  const lock = os === "android" ? playlist.setActiveForLockScreen : player.setActiveForLockScreen;
+  const statusChanged = (status: Partial<AudioStatus>) => {
+    if (os === "ios") player.addListener.mock.calls[0]![1](status);
+    else if (status.playing || status.playbackState === "ready")
+      playlist.intent(status.playing === true);
+  };
   const pausedStatus = {
     currentTime: 1,
     duration: os === "android" ? 0 : 10,
@@ -198,10 +252,10 @@ it.each(["ios", "android"] as const)("syncs system controls on %s", async (os) =
   expect(readAloudController.getSnapshot().status).toBe("playing");
   statusChanged(pausedStatus);
   expect(readAloudController.getSnapshot().status).toBe("paused");
-  expect(player.setActiveForLockScreen).toHaveBeenLastCalledWith(true, expect.anything());
+  expect(lock.mock.lastCall?.[0]).toBe(true);
   const pausedRecorder = acquireAudioSession("recording");
   try {
-    expect(player.setActiveForLockScreen).toHaveBeenLastCalledWith(false);
+    expect(lock).toHaveBeenLastCalledWith(false);
   } finally {
     await releaseAudioSession(pausedRecorder);
   }
@@ -216,7 +270,7 @@ it.each(["ios", "android"] as const)("syncs system controls on %s", async (os) =
   await resumed.promise;
   const recorder = acquireAudioSession("recording");
   try {
-    expect(player.setActiveForLockScreen).toHaveBeenLastCalledWith(false);
+    expect(lock).toHaveBeenLastCalledWith(false);
   } finally {
     readAloudController.stop();
     await run;
@@ -234,17 +288,7 @@ it("keeps a reply resumable when recording takes focus while playback activates"
     activating.resolve();
     await activated.promise;
   });
-  const player = {
-    play: vi.fn(),
-    pause: vi.fn(),
-    release: vi.fn(),
-    setPlaybackRate: vi.fn(),
-    setActiveForLockScreen: vi.fn(),
-    addListener: vi.fn(),
-  };
-  vi.mocked(createAudioPlayer).mockReturnValue(
-    player as unknown as ReturnType<typeof createAudioPlayer>,
-  );
+  const playlist = mockSpeechPlaylist(() => {});
   const settled = Promise.withResolvers<string>();
   const unsubscribe = readAloudController.subscribe(() => {
     const { status } = readAloudController.getSnapshot();
@@ -264,9 +308,9 @@ it("keeps a reply resumable when recording takes focus while playback activates"
     await readAloudController.resume();
     expect(await settled.promise).toBe("playing");
     // The provider made this audio at 1.25×, so 1.5× plays it 1.2 times as fast.
-    expect(player.setPlaybackRate).not.toHaveBeenCalled();
+    expect(playlist.playbackRate).toBe(1);
     await readAloudController.setSpeed(1.5);
-    expect(player.setPlaybackRate).toHaveBeenLastCalledWith(1.2);
+    expect(playlist.playbackRate).toBe(1.2);
   } finally {
     unsubscribe();
     readAloudController.stop();

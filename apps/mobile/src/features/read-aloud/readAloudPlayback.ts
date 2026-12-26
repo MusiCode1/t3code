@@ -118,6 +118,7 @@ export function createReadAloudPlayback(ports: {
   let closed = false;
   let mutation = Promise.resolve();
   let disposed: Promise<void> | undefined;
+  let audible = false;
   let selected: Entry | undefined;
   let editing = false;
   let lastState = "";
@@ -135,7 +136,7 @@ export function createReadAloudPlayback(ports: {
       ...(current === undefined ? {} : { index: cursor, count: entries.length }),
       requested,
       ...navigation(),
-      waiting: current !== undefined && current.file === undefined,
+      waiting: current !== undefined && (!current.file || (requested && !audible)),
       rateLimited,
     };
     const key = JSON.stringify([state, held, clearInProgress]);
@@ -192,11 +193,15 @@ export function createReadAloudPlayback(ports: {
     return task;
   };
   const removeFile = async (file: ReadAloudFile) => {
-    await file.remove();
+    try {
+      await file.remove();
+    } catch {
+      throw new ReadAloudFailure("cache");
+    }
     files.delete(file);
   };
   const release = async (entry: Entry) => {
-    if (entry.file) await removeFile(entry.file);
+    if (entry.file && files.has(entry.file)) await removeFile(entry.file);
     bytesWritten -= entry.bytes;
     entry.bytes = 0;
   };
@@ -217,7 +222,6 @@ export function createReadAloudPlayback(ports: {
         editing = false;
       }
     }
-    publish();
   };
   const drive = () => {
     if (!owns() || editing || clearInProgress) return;
@@ -234,6 +238,7 @@ export function createReadAloudPlayback(ports: {
     if (current?.file && attached.includes(current)) {
       if (selected !== current) {
         selected = current;
+        audible = false;
         ports.native.select(attached.indexOf(current), replay.revision);
         if (!owns() || selected !== current || entries[cursor] !== current) return;
         if (!held) ports.native.continueRequested();
@@ -270,6 +275,7 @@ export function createReadAloudPlayback(ports: {
       });
       if (event.revision < revision) return;
       requested = event.requested;
+      if (!requested) audible = false;
       drive();
       return;
     }
@@ -296,6 +302,7 @@ export function createReadAloudPlayback(ports: {
       selected = nativeEntry;
       cursor = index;
     }
+    audible = event.playing === true;
     if (event.playing && !nativeEntry.playingReported) {
       nativeEntry.playingReported = true;
       ports.capture?.record("native-playing", { item: nativeEntry.bubbleId });
@@ -320,7 +327,11 @@ export function createReadAloudPlayback(ports: {
       nativeEntry.state = "playing";
     }
     drive();
-    if (cursor > 64) void serialize(() => trim());
+    if (cursor > 64)
+      void serialize(async () => {
+        await trim();
+        drive();
+      });
   });
 
   const playback = {
@@ -344,6 +355,7 @@ export function createReadAloudPlayback(ports: {
         if (selected && cancelled.includes(selected)) {
           selected = undefined;
           replay.navigate(undefined, undefined);
+          ports.native.requestPlay(false, ++revision);
           ports.native.arm(requested && !held, ++revision);
         }
         void serialize(async () => {
@@ -358,7 +370,7 @@ export function createReadAloudPlayback(ports: {
             for (const entry of cancelled) {
               await release(entry);
               const index = entries.indexOf(entry);
-              if (index < cursor) cursor--;
+              if (index >= 0 && index < cursor) cursor--;
               if (selected === entry) selected = undefined;
               if (index >= 0) entries.splice(index, 1);
             }
@@ -377,7 +389,7 @@ export function createReadAloudPlayback(ports: {
         });
         return;
       }
-      if (entries.length >= 1024 && (!cursor || !entries[0]?.complete)) {
+      if (entries.length >= 1024 && (entries.length - cursor >= 1024 || !entries[0]?.complete)) {
         fail(new ReadAloudFailure("cache"));
         return;
       }
@@ -397,7 +409,11 @@ export function createReadAloudPlayback(ports: {
         entryCount: entries.length,
         rejectionReason: "none",
       });
-      if (entries.length > 1024) void serialize(() => trim());
+      if (entries.length > 1024)
+        void serialize(async () => {
+          await trim();
+          drive();
+        });
       void queue
         .request({
           cycle,
@@ -418,8 +434,8 @@ export function createReadAloudPlayback(ports: {
                 if (entry.bytes + length > 16 * 1024 * 1024) throw new ReadAloudFailure("cache");
                 if (bytesWritten + length > 32 * 1024 * 1024) await trim(length);
                 if (!canSend()) return;
-                entry.bytes += length;
                 if (bytesWritten + length > 32 * 1024 * 1024) throw new ReadAloudFailure("cache");
+                entry.bytes += length;
                 bytesWritten += length;
               };
               const admit = async (file: ReadAloudFile) => {
@@ -493,6 +509,7 @@ export function createReadAloudPlayback(ports: {
     setRequested(next: boolean) {
       if (!owns()) return;
       requested = next;
+      if (!next) audible = false;
       if (selected && !held && !clearInProgress) ports.native.requestPlay(next, ++revision);
       else ports.native.arm(next && !held, ++revision);
       ports.capture?.record("app-intent", { requested: next, revision });
@@ -501,6 +518,7 @@ export function createReadAloudPlayback(ports: {
     setHeld(next: boolean) {
       if (!owns() || held === next) return;
       held = next;
+      if (held) audible = false;
       if (selected && !clearInProgress) ports.native.requestPlay(requested && !held, ++revision);
       else ports.native.arm(requested && !held, ++revision);
       drive();
@@ -509,10 +527,14 @@ export function createReadAloudPlayback(ports: {
       if (!owns() || clearInProgress) return;
       clearInProgress = true;
       const keep = keepHistory
-        ? entries
-            .slice(0, cursor + 1)
-            .filter((entry) => entry.complete && (entry.state === "done" || entry.playingReported))
+        ? entries.filter(
+            (entry) =>
+              !entry.abort.signal.aborted &&
+              entry.complete &&
+              (entry.state === "done" || entry.playingReported),
+          )
         : [];
+      for (const entry of keep) entry.state = "done";
       const removed = entries.filter((entry) => !keep.includes(entry));
       for (const entry of removed) entry.abort.abort();
       entries.splice(0, entries.length, ...keep);
@@ -536,7 +558,7 @@ export function createReadAloudPlayback(ports: {
       });
     },
     navigate(direction: -1 | 1, command = "app") {
-      if (!owns()) return;
+      if (!owns() || editing) return;
       const target = entries[cursor + direction];
       if (!target || !navigation()[direction === -1 ? "previous" : "next"]) return;
       if (target.file?.exists?.() === false) {

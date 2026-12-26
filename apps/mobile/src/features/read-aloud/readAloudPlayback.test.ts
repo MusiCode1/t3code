@@ -160,7 +160,7 @@ function fixture(
     segments,
     event: (
       event:
-        | Extract<ReadAloudNativeEvent, { kind: "intent" }>
+        | Extract<ReadAloudNativeEvent, { kind: "intent" | "navigation" }>
         | Omit<Extract<ReadAloudNativeEvent, { kind: "state" }>, "revision">,
     ) => {
       if (event.kind === "intent" && event.revision >= nativeRevision)
@@ -203,7 +203,15 @@ describe("read-aloud HTTP/file/native playlist", () => {
     }
     h.playback.clear(true);
     await h.playback.settled;
-    h.playback.navigate(-1);
+    const previous = {
+      kind: "navigation",
+      revision: 5,
+      operation: 1,
+      command: "controller",
+      direction: -1,
+    } as const;
+    h.event(previous);
+    h.event(previous);
     expect(h.states.at(-1)?.index).toBe(2);
     h.playback.navigate(-1);
     state(2, true);
@@ -445,6 +453,8 @@ describe("read-aloud HTTP/file/native playlist", () => {
     await flush();
     expect(h.events.filter((event) => event.startsWith("add:"))).toEqual(["add:file://0.mp3"]);
     expect(h.events.at(-1)).toBe("continue:true");
+    expect(h.states.at(-1)?.waiting).toBe(true);
+    h.event({ kind: "state", uri: "file://0.mp3", ended: false, failed: false, playing: true });
     expect(h.states.at(-1)?.waiting).toBe(false);
     await h.playback.dispose();
   });
