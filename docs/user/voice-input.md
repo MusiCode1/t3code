@@ -52,7 +52,7 @@ If music takes the button, open **Recording button during music** under **Settin
 
 To let the agent access apps, tap the phone icon in the thread or use the floating window. Enabling the accessibility service alone does not share your apps. The colored icon indicates active sharing. Tap it again to stop. If the connection drops, sharing can resume in the same thread while the app stays open. Stop sharing, end voice mode, or lock the phone to prevent reconnection.
 
-You can choose play/pause, track, fast forward, rewind, stop, and record buttons. Volume buttons and gestures your headset handles itself can't be used. Outside voice mode, the button keeps its usual job.
+You can choose play/pause, track, fast forward, rewind, stop, and record buttons. Volume buttons and gestures your headset handles itself can't be used. Outside voice mode and dictation, the button keeps its usual job.
 
 You can record while the agent is still working. A live call can only start when the thread is idle.
 
@@ -62,7 +62,7 @@ Use **Previous** and **Next** to move one spoken segment at a time. After a repl
 
 While only music is playing, use T3 Code’s controls to revisit a reply. Track buttons are intended for the music player then. A button you assigned to recording keeps that job whenever Android sends it to T3 Code.
 
-Under **Settings → Voice → Music during read aloud**, choose **Lower volume** (the default) or **Pause music**. T3 Code asks for the change during speech and asks music to pause while recording a voice message in read-aloud mode. It releases that request before transcription. Your music player decides whether to resume.
+Under **Settings → Voice → Music during read aloud**, choose **Lower volume** (the default) or **Pause music**. This setting applies to speech. For voice messages and dictation, T3 Code always asks music to pause before the microphone opens. It releases the request when recording ends. Your music player decides whether to resume. If you start music yourself, recording continues without trying to pause it again. During dictation the assigned button stops recording and keeps the text in your draft.
 
 ## Hear what the agent is doing
 

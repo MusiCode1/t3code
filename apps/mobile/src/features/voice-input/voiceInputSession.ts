@@ -31,7 +31,6 @@ export type VoiceInputTarget = {
   readonly recordingHandler?: VoiceRecordingHandler | null;
   // fork(voice-controls) keep-voice-message-audio
   /** The handler saves the audio, even when interrupted, and transcribes it afterwards. */
-  readonly pauseMusic?: boolean;
   readonly savesRecording?: boolean;
 };
 
@@ -231,10 +230,6 @@ export class VoiceInputSession {
   }
 
   // fork(voice-controls) expose-dictation-lease
-  pausesMusic(): boolean {
-    return this.target?.pauseMusic === true;
-  }
-
   supportsOverlayRecording(): boolean {
     return this.target?.allowBackground !== undefined;
   }

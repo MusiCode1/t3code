@@ -84,6 +84,12 @@ function fakeRecording() {
   const failed = vi.fn();
   const ports = {
     access: () => access,
+    reserveFocus: () => {
+      events.push("focus");
+      return () => {
+        events.push("release unused reservation");
+      };
+    },
     playbackRequested: true,
     stopCurrent: () => {
       events.push("stop");
@@ -244,9 +250,26 @@ describe("shared conversation voice controls", () => {
     const { events, ports, controller } = fakeRecording();
     await controller.start(ports);
     await controller.start(ports);
-    const once = ["stop", "suspend", "capture", "transcribe", "resume", "send", "resume", "finish"];
+    const once = [
+      "focus",
+      "stop",
+      "suspend",
+      "capture",
+      "release unused reservation",
+      "transcribe",
+      "resume",
+      "send",
+      "resume",
+      "finish",
+    ];
     expect(events).toEqual([...once, ...once]);
     expect(ports.sent).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases the focus reservation even if the microphone never opens", async () => {
+    const { events, ports, controller } = fakeRecording();
+    await controller.start({ ...ports, playbackRequested: false, suspend: async () => false });
+    expect(events).toEqual(["focus", "release unused reservation", "resume", "finish"]);
   });
 
   it("leaves an interrupted recording for the user and sends it only when asked", async () => {

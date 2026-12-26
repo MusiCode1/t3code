@@ -7,6 +7,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.net.Uri
 import androidx.annotation.RequiresApi
+import expo.modules.audio.RecordingAudio
 import expo.modules.audio.RecordingInputRoute
 import expo.modules.audio.getMapFromDeviceInfo
 import expo.modules.audio.recordingInputs
@@ -29,6 +30,8 @@ internal class LiveVoiceRecorder(
 ) : SharedObject(appContext) {
   val id = UUID.randomUUID().toString()
   private val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+  private val focus = RecordingAudio.recorder { manager }
+  val focusGranted get() = focus.held
   private val route = RecordingInputRoute(manager)
   private var audio: AudioRecord? = null
   private var pipe: PcmPipe? = null
@@ -86,13 +89,18 @@ internal class LiveVoiceRecorder(
             )
 
             override fun stop() {
-              if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+              try {
+                if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+              } finally {
+                focus.close()
+              }
             }
 
             override fun release() {
               try {
                 recorder.release()
               } finally {
+                focus.close()
                 route.close()
               }
             }
@@ -114,17 +122,19 @@ internal class LiveVoiceRecorder(
 
   fun record() {
     val recording = requireNotNull(capture) { "The microphone is not prepared." }
-    recording.start(scope, Double.POSITIVE_INFINITY) { error ->
-      emit(
-        "recordingStatusUpdate",
-        mapOf(
-          "id" to id,
-          "isFinished" to true,
-          "hasError" to (error != null),
-          "error" to error?.message,
-          "url" to Uri.fromFile(recording.file).toString()
+    focus.start {
+      recording.start(scope, Double.POSITIVE_INFINITY) { error ->
+        emit(
+          "recordingStatusUpdate",
+          mapOf(
+            "id" to id,
+            "isFinished" to true,
+            "hasError" to (error != null),
+            "error" to error?.message,
+            "url" to Uri.fromFile(recording.file).toString()
+          )
         )
-      )
+      }
     }
   }
 
@@ -196,6 +206,7 @@ internal class LiveVoiceRecorder(
     super.sharedObjectDidRelease()
     cancelInputSelection()
     capture?.abort()
+    focus.close()
     pipe?.close()
     onRelease(id)
   }

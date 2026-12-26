@@ -30,6 +30,8 @@ import {
   type VoiceTranscriber,
 } from "@t3tools/client-runtime/voice-input";
 // fork(voice-controls) import-saved-recordings
+import { reserveRecordingFocus } from "../voice-controls/io/androidMediaButtons";
+import { observeDictationButton } from "../voice-controls/primary-button/observeDictationButton";
 import { savedRecordings } from "../voice-controls/io/savedRecordingStore";
 import { createLazyVoiceRecorder } from "./lazyVoiceRecorder";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
@@ -140,6 +142,8 @@ export const voiceInputAtom = Atom.make((get) => {
   );
   let keepAwakeSequence = 0;
   let audioToken: ReturnType<typeof acquireAudioSession> | null = null;
+  // fork(voice-controls) reserve-dictation-focus
+  let cancelReservation: (() => void) | undefined;
   let recordingMicrophoneOrder: ReadonlyArray<MicrophoneEntry> | null = null;
   const permission = createVoiceRecordingPermission(() => {
     // fork(voice-controls) preserve-leased-dictation
@@ -147,7 +151,6 @@ export const voiceInputAtom = Atom.make((get) => {
   });
   const recorder = createLazyVoiceRecorder({
     // fork(voice-controls) apply-voice-message-focus
-    pauseMusic: () => session.pausesMusic(),
     focusDenied: () => {
       void getMessages().then((m) =>
         ToastAndroid.show(m(msg("Could not pause music during recording.")), ToastAndroid.SHORT),
@@ -210,6 +213,8 @@ export const voiceInputAtom = Atom.make((get) => {
     requestPermission: () =>
       session.allowsBackground() ? getRecordingPermissionsAsync() : permission.requestPermission(),
     configureRecording: async () => {
+      // fork(voice-controls) acquire-before-audio-session
+      cancelReservation = reserveRecordingFocus();
       const token = acquireAudioSession("recording");
       audioToken = token;
       try {
@@ -232,11 +237,16 @@ export const voiceInputAtom = Atom.make((get) => {
           mixWithOthers: Platform.OS === "ios",
         });
       } catch (error) {
+        // fork(voice-controls) cancel-failed-reservation
+        cancelReservation?.();
         await releaseAudioSession(token).catch(() => {});
         throw error;
       }
     },
     releaseRecording: async () => {
+      // fork(voice-controls) release-unused-reservation
+      cancelReservation?.();
+      cancelReservation = undefined;
       if (audioToken) await releaseAudioSession(audioToken);
       audioToken = null;
     },
@@ -253,6 +263,8 @@ export const voiceInputAtom = Atom.make((get) => {
     publishAudioLevels: (levels) => audioLevels.set(levels),
     keepAwake: () => keepScreenAwake(`voice-input:${++keepAwakeSequence}`),
   });
+  // fork(voice-controls) stop-dictation-with-assigned-button
+  if (Platform.OS === "android") get.addFinalizer(observeDictationButton(session, registry));
   get.subscribe(voiceRouteAtom, () => {
     if (!session.getSnapshot().rawAudio) session.controller.cancel();
   });
@@ -272,6 +284,8 @@ export const voiceInputAtom = Atom.make((get) => {
     }
   });
   get.addFinalizer(() => {
+    // fork(voice-controls) release-disposed-reservation
+    cancelReservation?.();
     permission.dispose();
     session.dispose();
     recorder.release();

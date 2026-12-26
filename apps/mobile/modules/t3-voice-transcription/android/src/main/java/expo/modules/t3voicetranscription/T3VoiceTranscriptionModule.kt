@@ -128,6 +128,7 @@ class T3VoiceTranscriptionModule : Module() {
       AsyncFunction("prepareToRecordAsync") Coroutine { recorder: LiveVoiceRecorder ->
         withContext(Dispatchers.IO) { recorder.prepare() }
       }
+      Function("voiceMessageFocusGranted") { recorder: LiveVoiceRecorder -> recorder.focusGranted }
       Function("record") { recorder: LiveVoiceRecorder -> recorder.record() }
       AsyncFunction("stop") Coroutine { recorder: LiveVoiceRecorder -> recorder.stop() }
       Function("getStatus") { recorder: LiveVoiceRecorder -> recorder.status() }

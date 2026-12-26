@@ -56,6 +56,12 @@
       "import-saved-recordings",
       "record-crash-safe-audio",
       "keep-saved-recordings",
+      "reserve-dictation-focus",
+      "acquire-before-audio-session",
+      "cancel-failed-reservation",
+      "release-unused-reservation",
+      "stop-dictation-with-assigned-button",
+      "release-disposed-reservation",
       "apply-voice-message-focus"
     ],
     "apps/mobile/src/features/voice-input/lazyVoiceRecorder.ts": [

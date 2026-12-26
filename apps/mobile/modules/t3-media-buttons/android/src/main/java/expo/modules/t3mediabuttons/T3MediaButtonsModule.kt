@@ -1,5 +1,8 @@
 package expo.modules.t3mediabuttons
 
+import android.os.Handler
+import android.os.Looper
+import expo.modules.audio.RecordingAudio
 import expo.modules.t3voiceoverlay.SharedPhoneService
 import android.content.Intent
 import android.media.AudioManager
@@ -13,6 +16,34 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class T3MediaButtonsModule : Module() {
+  private val main = Handler(Looper.getMainLooper())
+  private var recording = false
+  private val reservations = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+  private val recordingChanged: (Boolean) -> Unit = { active ->
+    main.post {
+      if (!destroyed && active == MediaButtonInterceptor.recording) setRecording(active)
+    }
+  }
+
+  @Volatile private var destroyed = false
+
+  private fun setRecording(active: Boolean) {
+    if (recording == active) return
+    recording = active
+    if (active) {
+      val context = appContext.reactContext ?: return
+      openSession(context)
+      session?.setPlaybackState(PlaybackState.Builder()
+        .setActions(PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PAUSE)
+        .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f).build())
+      // Android selects a recently playing UID for AVRCP. A single short track marks the handoff.
+      MediaButtonTone.SILENCE.play()
+    } else if (speechOwner == null) {
+      session?.setPlaybackState(null)
+      if (claimed.isEmpty()) release()
+    }
+  }
+
   private var session: MediaSession? = null
   private var claimed = emptySet<Int>()
   private val claim: (KeyEvent) -> Boolean = { key ->
@@ -26,7 +57,26 @@ class T3MediaButtonsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("T3MediaButtons")
     Events("onButton", "onSpeechCommand")
-    OnDestroy { closeSpeech(); release() }
+    OnCreate { RecordingAudio.onActive = recordingChanged }
+    OnDestroy {
+      destroyed = true
+      reservations.forEach { RecordingAudio.cancel(it) }
+      reservations.clear()
+      if (RecordingAudio.onActive === recordingChanged) RecordingAudio.onActive = null
+      recording = false
+      closeSpeech()
+      release()
+    }
+
+    Function("reserveRecording") { id: String ->
+      val context = appContext.reactContext ?: return@Function
+      reservations.add(id)
+      RecordingAudio.reserve(id, context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager)
+    }
+    Function("cancelReservation") { id: String ->
+      reservations.remove(id)
+      RecordingAudio.cancel(id)
+    }
 
     AsyncFunction("beginSpeech") { owner: String, duck: Boolean ->
       val context = appContext.reactContext ?: return@AsyncFunction false
@@ -129,7 +179,7 @@ class T3MediaButtonsModule : Module() {
     cancelDeadline = null
     releaseSpeech?.invoke()
     releaseSpeech = null
-    session?.setPlaybackState(null)
+    if (!recording) session?.setPlaybackState(null)
     if (claimed.isEmpty()) release()
   }
 
@@ -139,7 +189,7 @@ class T3MediaButtonsModule : Module() {
       SharedPhoneService.recordButton(emptySet(), claim)
     }
     claimed = emptySet()
-    if (speechOwner != null) return
+    if (speechOwner != null || recording) return
     session?.release()
     session = null
   }

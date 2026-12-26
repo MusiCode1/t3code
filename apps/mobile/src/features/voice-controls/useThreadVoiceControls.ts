@@ -41,6 +41,7 @@ import {
   type AssistantRequest,
 } from "./assistant/androidAssistant";
 import { sameAssistantTarget } from "./assistant/assistantTarget";
+import { reserveRecordingFocus } from "./io/androidMediaButtons";
 import { usePrimaryButton } from "./primary-button/usePrimaryButton";
 import { useMessagePlayback } from "./useMessagePlayback";
 import { keepScreenAwakeWhileForeground } from "../../lib/keepScreenAwake";
@@ -509,7 +510,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   };
   const captureRecording = (signal: AbortSignal) =>
     captureVoiceInput({
-      pauseMusic: mode === "read",
       session,
       recordings: savedRecordings,
       owner,
@@ -537,21 +537,26 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       },
     }).finally(recordingService.stop);
   const startRecording = () => {
-    stopSavedPlayback();
     const currentRead = controls.getSnapshot();
     if (
       (!currentRead && mode !== "write") ||
       voiceInputBlocksSubmission(session.getSnapshot().state)
     )
       return;
-    if (message) message.invoke("stopCurrent");
     setLockedRecording(true);
     void recording.start({
       ...deliveryPorts(),
-      playbackRequested:
-        currentRead?.state.playback?.requested === true &&
-        currentRead.state.playback.index !== undefined,
-      stopCurrent: () => currentRead?.invoke("stopCurrent"),
+      reserveFocus: reserveRecordingFocus,
+      playbackRequested: Boolean(
+        message ||
+        savedPlaying ||
+        (currentRead?.state.playback?.requested && currentRead.state.playback.index !== undefined),
+      ),
+      stopCurrent: () => {
+        stopSavedPlayback();
+        if (message) message.invoke("stopCurrent");
+        else currentRead?.invoke("stopCurrent");
+      },
       async suspend() {
         await requestRecordingNotification();
         if (message || !currentRead || !automatic) return true;

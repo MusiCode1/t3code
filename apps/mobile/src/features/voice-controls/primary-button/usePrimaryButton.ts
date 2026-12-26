@@ -17,10 +17,10 @@ export function usePrimaryButton(input: {
   const { state } = input;
   const button = useAtomValue(primaryButtonAtom);
   const configured = mediaButtonsAvailable && button !== null;
-  const listening = configured && (state.permitted || state.recording) && state.mode !== "write";
+  const listening = configured && (state.recording || (state.permitted && state.mode !== "write"));
   const active = useAppActive();
   const ready =
-    state.mode === "read" &&
+    (state.recording || state.mode === "read") &&
     decidePrimaryPress(state, active || input.canBackground()).kind === "run";
   const claim = useRef<ReturnType<typeof claimMediaButtons> | null>(null);
   const awaitingRecording = useRef(false);

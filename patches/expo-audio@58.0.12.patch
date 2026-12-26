@@ -166,7 +166,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
          runOnMain {
            player.isPaused = false
            player.ref.pause()
-@@ -824,10 +868,26 @@ class AudioModule : Module() {
+@@ -824,10 +868,22 @@ class AudioModule : Module() {
          return@Function recorder.getAvailableInputs(audioManager)
        }
  
@@ -175,10 +175,6 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
          recorder.setInput(input, audioManager)
        }
  
-+      Function("setVoiceMessageFocus") { recorder: AudioRecorder, enabled: Boolean ->
-+        recorder.voiceMessageFocus = enabled
-+      }
-+
 +      Function("voiceMessageFocusGranted") { recorder: AudioRecorder ->
 +        recorder.focusGranted
 +      }
@@ -194,7 +190,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
        Function("startRecordingAtTime") { recorder: AudioRecorder, seconds: Double ->
          checkRecordingPermission()
          if (recorder.isPrepared) {
-@@ -904,7 +964,7 @@ class AudioModule : Module() {
+@@ -904,7 +960,7 @@ class AudioModule : Module() {
              appContext,
              sources,
              updateInterval,
@@ -203,7 +199,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
            )
            playlist.loopMode = loop
            playlist.setMediaItemCreator { source ->
-@@ -925,6 +985,10 @@ class AudioModule : Module() {
+@@ -925,6 +981,10 @@ class AudioModule : Module() {
                releaseAudioFocusIfUnused()
              }
            }
@@ -214,7 +210,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
            playlist.onPlayRequest = { playWithAudioFocus(playlist) }
            playlists[playlist.id] = playlist
            playlist
-@@ -1111,6 +1175,60 @@ class AudioModule : Module() {
+@@ -1111,6 +1171,60 @@ class AudioModule : Module() {
          }
        }
  
@@ -590,20 +586,19 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
      val recordingOptions = options ?: this.options
      val mediaRecorder = createRecorder(recordingOptions)
      recorder = mediaRecorder
-@@ -109,6 +121,12 @@ class AudioRecorder(
+@@ -109,6 +121,11 @@ class AudioRecorder(
      }
    }
  
-+  var voiceMessageFocus = false
-+  private val messageFocus = VoiceMessageFocus {
-+    SpeechAudioRequest.acquire(context.getSystemService(Context.AUDIO_SERVICE) as AudioManager, false) {}
++  private val messageFocus = RecordingAudio.recorder {
++    context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 +  }
-+  val focusGranted get() = !voiceMessageFocus || messageFocus.held
++  val focusGranted get() = messageFocus.held
 +
    fun record() {
      isPausedBySystem = false
      if (useForegroundService) {
-@@ -122,10 +140,9 @@ class AudioRecorder(
+@@ -122,10 +139,9 @@ class AudioRecorder(
        return
      }
  
@@ -611,13 +606,13 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
 -      recorder?.resume()
 -    } else {
 -      recorder?.start()
-+    messageFocus.start(voiceMessageFocus) {
++    messageFocus.start() {
 +      val current = checkNotNull(recorder)
 +      if (isPaused) current.resume() else current.start()
      }
      startTime = System.currentTimeMillis()
      isRecording = true
-@@ -162,7 +179,7 @@ class AudioRecorder(
+@@ -162,7 +178,7 @@ class AudioRecorder(
      isPausedBySystem = false
      recordingTimerJob?.cancel()
      recordingTimerJob = null
@@ -626,7 +621,7 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
      durationAlreadyRecorded = getAudioRecorderDurationMillis()
      isRecording = false
      isPaused = true
-@@ -245,10 +262,16 @@ class AudioRecorder(
+@@ -245,10 +261,16 @@ class AudioRecorder(
    }
  
    private fun reset() {
@@ -644,7 +639,7 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
      recorder = null
      isRecording = false
      isPaused = false
-@@ -381,6 +404,7 @@ class AudioRecorder(
+@@ -381,6 +403,7 @@ class AudioRecorder(
    }
  
    override fun onError(mr: MediaRecorder?, what: Int, extra: Int) {
@@ -652,7 +647,7 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
      val error = when (what) {
        MEDIA_RECORDER_ERROR_UNKNOWN -> "An unknown recording error occurred"
        MEDIA_ERROR_SERVER_DIED -> "The media server has crashed"
-@@ -468,55 +492,68 @@ class AudioRecorder(
+@@ -468,55 +491,68 @@ class AudioRecorder(
        throw DeviceInfoNotFoundException()
      }
  
@@ -843,7 +838,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..fd8439606eed0049d0e584ed163ee99726e4d018
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/MediaButtonInterceptor.kt
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,22 @@
 +package expo.modules.audio
 +
 +import android.content.Intent
@@ -855,10 +850,15 @@ index 0000000000000000000000000000000000000000..fd8439606eed0049d0e584ed163ee997
 +  @Volatile var handler: ((KeyEvent) -> Boolean)? = null
 +
 +  @Volatile var navigation: ((KeyEvent) -> Boolean)? = null
++  @Volatile var recording = false
 +
 +  fun intercept(intent: Intent): Boolean {
 +    val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
-+    return key != null && (handler?.invoke(key) == true || navigation?.invoke(key) == true)
++    if (key == null) return false
++    if (handler?.invoke(key) == true) return true
++    if (recording) return key.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT ||
++      key.keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS
++    return navigation?.invoke(key) == true
 +  }
 +}
 diff --git a/android/src/main/java/expo/modules/audio/ReadAloudFocus.kt b/android/src/main/java/expo/modules/audio/ReadAloudFocus.kt
@@ -866,7 +866,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..346fce9505735157d3c399b2b626c8e798e30267
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/ReadAloudFocus.kt
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,169 @@
 +package expo.modules.audio
 +
 +/** One request per audible burst. A callback only owns the request that installed it. */
@@ -964,24 +964,76 @@ index 0000000000000000000000000000000000000000..346fce9505735157d3c399b2b626c8e7
 +  }
 +}
 +
-+internal class VoiceMessageFocus(private val acquire: () -> (() -> Unit)?) {
-+  private var release: (() -> Unit)? = null
-+  val held get() = release != null
++/** A pending request moves to the microphone without another focus change. */
++class RecordingHandoff {
++  private var pending: Pair<String, RecordingRequest>? = null
 +
-+  fun start(enabled: Boolean, record: () -> Unit) {
-+    if (enabled && !held) release = acquire()
++  @Synchronized fun reserve(id: String, request: () -> RecordingRequest) {
++    if (pending == null) pending = id to request()
++  }
++
++  @Synchronized fun cancel(id: String) {
++    val current = pending ?: return
++    if (current.first != id) return
++    pending = null
++    current.second.close()
++  }
++
++  @Synchronized fun take(request: () -> RecordingRequest): RecordingRequest {
++    val current = pending
++    pending = null
++    return current?.second ?: request()
++  }
++}
++
++class RecordingRequest(acquire: (() -> Unit) -> (() -> Unit)?) {
++  private var release: (() -> Unit)? = null
++  private var closed = false
++  private var deactivate: (() -> Unit)? = null
++  val held get() = synchronized(this) { release != null }
++
++  init {
++    val acquired = acquire { close() }
++    synchronized(this) { if (closed) acquired?.invoke() else release = acquired }
++  }
++
++  @Synchronized fun activate(start: () -> (() -> Unit)) {
++    if (held) deactivate = start()
++  }
++
++  @Synchronized fun close() {
++    if (closed) return
++    closed = true
++    val previous = release
++    release = null
++    try { deactivate?.invoke() } finally { previous?.invoke() }
++  }
++}
++
++class VoiceMessageFocus(
++  private val acquire: () -> RecordingRequest,
++  private val activate: () -> (() -> Unit)
++) {
++  private var request: RecordingRequest? = null
++  val held get() = synchronized(this) { request?.held == true }
++
++  @Synchronized fun start(record: () -> Unit) {
++    if (request != null) return
++    val current = acquire()
++    request = current
 +    try {
 +      record()
++      if (request === current) current.activate(activate)
 +    } catch (error: Throwable) {
 +      close()
 +      throw error
 +    }
 +  }
 +
-+  fun close() {
-+    val previous = release
-+    release = null
-+    previous?.invoke()
++  @Synchronized fun close() {
++    val previous = request
++    request = null
++    previous?.close()
 +  }
 +}
 diff --git a/android/src/main/java/expo/modules/audio/ReadAloudSpool.kt b/android/src/main/java/expo/modules/audio/ReadAloudSpool.kt
@@ -1268,7 +1320,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..88d72626958d3de82e38b0e870ef9c1bfa29097b
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/SpeechAudioRequest.kt
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,61 @@
 +package expo.modules.audio
 +
 +import android.media.AudioAttributes
@@ -1301,6 +1353,34 @@ index 0000000000000000000000000000000000000000..88d72626958d3de82e38b0e870ef9c1b
 +    release()
 +    return null
 +  }
++}
++
++object RecordingAudio {
++  private val handoff = RecordingHandoff()
++  @Volatile var onActive: ((Boolean) -> Unit)? = null
++
++  private fun request(manager: AudioManager) = RecordingRequest { yieldFocus ->
++    // A competing player may be a deliberate user action. Keep recording, never re-request.
++    runCatching {
++      SpeechAudioRequest.acquire(manager, false) { change -> if (change < 0) yieldFocus() }
++    }.getOrNull()
++  }
++
++  fun reserve(id: String, manager: AudioManager) = handoff.reserve(id) { request(manager) }
++  fun cancel(id: String) = handoff.cancel(id)
++
++  fun recorder(manager: () -> AudioManager) = VoiceMessageFocus(
++    acquire = { handoff.take { request(manager()) } },
++    activate = {
++      MediaButtonInterceptor.recording = true
++      onActive?.invoke(true)
++      val stop: () -> Unit = {
++        MediaButtonInterceptor.recording = false
++        onActive?.invoke(false)
++      }
++      stop
++    }
++  )
 +}
 diff --git a/android/src/main/java/expo/modules/audio/VoiceOverlayRecordingLease.kt b/android/src/main/java/expo/modules/audio/VoiceOverlayRecordingLease.kt
 new file mode 100644
@@ -1527,12 +1607,44 @@ index ee83be1fa02e01f15d9040e6f5fedb3c7e1ac34a..af1bdaff87cd54066d1b401b00ff3447
      return when (command.customAction) {
        AudioControlsService.ACTION_SEEK_FORWARD -> {
          service.seekForward()
+diff --git a/android/src/main/java/expo/modules/audio/service/AudioRecordingService.kt b/android/src/main/java/expo/modules/audio/service/AudioRecordingService.kt
+--- a/android/src/main/java/expo/modules/audio/service/AudioRecordingService.kt
++++ b/android/src/main/java/expo/modules/audio/service/AudioRecordingService.kt
+@@ -169,11 +169,13 @@
+   }
+-
++
++  private fun finishRecorders() {
++    val recorders = synchronized(recorderLock) {
++      activeRecorders.mapNotNull { it.get() }.also { activeRecorders.clear() }
++    }
++    recorders.forEach { it.stopRecording() }
++  }
++
+   private fun stopRecordingAndService() {
+-    synchronized(recorderLock) {
+-      activeRecorders.forEach { weakRef ->
+-        weakRef.get()?.stopRecording()
+-      }
+-      activeRecorders.clear()
+-    }
++    finishRecorders()
+-
++
+     stopForegroundWithNotification()
+@@ -190,5 +192,3 @@
+     stopForegroundWithNotification()
+-    synchronized(recorderLock) {
+-      activeRecorders.clear()
+-    }
++    finishRecorders()
+   }
 diff --git a/android/src/test/java/expo/modules/audio/ReadAloudFocusTest.kt b/android/src/test/java/expo/modules/audio/ReadAloudFocusTest.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..ded0f3548c523733fb14d2fa6742c7e652a3630b
 --- /dev/null
 +++ b/android/src/test/java/expo/modules/audio/ReadAloudFocusTest.kt
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,112 @@
 +package expo.modules.audio
 +
 +import org.junit.Assert.*
@@ -1611,19 +1723,37 @@ index 0000000000000000000000000000000000000000..ded0f3548c523733fb14d2fa6742c7e6
 +
 +  @Test fun recorderFailureAndCloseReleaseBeforeDelivery() {
 +    val events = mutableListOf<String>()
-+    val recording = VoiceMessageFocus {
++    val handoff = RecordingHandoff()
++    var loss = {}
++    fun request() = RecordingRequest { lost ->
++      loss = lost
 +      events.add("focus")
 +      val release: () -> Unit = { events.add("release") }
 +      release
 +    }
-+    runCatching { recording.start(true) { error("start failed") } }
-+    recording.start(true) { events.add("record") }
++    val recording = VoiceMessageFocus({ handoff.take(::request) }, { { events.add("inactive") } })
++    runCatching { recording.start { error("start failed") } }
++    handoff.reserve("speech", ::request)
++    handoff.reserve("composer", ::request)
++    events.add("speech stopped")
++    recording.start { events.add("record") }
++    handoff.cancel("speech")
++    loss()
++    loss()
 +    recording.close()
 +    recording.close()
 +    events.add("transcribe")
-+    assertEquals(listOf("focus", "release", "focus", "record", "release", "transcribe"), events)
-+    val refused = VoiceMessageFocus { null }
-+    refused.start(true) { events.add("still recorded") }
++    assertEquals(listOf("focus", "release", "focus", "speech stopped", "record", "inactive", "release", "transcribe"), events)
++    recording.start { events.add("ordinary dictation") }
++    recording.close()
++    recording.close()
++    assertEquals(listOf("focus", "ordinary dictation", "inactive", "release"), events.takeLast(4))
++    handoff.reserve("cancel", ::request)
++    handoff.cancel("cancel")
++    handoff.cancel("cancel")
++    assertEquals(listOf("focus", "release"), events.takeLast(2))
++    val refused = VoiceMessageFocus({ RecordingRequest { null } }, { error("denied") })
++    refused.start { events.add("still recorded") }
 +    assertEquals("still recorded", events.last())
 +  }
 +}

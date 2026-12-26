@@ -37,6 +37,7 @@ export interface DeliveryPorts {
 }
 
 export interface RecordingPorts extends DeliveryPorts {
+  readonly reserveFocus: () => () => void;
   readonly playbackRequested: boolean;
   readonly stopCurrent: () => void;
   readonly suspend: () => Promise<boolean>;
@@ -126,9 +127,15 @@ export function createVoiceRecording() {
         return;
       await run(ports, "capturing", async (signal, started) => {
         ports.progress("opening");
-        if (ports.playbackRequested) ports.stopCurrent();
-        if (!(await ports.suspend()) || signal.aborted) return;
-        const captured = await ports.capture(signal);
+        const cancelReservation = ports.reserveFocus();
+        let captured: CapturedRecording | null;
+        try {
+          if (ports.playbackRequested) ports.stopCurrent();
+          if (!(await ports.suspend()) || signal.aborted) return;
+          captured = await ports.capture(signal);
+        } finally {
+          cancelReservation();
+        }
         if (!captured || captured.interrupted || signal.aborted) return;
         phase = "delivering";
         await deliver(ports, captured.id, started, signal, dispatching);

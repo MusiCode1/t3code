@@ -10,6 +10,8 @@ import {
 } from "../core/primaryButton";
 
 interface NativeMediaButtons {
+  reserveRecording(id: string): void;
+  cancelReservation(id: string): void;
   listen(keyCodes: readonly number[], recordingReady: boolean): Promise<boolean>;
   stop(): Promise<void>;
   playCue(name: "on" | "off" | "rejected"): Promise<void>;
@@ -23,6 +25,14 @@ const native =
   Platform.OS === "android"
     ? requireOptionalNativeModule<NativeMediaButtons>("T3MediaButtons")
     : null;
+
+let reservation = 0;
+
+export function reserveRecordingFocus() {
+  const id = String(++reservation);
+  native?.reserveRecording(id);
+  return () => native?.cancelReservation(id);
+}
 
 export const mediaButtonsAvailable = native !== null;
 
