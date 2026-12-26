@@ -90,6 +90,7 @@ internal class VoiceOverlayWindow(
     layout()
     manager.addView(root, params)
     attached = true
+    AssistantScreen.attach(root)
     root.requestApplyInsets()
   }
 
@@ -347,6 +348,7 @@ internal class VoiceOverlayWindow(
   }
 
   fun dispose() {
+    AssistantScreen.detach(root)
     root.removeCallbacks(recalculate)
     removePanels()
     if (attached) {

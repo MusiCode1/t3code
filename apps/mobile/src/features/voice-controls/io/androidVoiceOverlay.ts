@@ -1,3 +1,4 @@
+import type { UploadChatImageAttachment } from "@t3tools/contracts";
 import { requireOptionalNativeModule } from "expo";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { AppState, PermissionsAndroid, Platform } from "react-native";
@@ -124,6 +125,13 @@ interface AndroidVoiceOverlay {
   isAvailable(): boolean;
   assistantRole?(): Promise<"active" | "inactive" | "unavailable">;
   chooseAssistant?(): Promise<boolean>;
+  previewAssistantScreen?(environment: string, thread: string, title: string): Promise<void>;
+  bindAssistantScreen?(environment: string, thread: string, id: string): Promise<void>;
+  consumeAssistantScreen?(
+    environment: string,
+    thread: string,
+    id: string,
+  ): Promise<UploadChatImageAttachment | null>;
   takeAssistantLaunch?(): Promise<boolean>;
   showAssistantPanel?(model: AssistantPanelModel): Promise<boolean>;
   awaitAssistantPanelDismissal?(panelId: string): Promise<void>;

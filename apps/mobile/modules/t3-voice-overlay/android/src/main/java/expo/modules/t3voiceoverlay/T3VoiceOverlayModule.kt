@@ -60,6 +60,25 @@ class T3VoiceOverlayModule : Module() {
     AsyncFunction("chooseAssistant") {
       appContext.currentActivity?.let(VoiceAssistantSettings::choose) ?: false
     }.runOnQueue(Queues.MAIN)
+    AsyncFunction("previewAssistantScreen") { environment: String, thread: String, title: String, promise: Promise ->
+      val activity = appContext.currentActivity
+      if (activity == null) {
+        AssistantScreen.clear()
+        promise.resolve(null)
+      } else {
+        AssistantScreen.preview(activity, environment, thread, title) { promise.resolve(null) }
+      }
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("bindAssistantScreen") { environment: String, thread: String, id: String ->
+      appContext.reactContext?.let { AssistantScreen.bind(it, environment, thread, id) }
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("consumeAssistantScreen") { environment: String, thread: String, id: String, promise: Promise ->
+      val image = appContext.reactContext?.let { AssistantScreen.consume(it, environment, thread, id) }
+      if (image == null) promise.resolve(null)
+      else java.util.concurrent.ForkJoinPool.commonPool().execute {
+        promise.resolve(runCatching { AssistantScreen.encode(image) }.getOrNull())
+      }
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("takeAssistantLaunch") {
       val activity = appContext.currentActivity
       activity != null && !activity.isFinishing &&

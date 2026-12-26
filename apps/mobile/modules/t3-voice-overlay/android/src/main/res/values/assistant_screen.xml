@@ -1,0 +1,5 @@
+<resources>
+  <string name="assistant_screen_title">Attach screen to the next voice message in %1$s?</string>
+  <string name="assistant_screen_yes">Attach once</string>
+  <string name="assistant_screen_no">Voice only</string>
+</resources>

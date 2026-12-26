@@ -60,6 +60,7 @@ class VoiceAssistantActivity : Activity() {
       return
     }
 
+    AssistantScreen.clear()
     val keyguard = getSystemService(KeyguardManager::class.java)
     if (keyguard?.isDeviceLocked == true) {
       if (Build.VERSION.SDK_INT >= 27) {

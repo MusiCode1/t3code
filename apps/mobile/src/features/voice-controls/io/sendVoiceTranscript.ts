@@ -7,6 +7,7 @@ import { appAtomRegistry } from "../../../state/atom-registry";
 import { threadEnvironment } from "../../../state/threads";
 import { environmentPresentations } from "../../../state/presentation";
 import { environmentSession, readEnvironmentScope } from "../../../state/session";
+import { androidVoiceOverlay } from "./androidVoiceOverlay";
 import type { SavedRecording } from "../core/savedRecording";
 
 export function readVoiceTargetAccess(ref: ScopedThreadRef) {
@@ -27,6 +28,16 @@ export async function sendVoiceTranscript(
   text: string,
   signal: AbortSignal,
 ): Promise<"sent" | "unconfirmed" | "refused"> {
+  if (
+    recording.environmentId !== thread.environmentId ||
+    recording.threadId !== thread.id ||
+    signal.aborted
+  )
+    return "refused";
+  const image = await androidVoiceOverlay
+    ?.consumeAssistantScreen?.(recording.environmentId, recording.threadId, recording.id)
+    .catch(() => null);
+  if (signal.aborted) return "refused";
   const trimmed = text.trim();
   const needsTitle =
     trimmed.length > 0 &&
@@ -40,7 +51,12 @@ export async function sendVoiceTranscript(
         commandId: recording.commandId,
         creationSource: "mobile",
         threadId: thread.id,
-        message: { messageId: recording.messageId, role: "user", text, attachments: [] },
+        message: {
+          messageId: recording.messageId,
+          role: "user",
+          text,
+          attachments: image ? [image] : [],
+        },
         modelSelection: thread.modelSelection,
         runtimeMode: thread.runtimeMode,
         interactionMode: thread.interactionMode,

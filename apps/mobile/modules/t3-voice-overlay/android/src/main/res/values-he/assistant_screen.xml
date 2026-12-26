@@ -1,0 +1,5 @@
+<resources>
+  <string name="assistant_screen_title">לצרף את המסך להודעה הקולית הבאה בשיחה %1$s?</string>
+  <string name="assistant_screen_yes">לצרף פעם אחת</string>
+  <string name="assistant_screen_no">קול בלבד</string>
+</resources>

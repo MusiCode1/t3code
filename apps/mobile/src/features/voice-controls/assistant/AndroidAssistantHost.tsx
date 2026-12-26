@@ -56,6 +56,21 @@ function configuredAssistantProject(): AssistantProjectRef | null {
   return result.value.assistantProject ?? null;
 }
 
+async function openWithScreen(ref: ScopedThreadRef, mode?: AssistantMode) {
+  const target = selectAssistantTarget(appAtomRegistry.get(assistantDestinationsAtom).targets, ref);
+  if (target && (mode === "read" || mode === "resume")) {
+    await androidVoiceOverlay
+      ?.previewAssistantScreen?.(
+        ref.environmentId,
+        ref.threadId,
+        [target.environmentLabel, target.title].join(" · "),
+      )
+      .catch(() => undefined);
+    if (AppState.currentState !== "active") return;
+  }
+  openAssistantThread(ref, mode);
+}
+
 export function AndroidAssistantHost() {
   const [open, setOpen] = useState(false);
   const [directProject, setDirectProject] = useState<AssistantProjectRef | null>(null);
@@ -89,7 +104,7 @@ export function AndroidAssistantHost() {
           }
           setDirectProject(null);
           setOpen(false);
-          openAssistantThread(ref, selection.mode === "open" ? undefined : selection.mode);
+          void openWithScreen(ref, selection.mode === "open" ? undefined : selection.mode);
           return;
         }
         const launch = await native.takeAssistantLaunch?.();
@@ -97,7 +112,7 @@ export function AndroidAssistantHost() {
         const active = readForegroundVoice();
         if (active) {
           setDirectProject(null);
-          openAssistantThread(active, "resume");
+          void openWithScreen(active, "resume");
           return;
         }
         const project = configuredAssistantProject();
@@ -154,7 +169,7 @@ export function AndroidAssistantHost() {
         }}
         activate={(ref) => {
           setDirectProject(null);
-          openAssistantThread(ref, "read");
+          void openWithScreen(ref, "read");
         }}
       />
     );
@@ -176,7 +191,7 @@ export function AndroidAssistantHost() {
       }}
       activate={(ref, mode) => {
         setOpen(false);
-        openAssistantThread(ref, mode);
+        void openWithScreen(ref, mode);
       }}
     />
   ) : null;
