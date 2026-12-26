@@ -219,6 +219,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     return () => showMode("write");
   }, [mode]);
   const [floating, setFloating] = useState(false);
+  const [overlayInputMode, setOverlayInputMode] = useState<"write" | "voice">("write");
   const [overlayPending, setOverlayPending] = useState(false);
   const [overlayError, setOverlayError] = useState<OverlayFailure | null>(null);
   const [delivery, setDelivery] = useState<"opening" | "transcribing" | "sending" | null>(null);
@@ -303,7 +304,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     recording: recordingPhase === "recording",
     recordingPreparing: delivery === "opening",
     recordingSending: delivery === "transcribing" || delivery === "sending",
-    canRecord: Boolean((readReady || messageReading) && dictation.isAvailable),
+    canRecord: Boolean((mode === "write" || readReady || messageReading) && dictation.isAvailable),
     messageReading,
     readEnabled: automatic,
     playback: playback ?? undefined,
@@ -471,16 +472,21 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const startRecording = () => {
     stopSavedPlayback();
     const currentRead = controls.getSnapshot();
-    if (!currentRead || voiceInputBlocksSubmission(session.getSnapshot().state)) return;
+    if (
+      (!currentRead && mode !== "write") ||
+      voiceInputBlocksSubmission(session.getSnapshot().state)
+    )
+      return;
     if (message) message.invoke("stopCurrent");
     setLockedRecording(true);
     void recording.start({
       ...deliveryPorts(),
-      playbackRequested: currentRead.state.playback?.requested === true,
-      stopCurrent: () => currentRead.invoke("stopCurrent"),
+      playbackRequested: currentRead?.state.playback?.requested === true,
+      stopCurrent: () => currentRead?.invoke("stopCurrent"),
       async suspend() {
         await requestRecordingNotification();
-        return message ? true : currentRead.suspendForRecording();
+        if (message || !currentRead || !automatic) return true;
+        return currentRead.suspendForRecording();
       },
       capture: captureRecording,
     });
@@ -502,10 +508,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const changeMode = (next: VoiceMode) => {
     if (!disposed.current) setChosenMode(next);
     rememberReadMode(threadRef, next === "read");
-    if (overlay.active() || overlay.opening()) {
-      if (next === "read") setOverlayPlaybackTarget(threadRef);
-      else clearOverlayPlaybackTarget(threadRef);
-    }
   };
   const stopOverlay = () => {
     overlay.stop(!disposed.current);
@@ -531,6 +533,9 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     ).latestAssistantMessage;
     if (!latest) return;
     const id = messagePlaybackId(threadRef, latest.id);
+    if (overlay.active()) {
+      void setAudioModeAsync({ shouldPlayInBackground: true }).catch(() => undefined);
+    }
     readAloudVoice.withVoice((voice) => {
       void readAloudController
         .toggle(id, latest.text, voice, {
@@ -680,7 +685,10 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const { latestUserPrompt, latestAssistantMessage, latestStreamingAssistantItemId } =
     extractFeedVoiceContext(options.feed, timelineItems);
   const liveStreamingReply = useAtomValue(
-    floating && mode === "write" && latestStreamingAssistantItemId !== undefined
+    floating &&
+      overlayInputMode === "write" &&
+      mode !== "live" &&
+      latestStreamingAssistantItemId !== undefined
       ? environmentThreadDetails.assistantMessageTextAtom(threadRef, latestStreamingAssistantItemId)
       : EMPTY_STREAMING_REPLY_ATOM,
   );
@@ -800,7 +808,9 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       case "openingThread":
         return projectTitle ?? options.thread.title;
       case "ready":
-        return mode === "write" ? gt`Write a message` : gt`Tap red and speak`;
+        return floating && overlayInputMode === "write" && mode !== "live"
+          ? gt`Write a message`
+          : gt`Tap red and speak`;
       case "openingMic":
         return gt`Opening microphone`;
       case "recording":
@@ -970,11 +980,14 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       case "retryRead":
         controls.getSnapshot()?.invoke("retry");
         return;
-      case "modeWrite":
-        dispatch({ type: "select", mode: "write" });
+      case "inputWrite":
+        setOverlayInputMode("write");
         return;
-      case "modeRead":
-        dispatch({ type: "select", mode: "read" });
+      case "inputVoice":
+        setOverlayInputMode("voice");
+        return;
+      case "toggleAutoRead":
+        dispatch({ type: "select", mode: mode === "read" ? "write" : "read" });
         return;
       case "phoneShareStart":
         phoneShare.start(false);
@@ -1120,6 +1133,12 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const phoneSharePickLabel = gt`Share this app`;
   const phoneShareSettingsLabel = gt`Settings`;
 
+  const effectiveOverlayInputMode: "write" | "voice" = mode === "live" ? "voice" : overlayInputMode;
+  const overlaySlots =
+    effectiveOverlayInputMode === "write"
+      ? transport.slots.filter((slot) => slot.slot !== "red").map(toOverlaySlot)
+      : transport.slots.map(toOverlaySlot);
+
   const snapshot: OverlaySnapshot = {
     title: displayTitle,
     ...(projectTitle ? { projectTitle } : {}),
@@ -1129,14 +1148,17 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     appearance: themeMode === "system" ? "system" : themeAppearance,
     direction,
     mode,
-    canWrite: canSelectMode(voiceState, "write"),
-    canRead: canSelectMode(voiceState, "read"),
+    inputMode: effectiveOverlayInputMode,
+    autoRead: mode === "read",
+    canRead: options.canRead,
+    canToggleAutoRead:
+      mode === "read" ? canSelectMode(voiceState, "write") : canSelectMode(voiceState, "read"),
+    autoReadLabel: mode === "read" ? gt`Turn off auto read aloud` : gt`Turn on auto read aloud`,
     canSendText,
     writeModeLabel: gt`Write`,
-    readModeLabel: gt`Read aloud`,
+    voiceModeLabel: gt`Speak`,
     writePlaceholder: gt`Write a message…`,
     writeSendLabel: gt({ context: "verb, send a text message" })`Send`,
-    quickTypeLabel: gt`Type a message`,
     ...(replyPreviewText ? { replyPreview: replyPreviewText.slice(0, 2000) } : {}),
     phoneControlAvailable,
     phoneShareState: phoneShare.phase,
@@ -1149,7 +1171,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     ...(phoneShare.active ? { phoneShareNotice: gt`App access active` } : {}),
     kind: display.kind,
     tone: display.tone,
-    icon: mode === "write" && display.kind === "ready" ? "keyboard" : display.icon,
+    icon:
+      effectiveOverlayInputMode === "write" && display.kind === "ready" ? "keyboard" : display.icon,
     workingDots: display.workingDots,
     status: statusWord,
     ...(displayCaption ? { caption: displayCaption } : {}),
@@ -1169,13 +1192,13 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     deleteConfirmLabel: gt({ context: "verb, delete a voice recording" })`Delete`,
     deleteCancelLabel: gt`Back`,
     ...(disabledReasonLabel ? { disabledReasonLabel } : {}),
-    callLayout: mode === "write" ? false : transport.callLayout,
-    slots: mode === "write" ? [] : transport.slots.map(toOverlaySlot),
-    ...(mode !== "write" && transport.compactSecondary
+    callLayout: effectiveOverlayInputMode === "write" ? false : transport.callLayout,
+    slots: overlaySlots,
+    ...(transport.compactSecondary
       ? { compactSecondary: toOverlaySlot(transport.compactSecondary) }
       : {}),
     compactRed:
-      mode === "write"
+      effectiveOverlayInputMode === "write"
         ? {
             slot: "red",
             action: "expandWrite",
@@ -1218,11 +1241,34 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       (mode !== "write" && overlayNeedsMicrophone(mode, recordingBusy || primaryButton)) ||
       (await microphoneGranted());
     if (!canOpen()) return;
+    const initialInputMode: "write" | "voice" = mode === "write" ? "write" : "voice";
+    setOverlayInputMode(initialInputMode);
     overlaySession.current = sessionId;
     microphoneOverlay.current = microphoneService;
-    if (mode === "read") setOverlayPlaybackTarget(threadRef);
+    if (mode === "read" || mode === "write") setOverlayPlaybackTarget(threadRef);
+    const initialSlots =
+      initialInputMode === "write"
+        ? transport.slots.filter((slot) => slot.slot !== "red").map(toOverlaySlot)
+        : transport.slots.map(toOverlaySlot);
     return overlay.open({
-      snapshot: { ...snapshot, sessionId, microphoneService },
+      snapshot: {
+        ...snapshot,
+        inputMode: initialInputMode,
+        slots: initialSlots,
+        callLayout: initialInputMode === "write" ? false : transport.callLayout,
+        compactRed:
+          initialInputMode === "write"
+            ? {
+                slot: "red",
+                action: "expandWrite",
+                icon: "keyboard",
+                label: gt`Write`,
+                enabled: true,
+              }
+            : toOverlaySlot(transport.compactRed),
+        sessionId,
+        microphoneService,
+      },
       valid: () => {
         const route = latestRoute.current;
         return (

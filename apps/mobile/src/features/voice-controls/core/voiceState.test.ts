@@ -121,15 +121,21 @@ describe("voiceState", () => {
     });
     expect(thinking.kind).toBe("thinking");
 
-    // Write mode stays silent (ignores playback/readFailure) and reflects text lifecycle
+    // Write mode ignores auto readFailure while still reflecting manual playback and text lifecycle
     expect(
       resolveVoiceDisplayState({
         ...base,
         mode: "write",
         hasReadFailure: true,
-        playback: readingPlayback,
       }).kind,
     ).toBe("ready");
+    expect(
+      resolveVoiceDisplayState({
+        ...base,
+        mode: "write",
+        playback: readingPlayback,
+      }).kind,
+    ).toBe("reading");
     expect(
       resolveVoiceDisplayState({
         ...base,

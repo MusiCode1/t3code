@@ -46,14 +46,16 @@ export interface OverlaySnapshot {
   readonly microphoneService?: boolean;
   readonly appearance?: "light" | "dark" | "system";
   readonly mode?: "write" | "read" | "live";
-  readonly canWrite?: boolean;
+  readonly inputMode?: "write" | "voice";
+  readonly autoRead?: boolean;
   readonly canRead?: boolean;
+  readonly canToggleAutoRead?: boolean;
+  readonly autoReadLabel?: string;
   readonly canSendText?: boolean;
   readonly writeModeLabel?: string;
-  readonly readModeLabel?: string;
+  readonly voiceModeLabel?: string;
   readonly writePlaceholder?: string;
   readonly writeSendLabel?: string;
-  readonly quickTypeLabel?: string;
   readonly replyPreview?: string;
   readonly phoneControlAvailable?: boolean;
   readonly phoneShareState?: OverlayPhoneShareState;
@@ -104,8 +106,9 @@ type OverlayAction =
   | "cycleSpeed"
   | "newThread"
   | "retryRead"
-  | "modeWrite"
-  | "modeRead"
+  | "inputWrite"
+  | "inputVoice"
+  | "toggleAutoRead"
   | "phoneShareStart"
   | "phoneShareStartSingle"
   | "phoneSharePickApp"

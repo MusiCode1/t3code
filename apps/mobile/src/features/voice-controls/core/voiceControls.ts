@@ -94,7 +94,7 @@ export interface VoiceButton {
 }
 
 export function voiceButtons(state: VoiceControlState): readonly VoiceButton[] {
-  if (state.mode === "write") return [];
+  if (state.mode === "write" && !state.floating) return [];
   if (state.mode === "live") {
     if (!state.liveBusy) {
       return [

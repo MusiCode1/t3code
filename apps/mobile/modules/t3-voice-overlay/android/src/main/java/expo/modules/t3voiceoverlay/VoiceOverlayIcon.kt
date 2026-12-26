@@ -155,6 +155,11 @@ internal class VoiceOverlayIcon(
         canvas.drawArc(13.5f, 8.5f, 17.5f, 15.5f, -55f, 110f, false, paint)
         canvas.drawArc(15.5f, 6f, 21f, 18f, -55f, 110f, false, paint)
       }
+      "volumeOff" -> {
+        path(4f, 9.5f, 8f, 9.5f, 12.5f, 5.5f, 12.5f, 18.5f, 8f, 14.5f, 4f, 14.5f, fill = true)
+        line(16f, 9.5f, 21f, 14.5f)
+        line(21f, 9.5f, 16f, 14.5f)
+      }
       "hand" -> {
         line(9f, 11f, 9f, 5f)
         line(12f, 11f, 12f, 4f)

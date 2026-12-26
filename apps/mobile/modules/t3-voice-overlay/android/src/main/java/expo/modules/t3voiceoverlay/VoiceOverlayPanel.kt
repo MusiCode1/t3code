@@ -70,6 +70,8 @@ internal class VoiceOverlaySnapshot(private val data: Map<String, Any?>) {
   val compactSecondary: Slot? = parseSlot(data["compactSecondary"])
   val compactRed: Slot? = parseSlot(data["compactRed"])
   val mode: String = text("mode").ifBlank { "read" }
+  val inputMode: String = text("inputMode").ifBlank { if (mode == "write") "write" else "voice" }
+  val autoRead: Boolean = bool("autoRead")
   val kind: String = text("kind").ifBlank { "ready" }
   val tone: String = text("tone").ifBlank { "idle" }
   val callLayout: Boolean = bool("callLayout")
@@ -112,7 +114,6 @@ internal class VoiceOverlayPanel(
   private var currentSnapshot = VoiceOverlaySnapshot(emptyMap())
   private var lastPhoneShareActive = false
   private var confirmingDelete = false
-  private var quickTypeOpen = false
   private var updatingDraft = false
   private var lastInputLines = 1
   private var whyMessage = ""
@@ -246,7 +247,7 @@ internal class VoiceOverlayPanel(
     visibility = GONE
   }
 
-  // Mode switcher (Write | Read) inside expanded popup
+  // Input mode switcher (Write | Voice) inside expanded popup
   private val modeSwitcher = LinearLayout(context).apply {
     orientation = HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
@@ -270,33 +271,31 @@ internal class VoiceOverlayPanel(
     addView(writeModeIcon, LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(5) })
     addView(writeModeLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     setOnClickListener {
-      if (currentSnapshot.mode != "write" && currentSnapshot.bool("canWrite")) {
-        quickTypeOpen = false
-        onAction("modeWrite")
+      if (currentSnapshot.inputMode != "write") {
+        onAction("inputWrite")
       }
     }
   }
-  private val readModeIcon = ImageView(context).apply {
+  private val voiceModeIcon = ImageView(context).apply {
     scaleType = ImageView.ScaleType.CENTER
     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
   }
-  private val readModeLabel = TextView(context).apply {
+  private val voiceModeLabel = TextView(context).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
     setTypeface(typeface, Typeface.BOLD)
     setSingleLine()
   }
-  private val readModeTab = LinearLayout(context).apply {
+  private val voiceModeTab = LinearLayout(context).apply {
     orientation = HORIZONTAL
     gravity = Gravity.CENTER
     isClickable = true
     isFocusable = true
-    addView(readModeIcon, LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(5) })
-    addView(readModeLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+    addView(voiceModeIcon, LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(5) })
+    addView(voiceModeLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     setOnClickListener {
-      if (currentSnapshot.mode != "read" && currentSnapshot.bool("canRead")) {
-        quickTypeOpen = false
+      if (currentSnapshot.inputMode != "voice") {
         onClearTypingFocus()
-        onAction("modeRead")
+        onAction("inputVoice")
       }
     }
   }
@@ -349,7 +348,7 @@ internal class VoiceOverlayPanel(
     textDirection = TEXT_DIRECTION_ANY_RTL
     gravity = Gravity.START
   }
-  private val replyPreviewScroll = MaxHeightScrollView(context, dp(if (short) 62 else 104)).apply {
+  private val replyPreviewScroll = MaxHeightScrollView(context, dp(if (short) 52 else 84)).apply {
     visibility = GONE
     setPadding(dp(11), dp(8), dp(11), dp(8))
     isVerticalScrollBarEnabled = true
@@ -471,27 +470,14 @@ internal class VoiceOverlayPanel(
   }
 
   private val collapseButton = headerIconButton("collapse")
-  private val quickTypeButton = ImageButton(context).apply {
+  private val autoReadButton = ImageButton(context).apply {
     setPadding(0, 0, 0, 0)
     scaleType = ImageView.ScaleType.CENTER
     minimumWidth = 0
     minimumHeight = 0
     stateListAnimator = null
     visibility = GONE
-    setOnClickListener {
-      quickTypeOpen = !quickTypeOpen
-      if (quickTypeOpen) {
-        bindQuickTypeButton(currentSnapshot)
-        bindComposer(currentSnapshot)
-        onRequestLayout()
-        onRequestTypingFocus(inputEditText)
-      } else {
-        onClearTypingFocus()
-        bindQuickTypeButton(currentSnapshot)
-        bindComposer(currentSnapshot)
-        onRequestLayout()
-      }
-    }
+    setOnClickListener { onAction("toggleAutoRead") }
   }
   private val openButton = headerIconButton("open")
   private val closeButton = headerIconButton("end")
@@ -576,7 +562,7 @@ internal class VoiceOverlayPanel(
         addView(subtitleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
       }
       headerRow.addView(titleBox, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-      headerRow.addView(quickTypeButton, LayoutParams(dp(40), dp(40)))
+      headerRow.addView(autoReadButton, LayoutParams(dp(40), dp(40)))
       headerRow.addView(openButton, LayoutParams(dp(40), dp(40)))
       headerRow.addView(closeButton, LayoutParams(dp(40), dp(40)))
       header.addView(headerRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -585,10 +571,10 @@ internal class VoiceOverlayPanel(
       toggle = collapseButton
       addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(if (short) 48 else 54)))
 
-      // Mode switcher (Write | Read)
+      // Input switcher (Write | Voice)
       val tabHeight = dp(if (short) 28 else 32)
       modeSwitcher.addView(writeModeTab, LayoutParams(0, tabHeight, 1f))
-      modeSwitcher.addView(readModeTab, LayoutParams(0, tabHeight, 1f))
+      modeSwitcher.addView(voiceModeTab, LayoutParams(0, tabHeight, 1f))
       addView(modeSwitcher, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
         bottomMargin = dp(6)
       })
@@ -717,12 +703,6 @@ internal class VoiceOverlayPanel(
 
   fun focusTextInput() {
     if (bar) return
-    if (currentSnapshot.mode == "read" && !quickTypeOpen) {
-      quickTypeOpen = true
-      bindQuickTypeButton(currentSnapshot)
-      bindComposer(currentSnapshot)
-      onRequestLayout()
-    }
     if (composerRow.visibility == VISIBLE) {
       onRequestTypingFocus(inputEditText)
     }
@@ -743,13 +723,8 @@ internal class VoiceOverlayPanel(
     updatingDraft = true
     inputEditText.setText("")
     updatingDraft = false
+    lastInputLines = 1
     updateSendButtonState()
-    if (currentSnapshot.mode == "read" && quickTypeOpen) {
-      quickTypeOpen = false
-      bindQuickTypeButton(currentSnapshot)
-      bindComposer(currentSnapshot)
-      onRequestLayout()
-    }
     onSubmitText(text)
   }
 
@@ -779,7 +754,7 @@ internal class VoiceOverlayPanel(
 
   fun bind(snapshot: VoiceOverlaySnapshot, systemDark: Boolean? = null) {
     val previousKind = currentSnapshot.kind
-    val previousMode = currentSnapshot.mode
+    val previousInputMode = currentSnapshot.inputMode
     currentSnapshot = snapshot
     if (previousKind != snapshot.kind) {
       confirmingDelete = false
@@ -788,9 +763,8 @@ internal class VoiceOverlayPanel(
         whyMessage = ""
       }
     }
-    if (previousMode != snapshot.mode) {
-      quickTypeOpen = false
-      if (snapshot.mode != "write") onClearTypingFocus()
+    if (previousInputMode != snapshot.inputMode && snapshot.inputMode != "write") {
+      onClearTypingFocus()
     }
 
     val dark = when (snapshot.text("appearance")) {
@@ -858,7 +832,7 @@ internal class VoiceOverlayPanel(
 
     // Status icon + word + dots + clock
     val toneColors = palette.tone(tone)
-    val iconName = snapshot.text("icon").ifBlank { if (snapshot.mode == "write") "keyboard" else "mic" }
+    val iconName = snapshot.text("icon").ifBlank { if (snapshot.inputMode == "write") "keyboard" else "mic" }
     val iconKey = iconName to toneColors.solid
     if (statusIcon.tag != iconKey) {
       statusIcon.tag = iconKey
@@ -892,7 +866,7 @@ internal class VoiceOverlayPanel(
     openButton.contentDescription = snapshot.text("openLabel")
     closeButton.contentDescription = snapshot.text("endLabel")
 
-    bindQuickTypeButton(snapshot)
+    bindAutoReadButton(snapshot)
     bindModeSwitcher(snapshot)
     bindPhoneShareRow(snapshot)
     bindEndSlot(snapshot)
@@ -929,44 +903,40 @@ internal class VoiceOverlayPanel(
     }
   }
 
-  private fun bindQuickTypeButton(snapshot: VoiceOverlaySnapshot) {
-    val showQuickType = snapshot.mode == "read"
-    quickTypeButton.visibility = if (showQuickType) VISIBLE else GONE
-    if (!showQuickType) return
-    quickTypeButton.contentDescription = snapshot.text("quickTypeLabel").ifBlank { snapshot.text("writeModeLabel") }
-    val active = quickTypeOpen
-    val fg = if (active) palette.text else palette.muted
-    val bg = if (active) roundedRect(palette.buttonSoft(currentTone), 20) else null
-    quickTypeButton.background = RippleDrawable(ColorStateList.valueOf(0x28808080), bg, roundedRect(Color.WHITE, 20))
-    quickTypeButton.setImageDrawable(VoiceOverlayIcon("keyboard", fg, dp(20)))
+  private fun bindAutoReadButton(snapshot: VoiceOverlaySnapshot) {
+    val show = snapshot.mode != "live" && (snapshot.bool("canRead") || snapshot.autoRead)
+    autoReadButton.visibility = if (show) VISIBLE else GONE
+    if (!show) return
+    val enabled = snapshot.bool("canToggleAutoRead")
+    val on = snapshot.autoRead
+    autoReadButton.isEnabled = enabled
+    autoReadButton.alpha = if (enabled) 1f else 0.4f
+    autoReadButton.contentDescription = snapshot.text("autoReadLabel").ifBlank { "Read aloud" }
+    val fg = if (on) palette.speak.solid else palette.muted
+    val bg = if (on) roundedRect(palette.speak.bg, 20) else null
+    autoReadButton.background = RippleDrawable(ColorStateList.valueOf(0x28808080), bg, roundedRect(Color.WHITE, 20))
+    autoReadButton.setImageDrawable(VoiceOverlayIcon(if (on) "volume" else "volumeOff", fg, dp(20)))
   }
 
   private fun bindModeSwitcher(snapshot: VoiceOverlaySnapshot) {
-    val show = snapshot.mode != "live" && (snapshot.bool("canRead") || snapshot.mode == "read")
+    val show = snapshot.mode != "live"
     modeSwitcher.visibility = if (show) VISIBLE else GONE
     if (!show) return
     modeSwitcher.background = roundedRect(palette.buttonSoft(currentTone), 18)
-    val isWrite = snapshot.mode == "write"
-    val writeEnabled = snapshot.bool("canWrite") || isWrite
-    val readEnabled = snapshot.bool("canRead") || !isWrite
+    val isWrite = snapshot.inputMode == "write"
 
     writeModeLabel.text = snapshot.text("writeModeLabel").ifBlank { "Write" }
-    readModeLabel.text = snapshot.text("readModeLabel").ifBlank { "Read aloud" }
+    voiceModeLabel.text = snapshot.text("voiceModeLabel").ifBlank { "Speak" }
 
-    val selectedBg = roundedRect(palette.surface, 15)
-    writeModeTab.background = if (isWrite) selectedBg else null
-    writeModeTab.alpha = if (writeEnabled) 1f else 0.4f
-    writeModeTab.isEnabled = writeEnabled
+    writeModeTab.background = if (isWrite) roundedRect(palette.surface, 15) else null
     val writeFg = if (isWrite) palette.text else palette.muted
     writeModeLabel.setTextColor(writeFg)
     writeModeIcon.setImageDrawable(VoiceOverlayIcon("keyboard", writeFg, dp(16)))
 
-    readModeTab.background = if (!isWrite) roundedRect(palette.surface, 15) else null
-    readModeTab.alpha = if (readEnabled) 1f else 0.4f
-    readModeTab.isEnabled = readEnabled
-    val readFg = if (!isWrite) palette.text else palette.muted
-    readModeLabel.setTextColor(readFg)
-    readModeIcon.setImageDrawable(VoiceOverlayIcon("volume", readFg, dp(16)))
+    voiceModeTab.background = if (!isWrite) roundedRect(palette.surface, 15) else null
+    val voiceFg = if (!isWrite) palette.text else palette.muted
+    voiceModeLabel.setTextColor(voiceFg)
+    voiceModeIcon.setImageDrawable(VoiceOverlayIcon("mic", voiceFg, dp(16)))
   }
 
   private fun bindPhoneShareRow(snapshot: VoiceOverlaySnapshot) {
@@ -1129,7 +1099,7 @@ internal class VoiceOverlayPanel(
       else -> snapshot.text("caption")
     }
     val hideForWritePreview =
-      snapshot.mode == "write" &&
+      snapshot.inputMode == "write" &&
         !showingWhy &&
         !removable &&
         snapshot.kind == "ready" &&
@@ -1153,10 +1123,14 @@ internal class VoiceOverlayPanel(
 
   private fun bindReplyPreview(snapshot: VoiceOverlaySnapshot) {
     val reply = snapshot.text("replyPreview")
-    val show = snapshot.mode == "write" &&
+    val show = snapshot.mode != "live" &&
+      snapshot.inputMode == "write" &&
       reply.isNotBlank() &&
       snapshot.kind != "needsYou" &&
-      snapshot.kind != "agentFailed"
+      snapshot.kind != "agentFailed" &&
+      snapshot.kind != "readFailed" &&
+      snapshot.kind != "saved" &&
+      snapshot.kind != "sendFailed"
     replyPreviewScroll.visibility = if (show) VISIBLE else GONE
     if (show && replyPreviewText.text != reply) {
       replyPreviewText.text = reply
@@ -1169,25 +1143,18 @@ internal class VoiceOverlayPanel(
     val toneColors = palette.tone(currentTone)
     val trackCol = palette.trackColor(currentTone)
 
-    if (snapshot.mode == "write") {
-      deletePromptView.visibility = GONE
-      deleteConfirmButton.visibility = GONE
-      deleteCancelButton.visibility = GONE
-      waveformView.visibility = GONE
-      val primaryAction = snapshot.text("trackAction")
-      val primaryActionLabel = snapshot.text("trackActionLabel")
-      val primaryActionIcon = snapshot.text("trackActionIcon")
-      if ((kind == "needsYou" || kind == "agentFailed") &&
-        primaryAction.isNotBlank() &&
-        primaryActionLabel.isNotBlank()
-      ) {
-        trackRow.visibility = VISIBLE
-        showTrackAction(primaryAction, primaryActionLabel, primaryActionIcon, fullWidth = true, useInk = false)
-      } else {
+    if (snapshot.mode != "live" && snapshot.inputMode == "write") {
+      val showPlaybackTrack = kind == "preparingSpeech" || kind == "reading" || kind == "paused"
+      val showActionTrack = kind == "needsYou" || kind == "agentFailed" || kind == "readFailed"
+      if (!showPlaybackTrack && !showActionTrack) {
+        deletePromptView.visibility = GONE
+        deleteConfirmButton.visibility = GONE
+        deleteCancelButton.visibility = GONE
+        waveformView.visibility = GONE
         trackActionButton.visibility = GONE
         trackRow.visibility = GONE
+        return
       }
-      return
     }
 
     trackRow.visibility = VISIBLE
@@ -1290,7 +1257,7 @@ internal class VoiceOverlayPanel(
   }
 
   private fun bindComposer(snapshot: VoiceOverlaySnapshot) {
-    val show = snapshot.mode == "write" || (snapshot.mode == "read" && quickTypeOpen)
+    val show = snapshot.mode != "live" && snapshot.inputMode == "write"
     composerRow.visibility = if (show) VISIBLE else GONE
     if (!show) return
     val placeholder = snapshot.text("writePlaceholder").ifBlank { "Write a message…" }
@@ -1331,17 +1298,24 @@ internal class VoiceOverlayPanel(
   }
 
   private fun bindTransportRow(snapshot: VoiceOverlaySnapshot) {
-    if (snapshot.mode == "write" || snapshot.slots.isEmpty()) {
+    if (snapshot.slots.isEmpty()) {
       transportRow.visibility = GONE
       return
     }
     transportRow.visibility = VISIBLE
     val slotsById = snapshot.slots.associateBy { it.slot }
+    val hasRed = slotsById.containsKey("red")
     val callLayout = snapshot.callLayout
     transportRow.gravity = if (callLayout) Gravity.CENTER else Gravity.CENTER_VERTICAL
     val ordered = listOf("prev", "play", "red", "stop", "next")
     val normalSize = dp(if (short) 44 else 48)
     val redSize = dp(if (short) 56 else 64)
+    val rowHeight = if (hasRed) redSize else normalSize
+    val rowParams = transportRow.layoutParams as LayoutParams
+    if (rowParams.height != rowHeight) {
+      rowParams.height = rowHeight
+      transportRow.layoutParams = rowParams
+    }
 
     for (slotId in ordered) {
       val wrapper = slotWrappers[slotId] ?: continue
@@ -1354,13 +1328,13 @@ internal class VoiceOverlayPanel(
       }
       wrapper.visibility = VISIBLE
       wrapper.layoutParams = if (callLayout) {
-        LayoutParams(if (isRed) redSize else normalSize, redSize).apply {
+        LayoutParams(if (isRed) redSize else normalSize, rowHeight).apply {
           marginStart = if (isRed && slotsById.containsKey("play")) dp(26) else 0
         }
       } else if (isRed) {
-        LayoutParams(redSize, redSize)
+        LayoutParams(redSize, rowHeight)
       } else {
-        LayoutParams(0, redSize, 1f)
+        LayoutParams(0, rowHeight, 1f)
       }
       bindCircleSlot(button, slot, if (isRed) (if (short) 26 else 30) else (if (short) 20 else 23), isRed)
     }

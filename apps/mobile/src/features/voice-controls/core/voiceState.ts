@@ -153,9 +153,28 @@ const META: Record<
 function resolveKind(input: VoiceDisplayInput): VoiceDisplayKind {
   if (input.mode === "write") {
     if (input.openingThread) return "openingThread";
+    if (input.recordingPhase === "recording") return "recording";
+    if (input.delivery === "opening") return "openingMic";
+    if (
+      input.delivery === "transcribing" ||
+      input.recordingPhase === "transcribing" ||
+      input.recordingPhase === "post-processing"
+    ) {
+      return "transcribing";
+    }
     if (input.delivery === "sending") return "sending";
+    if (
+      input.playback &&
+      !input.playback.waiting &&
+      (input.messageReading || input.playback.index !== undefined)
+    ) {
+      return input.playback.requested ? "reading" : "paused";
+    }
+    if (input.hasSavedRecording && input.hasSendFailure) return "sendFailed";
+    if (input.hasSavedRecording) return "saved";
     if (!input.connected) return "offline";
     if (input.pendingRequest) return "needsYou";
+    if (input.playback?.waiting) return "preparingSpeech";
     if (input.threadStatus === "working" || input.threadStatus === "waiting") return "thinking";
     if (input.threadStatus === "failed") return "agentFailed";
     return "ready";
