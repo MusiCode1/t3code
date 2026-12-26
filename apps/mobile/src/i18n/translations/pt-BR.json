@@ -7880,5 +7880,7 @@
   "97bd6b36ea8e615d": "Conexão de voz encerrada",
   "ef26f5e6c7f38996": "Aguarde o agente terminar antes de iniciar a conversa por voz",
   "24e4463ca46c7ff7": "Não foi possível carregar esta conversa. Tente iniciar a chamada de voz novamente.",
-  "864b57da004c9d5e": "O Live não está disponível no modo supervisionado nem no modo de planejamento"
+  "864b57da004c9d5e": "O Live não está disponível no modo supervisionado nem no modo de planejamento",
+  "8d7198122c3f34ff": "Ler descrições de ferramentas",
+  "397ef328d4c8f2ef": "Enquanto o agente trabalha na leitura em voz alta, ouça a breve descrição do que ele está fazendo. Algumas são ignoradas para que a fala não se atrase."
 }

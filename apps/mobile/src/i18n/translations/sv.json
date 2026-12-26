@@ -7676,5 +7676,7 @@
   "97bd6b36ea8e615d": "Röstanslutningen stängdes",
   "ef26f5e6c7f38996": "Vänta tills agenten är klar innan du startar röstsamtalet",
   "24e4463ca46c7ff7": "Det gick inte att läsa in tråden. Försök starta röstsamtalet igen.",
-  "864b57da004c9d5e": "Live är inte tillgängligt i övervakat läge eller planeringsläge"
+  "864b57da004c9d5e": "Live är inte tillgängligt i övervakat läge eller planeringsläge",
+  "8d7198122c3f34ff": "Läs upp verktygsbeskrivningar",
+  "397ef328d4c8f2ef": "När agenten arbetar med uppläsning på hör du dess korta beskrivning av vad den gör. En del hoppas över så att talet hänger med."
 }

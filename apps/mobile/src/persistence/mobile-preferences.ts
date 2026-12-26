@@ -170,6 +170,7 @@ export interface Preferences {
   readonly readAloudPlayback?: PlaybackOptions;
   readonly voiceCatalogSelections?: VoiceCatalogSelections;
   readonly primaryVoiceButton?: PrimaryButton | null;
+  readonly readToolDescriptions?: boolean;
   readonly projectVoiceSelections?: ProjectVoiceSelections;
   readonly readModeThread?: typeof ReadModeThread.Type | null;
   // fork(android-assistant) default-assistant-project
@@ -328,6 +329,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     readAloudPlayback?: PlaybackOptions;
     voiceCatalogSelections?: VoiceCatalogSelections;
     primaryVoiceButton?: PrimaryButton | null;
+    readToolDescriptions?: boolean;
     projectVoiceSelections?: ProjectVoiceSelections;
     readModeThread?: typeof ReadModeThread.Type;
     assistantProject?: typeof ThreadProject.Type | null;
@@ -423,6 +425,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.voiceCatalogSelections = parsed.voiceCatalogSelections;
   if (parsed.primaryVoiceButton === null || isPrimaryButton(parsed.primaryVoiceButton))
     preferences.primaryVoiceButton = parsed.primaryVoiceButton;
+  if (typeof parsed.readToolDescriptions === "boolean")
+    preferences.readToolDescriptions = parsed.readToolDescriptions;
   if (isProjectVoiceSelections(parsed.projectVoiceSelections))
     preferences.projectVoiceSelections = parsed.projectVoiceSelections;
   if (isReadModeThread(parsed.readModeThread)) preferences.readModeThread = parsed.readModeThread;

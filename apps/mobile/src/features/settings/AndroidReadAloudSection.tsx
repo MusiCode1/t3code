@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused } from "@react-navigation/native";
 import {
   AuthOrchestrationOperateScope,
@@ -5,14 +6,18 @@ import {
   READ_ALOUD_LABELS,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
+import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { ListSection } from "../../components/ui/ListSection";
 import * as Dialog from "../../components/ui/Dialog";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { useProjects } from "../../state/entities";
 import { type EnvironmentPresentation, useEnvironments } from "../../state/environments";
 import {
@@ -123,6 +128,25 @@ export function AndroidReadAloudSection() {
           <ReadAloudSection />
         ))}
     </>
+  );
+}
+
+function ToolDescriptionsSection() {
+  const gt = useGT();
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  return (
+    <ListSection
+      footer={gt`While the agent works in read aloud, hear its short description of what it is doing. Some are skipped so speech keeps up.`}
+    >
+      <ListToggleRow
+        label={gt`Read tool descriptions`}
+        value={
+          AsyncResult.isSuccess(preferences) && preferences.value.readToolDescriptions === true
+        }
+        onValueChange={(readToolDescriptions) => void savePreferences({ readToolDescriptions })}
+      />
+    </ListSection>
   );
 }
 
@@ -341,6 +365,7 @@ function EnvironmentReadAloud({
           ) : null,
         }}
       />
+      <ToolDescriptionsSection />
       {saveError && (
         <Text accessibilityRole="alert" className="px-2 text-sm text-danger">
           {gt`Could not save read-aloud settings. Check the connection and try again.`}

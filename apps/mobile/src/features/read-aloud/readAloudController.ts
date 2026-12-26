@@ -3,6 +3,7 @@ import {
   type ThreadApplication,
   type ThreadApplicationFact,
 } from "@t3tools/client-runtime/state/threads";
+import { describeDynamicToolTitle } from "@t3tools/shared/toolActivity";
 import type {
   ExecutionEnvironmentDescriptor,
   OrchestrationV2Run,
@@ -59,6 +60,7 @@ export type ReadAloudPorts = {
   readonly locale: string;
   readonly labels: SpeakableLabels;
   readonly maxSegmentCodePoints?: number;
+  readonly toolDescriptions?: { readonly enabled: () => boolean; readonly now: () => number };
   readonly mountThread: (ref: ScopedThreadRef) => () => void;
   readonly access: (ref: ScopedThreadRef) => ReadAloudAccess;
   readonly watchAccess: (ref: ScopedThreadRef, listener: () => void) => () => void;
@@ -85,6 +87,33 @@ type ItemEvidence = {
   cancelled: boolean;
   processed: ItemFact | undefined;
 };
+
+/** Background work and late follow-ups wake the agent for a new reply; imports only copy old ones. */
+function startsNewReply(run: OrchestrationV2Run) {
+  const kind = run.dispatchProvenance?.kind;
+  return kind === "fresh" || kind === "continuation";
+}
+
+// Rough spoken length; only decides whether a tool description would queue behind other speech.
+const SPEECH_MS = 70;
+const TOOL_GAP_MS = 3_000;
+
+/** Only the words the agent wrote about the tool, never its command or arguments. */
+function runningToolDescription(item: ItemFact["row"]["item"]) {
+  if (item.status !== "running") return;
+  const description =
+    item.type === "command_execution"
+      ? item.description?.trim()
+      : item.type === "dynamic_tool"
+        ? describedToolTitle(item.toolName, item.input)
+        : undefined;
+  return description ? { id: item.id, runId: item.runId, description } : undefined;
+}
+
+function describedToolTitle(toolName: string | null, input: unknown) {
+  const title = describeDynamicToolTitle(toolName, input);
+  return title?.kind === "title" ? title.title : undefined;
+}
 
 function sameRef(left: ScopedThreadRef, right: ScopedThreadRef) {
   return left.environmentId === right.environmentId && left.threadId === right.threadId;
@@ -148,6 +177,10 @@ export function createReadAloudController(ports: ReadAloudPorts) {
     const seenItems = new Set<string>();
     let selection: ReadAloudSelection | undefined;
     let selectionSerial = 0;
+    let tool: ReturnType<typeof runningToolDescription>;
+    let toolSequence = -1;
+    const announcedTools = new Set<string>();
+    let speechEndsAt = 0;
     const processor = createReadAloudTextProcessor(ports);
     let owner: object | undefined;
     let cursor = -1;
@@ -161,6 +194,36 @@ export function createReadAloudController(ports: ReadAloudPorts) {
     const retain = (cleanup: () => void) => {
       if (owns()) cleanups.push(cleanup);
       else cleanup();
+    };
+    const emit = (segment: ReadAloudSegment) => {
+      if (ports.toolDescriptions) {
+        speechEndsAt =
+          Math.max(ports.toolDescriptions.now(), speechEndsAt) + segment.text.length * SPEECH_MS;
+      }
+      ports.output({ kind: "segment", generation: id, segment });
+    };
+    /** Tools run faster than speech, so a description that cannot be heard now is dropped. */
+    const announceTool = (after: number) => {
+      const next = tool;
+      if (!next || !ports.toolDescriptions?.enabled()) return;
+      const created = next.runId === null ? undefined : runs.get(next.runId);
+      if (
+        toolSequence <= after ||
+        created === undefined ||
+        created.createdSequence === null ||
+        created.createdSequence <= Math.max(after, stoppedThrough) ||
+        !startsNewReply(created.run)
+      )
+        return;
+      tool = undefined;
+      announcedTools.add(next.id);
+      if (ports.toolDescriptions.now() < speechEndsAt + TOOL_GAP_MS) return;
+      const update = processor.update({
+        itemId: JSON.stringify([id, "tool", next.id]),
+        text: next.description,
+        completed: true,
+      });
+      if (update.kind === "segments") for (const segment of update.segments) emit(segment);
     };
     const cancelItem = (item: ItemEvidence) => {
       if (item.cancelled) return;
@@ -228,7 +291,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
                       ? "cancelled"
                       : candidate.sequence < evidence.createdSequence
                         ? "before-run"
-                        : evidence.run.dispatchProvenance?.kind !== "fresh"
+                        : !startsNewReply(evidence.run)
                           ? "provenance"
                           : "none";
         ports.capture?.record("candidate", {
@@ -277,7 +340,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
             for (const segment of update.segments) {
               if (!owns() || candidate.cancelled) return;
               ports.capture?.record("segment-output", { item: segment.itemId });
-              ports.output({ kind: "segment", generation: id, segment });
+              emit(segment);
             }
         } catch {
           stop({ kind: "error", reason: "text" });
@@ -285,6 +348,8 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         }
         if (item.streaming && !candidate.cancelled) return;
       }
+      if (!owns()) return;
+      announceTool(boundary);
       if (!owns() || !selection) return;
       const input = selection;
       selection = undefined;
@@ -293,7 +358,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
       try {
         for (const segment of processor.selection(itemId, input)) {
           if (!owns() || selectionSerial !== selectedSerial) return;
-          ports.output({ kind: "segment", generation: id, segment });
+          emit(segment);
         }
       } catch {
         if (owns()) stop({ kind: "error", reason: "text" });
@@ -379,7 +444,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
                 previous === undefined
                   ? fact.type === "run.created" &&
                     application.source === "live" &&
-                    fact.run.dispatchProvenance?.kind === "fresh"
+                    startsNewReply(fact.run)
                     ? application.sequence
                     : null
                   : previous.createdSequence,
@@ -403,6 +468,13 @@ export function createReadAloudController(ports: ReadAloudPorts) {
               row.sourceThreadId === ref.threadId &&
               row.item.threadId === ref.threadId &&
               row.sourceItemId === row.item.id;
+            if (local && application.source === "live" && !announcedTools.has(row.item.id)) {
+              const next = runningToolDescription(row.item);
+              if (next) {
+                tool = next;
+                toolSequence = application.sequence;
+              } else if (tool?.id === row.item.id) tool = undefined;
+            }
             const firstSeen = !seenItems.has(key);
             seenItems.add(key);
             let item = items.get(key);
@@ -515,6 +587,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         selection = undefined;
         selectionSerial++;
         stoppedThrough = cursor;
+        tool = undefined;
         for (const item of items.values()) cancelItem(item);
       },
       close() {
@@ -526,6 +599,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         runs.clear();
         items.clear();
         seenItems.clear();
+        announcedTools.clear();
         selection = undefined;
         ports.output({ kind: "cancel-generation", generation: id });
       },

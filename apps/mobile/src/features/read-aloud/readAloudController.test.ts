@@ -115,7 +115,36 @@ function deferred<A>() {
   });
   return { promise, resolve, reject };
 }
-function setup(thread = ref(), onOutput?: (output: ReadAloudOutput) => void) {
+function tool(thread: ScopedThreadRef, id: string, description?: string, status = "running") {
+  const fact = item(thread, { id });
+  if (fact.type !== "turn-item.updated") throw new Error("Not an item");
+  const {
+    type: _,
+    messageId: _id,
+    text: _text,
+    streaming: _streaming,
+    ...base
+  } = fact.row.item as Extract<typeof fact.row.item, { type: "assistant_message" }>;
+  return {
+    ...fact,
+    text: null,
+    row: {
+      ...fact.row,
+      item: {
+        ...base,
+        type: "command_execution",
+        input: "rm -rf secret",
+        status: status as "running" | "completed",
+        ...(description === undefined ? {} : { description }),
+      },
+    },
+  } satisfies ThreadApplicationFact;
+}
+function setup(
+  thread = ref(),
+  onOutput?: (output: ReadAloudOutput) => void,
+  toolDescriptions?: { enabled: () => boolean; now: () => number },
+) {
   let publisher = makeThreadApplicationPublisher(thread, 0);
   publisher.progress(0, true, true);
   const outputs: ReadAloudOutput[] = [];
@@ -144,6 +173,7 @@ function setup(thread = ref(), onOutput?: (output: ReadAloudOutput) => void) {
     sessionId: "test",
     locale: "en",
     labels,
+    ...(toolDescriptions === undefined ? {} : { toolDescriptions }),
     mountThread: () => {
       mounted++;
       return () => {
@@ -221,6 +251,41 @@ function setup(thread = ref(), onOutput?: (output: ReadAloudOutput) => void) {
 
 // Causality gates prevent private history or unrelated output from reaching a speech port.
 describe("read-aloud causal controller", () => {
+  it("speaks a running tool's description only when enabled and never as a backlog", async () => {
+    let enabled = false;
+    let clock = 0;
+    const h = setup(ref(), undefined, { enabled: () => enabled, now: () => clock });
+    const spoken = () => h.segments().map((segment) => segment.text);
+    try {
+      h.controller.enable(h.thread);
+      h.progress(10);
+      await h.boundary();
+      clock = 10_000;
+      h.apply("live", 11, [{ type: "run.created", run: run(h.thread) }]);
+      h.progress(11);
+      h.apply("live", 12, [tool(h.thread, "off", "Reading settings")]);
+      h.progress(12);
+      expect(spoken()).toEqual([]);
+      h.apply("live", 13, [tool(h.thread, "off", "Reading settings", "completed")]);
+      enabled = true;
+      h.apply("live", 14, [tool(h.thread, "bare")]);
+      h.apply("live", 15, [tool(h.thread, "first", "Running the tests")]);
+      h.progress(15);
+      expect(spoken()).toEqual(["Running the tests"]);
+      h.apply("live", 16, [tool(h.thread, "first", "Running the tests", "completed")]);
+      h.apply("live", 17, [tool(h.thread, "second", "Checking the diff")]);
+      h.progress(17);
+      clock = 60_000;
+      h.apply("live", 18, [tool(h.thread, "second", "Checking the diff")]);
+      h.apply("live", 19, [tool(h.thread, "third", "Building the app")]);
+      h.progress(19);
+      expect(spoken()).toEqual(["Running the tests", "Building the app"]);
+      expect(h.outputs.some((output) => output.kind === "cancel-item")).toBe(false);
+    } finally {
+      h.close();
+    }
+  });
+
   it.each(["enable", "disable"] as const)(
     "preserves the newer activation from a cancellation callback during %s",
     (transition) => {
@@ -275,7 +340,7 @@ describe("read-aloud causal controller", () => {
   });
 
   it.each(["fresh", "continuation", "import", "restore", "unknown", undefined] as const)(
-    "accepts only live fresh dispatch after the server boundary: %s",
+    "accepts only live new replies after the server boundary: %s",
     async (kind) => {
       const h = setup();
       try {
@@ -295,7 +360,7 @@ describe("read-aloud causal controller", () => {
         await h.boundary();
         expect(h.segments()).toEqual([]);
         h.progress(11);
-        expect(h.segments()).toHaveLength(kind === "fresh" ? 1 : 0);
+        expect(h.segments()).toHaveLength(kind === "fresh" || kind === "continuation" ? 1 : 0);
       } finally {
         h.close();
       }

@@ -7936,5 +7936,7 @@
   "97bd6b36ea8e615d": "Connexion vocale fermée",
   "ef26f5e6c7f38996": "Attendez que l’agent ait terminé avant de démarrer la conversation vocale",
   "24e4463ca46c7ff7": "Impossible de charger cette conversation. Réessayez de démarrer l’appel vocal.",
-  "864b57da004c9d5e": "Live est indisponible en mode supervisé et en mode planification"
+  "864b57da004c9d5e": "Live est indisponible en mode supervisé et en mode planification",
+  "8d7198122c3f34ff": "Lire les descriptions d’outils",
+  "397ef328d4c8f2ef": "Pendant que l’agent travaille en lecture à voix haute, écoutez sa brève description de ce qu’il fait. Certaines sont ignorées pour que la voix ne prenne pas de retard."
 }

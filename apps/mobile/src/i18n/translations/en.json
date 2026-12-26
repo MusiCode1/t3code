@@ -7424,5 +7424,7 @@
   "97bd6b36ea8e615d": "Voice connection closed",
   "ef26f5e6c7f38996": "Wait for the agent to finish before starting voice",
   "24e4463ca46c7ff7": "Could not load this thread. Try starting voice again.",
-  "864b57da004c9d5e": "Live is unavailable in Supervised or Plan mode"
+  "864b57da004c9d5e": "Live is unavailable in Supervised or Plan mode",
+  "8d7198122c3f34ff": "Read tool descriptions",
+  "397ef328d4c8f2ef": "While the agent works in read aloud, hear its short description of what it is doing. Some are skipped so speech keeps up."
 }

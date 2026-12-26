@@ -29,9 +29,9 @@ export function readVoiceTargetAccess(ref: ScopedThreadRef) {
   };
 }
 
+const emptyContext = { version: 1, records: [] } as const satisfies OrchestrationMessageContext;
 const readAloudContext = {
-  version: 1,
-  records: [],
+  ...emptyContext,
   readAloud: true,
 } as const satisfies OrchestrationMessageContext & { readonly readAloud: true };
 
@@ -69,7 +69,7 @@ export async function sendVoiceTranscript(
         message: {
           messageId: recording.messageId,
           role: "user",
-          ...(readAloud ? { context: readAloudContext } : {}),
+          context: { ...(readAloud ? readAloudContext : emptyContext), dictated: true },
           text,
           attachments: image ? [image] : [],
         },

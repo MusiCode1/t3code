@@ -8076,5 +8076,7 @@
   "97bd6b36ea8e615d": "Sprachverbindung geschlossen",
   "ef26f5e6c7f38996": "Warte, bis der Agent fertig ist, bevor du den Sprachchat startest",
   "24e4463ca46c7ff7": "Dieser Chat konnte nicht geladen werden. Versuche erneut, den Sprachchat zu starten.",
-  "864b57da004c9d5e": "Live ist im beaufsichtigten Modus und im Planungsmodus nicht verfügbar"
+  "864b57da004c9d5e": "Live ist im beaufsichtigten Modus und im Planungsmodus nicht verfügbar",
+  "8d7198122c3f34ff": "Tool-Beschreibungen vorlesen",
+  "397ef328d4c8f2ef": "Während der Agent beim Vorlesen arbeitet, hörst du seine kurze Beschreibung dessen, was er gerade tut. Einige werden übersprungen, damit die Sprachausgabe mitkommt."
 }

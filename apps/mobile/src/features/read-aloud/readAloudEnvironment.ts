@@ -118,6 +118,15 @@ export function createEnvironmentReadAloudSession(options: {
     sessionId: uuidv4(),
     diagnostic: createReadAloudDiagnostic(process.env.EXPO_PUBLIC_T3_READ_ALOUD_DIAGNOSTICS),
     access,
+    toolDescriptions: {
+      enabled: () => {
+        const preferences = appAtomRegistry.get(mobilePreferencesAtom);
+        return (
+          AsyncResult.isSuccess(preferences) && preferences.value.readToolDescriptions === true
+        );
+      },
+      now: Date.now,
+    },
     mountThread: (thread) =>
       appAtomRegistry.mount(environmentThreads.stateAtom(thread.environmentId, thread.threadId)),
     watchAccess(_thread, listener) {

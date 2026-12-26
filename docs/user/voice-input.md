@@ -50,6 +50,12 @@ On Android, open **Settings → Voice → Primary button** and press the button 
 
 You can choose play/pause, track, fast forward, rewind, stop, and record buttons. Volume buttons and gestures your headset handles itself can't be used. Outside voice mode, the button keeps its usual job.
 
+You can record while the agent is still working. A live call can only start when the thread is idle.
+
+## Hear what the agent is doing
+
+On Android, turn on **Settings → Voice → Read aloud → Read tool descriptions** to hear the agent's short description of its current step while a thread is reading aloud. Commands themselves are never read, and some descriptions are skipped so speech doesn't fall behind. Agents that don't describe their tools stay silent.
+
 ## Improve recognition and cleanup
 
 - **Language & translation**: Pick a language or **Auto** (plus **Translate to English** where supported).
