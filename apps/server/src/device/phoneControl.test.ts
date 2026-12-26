@@ -5,6 +5,36 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Fiber from "effect/Fiber";
 import { makePhoneControl } from "./phoneControl.ts";
 
+it.effect("forwards app and gesture arguments and refuses overlapping requests", () =>
+  Effect.gen(function* () {
+    const broker = makePhoneControl();
+    const phone = Symbol();
+    const threadId = ThreadId.make("thread");
+    const poll = { threadId, lease: "local", kind: "next" } as const;
+    yield* broker.exchange(phone, { ...poll, kind: "start" });
+    let waiting = yield* Effect.forkChild(broker.exchange(phone, poll), { startImmediately: true });
+    for (const action of [
+      { action: "list_apps", text: "maps" },
+      { action: "open_app", text: "com.example.maps" },
+      { action: "swipe", text: "left" },
+      { action: "scroll", snapshot: "s", node: 0, text: "back" },
+      { action: "scroll", snapshot: "s", node: 0, text: "forward" },
+    ] as const) {
+      const result = yield* Effect.forkChild(broker.request(threadId, action));
+      const { request } = yield* Fiber.join(waiting);
+      expect(request).toEqual({ ...action, id: expect.any(String) });
+      expect((yield* broker.request(threadId, action)).message).toContain("busy");
+      const reply = { id: request!.id, message: action.action };
+      waiting = yield* Effect.forkChild(broker.exchange(phone, { ...poll, reply }), {
+        startImmediately: true,
+      });
+      expect(yield* Fiber.join(result)).toEqual({ message: action.action });
+    }
+    yield* broker.disconnect(phone);
+    expect(yield* Fiber.join(waiting)).toEqual({ state: "closed" });
+  }),
+);
+
 it.effect("delivers only to the leased phone, once, and rejects late results", () =>
   Effect.gen(function* () {
     const broker = makePhoneControl();

@@ -322,7 +322,7 @@ it.effect("registers the device tools and returns the screenshot as image conten
       const { request } = yield* Fiber.join(poll);
       expect(request?.action).toBe("screenshot");
       const screenshot = { mimeType: "image/jpeg" as const, width: 2, height: 1, data: "/9j/2Q==" };
-      const next = yield* Effect.forkChild(
+      let next = yield* Effect.forkChild(
         broker.exchange(owner, {
           ...session,
           kind: "next",
@@ -340,6 +340,27 @@ it.effect("registers the device tools and returns the screenshot as image conten
         message: "window",
         screenshot: { mimeType: "image/jpeg", width: 2, height: 1 },
       });
+      for (const action of [
+        { action: "list_apps" },
+        { action: "list_apps", text: "map" },
+        { action: "open_app", text: "Maps" },
+        { action: "swipe", text: "right" },
+        { action: "scroll", snapshot: "s", node: 0, text: "up" },
+      ] as const) {
+        const call = yield* Effect.forkChild(
+          server
+            .callTool({ name: "phone_control", arguments: action })
+            .pipe(callWith(["device"]), Effect.provideService(McpSchema.McpServerClient, client)),
+        );
+        const { request: command } = yield* Fiber.join(next);
+        expect(command).toEqual({ ...action, id: expect.any(String) });
+        const reply = { id: command!.id, message: action.action };
+        next = yield* Effect.forkChild(
+          broker.exchange(owner, { ...session, kind: "next", reply }),
+          { startImmediately: true },
+        );
+        expect((yield* Fiber.join(call)).structuredContent).toEqual({ message: action.action });
+      }
       yield* broker.disconnect(owner);
       yield* Fiber.join(next);
       const opened = yield* server

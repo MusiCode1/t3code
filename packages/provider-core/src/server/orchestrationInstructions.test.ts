@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { READ_ALOUD_PROMPT_NOTE } from "@t3tools/contracts";
 
 import {
+  startsWithT3PromptInstructions,
   stripT3PromptInstructions,
   T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
@@ -142,11 +143,13 @@ describe("T3 device instructions", () => {
     assert.equal(stripT3PromptInstructions(wrappedAcp), "PR #123 checks failed.\nPlease fix them.");
 
     const body = "PR #123 checks failed.\nPlease fix them.";
-    assert.equal(stripT3PromptInstructions(READ_ALOUD_PROMPT_NOTE + body), body);
-    assert.equal(
-      stripT3PromptInstructions(wrappedAcp.replace(body, READ_ALOUD_PROMPT_NOTE + body)),
-      body,
-    );
+    const legacyNote =
+      "<read_aloud_mode>The user is listening to this reply via text-to-speech. Use concise, natural prose. Avoid Markdown tables, ASCII diagrams, long code blocks, and raw URLs unless explicitly requested.</read_aloud_mode>\n\n";
+    for (const note of [READ_ALOUD_PROMPT_NOTE, legacyNote]) {
+      assert.isTrue(startsWithT3PromptInstructions(note + body));
+      assert.equal(stripT3PromptInstructions(note + body), body);
+      assert.equal(stripT3PromptInstructions(wrappedAcp.replace(body, note + body)), body);
+    }
     const example = "<read_aloud_mode>My own note</read_aloud_mode>\n\nExample";
     assert.equal(stripT3PromptInstructions(example), example);
 

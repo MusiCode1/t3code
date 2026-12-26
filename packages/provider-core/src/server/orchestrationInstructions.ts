@@ -181,9 +181,17 @@ function isT3RuntimeBlock(text: string): boolean {
   );
 }
 
+// fork(read-aloud) Providers can replay prompts saved before spoken progress updates.
+const LEGACY_READ_ALOUD_PROMPT_NOTE =
+  "<read_aloud_mode>The user is listening to this reply via text-to-speech. Use concise, natural prose. Avoid Markdown tables, ASCII diagrams, long code blocks, and raw URLs unless explicitly requested.</read_aloud_mode>\n\n";
+
 /** Whether text opens like T3's prompt envelope, before its end has been seen. */
 export function startsWithT3PromptInstructions(text: string): boolean {
-  return T3_PROMPT_START.test(text) || text.startsWith(READ_ALOUD_PROMPT_NOTE);
+  return (
+    T3_PROMPT_START.test(text) ||
+    text.startsWith(READ_ALOUD_PROMPT_NOTE) ||
+    text.startsWith(LEGACY_READ_ALOUD_PROMPT_NOTE)
+  );
 }
 
 /** The display cut can split the envelope or a trailing runtime block. */
@@ -201,7 +209,7 @@ export function t3RuntimeSuffixStart(text: string): number {
 /** Unwraps T3's prompt envelope and drops its runtime block when a provider echoes or replays a user prompt. */
 export function stripT3PromptInstructions(text: string): string {
   // fork(read-aloud) Restarted steers and inline history can put the note inside the prompt.
-  text = text.replaceAll(READ_ALOUD_PROMPT_NOTE, "");
+  text = text.replaceAll(READ_ALOUD_PROMPT_NOTE, "").replaceAll(LEGACY_READ_ALOUD_PROMPT_NOTE, "");
   if (T3_PROMPT_START.test(text)) {
     const match = T3_PROMPT_INSTRUCTIONS_ENVELOPE.exec(text);
     return match?.[1] ?? match?.[2] ?? text;
