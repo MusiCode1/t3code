@@ -122,6 +122,8 @@ import { installAppUpdateChecks } from "./features/updates/app-updates";
 // fork(android-assistant) mount the Android assistant request host
 import { AndroidAssistantHost } from "./features/voice-controls/assistant/AndroidAssistantHost";
 import { installOverlayReturnNavigation } from "./features/voice-controls/assistant/installOverlayReturnNavigation";
+// fork(voice-controls) keep the active reader accessible outside its thread
+import { GlobalReadAloudBar } from "./features/read-aloud/GlobalReadAloudBar";
 import { GlobalVoiceInputControl } from "./features/voice-input/GlobalVoiceInputControl";
 import {
   disposeOnFoundationReplace,
@@ -478,6 +480,7 @@ function AppContent() {
                 <ProjectChipIconRasterizer />
               </NativeLayoutMetricsProvider>
             </GlobalVoiceInputControl>
+            <GlobalReadAloudBar />
             <OverlayPortalHost />
             {hasCloudPublicConfig() ? <WelcomeAfterSignOut /> : null}
           </SafeAreaProvider>

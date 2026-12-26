@@ -248,11 +248,15 @@ internal class VoiceOverlayPanel(
   }
 
   // Input mode switcher (Write | Voice) inside expanded popup
+  private val modeRow = LinearLayout(context).apply {
+    orientation = HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
+    visibility = GONE
+  }
   private val modeSwitcher = LinearLayout(context).apply {
     orientation = HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
     setPadding(dp(3), dp(3), dp(3), dp(3))
-    visibility = GONE
   }
   private val writeModeIcon = ImageView(context).apply {
     scaleType = ImageView.ScaleType.CENTER
@@ -562,7 +566,6 @@ internal class VoiceOverlayPanel(
         addView(subtitleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
       }
       headerRow.addView(titleBox, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-      headerRow.addView(autoReadButton, LayoutParams(dp(40), dp(40)))
       headerRow.addView(openButton, LayoutParams(dp(40), dp(40)))
       headerRow.addView(closeButton, LayoutParams(dp(40), dp(40)))
       header.addView(headerRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -575,7 +578,11 @@ internal class VoiceOverlayPanel(
       val tabHeight = dp(if (short) 28 else 32)
       modeSwitcher.addView(writeModeTab, LayoutParams(0, tabHeight, 1f))
       modeSwitcher.addView(voiceModeTab, LayoutParams(0, tabHeight, 1f))
-      addView(modeSwitcher, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+      modeRow.addView(modeSwitcher, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+      modeRow.addView(autoReadButton, LayoutParams(dp(46), dp(if (short) 34 else 38)).apply {
+        marginStart = dp(6)
+      })
+      addView(modeRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
         bottomMargin = dp(6)
       })
 
@@ -913,14 +920,15 @@ internal class VoiceOverlayPanel(
     autoReadButton.alpha = if (enabled) 1f else 0.4f
     autoReadButton.contentDescription = snapshot.text("autoReadLabel").ifBlank { "Read aloud" }
     val fg = if (on) palette.speak.solid else palette.muted
-    val bg = if (on) roundedRect(palette.speak.bg, 20) else null
+    val bg = if (on) roundedRect(palette.speak.bg, 20, withAlpha(fg, 0.3f), 1)
+      else roundedRect(palette.buttonSoft(currentTone), 20)
     autoReadButton.background = RippleDrawable(ColorStateList.valueOf(0x28808080), bg, roundedRect(Color.WHITE, 20))
     autoReadButton.setImageDrawable(VoiceOverlayIcon(if (on) "volume" else "volumeOff", fg, dp(20)))
   }
 
   private fun bindModeSwitcher(snapshot: VoiceOverlaySnapshot) {
     val show = snapshot.mode != "live"
-    modeSwitcher.visibility = if (show) VISIBLE else GONE
+    modeRow.visibility = if (show) VISIBLE else GONE
     if (!show) return
     modeSwitcher.background = roundedRect(palette.buttonSoft(currentTone), 18)
     val isWrite = snapshot.inputMode == "write"
@@ -1146,7 +1154,8 @@ internal class VoiceOverlayPanel(
     if (snapshot.mode != "live" && snapshot.inputMode == "write") {
       val showPlaybackTrack = kind == "preparingSpeech" || kind == "reading" || kind == "paused"
       val showActionTrack = kind == "needsYou" || kind == "agentFailed" || kind == "readFailed"
-      if (!showPlaybackTrack && !showActionTrack) {
+      val showRecordingTrack = kind == "recording" || kind == "transcribing" || kind == "saved" || kind == "sendFailed"
+      if (!showPlaybackTrack && !showActionTrack && !showRecordingTrack) {
         deletePromptView.visibility = GONE
         deleteConfirmButton.visibility = GONE
         deleteCancelButton.visibility = GONE

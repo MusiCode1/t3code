@@ -1,35 +1,37 @@
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useLocale } from "gt-react-native";
-import { useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffectEvent, useLayoutEffect, useSyncExternalStore } from "react";
 
-import { readEnvironmentScope } from "../../state/session";
+import { readEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
+import { rememberReadMode } from "../voice-controls/io/readModeThread";
+import { activeGlobalReadAloud } from "./globalReadAloud";
+import { readAloudController } from "./playback";
 import { createEnvironmentReadAloudSession } from "./readAloudEnvironment";
-import type { ReadAloudSelection } from "./readAloudText";
-import { createReadAloudThreadControls, readAloudEnabled } from "./readAloudThreadControls";
+import { createReadAloudThreadControls } from "./readAloudThreadControls";
 
-let activeOwner:
-  | {
-      dispose(): void;
-      enqueueSelection(ref: ScopedThreadRef, input: ReadAloudSelection): boolean;
-    }
-  | undefined;
+export const enqueueReadAloudSelection = activeGlobalReadAloud.enqueueSelection;
+const detached = createReadAloudThreadControls();
 
-export function enqueueReadAloudSelection(ref: ScopedThreadRef, input: ReadAloudSelection) {
-  return activeOwner?.enqueueSelection(ref, input) ?? false;
-}
-
-export function useReadAloudThreadSession(ref: ScopedThreadRef) {
+export function useReadAloudThreadSession(
+  ref: ScopedThreadRef,
+  threadTitle: string,
+  projectTitle: string | undefined,
+) {
   const gt = useGT();
   const locale = useLocale();
   const focused = useIsFocused();
   const navigation = useNavigation();
-  const [controls] = useState(createReadAloudThreadControls);
   const { environmentId, threadId } = ref;
+  const denied = useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
+  const controls = useSyncExternalStore(
+    activeGlobalReadAloud.subscribe,
+    () => activeGlobalReadAloud.controlsFor(ref) ?? detached,
+  );
   const snapshot = useSyncExternalStore(controls.subscribe, controls.getSnapshot);
-  const open = useEffectEvent((ref: ScopedThreadRef, language: string, changed: () => void) =>
+  const open = useEffectEvent((target: ScopedThreadRef, language: string, changed: () => void) =>
     createEnvironmentReadAloudSession({
-      ref,
+      ref: target,
       locale: language,
       labels: {
         codeBlock: gt`Code block`,
@@ -40,47 +42,20 @@ export function useReadAloudThreadSession(ref: ScopedThreadRef) {
       changed,
     }),
   );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- route focus owns the audio session; detach before the next screen can use it
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focus attaches the screen to the app's reader and releases idle sessions
   useLayoutEffect(() => {
-    if (!focused || !navigation.isFocused()) return;
-    activeOwner?.dispose();
-    const ref = { environmentId, threadId };
-    let refresh: (() => void) | undefined;
-    const session = open(ref, locale, () => refresh?.());
-    const binding = controls.bind(
-      ref,
-      session,
-      () => navigation.isFocused(),
-      () => readEnvironmentScope(environmentId, AuthOrchestrationOperateScope),
-    );
-    refresh = binding.refresh;
-    const owner: NonNullable<typeof activeOwner> = {
-      enqueueSelection(source, input) {
-        if (
-          refresh === undefined ||
-          !navigation.isFocused() ||
-          source.environmentId !== environmentId ||
-          source.threadId !== threadId ||
-          !readAloudEnabled(session.getSnapshot())
-        )
-          return false;
-        if (readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
-          session.enqueueSelection(input);
-        return true;
-      },
-      dispose() {
-        if (!refresh) return;
-        refresh = undefined;
-        binding.detach();
-        session.dispose();
-      },
-    };
-    activeOwner = owner;
-    return () => {
-      if (activeOwner === owner) activeOwner = undefined;
-      owner.dispose();
-    };
-  }, [controls, environmentId, threadId, focused, navigation, locale]);
+    if (!focused || denied || !navigation.isFocused()) return;
+    const target = { environmentId, threadId };
+    return activeGlobalReadAloud.focus({
+      ref: target,
+      threadTitle,
+      projectTitle,
+      player: readAloudController,
+      canOperate: () => readEnvironmentScope(environmentId, AuthOrchestrationOperateScope),
+      forget: () => rememberReadMode(target, false),
+      open: (changed) => open(target, locale, changed),
+    });
+  }, [environmentId, threadId, focused, navigation, locale, denied, threadTitle, projectTitle]);
 
-  return { controls, snapshot };
+  return { controls, snapshot, denied };
 }

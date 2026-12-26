@@ -27,10 +27,12 @@ class T3VoiceOverlayModule : Module() {
       "onSubmitText",
       "onPhoneShareChanged",
       "onRecordingEnded",
+      "onRecordingTick",
       "onAssistantLaunch",
       "onAssistantPanelDismissed",
       "onOverlayReturnRequested"
     )
+    Constant("supportsRecordingTicks") { true }
     Function("elapsedRealtime") { SystemClock.elapsedRealtime().toDouble() }
     OnCreate {
       VoiceOverlayService.onReturnRequested = returnRequested
@@ -39,6 +41,9 @@ class T3VoiceOverlayModule : Module() {
       VoiceRecordingService.emit = { reason -> sendEvent("onRecordingEnded", mapOf("reason" to reason)) }
       VoiceOverlayService.emit = { action, sessionId ->
         sendEvent("onAction", mapOf("action" to action, "sessionId" to sessionId))
+      }
+      VoiceOverlayService.onRecordingTick = { sessionId ->
+        sendEvent("onRecordingTick", mapOf("sessionId" to sessionId))
       }
       VoiceOverlayService.onSubmitText = { text, sessionId ->
         sendEvent("onSubmitText", mapOf("text" to text, "sessionId" to sessionId))
@@ -52,6 +57,7 @@ class T3VoiceOverlayModule : Module() {
       VoiceAssistantPanel.onDismiss = null
       VoiceAssistantLaunch.notify = null
       VoiceOverlayService.emit = null
+      VoiceOverlayService.onRecordingTick = null
       VoiceOverlayService.onSubmitText = null
       VoiceRecordingService.emit = null
       SharedPhoneService.onStateChanged = null

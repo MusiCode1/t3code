@@ -2,18 +2,30 @@ import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { setAudioModeAsync } from "expo-audio";
 import {
-  AuthOrchestrationOperateScope,
   READ_ALOUD_SPEEDS,
   type OrchestrationV2ThreadProjection,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-list";
-import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
+import { latestRunningWork } from "@t3tools/client-runtime/work-log/presentation";
+import {
+  buildThreadFeed,
+  workEntryRowLabel,
+  type ThreadFeedEntry,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AppState, Platform } from "react-native";
 import { messageFromError, resolveMarkedText } from "@t3tools/client-runtime/errors";
 
@@ -23,7 +35,6 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { saveMobilePreferences } from "../../state/preferences";
 import { environmentProjects } from "../../state/projects";
-import { useEnvironmentScopeDenied } from "../../state/session";
 import { environmentThreadDetails } from "../../state/threads";
 import { useTimelineVisibleTurnItems } from "../../state/use-thread-detail";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -72,6 +83,7 @@ import {
 } from "./core/voiceState";
 import {
   addRecordingEndedListener,
+  addRecordingTickListener,
   addSubmitTextListener,
   androidVoiceOverlay,
   liveClockNow,
@@ -169,6 +181,42 @@ function extractFeedVoiceContext(
   return { latestUserPrompt, latestAssistantMessage, latestStreamingAssistantItemId };
 }
 
+function runningToolLabel(
+  feed: ReadonlyArray<ThreadFeedEntry> | undefined,
+  timeline: OrchestrationV2ThreadProjection["visibleTurnItems"] | undefined,
+  runId: string | undefined,
+  resolve: ReturnType<typeof useMessages>,
+) {
+  // The timeline is ungrouped. Only materialize the running tool, never the whole history.
+  if (!feed) {
+    const row = timeline?.findLast(
+      ({ item }) =>
+        item.status === "running" &&
+        (!runId || item.runId === runId) &&
+        (item.type === "command_execution" ||
+          item.type === "file_change" ||
+          item.type === "file_search" ||
+          item.type === "web_search" ||
+          item.type === "dynamic_tool" ||
+          item.type === "approval_request"),
+    );
+    if (!row) return;
+    feed = buildThreadFeed([row], { resolve });
+  }
+  for (let i = feed.length - 1; i >= 0; i--) {
+    const entry = feed[i];
+    if (entry?.type !== "activity-group" || (runId && entry.runId !== runId)) continue;
+    const activity = latestRunningWork(entry.activities, (item) =>
+      item.toolLike &&
+      item.projectedItem.item.type !== "reasoning" &&
+      item.projectedItem.item.status === "running"
+        ? item.workEntry
+        : null,
+    );
+    if (activity) return workEntryRowLabel(activity.workEntry, false, resolve);
+  }
+}
+
 function isoToElapsedRealtimeMs(iso: string | null | undefined): number | undefined {
   if (!iso) return undefined;
   const wallMs = Date.parse(iso);
@@ -179,7 +227,6 @@ function isoToElapsedRealtimeMs(iso: string | null | undefined): number | undefi
 
 export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const { threadRef } = options;
-  const { controls, snapshot: read } = useReadAloudThreadSession(threadRef);
   const gt = useGT();
   const formattingLocale = useFormattingLocale();
   const { themeAppearance, themeMode } = useAppearancePreferences();
@@ -190,6 +237,14 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     (project) =>
       project.environmentId === threadRef.environmentId && project.id === options.thread.projectId,
   )?.title;
+  const displayTitle =
+    options.thread.title === "New thread" ? gt`New thread` : options.thread.title;
+  const {
+    controls,
+    snapshot: read,
+    denied,
+  } = useReadAloudThreadSession(threadRef, displayTitle, projectTitle);
+  const automatic = read !== null && readAloudEnabled(read.state);
   const readAloudVoice = useThreadReadAloudSettings(threadRef.environmentId, threadRef.threadId);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const assistantRequest = useAssistantRequest();
@@ -211,14 +266,15 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   }, [focused, threadRef.environmentId]);
   const remembered = useReadModeRemembered(threadRef);
   const [chosenMode, setChosenMode] = useState<VoiceMode>();
-  const mode = chosenMode ?? (remembered ? "read" : "write");
+  const [floating, setFloating] = useState(false);
+  if (!focused && chosenMode === "read" && !automatic && !remembered) setChosenMode(undefined);
+  const mode = chosenMode ?? (automatic || remembered ? "read" : "write");
   const showMode = useEffectEvent(options.onModeChange);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the screen lays out its composer around the mode, including one restored from storage
   useLayoutEffect(() => {
     showMode(mode);
     return () => showMode("write");
   }, [mode]);
-  const [floating, setFloating] = useState(false);
   const [overlayInputMode, setOverlayInputMode] = useState<"write" | "voice">("write");
   const [overlayPending, setOverlayPending] = useState(false);
   const [overlayError, setOverlayError] = useState<OverlayFailure | null>(null);
@@ -271,7 +327,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const recordingBusy = dictation.ownerKey === owner && dictation.isBusy;
   const liveBusy = live.phase !== "idle" && live.phase !== "error";
   const permitted = focused && options.canOperate && options.connected;
-  const denied = useEnvironmentScopeDenied(threadRef.environmentId, AuthOrchestrationOperateScope);
   const keepScreenOnForReadMode = focused && mode === "read";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read mode stays awake while waiting for the next reply.
   useEffect(
@@ -280,7 +335,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   );
   const message = useMessagePlayback(threadRef);
   const messageReading = message !== undefined;
-  const automatic = read !== null && readAloudEnabled(read.state);
   const readReady = read?.state.controller.kind === "active";
   const activeVoice = liveBusy || messageReading || automatic || recordingBusy;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the currently focused native voice owner for system assistant launches
@@ -388,6 +442,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           recording,
           text,
           signal,
+          mode === "read",
         );
         if (outcome === "refused") savedRecordings.renewCommand(id);
         return outcome === "sent";
@@ -603,16 +658,19 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const endCurrent = useEffectEvent(end);
   const leaveCurrent = useEffectEvent(() => dispatch({ type: "leave" }));
   const goOffline = useEffectEvent(() => dispatch({ type: "offline" }));
-  const resumeReadMode = useEffectEvent(() => dispatch({ type: "resume" }));
+  const resumeReadMode = useEffectEvent(() => {
+    if (!automatic || !messageReading) dispatch({ type: "resume" });
+  });
   const closeOnBackground = useEffectEvent(() => {
     if (overlay.active()) void androidVoiceOverlay?.setOverlayVisible?.(true);
     dispatch({ type: "background" });
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- losing the route or scope releases native audio; losing the connection only ends a live call
+  const keepOnBlur = automatic || messageReading || floating;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the global reader and floating overlay can outlive route focus
   useEffect(() => {
-    if (!focused || denied) leaveCurrent();
-    else if (!permitted) goOffline();
-  }, [focused, denied, permitted]);
+    if (denied || (!focused && !keepOnBlur)) leaveCurrent();
+    else if (focused && !permitted) goOffline();
+  }, [focused, denied, permitted, keepOnBlur]);
   const canResumeReadMode = mode === "read" && voiceState.canRead;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native reader restarts once the thread, its settings and its connection are all available again
   useEffect(() => {
@@ -714,12 +772,18 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     if (!floating || recordingPhase !== "recording" || !androidVoiceOverlay?.updateAudioLevels) {
       return;
     }
-    const timer = setInterval(() => {
-      const levels = dictation.audioLevels.value;
-      if (levels.length > 0) void androidVoiceOverlay?.updateAudioLevels?.(levels);
-    }, 100);
+    void androidVoiceOverlay.updateAudioLevels([]);
+    const publish = () =>
+      void androidVoiceOverlay?.updateAudioLevels?.(dictation.audioLevels.value);
+    const ticks = addRecordingTickListener((sessionId) => {
+      if (sessionId !== overlaySession.current) return;
+      session.sampleNow();
+      publish();
+    });
+    if (ticks) return () => ticks.remove();
+    const timer = setInterval(publish, 100);
     return () => clearInterval(timer);
-  }, [floating, recordingPhase, dictation.audioLevels]);
+  }, [floating, recordingPhase, dictation.audioLevels, session]);
 
   const failureText = () => {
     if (!failure) return undefined;
@@ -802,6 +866,18 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   };
   const statusWord = statusWords[display.kind];
 
+  const toolLabel = useMemo(
+    () =>
+      display.kind === "thinking"
+        ? runningToolLabel(
+            options.feed,
+            timelineItems,
+            options.thread.latestRun?.runId,
+            resolveMessage,
+          )
+        : undefined,
+    [display.kind, options.feed, timelineItems, options.thread.latestRun?.runId, resolveMessage],
+  );
   const quotedPrompt = (text: string | undefined) => (text?.trim() ? `"${text.trim()}"` : "");
   const displayCaption = (() => {
     switch (display.kind) {
@@ -822,7 +898,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       case "sending":
         return quotedPrompt(savedRecording?.transcript ?? lastSentTranscript) || gt`Sending…`;
       case "thinking":
-        return quotedPrompt(latestUserPrompt ?? lastSentTranscript) || gt`Working on your request`;
+        return (
+          toolLabel ||
+          quotedPrompt(latestUserPrompt ?? lastSentTranscript) ||
+          gt`Working on your request`
+        );
       case "preparingSpeech":
         return playback?.currentText ?? latestAssistantMessage?.text ?? gt`Preparing speech`;
       case "reading":
@@ -1016,7 +1096,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     setSendingText(true);
     setLastSentTranscript(trimmed);
     setSentAtMs(liveClockNow());
-    void sendOverlayText(latestRoute.current.thread, trimmed).finally(() => {
+    void sendOverlayText(latestRoute.current.thread, trimmed, mode === "read").finally(() => {
       if (!disposed.current) setSendingText(false);
     });
   });
@@ -1103,9 +1183,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         return {};
     }
   })();
-
-  const displayTitle =
-    options.thread.title === "New thread" ? gt`New thread` : options.thread.title;
 
   const phoneControlAvailable = Boolean(
     options.phoneControl &&
@@ -1411,6 +1488,14 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     };
   }, [assistantGoal, mode, permitted, floating, live.phase, assistantLiveReady]);
 
+  const releaseRoute = useEffectEvent(() => {
+    if (denied || (!automatic && !messageReading)) {
+      leaveCurrent();
+      return;
+    }
+    saveRecording();
+    if (overlay.active() || overlay.opening()) stopOverlay();
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- route and native lifecycle own active audio
   useEffect(() => {
     disposed.current = false;
@@ -1422,7 +1507,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       disposed.current = true;
       cancelHeldDeliveryDelay.current?.();
       subscription.remove();
-      leaveCurrent();
+      releaseRoute();
     };
   }, [cancelHeldDeliveryDelay]);
 

@@ -199,6 +199,7 @@ interface AndroidVoiceOverlay {
   requestOverlayPermission(): Promise<boolean>;
   start(snapshot: OverlaySnapshot): Promise<boolean>;
   update(snapshot: OverlaySnapshot): Promise<void>;
+  readonly supportsRecordingTicks?: boolean;
   updateAudioLevels?(levels: ReadonlyArray<number>): Promise<void>;
   stop(sessionId: string, cancelReturn: boolean): Promise<void>;
   addListener(
@@ -215,6 +216,10 @@ type NativeVoiceOverlay = AndroidVoiceOverlay & {
   addListener(
     event: "onPhoneShareChanged",
     listener: (event: PhoneShareNativeState) => void,
+  ): { remove(): void };
+  addListener(
+    event: "onRecordingTick",
+    listener: (event: { sessionId?: string | null }) => void,
   ): { remove(): void };
   addListener(
     event: "onRecordingEnded",
@@ -249,6 +254,13 @@ export function addAssistantLaunchListener(listener: () => void) {
 
 export function addAssistantPanelDismissedListener(listener: () => void) {
   return androidVoiceOverlay?.addListener("onAssistantPanelDismissed", listener);
+}
+
+export function addRecordingTickListener(listener: (sessionId?: string) => void) {
+  if (!androidVoiceOverlay?.supportsRecordingTicks) return null;
+  return androidVoiceOverlay.addListener("onRecordingTick", ({ sessionId }) =>
+    listener(sessionId ?? undefined),
+  );
 }
 
 export function addRecordingEndedListener(listener: () => void) {

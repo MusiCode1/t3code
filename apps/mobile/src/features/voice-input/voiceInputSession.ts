@@ -357,6 +357,11 @@ export class VoiceInputSession {
     this.releaseKeepAwake = null;
   }
 
+  // fork(voice-controls) Native ticks continue when Android suspends JS timers.
+  sampleNow(): void {
+    this.sampleRecording();
+  }
+
   private sampleRecording(): void {
     if (this.controller.currentState.phase !== "recording") return;
     const sample = this.dependencies.sampleRecording();

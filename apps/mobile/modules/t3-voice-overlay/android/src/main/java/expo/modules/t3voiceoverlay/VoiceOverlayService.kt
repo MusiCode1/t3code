@@ -30,6 +30,7 @@ import android.view.WindowManager
 class VoiceOverlayService : Service() {
   companion object {
     @Volatile var emit: ((String, String?) -> Unit)? = null
+    @Volatile var onRecordingTick: ((String?) -> Unit)? = null
     @Volatile var onSubmitText: ((String, String?) -> Unit)? = null
     @Volatile var onReturnRequested: (() -> Unit)? = null
     private val returnRequests = VoiceOverlayReturnRequest()
@@ -154,6 +155,23 @@ class VoiceOverlayService : Service() {
   }
 
   private val handler = Handler(Looper.getMainLooper())
+  private var ticking = false
+  private val recordingTickRunnable = object : Runnable {
+    override fun run() {
+      if (!ticking || intentional) return
+      onRecordingTick?.invoke(sessionId)
+      handler.postDelayed(this, 90L)
+    }
+  }
+
+  private fun setRecording(recording: Boolean) {
+    calls.set(recording)
+    if (ticking == recording) return
+    ticking = recording
+    if (recording && !intentional) handler.post(recordingTickRunnable)
+    else handler.removeCallbacks(recordingTickRunnable)
+  }
+
   private val notifications get() = requireNotNull(getSystemService(NotificationManager::class.java))
   private val checkPermission = object : Runnable {
     override fun run() {
@@ -224,7 +242,7 @@ class VoiceOverlayService : Service() {
       overlayWindow = VoiceOverlayWindow(windowContext, manager, ::handleAction, ::handleSubmitText) { end("lost") }
       val initial = VoiceOverlaySnapshot(snapshot)
       requireNotNull(overlayWindow).attach(initial)
-      calls.set(initial.isRecording)
+      setRecording(initial.isRecording)
       instance = this
       VoiceRecordingLease.set(LEASE, microphoneService)
       val screenOff = IntentFilter(Intent.ACTION_SCREEN_OFF)
@@ -290,7 +308,7 @@ class VoiceOverlayService : Service() {
     val previousStatus = notificationStatus()
     snapshot = value
     val next = VoiceOverlaySnapshot(value)
-    calls.set(next.isRecording)
+    setRecording(next.isRecording)
     withWindow(Unit) {
       if (previousStatus != notificationStatus() || previousTitle != label("panelTitle") ||
         previousEnd != label("endLabel")
@@ -360,7 +378,7 @@ class VoiceOverlayService : Service() {
   }
 
   override fun onDestroy() {
-    calls.set(false)
+    setRecording(false)
     handler.removeCallbacksAndMessages(null)
     if (screenReceiverRegistered) unregisterReceiver(screenReceiver)
     if (instance === this) {

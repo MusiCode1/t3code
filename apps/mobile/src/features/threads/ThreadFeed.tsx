@@ -14,6 +14,8 @@ import { msg, part, plural, T, useGT, useLocale, useMessages } from "gt-react-na
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { readAloudController } from "../read-aloud/playback";
+// fork(voice-controls) retain playback managed by the app-level reader
+import { activeGlobalReadAloud } from "../read-aloud/globalReadAloud";
 // fork(read-aloud) scope the one-shot playback identifier to the exact conversation
 import { messagePlaybackId } from "../voice-controls/core/messagePlayback";
 import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
@@ -3739,8 +3741,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const locale = useLocale();
   const m = useMessages();
   const formatMessageTime = useMessageTimeFormatter();
-  // Reading stops on leaving the thread: when another thread shows, or this one closes. Screens
-  // opened over it, such as a file preview, keep it reading.
+  // The global reader owns playback on routes with voice controls.
   const readsHere = useCallback(
     () =>
       readAloudController
@@ -3752,13 +3753,19 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   );
   useFocusEffect(
     useCallback(() => {
-      if (readAloudController.getSnapshot().id && !readsHere()) readAloudController.stop();
+      if (
+        !activeGlobalReadAloud.getSnapshot()?.readingMessage() &&
+        readAloudController.getSnapshot().id &&
+        !readsHere()
+      )
+        readAloudController.stop();
     }, [readsHere]),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Closing the thread stops its reading, which outlives the screen otherwise.
   useEffect(
     () => () => {
-      if (readsHere()) readAloudController.stop();
+      if (!activeGlobalReadAloud.getSnapshot()?.readingMessage() && readsHere())
+        readAloudController.stop();
     },
     [readsHere],
   );

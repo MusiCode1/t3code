@@ -487,6 +487,12 @@ describe("global voice input", () => {
       // Silence on a silent history publishes nothing.
       expect(publishAudioLevels).not.toHaveBeenCalled();
 
+      // Android can deliver native ticks while the JS timer is suspended.
+      sample = { durationMillis: 1_100, metering: 0 };
+      session.sampleNow();
+      expect(session.getSnapshot().elapsedSeconds).toBe(1);
+      expect(publishAudioLevels).toHaveBeenLastCalledWith(expect.arrayContaining([1]));
+
       sample = { durationMillis: 2_400, metering: 0 };
       vi.advanceTimersByTime(80);
       expect(session.getSnapshot().elapsedSeconds).toBe(2);
@@ -496,6 +502,7 @@ describe("global voice input", () => {
       expect(releaseKeepAwake).toHaveBeenCalledTimes(1);
       const publishedLevels = publishAudioLevels.mock.calls.length;
       const publishedSnapshots = snapshots.length;
+      session.sampleNow();
       vi.advanceTimersByTime(800);
       expect(publishAudioLevels).toHaveBeenCalledTimes(publishedLevels);
       expect(snapshots).toHaveLength(publishedSnapshots);

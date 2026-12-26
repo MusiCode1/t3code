@@ -3,6 +3,7 @@ import {
   CommandId,
   MessageId,
   type ScopedThreadRef,
+  type OrchestrationMessageContext,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -28,11 +29,18 @@ export function readVoiceTargetAccess(ref: ScopedThreadRef) {
   };
 }
 
+const readAloudContext = {
+  version: 1,
+  records: [],
+  readAloud: true,
+} as const satisfies OrchestrationMessageContext & { readonly readAloud: true };
+
 export async function sendVoiceTranscript(
   thread: EnvironmentThreadShell,
   recording: SavedRecording,
   text: string,
   signal: AbortSignal,
+  readAloud?: boolean,
 ): Promise<"sent" | "unconfirmed" | "refused"> {
   if (
     recording.environmentId !== thread.environmentId ||
@@ -60,6 +68,7 @@ export async function sendVoiceTranscript(
         message: {
           messageId: recording.messageId,
           role: "user",
+          ...(readAloud ? { context: readAloudContext } : {}),
           text,
           attachments: image ? [image] : [],
         },
@@ -85,6 +94,7 @@ export async function sendVoiceTranscript(
 export async function sendOverlayText(
   thread: EnvironmentThreadShell,
   text: string,
+  readAloud?: boolean,
 ): Promise<boolean> {
   const trimmed = text.trim();
   if (!trimmed) return false;
@@ -106,6 +116,7 @@ export async function sendOverlayText(
         message: {
           messageId: MessageId.make(uuidv4()),
           role: "user",
+          ...(readAloud ? { context: readAloudContext } : {}),
           text: trimmed,
           attachments: [],
         },
