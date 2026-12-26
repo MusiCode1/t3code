@@ -68,10 +68,10 @@ class T3MediaButtonsModule : Module() {
       release()
     }
 
-    Function("reserveRecording") { id: String ->
+    Function("reserveRecording") { id: String, handsFree: Boolean ->
       val context = appContext.reactContext ?: return@Function
       reservations.add(id)
-      RecordingAudio.reserve(id, context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager)
+      RecordingAudio.reserve(id, context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager, handsFree)
     }
     Function("cancelReservation") { id: String ->
       reservations.remove(id)

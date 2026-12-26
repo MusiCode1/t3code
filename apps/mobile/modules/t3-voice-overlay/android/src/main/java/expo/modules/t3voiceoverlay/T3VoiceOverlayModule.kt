@@ -127,9 +127,9 @@ class T3VoiceOverlayModule : Module() {
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("takeAssistantLaunch") {
       val activity = appContext.currentActivity
-      activity != null && !activity.isFinishing &&
-        activity.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != true &&
-        VoiceAssistantLaunch.take()
+      if (activity == null || activity.isFinishing ||
+        activity.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false
+      ) null else VoiceAssistantLaunch.take()
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("showAssistantPanel") { model: Map<String, Any?> ->
       val activity = appContext.currentActivity

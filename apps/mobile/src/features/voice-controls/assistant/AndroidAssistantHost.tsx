@@ -30,6 +30,7 @@ import {
 import {
   loadAssistantPin,
   readForegroundVoice,
+  recordInForegroundVoice,
   saveAssistantPin,
   useAssistantPin,
   type AssistantMode,
@@ -109,6 +110,11 @@ export function AndroidAssistantHost() {
         }
         const launch = await native.takeAssistantLaunch?.();
         if (!launch || !mounted || AppState.currentState !== "active") return;
+        if (launch === "record") {
+          setDirectProject(null);
+          setOpen(!recordInForegroundVoice());
+          return;
+        }
         const active = readForegroundVoice();
         if (active) {
           setDirectProject(null);

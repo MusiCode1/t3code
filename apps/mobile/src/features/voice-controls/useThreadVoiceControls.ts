@@ -103,7 +103,7 @@ import {
 } from "./io/voiceRecording";
 import { clearOverlayPlaybackTarget, setOverlayPlaybackTarget } from "./io/voiceOverlayPlayback";
 import { createVoiceOverlayLease, type OverlayFailure } from "./io/voiceOverlayLease";
-import { dispatchVoiceEvent } from "./voiceControlDispatcher";
+import { dispatchVoiceCommand, dispatchVoiceEvent } from "./voiceControlDispatcher";
 import {
   readVoiceTargetAccess,
   sendOverlayText,
@@ -346,10 +346,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const messageReading = message !== undefined;
   const readReady = read?.state.controller.kind === "active";
   const activeVoice = liveBusy || messageReading || automatic || recordingBusy;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the currently focused native voice owner for system assistant launches
-  useEffect(() => {
-    if (focused && activeVoice) return registerForegroundVoice(threadRef);
-  }, [focused, activeVoice, threadRef]);
   const playback = message?.playback ?? read?.state.playback;
   const voiceState: VoiceControlState = {
     mode,
@@ -536,7 +532,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           });
       },
     }).finally(recordingService.stop);
-  const startRecording = () => {
+  const startRecording = (handsFree = false) => {
     const currentRead = controls.getSnapshot();
     if (
       (!currentRead && mode !== "write") ||
@@ -546,7 +542,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     setLockedRecording(true);
     void recording.start({
       ...deliveryPorts(),
-      reserveFocus: reserveRecordingFocus,
+      reserveFocus: () => reserveRecordingFocus(handsFree),
       playbackRequested: Boolean(
         message ||
         savedPlaying ||
@@ -676,6 +672,18 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       event,
       adapters,
     );
+  const handleVoiceCommand = useEffectEvent(() => {
+    if (!navigation.isFocused() || disposed.current) return false;
+    return dispatchVoiceCommand(voiceState, {
+      ...adapters,
+      startRecording: () => startRecording(true),
+    });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the currently focused native voice owner for system assistant launches
+  useEffect(() => {
+    if (focused && activeVoice)
+      return registerForegroundVoice(threadRef, () => handleVoiceCommand());
+  }, [focused, activeVoice, threadRef]);
   const primaryButton = usePrimaryButton({ state: voiceState, canBackground, dispatch });
   const end = () => dispatch({ type: "end" });
   const endCurrent = useEffectEvent(end);

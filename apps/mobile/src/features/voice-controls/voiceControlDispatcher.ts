@@ -12,3 +12,13 @@ export function dispatchVoiceEvent(
 ) {
   for (const effect of decideVoiceEvent(state, event)) adapters[effect]();
 }
+
+export function dispatchVoiceCommand(
+  state: VoiceControlState,
+  adapters: Readonly<Record<VoiceEffect, () => void>>,
+) {
+  if (!state.permitted || (!state.recording && state.mode !== "read")) return false;
+  const effects = decideVoiceEvent(state, { type: "control", action: "record" });
+  for (const effect of effects) adapters[effect]();
+  return effects.length !== 0;
+}

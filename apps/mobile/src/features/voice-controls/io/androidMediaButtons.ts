@@ -10,7 +10,7 @@ import {
 } from "../core/primaryButton";
 
 interface NativeMediaButtons {
-  reserveRecording(id: string): void;
+  reserveRecording(id: string, handsFree: boolean): void;
   cancelReservation(id: string): void;
   listen(keyCodes: readonly number[], recordingReady: boolean): Promise<boolean>;
   stop(): Promise<void>;
@@ -28,9 +28,9 @@ const native =
 
 let reservation = 0;
 
-export function reserveRecordingFocus() {
+export function reserveRecordingFocus(handsFree = false) {
   const id = String(++reservation);
-  native?.reserveRecording(id);
+  native?.reserveRecording(id, handsFree);
   return () => native?.cancelReservation(id);
 }
 

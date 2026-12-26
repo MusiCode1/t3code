@@ -586,7 +586,7 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
      val recordingOptions = options ?: this.options
      val mediaRecorder = createRecorder(recordingOptions)
      recorder = mediaRecorder
-@@ -109,6 +121,11 @@ class AudioRecorder(
+@@ -109,6 +121,32 @@ class AudioRecorder(
      }
    }
  
@@ -594,11 +594,32 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
 +    context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 +  }
 +  val focusGranted get() = messageFocus.held
++  private var screenGuard: android.content.BroadcastReceiver? = null
++
++  private fun finishMessageFocus() {
++    screenGuard?.let { runCatching { context.unregisterReceiver(it) } }
++    screenGuard = null
++    messageFocus.close()
++  }
++
++  private fun guardHandsFreeRecording() {
++    val guard = object : android.content.BroadcastReceiver() {
++      override fun onReceive(context: Context, intent: android.content.Intent) {
++        if (screenGuard === this && isRecording) stopRecording()
++      }
++    }
++    ContextCompat.registerReceiver(context, guard,
++      android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
++    screenGuard = guard
++    val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
++    check(keyguard != null && !keyguard.isDeviceLocked && !keyguard.isKeyguardLocked &&
++      context.getSystemService(android.os.PowerManager::class.java)?.isInteractive == true)
++  }
 +
    fun record() {
      isPausedBySystem = false
      if (useForegroundService) {
-@@ -122,10 +139,9 @@ class AudioRecorder(
+@@ -122,10 +160,15 @@ class AudioRecorder(
        return
      }
  
@@ -606,26 +627,32 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
 -      recorder?.resume()
 -    } else {
 -      recorder?.start()
-+    messageFocus.start() {
-+      val current = checkNotNull(recorder)
-+      if (isPaused) current.resume() else current.start()
++    try {
++      messageFocus.start {
++        val current = checkNotNull(recorder)
++        if (messageFocus.handsFree) guardHandsFreeRecording()
++        if (isPaused) current.resume() else current.start()
++      }
++    } catch (error: Throwable) {
++      finishMessageFocus()
++      throw error
      }
      startTime = System.currentTimeMillis()
      isRecording = true
-@@ -162,7 +178,7 @@ class AudioRecorder(
+@@ -162,7 +205,7 @@ class AudioRecorder(
      isPausedBySystem = false
      recordingTimerJob?.cancel()
      recordingTimerJob = null
 -    recorder?.pause()
-+    try { recorder?.pause() } finally { messageFocus.close() }
++    try { recorder?.pause() } finally { finishMessageFocus() }
      durationAlreadyRecorded = getAudioRecorderDurationMillis()
      isRecording = false
      isPaused = true
-@@ -245,10 +261,16 @@ class AudioRecorder(
+@@ -245,10 +288,16 @@ class AudioRecorder(
    }
  
    private fun reset() {
-+    messageFocus.close()
++    finishMessageFocus()
 +    cancelInputSelection()
      recordingTimerJob?.cancel()
      recordingTimerJob = null
@@ -639,15 +666,15 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
      recorder = null
      isRecording = false
      isPaused = false
-@@ -381,6 +403,7 @@ class AudioRecorder(
+@@ -381,6 +430,7 @@ class AudioRecorder(
    }
  
    override fun onError(mr: MediaRecorder?, what: Int, extra: Int) {
-+    messageFocus.close()
++    finishMessageFocus()
      val error = when (what) {
        MEDIA_RECORDER_ERROR_UNKNOWN -> "An unknown recording error occurred"
        MEDIA_ERROR_SERVER_DIED -> "The media server has crashed"
-@@ -468,55 +491,68 @@ class AudioRecorder(
+@@ -468,55 +518,68 @@ class AudioRecorder(
        throw DeviceInfoNotFoundException()
      }
  
@@ -866,7 +893,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..346fce9505735157d3c399b2b626c8e798e30267
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/ReadAloudFocus.kt
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,170 @@
 +package expo.modules.audio
 +
 +/** One request per audible burst. A callback only owns the request that installed it. */
@@ -986,7 +1013,7 @@ index 0000000000000000000000000000000000000000..346fce9505735157d3c399b2b626c8e7
 +  }
 +}
 +
-+class RecordingRequest(acquire: (() -> Unit) -> (() -> Unit)?) {
++class RecordingRequest(val handsFree: Boolean = false, acquire: (() -> Unit) -> (() -> Unit)?) {
 +  private var release: (() -> Unit)? = null
 +  private var closed = false
 +  private var deactivate: (() -> Unit)? = null
@@ -1016,6 +1043,7 @@ index 0000000000000000000000000000000000000000..346fce9505735157d3c399b2b626c8e7
 +) {
 +  private var request: RecordingRequest? = null
 +  val held get() = synchronized(this) { request?.held == true }
++  val handsFree get() = synchronized(this) { request?.handsFree == true }
 +
 +  @Synchronized fun start(record: () -> Unit) {
 +    if (request != null) return
@@ -1320,7 +1348,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..88d72626958d3de82e38b0e870ef9c1bfa29097b
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/SpeechAudioRequest.kt
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,62 @@
 +package expo.modules.audio
 +
 +import android.media.AudioAttributes
@@ -1359,14 +1387,15 @@ index 0000000000000000000000000000000000000000..88d72626958d3de82e38b0e870ef9c1b
 +  private val handoff = RecordingHandoff()
 +  @Volatile var onActive: ((Boolean) -> Unit)? = null
 +
-+  private fun request(manager: AudioManager) = RecordingRequest { yieldFocus ->
++  private fun request(manager: AudioManager, handsFree: Boolean = false) = RecordingRequest(handsFree) { yieldFocus ->
 +    // A competing player may be a deliberate user action. Keep recording, never re-request.
 +    runCatching {
 +      SpeechAudioRequest.acquire(manager, false) { change -> if (change < 0) yieldFocus() }
 +    }.getOrNull()
 +  }
 +
-+  fun reserve(id: String, manager: AudioManager) = handoff.reserve(id) { request(manager) }
++  fun reserve(id: String, manager: AudioManager, handsFree: Boolean) =
++    handoff.reserve(id) { request(manager, handsFree) }
 +  fun cancel(id: String) = handoff.cancel(id)
 +
 +  fun recorder(manager: () -> AudioManager) = VoiceMessageFocus(

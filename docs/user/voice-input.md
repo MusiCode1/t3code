@@ -56,6 +56,12 @@ You can choose play/pause, track, fast forward, rewind, stop, and record buttons
 
 You can record while the agent is still working. A live call can only start when the thread is idle.
 
+## Use a car’s voice command button on Android
+
+If your car sends a voice command when you hold the assistant button, choose **T3 Code** and **Always** in Android’s app chooser. This choice can be separate from your default assistant. If another app opens automatically, clear its default under Android’s app settings and try again while parked.
+
+With an unlocked phone and a conversation ready in read-aloud mode, hold the button to record and use it again to send. If no voice conversation can record, T3 Code opens the assistant panel. A recording started this way stops when the screen turns off. The button does not change your microphone preference.
+
 ## Skip through a reply on Android
 
 Use **Previous** and **Next** to move one spoken segment at a time. After a reply ends, **Previous** replays the last saved segment. While paused, select a segment and press **Play** to hear it. New updates follow the saved segments. Turning off read aloud clears the history.

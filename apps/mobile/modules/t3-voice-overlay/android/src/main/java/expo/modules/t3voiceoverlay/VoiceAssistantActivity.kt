@@ -12,19 +12,32 @@ import android.view.WindowManager
 internal object VoiceAssistantLaunch {
   private const val REQUEST_TIMEOUT_MS = 30_000L
   private var pendingUntil = 0L
+  private var voiceCommand = false
+  private var nextCommandAt = 0L
   private var selection: Map<String, String>? = null
   private var selectionUntil = 0L
   var notify: (() -> Unit)? = null
 
-  fun request() {
+  fun acceptCommand(): Boolean {
+    val now = SystemClock.elapsedRealtime()
+    if (now < nextCommandAt || (voiceCommand && pendingUntil > now)) return false
+    nextCommandAt = now + 1500L
+    return true
+  }
+
+  fun request(command: Boolean = false) {
+    if (command) clear()
+    voiceCommand = command
     pendingUntil = SystemClock.elapsedRealtime() + REQUEST_TIMEOUT_MS
     runCatching { notify?.invoke() }
   }
 
-  fun take(): Boolean {
+  fun take(): String? {
     val valid = pendingUntil > SystemClock.elapsedRealtime()
     pendingUntil = 0
-    return valid
+    if (!valid) return null
+    if (voiceCommand) nextCommandAt = SystemClock.elapsedRealtime() + 1500L
+    return if (voiceCommand) "record" else "assist"
   }
 
   fun select(environmentId: String, threadId: String, mode: String) {
@@ -52,10 +65,16 @@ internal object VoiceAssistantLaunch {
 }
 
 class VoiceAssistantActivity : Activity() {
+  private var command = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    if (Build.VERSION.SDK_INT < 26 || intent.action != Intent.ACTION_ASSIST || savedInstanceState != null) {
+    command = intent.action == Intent.ACTION_VOICE_COMMAND
+    if (Build.VERSION.SDK_INT < 26 || savedInstanceState != null ||
+      (intent.action != Intent.ACTION_ASSIST && !command) ||
+      (command && !VoiceAssistantLaunch.acceptCommand())
+    ) {
       finish()
       return
     }
@@ -86,10 +105,10 @@ class VoiceAssistantActivity : Activity() {
       finish()
       return
     }
-    if (!VoiceOverlayService.showForAssistant() && !VoiceAssistantPanel.isShowing()) {
+    if (command || (!VoiceOverlayService.showForAssistant() && !VoiceAssistantPanel.isShowing())) {
       val launch = VoiceAssistantLaunch.appIntent(this)
       if (launch != null) {
-        VoiceAssistantLaunch.request()
+        VoiceAssistantLaunch.request(command)
         try {
           startActivity(launch)
         } catch (_: RuntimeException) {

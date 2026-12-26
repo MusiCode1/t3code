@@ -186,7 +186,7 @@ interface AndroidVoiceOverlay {
   phoneShareState?(): Promise<PhoneShareNativeState>;
   phoneShared?(lease: string): Promise<boolean>;
   phoneAction?(lease: string, action: PhoneAction): Promise<string | PhoneResult>;
-  takeAssistantLaunch?(): Promise<boolean>;
+  takeAssistantLaunch?(): Promise<"record" | "assist" | null>;
   showAssistantPanel?(model: AssistantPanelModel): Promise<boolean>;
   awaitAssistantPanelDismissal?(panelId: string): Promise<void>;
   updateAssistantPanel?(model: AssistantPanelModel): Promise<void>;

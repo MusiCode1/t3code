@@ -13,7 +13,7 @@ export type AssistantRequest = { readonly ref: ScopedThreadRef; readonly mode: A
 const assistantRequestAtom = Atom.make<AssistantRequest | null>(null).pipe(Atom.keepAlive);
 const assistantPinAtom = Atom.make<ScopedThreadRef | null>(null).pipe(Atom.keepAlive);
 let pinRevision = 0;
-let foregroundVoice: ScopedThreadRef | null = null;
+let foregroundVoice: { ref: ScopedThreadRef; record: () => boolean } | null = null;
 
 export const useAssistantPin = () => useAtomValue(assistantPinAtom);
 export const useAssistantRequest = () => useAtomValue(assistantRequestAtom);
@@ -48,15 +48,20 @@ export async function saveAssistantPin(pin: ScopedThreadRef | null) {
   }
 }
 
-export function registerForegroundVoice(ref: ScopedThreadRef) {
-  foregroundVoice = ref;
+export function registerForegroundVoice(ref: ScopedThreadRef, record: () => boolean) {
+  const owner = { ref, record };
+  foregroundVoice = owner;
   return () => {
-    if (foregroundVoice === ref) foregroundVoice = null;
+    if (foregroundVoice === owner) foregroundVoice = null;
   };
 }
 
 export function readForegroundVoice() {
-  return foregroundVoice;
+  return foregroundVoice?.ref ?? null;
+}
+
+export function recordInForegroundVoice() {
+  return AppState.currentState === "active" && foregroundVoice?.record() === true;
 }
 
 export function requestAssistantVoice(request: AssistantRequest) {

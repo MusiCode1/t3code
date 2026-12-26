@@ -20,13 +20,24 @@ module.exports = function withAndroidVoiceAssistant(config) {
           "android:launchMode": "singleTop",
           "android:theme": "@android:style/Theme.Translucent.NoTitleBar",
         },
-        "intent-filter": [
-          {
-            action: [{ $: { "android:name": "android.intent.action.ASSIST" } }],
-            category: [{ $: { "android:name": "android.intent.category.DEFAULT" } }],
-          },
-        ],
       });
+    }
+    const assistant = application.activity.find((activity) => activity.$["android:name"] === name);
+    assistant["intent-filter"] ??= [];
+    for (const action of ["android.intent.action.ASSIST", "android.intent.action.VOICE_COMMAND"]) {
+      const existing = assistant["intent-filter"].find((filter) =>
+        filter.action?.some((entry) => entry.$["android:name"] === action),
+      );
+      const filter = existing ?? { action: [{ $: { "android:name": action } }] };
+      filter.category ??= [];
+      if (
+        !filter.category.some(
+          (entry) => entry.$["android:name"] === "android.intent.category.DEFAULT",
+        )
+      ) {
+        filter.category.push({ $: { "android:name": "android.intent.category.DEFAULT" } });
+      }
+      if (!existing) assistant["intent-filter"].push(filter);
     }
     const panelName = "expo.modules.t3voiceoverlay.VoiceAssistantPanelActivity";
     if (!application.activity.some((activity) => activity.$["android:name"] === panelName)) {

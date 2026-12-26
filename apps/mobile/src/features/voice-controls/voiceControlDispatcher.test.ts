@@ -16,7 +16,7 @@ import {
 } from "./core/voiceControls";
 import { createVoiceOverlayLease } from "./io/voiceOverlayLease";
 import { createVoiceRecording, type CapturedRecording } from "./io/voiceRecording";
-import { dispatchVoiceEvent } from "./voiceControlDispatcher";
+import { dispatchVoiceCommand, dispatchVoiceEvent } from "./voiceControlDispatcher";
 
 const ready: VoiceControlState = {
   mode: "live",
@@ -122,6 +122,25 @@ function fakeRecording() {
 }
 
 describe("shared conversation voice controls", () => {
+  it("toggles the current voice recording and falls back when no command is safe", () => {
+    const { events, adapters } = fakeVoiceSurface();
+    const read = { ...ready, mode: "read" as const };
+    for (const state of [
+      ready,
+      { ...read, mode: "write" as const },
+      { ...read, permitted: false },
+      { ...read, blocked: true },
+      { ...read, recordingBusy: true },
+    ]) {
+      expect(dispatchVoiceCommand(state, adapters)).toBe(false);
+    }
+    expect(dispatchVoiceCommand(read, adapters)).toBe(true);
+    expect(dispatchVoiceCommand({ ...read, recording: true, recordingBusy: true }, adapters)).toBe(
+      true,
+    );
+    expect(events).toEqual(["startRecording", "finishRecording"]);
+  });
+
   it("dismisses the write editor before entering either voice mode", () => {
     const state = { ...ready, mode: "write" as const };
     const read = fakeVoiceSurface();
