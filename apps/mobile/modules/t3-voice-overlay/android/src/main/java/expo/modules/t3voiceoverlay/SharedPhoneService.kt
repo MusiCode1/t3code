@@ -1,11 +1,14 @@
 package expo.modules.t3voiceoverlay
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.Path
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -16,11 +19,14 @@ import android.provider.Settings
 import android.util.Base64
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 
 class SharedPhoneService : AccessibilityService() {
   companion object {
+    private const val REQUESTED = "Requested. Read a fresh snapshot to verify."
+
     internal var active: SharedPhoneService? = null
       private set
 
@@ -151,13 +157,81 @@ class SharedPhoneService : AccessibilityService() {
     return true
   }
 
+  private fun blockedPackage(pkg: String) =
+    pkg == packageName || pkg == "android" || pkg == "com.android.systemui"
+
+  private fun activeAppRoot(): AccessibilityNodeInfo? {
+    fun allowed(root: AccessibilityNodeInfo): Boolean {
+      val pkg = root.packageName?.toString() ?: return false
+      return !blockedPackage(pkg) && (!singleApp || owner == null || pkg == owner)
+    }
+    rootInActiveWindow?.takeIf(::allowed)?.let { return it }
+    return windows.asSequence()
+      .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+      .sortedByDescending { it.layer }
+      .mapNotNull { it.root }
+      .firstOrNull { it.isVisibleToUser && allowed(it) }
+  }
+
   private fun pickApp(key: String): Boolean {
     if (!valid(key) || !singleApp) return false
-    val pkg = rootInActiveWindow?.packageName?.toString() ?: return false
-    if (pkg == packageName || pkg == "android" || pkg == "com.android.systemui") return false
+    val pkg = activeAppRoot()?.packageName?.toString() ?: return false
     owner = pkg
     notifyState()
     return true
+  }
+
+  private data class LaunchableApp(val label: String, val pkg: String, val activity: String) {
+    override fun toString() = "$label ($pkg)"
+
+    fun rank(query: String) = when {
+      label.equals(query, true) || pkg.equals(query, true) -> 0
+      label.startsWith(query, true) -> 1
+      else -> 2
+    }
+  }
+
+  private fun launcherIntent() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+
+  private fun launchableApps(query: String): List<LaunchableApp> =
+    packageManager.queryIntentActivities(launcherIntent(), 0)
+      .asSequence()
+      .mapNotNull { result ->
+        val info = result.activityInfo ?: return@mapNotNull null
+        if (blockedPackage(info.packageName)) return@mapNotNull null
+        LaunchableApp(result.loadLabel(packageManager).toString(), info.packageName, info.name)
+      }
+      .distinctBy { it.pkg }
+      .filter { it.label.contains(query, true) || it.pkg.contains(query, true) }
+      .sortedBy { it.label.lowercase() }
+      .toList()
+
+  private fun launch(key: String, intent: Intent, label: String, pkg: String): String {
+    if (!valid(key)) return "Stopped"
+    snapshot = null
+    startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    return "Opened $label ($pkg). Read a fresh snapshot to verify."
+  }
+
+  private fun openApp(key: String, query: String): String {
+    if (singleApp) return "Single-app mode does not allow opening other apps"
+    if (query.isBlank()) return "Provide an app name or package in text"
+    val missing = "App not found: $query. Try list_apps to see installed apps."
+    if (blockedPackage(query)) return missing
+    packageManager.getLaunchIntentForPackage(query)?.let {
+      return launch(key, it, appLabel(query), query)
+    }
+    val matches = launchableApps(query).sortedBy { it.rank(query) }
+    val best = matches.firstOrNull() ?: return missing
+    if (matches.getOrNull(1)?.rank(query) == best.rank(query)) {
+      return "Multiple apps match: " + matches.take(8).joinToString()
+    }
+    return launch(key, launcherIntent().setClassName(best.pkg, best.activity), best.label, best.pkg)
+  }
+
+  private fun listApps(query: String): String {
+    if (singleApp) return "Single-app mode does not allow listing other apps"
+    return launchableApps(query).take(80).joinToString("\n").take(23000)
   }
 
   private fun visibleNodes(root: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
@@ -175,53 +249,134 @@ class SharedPhoneService : AccessibilityService() {
     return result
   }
 
+  private fun ancestor(
+    node: AccessibilityNodeInfo,
+    pkg: String,
+    matches: (AccessibilityNodeInfo) -> Boolean,
+  ): AccessibilityNodeInfo? {
+    var current = node
+    repeat(6) {
+      val parent = current.parent ?: return null
+      if (parent.windowId != snapshotWindow || parent.packageName?.toString() != pkg) return null
+      if (matches(parent)) return parent
+      current = parent
+    }
+    return null
+  }
+
+  private fun gesture(
+    key: String, window: Int, x: Float, y: Float, duration: Long, done: (Any) -> Unit,
+    endX: Float = x, endY: Float = y,
+  ) {
+    // Gestures target screen coordinates, so a window covering the shared app could receive them.
+    val target = windows.filter {
+      Rect().also(it::getBoundsInScreen).contains(x.toInt(), y.toInt())
+    }.maxByOrNull { it.layer }
+    if (!valid(key) || (target != null && target.id != window) ||
+      activeAppRoot()?.windowId != window) return done("Screen changed")
+    val path = Path().apply {
+      moveTo(x, y)
+      if (endX != x || endY != y) lineTo(endX, endY)
+    }
+    val accepted = runCatching {
+      val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
+      val gesture = GestureDescription.Builder().addStroke(stroke).build()
+      dispatchGesture(gesture, object : GestureResultCallback() {
+        override fun onCompleted(gestureDescription: GestureDescription) = done(REQUESTED)
+        override fun onCancelled(gestureDescription: GestureDescription) = done("Unavailable")
+      }, main)
+    }.getOrDefault(false)
+    if (!accepted) done("Unavailable")
+  }
+
+  private fun swipe(key: String, root: AccessibilityNodeInfo, text: String, done: (Any) -> Unit) {
+    val bounds = Rect().also(root::getBoundsInScreen)
+    if (bounds.isEmpty) {
+      val display = resources.displayMetrics
+      bounds.set(0, 0, display.widthPixels, display.heightPixels)
+    }
+    val x = bounds.exactCenterX()
+    val y = bounds.exactCenterY()
+    val dx = bounds.width() * 0.3f
+    val dy = bounds.height() * 0.25f
+    when (text.trim().lowercase()) {
+      "left" -> gesture(key, root.windowId, x + dx, y, 280L, done, x - dx, y)
+      "right" -> gesture(key, root.windowId, x - dx, y, 280L, done, x + dx, y)
+      "down" -> gesture(key, root.windowId, x, y - dy, 280L, done, x, y + dy)
+      else -> gesture(key, root.windowId, x, y + dy, 280L, done, x, y - dy)
+    }
+  }
+
   fun execute(key: String, args: Map<String, Any?>, done: (Any) -> Unit) {
     if (!valid(key)) { release(key); return done("Stopped") }
     val action = args["action"] as? String
+    val text = (args["text"] as? String).orEmpty().take(500)
+    if (action == "open_app" || action == "list_apps") {
+      val result = runCatching {
+        if (action == "open_app") openApp(key, text.trim()) else listApps(text.trim())
+      }.getOrDefault("Unavailable")
+      return done(result)
+    }
     if (singleApp && owner == null) return done("Select an app on the phone first")
-    val root = rootInActiveWindow ?: return done("No active window")
+    val root = activeAppRoot()
+      ?: return done(if (singleApp) "Shared app is not in front" else "Open another app")
     val pkg = root.packageName?.toString() ?: return done("No active app")
-    if (singleApp && pkg != owner) return done("Shared app is not in front")
-    if (pkg == packageName || pkg == "android" || pkg == "com.android.systemui")
-      return done("Open another app")
     if (action == "status") return done(pkg)
     if (action == "screenshot") return capture(key, root.windowId, pkg, done)
+    if (action == "swipe") {
+      snapshot = null
+      return swipe(key, root, text, done)
+    }
     if (action == "snapshot") {
       snapshotWindow = root.windowId
       snapshotPackage = pkg
       snapshot = UUID.randomUUID().toString()
       capturedAt = SystemClock.elapsedRealtime()
       nodes = visibleNodes(root)
-      val text = nodes.mapIndexed { i, node ->
+      val summary = nodes.mapIndexed { i, node ->
         val label = (node.text ?: node.contentDescription ?: "").take(120)
         "$i ${node.className} ${if (node.isEditable) "editable" else ""} ${if (node.isScrollable) "scrollable" else ""} $label"
       }.joinToString("\n")
-      return done("$pkg snapshot=$snapshot\n$text".take(23000))
+      return done("$pkg snapshot=$snapshot\n$summary".take(23000))
     }
     val id = snapshot ?: return done("Snapshot required")
     if (args["snapshot"] != id || SystemClock.elapsedRealtime() - capturedAt > 30000) return done("Stale snapshot")
     val node = if (action == "back") root else nodes.getOrNull((args["node"] as? Number)?.toInt() ?: -1)
       ?: return done("Unknown node")
     snapshot = null
-    val text = (args["text"] as? String).orEmpty().take(500)
-    val bounds = android.graphics.Rect().also(node::getBoundsInScreen)
+    val bounds = Rect().also(node::getBoundsInScreen)
     val original = node.text?.toString()
     val description = node.contentDescription?.toString()
     if (snapshotWindow != root.windowId || snapshotPackage != pkg || node.windowId != snapshotWindow ||
       !node.refresh() || !node.isVisibleToUser || node.isPassword ||
-      android.graphics.Rect().also(node::getBoundsInScreen) != bounds || node.packageName?.toString() != pkg ||
+      Rect().also(node::getBoundsInScreen) != bounds || node.packageName?.toString() != pkg ||
       node.text?.toString() != original || node.contentDescription?.toString() != description ||
-      !valid(key) || rootInActiveWindow?.windowId != snapshotWindow) return done("Screen changed")
+      !valid(key) || activeAppRoot()?.windowId != snapshotWindow) return done("Screen changed")
     val ok = when (action) {
-      "tap" -> node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-      "scroll" -> node.isScrollable && node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+      "tap" -> {
+        val clicked = (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) ||
+          ancestor(node, pkg) { it.isClickable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        if (!clicked && !bounds.isEmpty) {
+          return gesture(key, snapshotWindow, bounds.centerX().toFloat(), bounds.centerY().toFloat(), 60L, done)
+        }
+        clicked
+      }
+      "scroll" -> {
+        val scroll = when (text.trim().lowercase()) {
+          "up", "back", "backward" -> AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+          else -> AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        }
+        val target = if (node.isScrollable) node else ancestor(node, pkg) { it.isScrollable }
+        target?.performAction(scroll) == true
+      }
       "type" -> node.isEditable && node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
         putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
       })
-      "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
+      "back" -> (!singleApp || rootInActiveWindow?.windowId == snapshotWindow) &&
+        performGlobalAction(GLOBAL_ACTION_BACK)
       else -> false
     }
-    done(if (ok) "Requested. Read a fresh snapshot to verify." else "Unavailable")
+    done(if (ok) REQUESTED else "Unavailable")
   }
 
   private fun capture(key: String, window: Int, pkg: String, done: (Any) -> Unit) {
@@ -256,7 +411,7 @@ class SharedPhoneService : AccessibilityService() {
               }
             }.getOrNull()
             main.post {
-              val current = rootInActiveWindow
+              val current = activeAppRoot()
               if (!valid(key) || current?.windowId != window || current.packageName?.toString() != pkg)
                 done("Screen changed")
               else done(image ?: failure)

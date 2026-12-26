@@ -682,6 +682,7 @@ export function AndroidThreadVoiceControls(
         <View className="h-10 flex-row items-center">
           <Pressable
             accessibilityRole="button"
+            disabled={kind === "liveFailed" && !voice.transport.compactRed.enabled}
             onPress={
               kind === "readFailed" ? voice.retryRead : () => voice.runTransport("liveStart")
             }

@@ -26,6 +26,7 @@ const ready: VoiceControlState = {
   canLive: true,
   permitted: true,
   blocked: false,
+  liveBlocked: false,
   audioInputBusy: false,
   canStartLive: true,
   liveConnected: false,

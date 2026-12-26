@@ -61,7 +61,9 @@ import {
   canSelectMode,
   formatLiveDuration,
   overlayNeedsMicrophone,
+  resolveVoiceDispatchMode,
   voiceButtons,
+  type VoiceDispatchContext,
   type VoiceControlAction,
   type VoiceControlState,
   type VoiceEffect,
@@ -108,7 +110,7 @@ import {
 } from "./io/sendVoiceTranscript";
 import { usePhoneShare } from "./io/sharePhone";
 
-export interface ThreadVoiceControlsOptions {
+export interface ThreadVoiceControlsOptions extends VoiceDispatchContext {
   readonly phoneControl?: boolean;
   readonly thread: EnvironmentThreadShell;
   readonly threadRef: ScopedThreadRef;
@@ -118,6 +120,7 @@ export interface ThreadVoiceControlsOptions {
   readonly liveTransport: VoiceTransport | undefined;
   readonly connected: boolean;
   readonly blocked: boolean;
+  readonly liveBlocked: boolean;
   readonly pendingRequest: boolean;
   readonly pendingRequestLabel?: string;
   readonly activeWorkStartedAt?: string | null;
@@ -355,6 +358,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     canLive: permitted && options.liveTransport !== undefined,
     permitted,
     blocked: options.blocked,
+    liveBlocked: options.liveBlocked,
     audioInputBusy: dictation.isBusy,
     canStartLive: options.liveTransport !== undefined && live.canStart,
     liveConnected: live.phase === "connected",
@@ -442,12 +446,14 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           setLastSentTranscript(text);
           setSentAtMs(liveClockNow());
         }
+        const current = latestRoute.current;
         const outcome = await sendVoiceTranscript(
-          latestRoute.current.thread,
+          current.thread,
           recording,
           text,
           signal,
           mode === "read",
+          resolveVoiceDispatchMode(current),
         );
         if (outcome === "refused") savedRecordings.renewCommand(id);
         return outcome === "sent";
@@ -551,7 +557,10 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       capture: captureRecording,
     });
   };
+  const canSendFollowUp =
+    permitted && !options.blocked && !dictation.isBusy && delivery === null && !sendingText;
   const sendSavedRecording = () => {
+    if (!canSendFollowUp) return;
     stopSavedPlayback();
     if (savedRecording) void recording.deliver(deliveryPorts(), savedRecording.id);
   };
@@ -717,9 +726,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     !voiceState.recordingBusy &&
     !dictation.isBusy,
   );
-  const canSendText = Boolean(
-    permitted && !options.blocked && !sendingText && delivery === null && !recordingBusy,
-  );
   const effectiveDelivery = sendingText
     ? "sending"
     : (delivery ??
@@ -760,7 +766,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     : latestAssistantMessage?.text;
   const canReplay = Boolean(latestAssistantMessage && readAloudVoice.settings.provider !== "off");
   const canStartLiveNow =
-    permitted && voiceState.canStartLive && !options.blocked && !dictation.isBusy;
+    mode === "live" &&
+    voiceButtons(voiceState).some((control) => control.action === "liveStart" && control.enabled);
   const transport = resolveVoiceTransportRow({
     display,
     playback: playback ?? undefined,
@@ -1099,13 +1106,15 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   });
   const submitOverlayText = useEffectEvent((text: string, sessionId?: string) => {
     if (sessionId !== undefined && sessionId !== overlaySession.current) return;
-    if (!overlay.active() || !canSendText) return;
+    if (!overlay.active() || !canSendFollowUp) return;
     const trimmed = text.trim();
     if (!trimmed) return;
     setSendingText(true);
     setLastSentTranscript(trimmed);
     setSentAtMs(liveClockNow());
-    void sendOverlayText(latestRoute.current.thread, trimmed, mode === "read").finally(() => {
+    const current = latestRoute.current;
+    const dispatchMode = resolveVoiceDispatchMode(current);
+    void sendOverlayText(current.thread, trimmed, mode === "read", dispatchMode).finally(() => {
       if (!disposed.current) setSendingText(false);
     });
   });
@@ -1165,12 +1174,14 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           trackActionIcon: "open",
         };
       case "saved":
+        if (!canSendFollowUp) return {};
         return {
           trackAction: "sendSaved",
           trackActionLabel: gt({ context: "verb, send a voice recording" })`Send`,
           trackActionIcon: "send",
         };
       case "sendFailed":
+        if (!canSendFollowUp) return {};
         return {
           trackAction: "sendSaved",
           trackActionLabel: gt`Retry sending`,
@@ -1183,6 +1194,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           trackActionIcon: "",
         };
       case "liveFailed":
+        if (!canStartLiveNow) return {};
         return {
           trackAction: "liveStart",
           trackActionLabel: gt`Retry`,
@@ -1240,7 +1252,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     canToggleAutoRead:
       mode === "read" ? canSelectMode(voiceState, "write") : canSelectMode(voiceState, "read"),
     autoReadLabel: mode === "read" ? gt`Turn off auto read aloud` : gt`Turn on auto read aloud`,
-    canSendText,
+    canSendText: canSendFollowUp,
     writeModeLabel: gt`Write`,
     voiceModeLabel: gt`Speak`,
     writePlaceholder: gt`Write a message…`,
@@ -1373,7 +1385,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           route.canOperate &&
           route.connected &&
           (mode !== "live" ||
-            (route.liveTransport !== undefined && (requested !== "live" || !route.blocked))) &&
+            (route.liveTransport !== undefined && (requested !== "live" || !route.liveBlocked))) &&
           (mode !== "read" || route.canRead || messageReading)
         );
       },
@@ -1433,7 +1445,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     const goal = request.mode;
     const targetMode = goal === "resume" ? (liveBusy ? "live" : "read") : goal;
     if (!takeAssistantVoice(request, threadRef)) return;
-    if (!canSelectMode(voiceState, targetMode) || (goal === "live" && options.blocked)) return;
+    if (!canSelectMode(voiceState, targetMode) || (goal === "live" && options.liveBlocked)) return;
     if (overlay.active()) {
       void androidVoiceOverlay?.returnToPreviousApp?.();
       return;
@@ -1483,9 +1495,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       }
     },
   );
-  const assistantLiveReady = voiceButtons(voiceState).some(
-    (control) => control.action === "liveStart" && control.enabled,
-  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- prepare the service only after the selected voice mode is mounted
   useEffect(() => {
     if (
@@ -1498,12 +1507,12 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     }
     let cancelled = false;
     queueMicrotask(() => {
-      if (!cancelled) syncAssistantOverlay(assistantGoal, live.phase, assistantLiveReady);
+      if (!cancelled) syncAssistantOverlay(assistantGoal, live.phase, canStartLiveNow);
     });
     return () => {
       cancelled = true;
     };
-  }, [assistantGoal, mode, permitted, floating, live.phase, assistantLiveReady]);
+  }, [assistantGoal, mode, permitted, floating, live.phase, canStartLiveNow]);
 
   const releaseRoute = useEffectEvent(() => {
     if (denied || (!automatic && !messageReading)) {
@@ -1554,7 +1563,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         ? {
             recording: savedRecording,
             failure: failureText(),
-            canSend: permitted && !options.blocked && !dictation.isBusy,
+            canSend: canSendFollowUp,
             send: sendSavedRecording,
             remove: removeSavedRecording,
             suspendReading: () =>

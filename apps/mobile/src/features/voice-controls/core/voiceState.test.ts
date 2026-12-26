@@ -154,6 +154,26 @@ describe("voiceState", () => {
     expect(thinking.disabledReason).toBe("thinking");
   });
 
+  it("keeps the microphone available while thinking and prioritizes recording immediately", () => {
+    const working = { ...base, threadStatus: "working" } as const;
+    const display = resolveVoiceDisplayState(working);
+    expect(display).toMatchObject({ kind: "thinking", canRecord: true, disabledReason: null });
+    const row = resolveVoiceTransportRow({
+      display,
+      canReplay: false,
+      savedPlaying: false,
+      canStartLive: false,
+      liveConnected: false,
+      liveStopping: false,
+      liveMuted: false,
+    });
+    expect(row.compactRed).toMatchObject({ action: "record", icon: "mic", enabled: true });
+    expect(row.slots).toContainEqual(row.compactRed);
+    expect(resolveVoiceDisplayState({ ...working, recordingPhase: "recording" }).kind).toBe(
+      "recording",
+    );
+  });
+
   it("shows the thread status when the playback queue has no current segment", () => {
     const playback = { requested: true, waiting: false, previous: false, next: false };
     expect(resolveVoiceDisplayState({ ...base, playback }).kind).toBe("ready");
