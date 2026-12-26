@@ -7918,5 +7918,10 @@
   "24e4463ca46c7ff7": "No se pudo cargar esta conversación. Intenta iniciar la llamada de voz de nuevo.",
   "864b57da004c9d5e": "Live no está disponible en modo supervisado ni en modo de planificación",
   "8d7198122c3f34ff": "Leer descripciones de herramientas",
-  "397ef328d4c8f2ef": "Mientras el agente trabaja con la lectura en voz alta, escucha su breve descripción de lo que está haciendo. Algunas se omiten para que la voz no se retrase."
+  "397ef328d4c8f2ef": "Mientras el agente trabaja con la lectura en voz alta, escucha su breve descripción de lo que está haciendo. Algunas se omiten para que la voz no se retrase.",
+  "2f786026559d7e0b": "Música durante la lectura en voz alta",
+  "311c7b5195f1128c": "Se pedirá al reproductor que baje el volumen o pause la música durante la lectura. La reanudación depende del reproductor.",
+  "3694145d37c45dc9": "Bajar el volumen",
+  "788ebbbaf19c6b89": "Pausar la música",
+  "38a4c2e334bac716": "No se pudo pausar la música durante la grabación."
 }

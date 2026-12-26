@@ -55,6 +55,7 @@ export function AndroidReadAloudSection() {
   const project = projects.find((entry) => entry.id === scope?.projectId);
   return (
     <>
+      <MusicSection />
       <ListSection>
         {selected && (
           <ListActionRow
@@ -128,6 +129,31 @@ export function AndroidReadAloudSection() {
           <ReadAloudSection />
         ))}
     </>
+  );
+}
+
+function MusicSection() {
+  const gt = useGT();
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const save = useAtomCommand(saveMobilePreferences);
+  const pause =
+    AsyncResult.isSuccess(preferences) && preferences.value.readAloudMusicMode === "pause";
+  return (
+    <ListSection
+      title={gt`Music during read aloud`}
+      footer={gt`Ask the music player to lower the volume or pause during speech. Resuming depends on the player.`}
+    >
+      <ListChoiceRow
+        label={gt`Lower volume`}
+        selected={!pause}
+        onPress={() => void save({ readAloudMusicMode: "duck" })}
+      />
+      <ListChoiceRow
+        label={gt`Pause music`}
+        selected={pause}
+        onPress={() => void save({ readAloudMusicMode: "pause" })}
+      />
+    </ListSection>
   );
 }
 

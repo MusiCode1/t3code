@@ -7938,5 +7938,10 @@
   "24e4463ca46c7ff7": "Impossible de charger cette conversation. Réessayez de démarrer l’appel vocal.",
   "864b57da004c9d5e": "Live est indisponible en mode supervisé et en mode planification",
   "8d7198122c3f34ff": "Lire les descriptions d’outils",
-  "397ef328d4c8f2ef": "Pendant que l’agent travaille en lecture à voix haute, écoutez sa brève description de ce qu’il fait. Certaines sont ignorées pour que la voix ne prenne pas de retard."
+  "397ef328d4c8f2ef": "Pendant que l’agent travaille en lecture à voix haute, écoutez sa brève description de ce qu’il fait. Certaines sont ignorées pour que la voix ne prenne pas de retard.",
+  "2f786026559d7e0b": "Musique pendant la lecture à voix haute",
+  "311c7b5195f1128c": "Le lecteur de musique sera invité à baisser le volume ou à se mettre en pause pendant la lecture. La reprise dépend du lecteur.",
+  "3694145d37c45dc9": "Baisser le volume",
+  "788ebbbaf19c6b89": "Mettre la musique en pause",
+  "38a4c2e334bac716": "Impossible de mettre la musique en pause pendant l’enregistrement."
 }

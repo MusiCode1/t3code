@@ -8535,5 +8535,10 @@
   "24e4463ca46c7ff7": "Nie udało się wczytać tego wątku. Spróbuj ponownie rozpocząć rozmowę głosową.",
   "864b57da004c9d5e": "Tryb Live jest niedostępny w trybie nadzorowanym i w trybie planowania",
   "8d7198122c3f34ff": "Czytaj opisy narzędzi",
-  "397ef328d4c8f2ef": "Gdy agent pracuje w trybie czytania na głos, usłyszysz krótki opis tego, co robi. Niektóre są pomijane, aby mowa nadążała."
+  "397ef328d4c8f2ef": "Gdy agent pracuje w trybie czytania na głos, usłyszysz krótki opis tego, co robi. Niektóre są pomijane, aby mowa nadążała.",
+  "2f786026559d7e0b": "Muzyka podczas czytania na głos",
+  "311c7b5195f1128c": "Poprosimy odtwarzacz o ściszenie lub wstrzymanie muzyki podczas czytania. Wznowienie zależy od odtwarzacza.",
+  "3694145d37c45dc9": "Ścisz",
+  "788ebbbaf19c6b89": "Wstrzymaj muzykę",
+  "38a4c2e334bac716": "Nie udało się wstrzymać muzyki podczas nagrywania."
 }

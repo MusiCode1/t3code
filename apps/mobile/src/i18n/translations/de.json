@@ -8078,5 +8078,10 @@
   "24e4463ca46c7ff7": "Dieser Chat konnte nicht geladen werden. Versuche erneut, den Sprachchat zu starten.",
   "864b57da004c9d5e": "Live ist im beaufsichtigten Modus und im Planungsmodus nicht verfügbar",
   "8d7198122c3f34ff": "Tool-Beschreibungen vorlesen",
-  "397ef328d4c8f2ef": "Während der Agent beim Vorlesen arbeitet, hörst du seine kurze Beschreibung dessen, was er gerade tut. Einige werden übersprungen, damit die Sprachausgabe mitkommt."
+  "397ef328d4c8f2ef": "Während der Agent beim Vorlesen arbeitet, hörst du seine kurze Beschreibung dessen, was er gerade tut. Einige werden übersprungen, damit die Sprachausgabe mitkommt.",
+  "2f786026559d7e0b": "Musik beim Vorlesen",
+  "311c7b5195f1128c": "Der Musikplayer wird gebeten, beim Vorlesen die Lautstärke zu senken oder zu pausieren. Ob die Musik weiterläuft, hängt vom Player ab.",
+  "3694145d37c45dc9": "Lautstärke senken",
+  "788ebbbaf19c6b89": "Musik pausieren",
+  "38a4c2e334bac716": "Die Musik konnte während der Aufnahme nicht pausiert werden."
 }

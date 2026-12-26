@@ -137,7 +137,8 @@ export async function prepareCatalogPlayback(input: {
   );
   const unbindNavigation = input.bindNavigation?.(playlist);
   const intent = playlist.addListener("readAloudStatus", (event) => {
-    if (event.revision !== revision || event.kind === "navigation") return;
+    if (event.revision !== revision || event.kind === "focus" || event.kind === "navigation")
+      return;
     if (event.kind === "intent") {
       if (event.requested && !requested) input.resume();
       else if (!event.requested && requested) input.paused();

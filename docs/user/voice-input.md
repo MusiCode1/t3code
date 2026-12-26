@@ -46,11 +46,19 @@ The **Model** line downloads the selected model. To pick another, open **Advance
 
 ## Record with a headset, remote, or car button
 
-On Android, open **Settings → Voice → Primary button** and press the button you want to use. While a thread is reading aloud, press it once to record and again to send. In a live call, it mutes and unmutes you. It also works with the screen off or another app open while the floating voice controls are showing.
+On Android, open **Settings → Voice → Primary button** and press the button you want to use. While a thread is reading aloud, press it once to record and again to send. In a live call, it mutes and unmutes you. With floating voice controls, you can also use it with the screen off or another app open. Android may send the button to a music player instead. If that happens, use the floating controls.
 
 You can choose play/pause, track, fast forward, rewind, stop, and record buttons. Volume buttons and gestures your headset handles itself can't be used. Outside voice mode, the button keeps its usual job.
 
 You can record while the agent is still working. A live call can only start when the thread is idle.
+
+## Skip through a reply on Android
+
+Use **Previous** and **Next** to move one spoken segment at a time. After a reply ends, **Previous** replays the last saved segment. While paused, select a segment and press **Play** to hear it. New updates follow the saved segments. Turning off read aloud clears the history.
+
+While only music is playing, use T3 Code’s controls to revisit a reply. Track buttons are intended for the music player then. A button you assigned to recording keeps that job whenever Android sends it to T3 Code.
+
+Under **Settings → Voice → Music during read aloud**, choose **Lower volume** (the default) or **Pause music**. T3 Code asks for the change during speech and asks music to pause while recording a voice message in read-aloud mode. It releases that request before transcription. Your music player decides whether to resume.
 
 ## Hear what the agent is doing
 

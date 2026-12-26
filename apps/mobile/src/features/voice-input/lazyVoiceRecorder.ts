@@ -19,6 +19,8 @@ export interface VoiceRecordingInput {
 export interface NativeVoiceRecorder<TStatus, TRecorderState> {
   readonly uri: string | null;
   prepareToRecordAsync(): Promise<void>;
+  setVoiceMessageFocus?(enabled: boolean): void;
+  voiceMessageFocusGranted?(): boolean;
   record(): void;
   stop(): Promise<void>;
   getStatus(): TRecorderState;
@@ -39,6 +41,8 @@ export interface LazyVoiceRecorder<TRecorderState> extends VoiceRecorder {
 
 /** Construct lazily: cold startup blocks JS for tens of milliseconds and most composers never record. */
 export function createLazyVoiceRecorder<TStatus, TRecorderState>(input: {
+  readonly focusDenied?: () => void;
+  readonly pauseMusic?: () => boolean;
   readonly getDestination: () => RecordingDestination;
   readonly create: (
     destination: RecordingDestination,
@@ -125,7 +129,11 @@ export function createLazyVoiceRecorder<TStatus, TRecorderState>(input: {
     },
     record() {
       if (!recorder) throw translatableError(msg("The voice recorder isn’t ready. Try again."));
+      recorder.setVoiceMessageFocus?.(input.pauseMusic?.() === true);
       recorder.record();
+      if (recorder.voiceMessageFocusGranted?.() === false) {
+        input.focusDenied?.();
+      }
     },
     stop() {
       return recorder ? track(recorder.stop()) : Promise.resolve();

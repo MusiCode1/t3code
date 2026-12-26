@@ -10,6 +10,7 @@ import type { CapturedRecording } from "./voiceRecording";
 
 /** Records one voice message for `target`. Only cancelling it deletes the audio. */
 export async function captureVoiceInput(options: {
+  readonly pauseMusic?: boolean;
   readonly session: VoiceInputSession;
   readonly recordings: SavedRecordings;
   readonly owner: string;
@@ -31,6 +32,7 @@ export async function captureVoiceInput(options: {
     ),
     allowBackground: options.allowBackground,
     savesRecording: true,
+    pauseMusic: options.pauseMusic === true,
     async recordingHandler(uri, { interrupted }) {
       id ??= recordings.begin(target, uri);
       recordings.finish(id, uri);

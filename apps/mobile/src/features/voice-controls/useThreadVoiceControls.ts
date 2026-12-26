@@ -509,6 +509,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   };
   const captureRecording = (signal: AbortSignal) =>
     captureVoiceInput({
+      pauseMusic: mode === "read",
       session,
       recordings: savedRecordings,
       owner,

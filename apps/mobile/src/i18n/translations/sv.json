@@ -7678,5 +7678,10 @@
   "24e4463ca46c7ff7": "Det gick inte att läsa in tråden. Försök starta röstsamtalet igen.",
   "864b57da004c9d5e": "Live är inte tillgängligt i övervakat läge eller planeringsläge",
   "8d7198122c3f34ff": "Läs upp verktygsbeskrivningar",
-  "397ef328d4c8f2ef": "När agenten arbetar med uppläsning på hör du dess korta beskrivning av vad den gör. En del hoppas över så att talet hänger med."
+  "397ef328d4c8f2ef": "När agenten arbetar med uppläsning på hör du dess korta beskrivning av vad den gör. En del hoppas över så att talet hänger med.",
+  "2f786026559d7e0b": "Musik vid högläsning",
+  "311c7b5195f1128c": "Musikspelaren ombeds sänka volymen eller pausa under uppläsningen. Det beror på spelaren om musiken återupptas.",
+  "3694145d37c45dc9": "Sänk volymen",
+  "788ebbbaf19c6b89": "Pausa musiken",
+  "38a4c2e334bac716": "Det gick inte att pausa musiken under inspelningen."
 }

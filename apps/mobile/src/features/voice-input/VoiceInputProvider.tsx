@@ -1,4 +1,4 @@
-import { useMessages } from "gt-react-native";
+import { useMessages, getMessages, msg } from "gt-react-native";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -9,7 +9,7 @@ import {
 } from "expo-audio";
 import { File } from "expo-file-system";
 import { useCallback, useSyncExternalStore } from "react";
-import { Platform } from "react-native";
+import { Platform, ToastAndroid } from "react-native";
 import { Effect } from "effect";
 import { Atom, AtomRegistry, AsyncResult } from "effect/reactivity";
 import { makeMutable } from "react-native-reanimated";
@@ -146,6 +146,12 @@ export const voiceInputAtom = Atom.make((get) => {
     if (!session.allowsBackground()) void session.controller.appMovedToBackground();
   });
   const recorder = createLazyVoiceRecorder({
+    pauseMusic: () => session.pausesMusic(),
+    focusDenied: () => {
+      void getMessages().then((m) =>
+        ToastAndroid.show(m(msg("Could not pause music during recording.")), ToastAndroid.SHORT),
+      );
+    },
     // fork(voice-controls) select-recording-route
     getDestination: () => {
       if (!session.getSnapshot().rawAudio && registry.get(voiceRouteAtom) === null) return "local";

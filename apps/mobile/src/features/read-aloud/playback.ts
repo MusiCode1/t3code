@@ -16,6 +16,7 @@ import { createAudioPlayer, createAudioPlaylist, type AudioPlaylist } from "expo
 import { File, Paths } from "expo-file-system";
 import * as Speech from "expo-speech";
 import * as Option from "effect/Option";
+import { requireOptionalNativeModule } from "expo";
 import { AppState, Platform } from "react-native";
 import {
   AuthOrchestrationOperateScope,
@@ -98,8 +99,26 @@ function bindMessageNavigation(update: (previous: boolean, next: boolean) => voi
   };
 }
 
+function duckMusic() {
+  const preferences = appAtomRegistry.get(mobilePreferencesAtom);
+  return !AsyncResult.isSuccess(preferences) || preferences.value.readAloudMusicMode !== "pause";
+}
+
+type SystemSpeechControls = {
+  beginSpeech(owner: string, duck: boolean): Promise<boolean>;
+  speechState(owner: string, playing: boolean, previous: boolean, next: boolean): Promise<void>;
+  endSpeech(owner: string): Promise<void>;
+  addListener(
+    event: "onSpeechCommand",
+    callback: (event: { owner: string; action: string }) => void,
+  ): { remove(): void };
+};
+
 function bindPlaylistNavigation(playlist: AudioPlaylist) {
   playlist.armReadAloud(false, 0);
+  const updateMusic = () => playlist.setReadAloudDucking(duckMusic());
+  updateMusic();
+  const unsubscribe = appAtomRegistry.subscribe(mobilePreferencesAtom, updateMusic);
   const target = bindMessageNavigation((previous, next) =>
     playlist.setReadAloudNavigation(previous, next, true),
   );
@@ -107,6 +126,7 @@ function bindPlaylistNavigation(playlist: AudioPlaylist) {
     if (event.kind === "navigation") target.navigate(event.direction);
   });
   return () => {
+    unsubscribe();
     subscription.remove();
     target.remove();
   };
@@ -210,6 +230,76 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
   let offset = 0;
   let generation = 0;
   const listeners = new Set<(word: SpokenWord | null) => void>();
+  const controls =
+    Platform.OS === "android"
+      ? requireOptionalNativeModule<SystemSpeechControls>("T3MediaButtons")
+      : null;
+  let owner: string | undefined;
+  let navigation: ReturnType<typeof bindMessageNavigation> | undefined;
+  let playing = false;
+  let previous = false;
+  let next = false;
+  let interrupted = false;
+  const refresh = () => {
+    if (owner) void controls?.speechState(owner, playing, previous, next);
+  };
+  const release = () => {
+    navigation?.remove();
+    navigation = undefined;
+    if (owner) void controls?.endSpeech(owner);
+    owner = undefined;
+    playing = false;
+    interrupted = false;
+  };
+  const commands = controls?.addListener("onSpeechCommand", (event) => {
+    if (event.owner !== owner) return;
+    if (event.action === "previous" || event.action === "next")
+      navigation?.navigate(event.action === "previous" ? -1 : 1);
+    else if (event.action === "pause") readAloudController.pause();
+    else if (event.action === "interrupt") {
+      interrupted = true;
+      generation++;
+      playing = false;
+      refresh();
+      void Speech.stop().catch(fail);
+    } else if (event.action === "gain" && interrupted) {
+      interrupted = false;
+      speak(++generation);
+    }
+  });
+  const speak = (current: number) => {
+    const start = offset;
+    Speech.speak(text.slice(start), {
+      ...(settings.voice ? { voice: settings.voice } : {}),
+      ...(settings.language !== "auto" ? { language: settings.language } : {}),
+      rate: Platform.OS === "ios" ? appleSystemSpeechRate(settings.speed) : settings.speed,
+      useApplicationAudioSession: true,
+      onStart: () => {
+        if (current === generation) {
+          playing = true;
+          refresh();
+        }
+      },
+      onBoundary: (event: { charIndex: number }) => {
+        if (current !== generation) return;
+        offset = start + event.charIndex;
+        const word = spokenWordAt(text, offset);
+        for (const listener of listeners) listener(word);
+      },
+      onDone: () => {
+        if (current === generation) {
+          release();
+          done();
+        }
+      },
+      onError: (error) => {
+        if (current === generation) {
+          release();
+          fail(error);
+        }
+      },
+    });
+  };
   const player = {
     play() {
       if (pauseInBackground(settings)) return;
@@ -219,29 +309,30 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
       }
       started = true;
       const current = ++generation;
-      const start = offset;
-      Speech.speak(text.slice(start), {
-        ...(settings.voice ? { voice: settings.voice } : {}),
-        ...(settings.language !== "auto" ? { language: settings.language } : {}),
-        rate: Platform.OS === "ios" ? appleSystemSpeechRate(settings.speed) : settings.speed,
-        useApplicationAudioSession: true,
-        onBoundary: (event: { charIndex: number }) => {
-          if (current !== generation) return;
-          offset = start + event.charIndex;
-          const word = spokenWordAt(text, offset);
-          for (const listener of listeners) listener(word);
-        },
-        onDone: () => {
-          if (current === generation) done();
-        },
-        onError: (error) => {
-          if (current === generation) fail(error);
-        },
-      });
+      if (!controls) return speak(current);
+      const token = uuidv4();
+      owner = token;
+      void controls
+        .beginSpeech(token, duckMusic())
+        .then((granted) => {
+          if (owner !== token || current !== generation) return;
+          if (!granted) {
+            readAloudController.pause();
+            return;
+          }
+          navigation = bindMessageNavigation((prev, following) => {
+            previous = prev;
+            next = following;
+            refresh();
+          });
+          speak(current);
+        })
+        .catch(fail);
     },
     pause() {
       if (Platform.OS === "ios") void Speech.pause().catch(fail);
       else {
+        release();
         generation++;
         void Speech.stop().catch(fail);
       }
@@ -263,6 +354,8 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
     },
     pause: () => session.pause(),
     stop: () => {
+      commands?.remove();
+      release();
       stopWatching();
       session.pause();
       generation++;

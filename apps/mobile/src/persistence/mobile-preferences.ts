@@ -167,6 +167,7 @@ export interface Preferences {
   readonly interfaceLanguage?: InterfaceLanguage;
   readonly interfaceDirection?: InterfaceDirection;
   readonly readAloud?: ReadAloudSettings;
+  readonly readAloudMusicMode?: "duck" | "pause";
   readonly readAloudPlayback?: PlaybackOptions;
   readonly voiceCatalogSelections?: VoiceCatalogSelections;
   readonly primaryVoiceButton?: PrimaryButton | null;
@@ -326,6 +327,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     interfaceLanguage?: InterfaceLanguage;
     interfaceDirection?: InterfaceDirection;
     readAloud?: ReadAloudSettings;
+    readAloudMusicMode?: "duck" | "pause";
     readAloudPlayback?: PlaybackOptions;
     voiceCatalogSelections?: VoiceCatalogSelections;
     primaryVoiceButton?: PrimaryButton | null;
@@ -419,6 +421,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.interfaceDirection = parsed.interfaceDirection;
   }
   if (isReadAloudSettings(parsed.readAloud)) preferences.readAloud = parsed.readAloud;
+  if (parsed.readAloudMusicMode === "pause" || parsed.readAloudMusicMode === "duck")
+    preferences.readAloudMusicMode = parsed.readAloudMusicMode;
   if (isPlaybackOptions(parsed.readAloudPlayback))
     preferences.readAloudPlayback = parsed.readAloudPlayback;
   if (isVoiceCatalogSelections(parsed.voiceCatalogSelections))

@@ -13,6 +13,7 @@ import type { ReadAloudCapture } from "./readAloudDiagnostic";
 import type { ReadAloudSegment } from "./readAloudText";
 
 export type ReadAloudNativeEvent =
+  | { kind: "focus"; focus: string; revision: number }
   | {
       kind: "navigation";
       revision: number;
@@ -246,6 +247,14 @@ export function createReadAloudPlayback(ports: {
 
   const unlisten = ports.native.listen((event) => {
     if (!owns()) return;
+    if (event.kind === "focus") {
+      ports.capture?.record("audio-focus", {
+        generation: ports.generation,
+        revision: event.revision,
+        focus: event.focus,
+      });
+      return;
+    }
     if (event.kind === "navigation") {
       if (event.operation <= operation || event.revision !== revision) return;
       operation = event.operation;

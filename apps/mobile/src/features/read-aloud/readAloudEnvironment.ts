@@ -72,6 +72,7 @@ export function createEnvironmentReadAloudSession(options: {
     const preferences = AsyncResult.isSuccess(result) ? result.value : undefined;
     return {
       ready: AsyncResult.isSuccess(result) && !result.waiting,
+      duckMusic: preferences?.readAloudMusicMode !== "pause",
       selection: voiceSelection(preferences, ref.environmentId, projectId),
       settings: {
         ...(preferences?.readAloud ?? DEFAULT_READ_ALOUD_SETTINGS),
@@ -233,8 +234,10 @@ export function createEnvironmentReadAloudSession(options: {
       }
       const playlist = createAudioPlaylist({ sources: [], loop: "none" });
       let detached: Promise<void> | undefined;
+      playlist.setReadAloudDucking(preference().duckMusic);
       playlist.playbackRate = preference().settings.speed;
       const updateSpeed = appAtomRegistry.subscribe(mobilePreferencesAtom, () => {
+        playlist.setReadAloudDucking(preference().duckMusic);
         playlist.playbackRate = preference().settings.speed;
       });
       if (preference().settings.backgroundPlayback)
