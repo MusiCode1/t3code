@@ -6,8 +6,6 @@ import {
 import type {
   ExecutionEnvironmentDescriptor,
   OrchestrationV2Run,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ScopedThreadRef,
   ServerConfig,
 } from "@t3tools/contracts";
@@ -47,7 +45,6 @@ export type ReadAloudAccess =
       readonly runDispatchProvenance: ServerConfig["runDispatchProvenance"];
       readonly permitted: boolean;
       readonly configured: boolean;
-      readonly drivers: ReadonlyMap<ProviderInstanceId, ProviderDriverKind>;
     };
 
 export type ReadAloudOutput =
@@ -255,23 +252,6 @@ export function createReadAloudController(ports: ReadAloudPorts) {
             item.type !== "assistant_message" ? "type" : text === null ? "body" : "none",
         });
         if (item.type !== "assistant_message" || text === null) continue;
-        if (item.phase === "commentary" || item.delivery === "async") {
-          ports.capture?.record("candidate", {
-            item: candidate.id,
-            rejectionReason: item.phase === "commentary" ? "commentary" : "async",
-          });
-          cancelItem(candidate);
-          continue;
-        }
-        const driver = access.drivers.get(evidence.run.providerInstanceId);
-        if (
-          item.phase === undefined &&
-          item.streaming &&
-          (driver === undefined || driver === "codex")
-        ) {
-          ports.capture?.record("candidate", { item: candidate.id, rejectionReason: "phase" });
-          continue;
-        }
         // Media3 can start the next attached source without a JS acknowledgement.
         // Keep later replies behind an open reply until all of its segments are reserved.
         if (candidate.processed === candidate.latest) return;
@@ -499,8 +479,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
             }
             if (
               row.item.type === "assistant_message" &&
-              (row.item.phase === "commentary" ||
-                row.item.delivery === "async" ||
+              (row.item.delivery === "async" ||
                 row.item.status === "cancelled" ||
                 row.item.status === "interrupted" ||
                 row.item.status === "failed")

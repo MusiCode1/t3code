@@ -3,7 +3,6 @@ import {
   EnvironmentId,
   MessageId,
   ProviderInstanceId,
-  ProviderDriverKind,
   RunId,
   ThreadId,
   TurnItemId,
@@ -63,6 +62,8 @@ function run(
   };
 }
 type ItemOptions = {
+  id?: string;
+  status?: "cancelled" | "interrupted" | "failed";
   text?: string;
   phase?: "partial_answer" | "final_answer" | "commentary" | undefined;
   streaming?: boolean;
@@ -79,10 +80,10 @@ function item(thread: ScopedThreadRef, options: ItemOptions = {}): ThreadApplica
       position: 0,
       visibility: options.visibility ?? "local",
       sourceThreadId: options.sourceThreadId ?? thread.threadId,
-      sourceItemId: TurnItemId.make("item"),
+      sourceItemId: TurnItemId.make(options.id ?? "item"),
       item: {
         type: "assistant_message",
-        id: TurnItemId.make("item"),
+        id: TurnItemId.make(options.id ?? "item"),
         threadId: thread.threadId,
         runId: RunId.make("run"),
         nodeId: null,
@@ -91,7 +92,7 @@ function item(thread: ScopedThreadRef, options: ItemOptions = {}): ThreadApplica
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 1,
-        status: options.streaming === true ? "running" : "completed",
+        status: options.status ?? (options.streaming === true ? "running" : "completed"),
         title: null,
         startedAt: now,
         completedAt: now,
@@ -130,7 +131,6 @@ function setup(thread = ref(), onOutput?: (output: ReadAloudOutput) => void) {
     permitted: true,
     configured: true,
     runDispatchProvenance: true,
-    drivers: new Map([[provider, ProviderDriverKind.make("codex")]]),
     environment: {
       environmentId: thread.environmentId,
       label: "test",
@@ -361,13 +361,39 @@ describe("read-aloud causal controller", () => {
     }
   });
 
+  it("keeps the final answer behind all segments of streaming commentary", async () => {
+    const h = setup();
+    try {
+      const progress = "I am checking the current configuration.";
+      const answer = "The configuration is correct.";
+      h.controller.enable(h.thread);
+      h.apply("live", 11, [
+        { type: "run.created", run: run(h.thread) },
+        item(h.thread, { phase: "commentary", streaming: true, text: progress + " Next" }),
+        item(h.thread, { id: "final", phase: "final_answer", text: answer }),
+      ]);
+      h.progress(11);
+      await h.boundary();
+      expect(h.segments().map((segment) => segment.text)).toEqual([progress]);
+      h.apply("live", 12, [
+        item(h.thread, { phase: "commentary", text: progress + " Next step." }),
+      ]);
+      expect(h.segments().map((segment) => segment.text)).toEqual([progress, "Next step.", answer]);
+    } finally {
+      h.close();
+    }
+  });
+
   it.each([
-    { phase: "commentary" },
+    { phase: "commentary", status: "cancelled" },
+    { phase: "commentary", status: "interrupted" },
+    { phase: "commentary", status: "failed" },
+    { phase: "commentary", delivery: "async" },
     { delivery: "async" },
     { visibility: "inherited" },
     { visibility: "synthetic" },
     { sourceThreadId: ThreadId.make("other") },
-  ] satisfies ItemOptions[])("excludes non-answer or nonlocal identities %j", async (options) => {
+  ] satisfies ItemOptions[])("excludes aborted, async or nonlocal messages %j", async (options) => {
     const h = setup();
     try {
       h.controller.enable(h.thread);
@@ -381,17 +407,21 @@ describe("read-aloud causal controller", () => {
     }
   });
 
-  it("waits for Codex classification, accepts proven answers and completion without phase", async () => {
+  it("reads Codex before classification and does not repeat text when its phase changes", async () => {
     const h = setup();
     try {
       h.controller.enable(h.thread);
       h.apply("live", 11, [
         { type: "run.created", run: run(h.thread) },
-        item(h.thread, { phase: undefined, streaming: true }),
+        item(h.thread, {
+          phase: undefined,
+          streaming: true,
+          text: "A complete answer that is long enough. More",
+        }),
       ]);
       h.progress(11);
       await h.boundary();
-      expect(h.segments()).toEqual([]);
+      expect(h.segments()).toHaveLength(1);
       h.apply("live", 12, [
         item(h.thread, {
           phase: "partial_answer",
@@ -442,7 +472,6 @@ describe("read-aloud causal controller", () => {
           permitted: true,
           configured: true,
           runDispatchProvenance: true,
-          drivers: new Map([[provider, ProviderDriverKind.make("codex")]]),
           environment: {
             environmentId: h.thread.environmentId,
             label: "test",
@@ -523,10 +552,9 @@ describe("read-aloud causal controller", () => {
     }
   });
 
-  it("accepts phase-less streaming from a known non-Codex provider without status churn", async () => {
+  it("accepts phase-less streaming without status churn", async () => {
     const h = setup();
     try {
-      h.access({ ...h.ready(), drivers: new Map([[provider, ProviderDriverKind.make("cursor")]]) });
       h.controller.enable(h.thread);
       h.apply("live", 11, [
         { type: "run.created", run: run(h.thread) },

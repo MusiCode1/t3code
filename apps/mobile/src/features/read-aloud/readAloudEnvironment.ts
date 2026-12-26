@@ -104,7 +104,6 @@ export function createEnvironmentReadAloudSession(options: {
       configured: selection
         ? automaticVoiceConfiguration(selection).configured
         : config.settings.cloudTts.voiceId !== null,
-      drivers: new Map(config.providers.map((provider) => [provider.instanceId, provider.driver])),
     };
   };
   const prepared = () => {

@@ -7,6 +7,8 @@ import {
   canSubmitTranscript,
   decideVoiceEvent,
   formatLiveDuration,
+  resolveVoiceDispatchMode,
+  voiceButtons,
   type VoiceControlState,
 } from "./voiceControls";
 
@@ -52,6 +54,20 @@ describe("voice controls", () => {
     ).toBe(false);
   });
 
+  it("steers or queues a follow-up based on the current turn at delivery", () => {
+    const running = {
+      activeThreadBusy: true,
+      setupRunning: false,
+      canSteerActiveTurn: true,
+      followUpBehavior: "steer",
+    } as const;
+    expect(resolveVoiceDispatchMode({ ...running, activeThreadBusy: false })).toBe("start");
+    expect(resolveVoiceDispatchMode(running)).toBe("steer");
+    expect(resolveVoiceDispatchMode({ ...running, setupRunning: true })).toBe("queue");
+    expect(resolveVoiceDispatchMode({ ...running, canSteerActiveTurn: false })).toBe("queue");
+    expect(resolveVoiceDispatchMode({ ...running, followUpBehavior: "queue" })).toBe("queue");
+  });
+
   it("lets the primary button finish a background recording but not open the microphone", () => {
     const reading: VoiceControlState = {
       mode: "read",
@@ -61,6 +77,7 @@ describe("voice controls", () => {
       canLive: false,
       permitted: true,
       blocked: false,
+      liveBlocked: false,
       audioInputBusy: false,
       canStartLive: false,
       liveConnected: false,
@@ -76,6 +93,14 @@ describe("voice controls", () => {
     };
     const recording = { ...reading, recording: true, recordingBusy: true, audioInputBusy: true };
     const record = { kind: "run", action: "record" };
+    const thinking = { ...reading, liveBlocked: true };
+    expect(decidePrimaryPress(thinking, true)).toEqual(record);
+    expect(decideVoiceEvent(thinking, { type: "control", action: "record" })).toEqual([
+      "startRecording",
+    ]);
+    expect(decidePrimaryPress({ ...thinking, blocked: true }, true)).toEqual({ kind: "rejected" });
+    const live = voiceButtons({ ...thinking, mode: "live", canLive: true, canStartLive: true });
+    expect(live).toMatchObject([{ action: "liveStart", enabled: false }]);
     expect(decidePrimaryPress(reading, true)).toEqual(record);
     expect(decidePrimaryPress(reading, false)).toEqual({ kind: "rejected" });
     expect(decidePrimaryPress(recording, false)).toEqual(record);
@@ -97,6 +122,7 @@ describe("voice controls", () => {
       canLive: false,
       permitted: true,
       blocked: false,
+      liveBlocked: false,
       audioInputBusy: false,
       canStartLive: false,
       liveConnected: false,

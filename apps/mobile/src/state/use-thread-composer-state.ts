@@ -456,6 +456,9 @@ export function useThreadComposerState(input: {
     : null;
 
   const activeThreadBusy = threadRuntimeIsActive(selectedThreadRuntime);
+  const setupRunning = [selectedThreadActivityRun?.status, selectedThreadRuntime?.status].some(
+    (status) => status === "preparing" || status === "starting",
+  );
   const resumeCompactionTokens = (selection: ModelSelection | null, text: string, now: string) =>
     selectedEnvironmentRuntime?.connectionState === "connected" &&
     selectedThreadProjection !== null &&
@@ -912,9 +915,6 @@ export function useThreadComposerState(input: {
       alternateModifier: followUpOverride !== undefined && followUpOverride !== activeTurnDefault,
       activeTurnDefault,
     });
-    const setupRunning = [selectedThreadActivityRun?.status, selectedThreadRuntime?.status].some(
-      (status) => status === "preparing" || status === "starting",
-    );
     const followUpDispatchMode = setupRunning
       ? "queue"
       : followUpAction === "auto"
@@ -1129,6 +1129,7 @@ export function useThreadComposerState(input: {
     runtimeMode,
     interactionMode,
     activeThreadBusy,
+    setupRunning,
     interruptibleRunId,
     onChangeDraftMessage,
     onPickDraftMedia,

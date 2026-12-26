@@ -1,3 +1,26 @@
+import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+
+import type { FollowUpBehavior } from "../../../lib/followUpBehavior";
+
+export interface VoiceDispatchContext {
+  readonly activeThreadBusy: boolean;
+  readonly setupRunning: boolean;
+  readonly canSteerActiveTurn: boolean;
+  readonly followUpBehavior: FollowUpBehavior;
+}
+
+export function resolveVoiceDispatchMode(current: VoiceDispatchContext) {
+  if (!current.activeThreadBusy) return "start";
+  if (current.setupRunning) return "queue";
+  const mode = resolveComposerDispatchMode({
+    running: true,
+    canSteer: current.canSteerActiveTurn,
+    alternateModifier: false,
+    activeTurnDefault: current.followUpBehavior,
+  });
+  return mode === "steer" || mode === "queue" ? mode : "start";
+}
+
 export type VoiceMode = "write" | "read" | "live";
 
 interface ModeContext {
@@ -63,6 +86,7 @@ export type VoiceControlIntent =
 export interface VoiceControlState extends ModeContext {
   readonly permitted: boolean;
   readonly blocked: boolean;
+  readonly liveBlocked: boolean;
   readonly audioInputBusy: boolean;
   readonly canStartLive: boolean;
   readonly liveConnected: boolean;
@@ -101,7 +125,8 @@ export function voiceButtons(state: VoiceControlState): readonly VoiceButton[] {
         {
           action: "liveStart",
           intent: "liveStart",
-          enabled: state.permitted && state.canStartLive && !state.blocked && !state.audioInputBusy,
+          enabled:
+            state.permitted && state.canStartLive && !state.liveBlocked && !state.audioInputBusy,
           size: 88,
           kind: "primary",
         },

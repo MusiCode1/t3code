@@ -8,7 +8,6 @@ import {
   ORCHESTRATION_V2_WS_METHODS,
   MessageId,
   ProviderInstanceId,
-  ProviderDriverKind,
   RunId,
   ThreadId,
   TurnItemId,
@@ -211,7 +210,6 @@ function fixture(
     permitted: true,
     configured: true,
     runDispatchProvenance: true,
-    drivers: new Map([[provider, ProviderDriverKind.make("codex")]]),
     environment: {
       environmentId: thread.environmentId,
       label: "test",
@@ -657,11 +655,10 @@ describe("read-aloud session causal path", () => {
             ? { kind: "unknown-event", sequence: 13, eventType: "future.event" }
             : event(13, { ...envelope, type: "turn-item.updated", payload: assistant }),
         );
-        const early = !cachedOnly && route !== "codex-unknown-phase";
-        expect(h.streamTexts).toEqual(early && route !== "direct" ? [phrase] : []);
+        expect(h.streamTexts).toEqual(!cachedOnly && route !== "direct" ? [phrase] : []);
         const continued = append(14, head.length, follow);
         await stream.send(14, continued);
-        expect(h.streamTexts).toEqual(early ? [phrase] : []);
+        expect(h.streamTexts).toEqual(cachedOnly ? [] : [phrase]);
         if (route === "stopped") h.session.stopCurrent();
         if (route === "rewritten" || route === "repaired") {
           const repairedText =
@@ -713,13 +710,7 @@ describe("read-aloud session causal path", () => {
           }),
         );
         expect(h.streamTexts).toEqual(
-          cachedOnly
-            ? []
-            : route === "stopped"
-              ? [phrase]
-              : early
-                ? [phrase, "and the rest" + tail]
-                : [phrase + " and the rest" + tail],
+          cachedOnly ? [] : route === "stopped" ? [phrase] : [phrase, "and the rest" + tail],
         );
         expect(h.events.filter((entry) => entry === "configuration")).toHaveLength(1);
         if (route === "stopped") expect(h.signals.at(-1)?.aborted).toBe(true);

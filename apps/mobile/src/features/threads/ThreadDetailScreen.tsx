@@ -364,6 +364,7 @@ export interface ThreadDetailScreenProps {
   readonly connectionStateLabel: EnvironmentConnectionPhase;
   readonly historyControls?: ThreadFeedHistoryControls;
   readonly activeThreadBusy: boolean;
+  readonly setupRunning: boolean;
   readonly canStopThread: boolean;
   readonly queuedRunEdit: QueuedRunEdit | null;
   readonly composerDraftKey: string | null;
@@ -1372,6 +1373,12 @@ function ThreadDetailBody(
   // fork(voice-controls) conversation-layout-state
   const [voiceMode, setVoiceMode] = useState<VoiceMode>("write");
   const hasReadAloudControls = props.voiceControlsEnabled === true && !isProviderSubagent;
+  const voiceBlocked = Boolean(
+    props.activePendingApproval ||
+    props.activePendingUserInput ||
+    props.queuedRunEdit ||
+    props.missingWorkspace,
+  );
   const voiceComposerHidden = hasReadAloudControls && voiceMode !== "write";
   const [readAloudBarHeight, setReadAloudBarHeight] = useState(0);
   // A tall draft must not push the playback bar above the visible room. The sticky view keeps
@@ -2157,14 +2164,14 @@ function ThreadDetailBody(
                           currentThreadId: props.selectedThread.id,
                         });
                       }}
-                      blocked={Boolean(
-                        props.activePendingApproval ||
-                        props.activePendingUserInput ||
-                        props.activeThreadBusy ||
-                        props.selectedThreadQueueCount ||
-                        props.queuedRunEdit ||
-                        props.missingWorkspace,
-                      )}
+                      blocked={voiceBlocked}
+                      liveBlocked={
+                        voiceBlocked || props.activeThreadBusy || props.selectedThreadQueueCount > 0
+                      }
+                      activeThreadBusy={props.activeThreadBusy}
+                      setupRunning={props.setupRunning}
+                      canSteerActiveTurn={props.canSteerActiveTurn}
+                      followUpBehavior={props.followUpBehavior}
                       onModeChange={setVoiceMode}
                       dismissKeyboard={collapseComposer}
                       bottomInset={composerBottomInset}

@@ -41,6 +41,7 @@ export async function sendVoiceTranscript(
   text: string,
   signal: AbortSignal,
   readAloud?: boolean,
+  dispatchMode: "start" | "steer" | "queue" = "start",
 ): Promise<"sent" | "unconfirmed" | "refused"> {
   if (
     recording.environmentId !== thread.environmentId ||
@@ -76,7 +77,7 @@ export async function sendVoiceTranscript(
         runtimeMode: thread.runtimeMode,
         interactionMode: thread.interactionMode,
         createdAt: new Date().toISOString(),
-        dispatchMode: "start",
+        dispatchMode,
         resendAfterSocketLoss: false,
         ...(needsTitle ? { titleSeed: trimmed.slice(0, 120) } : {}),
       },
@@ -95,6 +96,7 @@ export async function sendOverlayText(
   thread: EnvironmentThreadShell,
   text: string,
   readAloud?: boolean,
+  dispatchMode: "start" | "steer" | "queue" = "start",
 ): Promise<boolean> {
   const trimmed = text.trim();
   if (!trimmed) return false;
@@ -124,7 +126,7 @@ export async function sendOverlayText(
         runtimeMode: thread.runtimeMode,
         interactionMode: thread.interactionMode,
         createdAt: new Date().toISOString(),
-        dispatchMode: "start",
+        dispatchMode,
         resendAfterSocketLoss: false,
         ...(needsTitle ? { titleSeed: trimmed.slice(0, 120) } : {}),
       },
