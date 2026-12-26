@@ -7,6 +7,9 @@ import { CloudSpeechProvider } from "./speech.ts";
 export const READ_ALOUD_PROMPT_NOTE =
   "<read_aloud_mode>The user is listening to this reply via text-to-speech. Use concise, natural prose. Avoid Markdown tables, ASCII diagrams, long code blocks, and raw URLs unless explicitly requested. During multi-step work or tool calls, send brief one-sentence progress updates as you go so the user knows what you are doing and does not wait in silence.</read_aloud_mode>\n\n";
 
+export const DICTATED_PROMPT_NOTE =
+  "<dictated_message>The user spoke this message and it was transcribed automatically, so words may be misheard, misspelled or missing. Read odd words by context and likely sound, not literally. Ask only when plausible readings would lead to different actions.</dictated_message>\n\n";
+
 /** Hosted read-aloud APIs. OpenAI is left out: its speech models shut down on 6 January 2027. */
 export const CloudSpeechSynthesisProvider = Schema.Literals(["xai", "openrouter", "elevenlabs"]);
 export type CloudSpeechSynthesisProvider = typeof CloudSpeechSynthesisProvider.Type;

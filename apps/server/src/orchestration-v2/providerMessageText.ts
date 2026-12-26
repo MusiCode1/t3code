@@ -2,7 +2,7 @@ import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2TurnItem,
   withMessageSenderNote,
-  withReadAloudPromptNote,
+  withVoicePromptNotes,
 } from "@t3tools/contracts";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 
@@ -15,5 +15,5 @@ export function providerMessageText(
     text: message.text,
     records: message.context?.records ?? [],
   });
-  return withReadAloudPromptNote(message, withMessageSenderNote(message, text));
+  return withVoicePromptNotes(message, withMessageSenderNote(message, text));
 }

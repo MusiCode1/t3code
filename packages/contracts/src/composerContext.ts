@@ -333,6 +333,7 @@ export const OrchestrationMessageContext = Schema.Struct({
   guest: Schema.optional(GuestMessageAttribution),
   // fork(read-aloud)
   readAloud: Schema.optional(Schema.Boolean),
+  dictated: Schema.optional(Schema.Boolean),
   records: Schema.Array(Schema.Unknown)
     .check(
       Schema.isMaxLength(COMPOSER_CONTEXT_MAX_RECORDS),

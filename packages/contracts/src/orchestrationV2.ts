@@ -1,5 +1,5 @@
 import { OrchestrationMessageContext } from "./composerContext.ts";
-import { READ_ALOUD_PROMPT_NOTE } from "./readAloud.ts";
+import { DICTATED_PROMPT_NOTE, READ_ALOUD_PROMPT_NOTE } from "./readAloud.ts";
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
 import { withCompactShellWire } from "./orchestrationV2ShellWire.ts";
 import * as DateTime from "effect/DateTime";
@@ -804,13 +804,14 @@ export function withMessageSenderNote(
 }
 
 // fork(read-aloud)
-export function withReadAloudPromptNote(
+export function withVoicePromptNotes(
   message: { readonly context?: OrchestrationMessageContext | undefined },
   text: string,
 ): string {
-  return message.context?.readAloud === true && !LEADING_COMMAND.test(text)
-    ? READ_ALOUD_PROMPT_NOTE + text
-    : text;
+  if (LEADING_COMMAND.test(text)) return text;
+  const dictated = message.context?.dictated === true ? DICTATED_PROMPT_NOTE : "";
+  const readAloud = message.context?.readAloud === true ? READ_ALOUD_PROMPT_NOTE : "";
+  return readAloud + dictated + text;
 }
 
 export type OrchestrationV2GoalCommand =
