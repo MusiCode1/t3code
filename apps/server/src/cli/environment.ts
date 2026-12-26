@@ -5,6 +5,7 @@ import {
   PeerLinkError,
   PeerLinkGateway,
   peerLinkFailureKind,
+  type ExecutionEnvironmentDescriptor,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
 import * as Console from "effect/Console";
@@ -22,6 +23,7 @@ import * as CliError from "effect/cli/CliError";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import * as GlobalFlag from "effect/cli/GlobalFlag";
+import * as Prompt from "effect/cli/Prompt";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -47,13 +49,20 @@ import { readSettingsObject, resolveSettingsPaths, updateSettingsFile } from "./
  */
 const runWithPeerLinks = Effect.fn("environment.runWithPeerLinks")(function* <A, E>(
   flags: CliAuthLocationFlags,
-  run: (links: PeerLinks.PeerLinks["Service"]) => Effect.Effect<A, E>,
+  run: (
+    links: PeerLinks.PeerLinks["Service"],
+    source: Effect.Effect<ExecutionEnvironmentDescriptor>,
+  ) => Effect.Effect<A, E>,
   options?: { readonly quietLogs?: boolean },
 ) {
   const logLevel = yield* GlobalFlag.LogLevel;
   const config = yield* resolveCliAuthConfig(flags, logLevel, options);
   return yield* PeerLinks.PeerLinks.pipe(
-    Effect.flatMap(run),
+    Effect.flatMap((links) =>
+      Effect.flatMap(ServerEnvironment.ServerEnvironment, (environment) =>
+        run(links, environment.getDescriptor),
+      ),
+    ),
     // A refused or unreachable link is an expected outcome: print its message, not a stack.
     Effect.catchIf(Schema.is(PeerLinkError), (error) =>
       Effect.fail(new CliError.UserError({ cause: error, userMessage: error.message })),
@@ -61,7 +70,7 @@ const runWithPeerLinks = Effect.fn("environment.runWithPeerLinks")(function* <A,
     Effect.provide(
       PeerLinks.layer.pipe(
         Layer.provide(Layer.mergeAll(ServerSecretStore.layer, SqlitePersistence.layerCliConfig)),
-        Layer.provide(ServerEnvironment.layer.pipe(Layer.provide(ServerSecretStore.layer))),
+        Layer.provideMerge(ServerEnvironment.layer.pipe(Layer.provide(ServerSecretStore.layer))),
         Layer.provide(
           ServerSettings.layer.pipe(
             Layer.provide(
@@ -155,11 +164,10 @@ const parseLinkBatch = (text: string) =>
 
 const linkBatch = Effect.fn("environment.linkBatch")(function* (
   links: PeerLinks.PeerLinks["Service"],
-  text: string,
+  entries: ReturnType<typeof parseLinkBatch>,
   access: AuthMcpClientAccess,
   gateway: PeerLinkGateway,
 ) {
-  const entries = parseLinkBatch(text);
   if (entries.length === 0) {
     return yield* new EnvironmentLinkUsageError({
       detail: "Nothing to link: expected lines of `<url> <pairing-code>`.",
@@ -211,6 +219,30 @@ const readLinkBatch = Effect.fn("environment.readLinkBatch")(function* (from: st
   return yield* fs.readFileString(yield* expandHomePath(from));
 });
 
+const confirmGatewayLink = Effect.fn("environment.confirmGatewayLink")(function* (
+  source: Effect.Effect<ExecutionEnvironmentDescriptor>,
+  targets: ReadonlyArray<string>,
+  access: AuthMcpClientAccess,
+  yes: boolean,
+  readsStdin: boolean,
+) {
+  const local = yield* source;
+  yield* Console.log(
+    `Grant ${local.label} (${local.environmentId}) ${access} access via Cloudflare Access to ${targets.join(", ")}.`,
+  );
+  if (yes) return true;
+  if (readsStdin || !process.stdin.isTTY || !process.stdout.isTTY) {
+    return yield* new EnvironmentLinkUsageError({
+      detail: "Review the server, targets, and access above, then rerun with --yes to approve.",
+    });
+  }
+  const confirmed = yield* Prompt.run(
+    Prompt.Confirm({ message: "Approve this link?", initial: false }),
+  ).pipe(Effect.catchTags({ QuitError: () => Effect.succeed(false) }));
+  if (!confirmed) yield* Console.log("Link cancelled.");
+  return confirmed;
+});
+
 const environmentLinkCommand = Command.make("link", {
   ...authLocationFlags,
   url: Argument.String("url").pipe(
@@ -224,6 +256,10 @@ const environmentLinkCommand = Command.make("link", {
       "How the linking server reaches the target. Cloudflare Access requires server authorization.",
     ),
     Flag.withDefault("direct" as const),
+  ),
+  yes: Flag.Boolean("yes").pipe(
+    Flag.withDescription("Approve a Cloudflare Access link without prompting."),
+    Flag.withDefault(false),
   ),
   alternateUrl: Flag.String("url").pipe(
     Flag.withDescription("Another address for the same environment, tried after the first."),
@@ -261,9 +297,25 @@ const environmentLinkCommand = Command.make("link", {
             detail: "--from takes its addresses and pairing codes from the file.",
           });
         }
-        const text = yield* readLinkBatch(flags.from.value);
-        return yield* runWithPeerLinks(flags, (links) =>
-          linkBatch(links, text, flags.access, flags.gateway),
+        const from = flags.from.value;
+        const entries = parseLinkBatch(yield* readLinkBatch(from));
+        return yield* runWithPeerLinks(flags, (links, source) =>
+          Effect.gen(function* () {
+            if (
+              flags.gateway === "cloudflare-access" &&
+              entries.length > 0 &&
+              !(yield* confirmGatewayLink(
+                source,
+                entries.map(linkBatchEntryName),
+                flags.access,
+                flags.yes,
+                from === "-",
+              ))
+            ) {
+              return;
+            }
+            return yield* linkBatch(links, entries, flags.access, flags.gateway);
+          }),
         );
       }
       if (Option.isNone(flags.url) || Option.isNone(flags.pairingCode)) {
@@ -273,8 +325,20 @@ const environmentLinkCommand = Command.make("link", {
       }
       const url = flags.url.value;
       const pairingCode = flags.pairingCode.value;
-      return yield* runWithPeerLinks(flags, (links) =>
+      return yield* runWithPeerLinks(flags, (links, source) =>
         Effect.gen(function* () {
+          if (
+            flags.gateway === "cloudflare-access" &&
+            !(yield* confirmGatewayLink(
+              source,
+              [linkBatchEntryName({ line: 1, url })],
+              flags.access,
+              flags.yes,
+              false,
+            ))
+          ) {
+            return;
+          }
           const linked = yield* links.link({
             url,
             alternateUrls: flags.alternateUrl,

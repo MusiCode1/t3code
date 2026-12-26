@@ -52,14 +52,21 @@ it.effect("accepts an explicit gateway without falling back to direct linking", 
         "https://unconfigured.example",
         "--gateway",
         "cloudflare-access",
+        "--yes",
         "--pairing-code",
         "synthetic",
         "--base-dir",
         baseDir,
       ]).pipe(Effect.flip);
       expect(String(failed)).toContain("no usable Cloudflare Access service credential");
+      const approval = (yield* TestConsole.logLines).find(
+        (line) => typeof line === "string" && line.startsWith("Grant "),
+      );
+      expect(approval).toMatch(
+        /^Grant .+ \(.+\) approval-required access via Cloudflare Access to https:\/\/unconfigured\.example\.$/,
+      );
     }),
-  ).pipe(Effect.provide(layerCliRuntime)),
+  ).pipe(Effect.provide(Layer.mergeAll(layerCliRuntime, TestConsole.layer))),
 );
 
 it.live("links a file of environments, reports each line, and fails when one did not link", () =>
