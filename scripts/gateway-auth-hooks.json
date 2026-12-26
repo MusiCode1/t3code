@@ -3,6 +3,7 @@
     "covered": {
       "apps/mobile/modules/t3-composer-editor/android/src/main/java/expo/modules/t3composereditor/T3ChipIcons.kt": "The Android composer fetches provider raster icons with the app OkHttp provider. Bundled icons and local content stay on their local path.",
       "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/SocksListener.kt": "The native preview tunnel dials the T3 gateway WebSocket using the app OkHttp provider and keeps its existing Access cookie fallback.",
+      "apps/mobile/modules/t3-voice-overlay/android/src/main/java/expo/modules/t3voiceoverlay/PcmVoiceCallEngine.kt": "The native PCM voice engine dials the server audio WebSocket through the app OkHttp provider without redirects.",
       "apps/mobile/src/lib/gateway.ts": "T3 attachment, workspace, and speech downloads with an enrolled certificate use streaming Expo Fetch. Uncredentialed downloads keep the Expo FileSystem fast path.",
       "packages/gateway-auth-react-native/android/src/main/java/expo/modules/t3accesshandoff/GatewayTransportPackage.kt": "After Expo application listeners run, the gateway wraps the final OkHttp factory for React Native fetch and Blob, Expo Fetch, React Native WebSocket, Fresco and Expo Image. It also updates the provider’s cached client. WebSocket redirects remain disabled.",
       "patches/expo-audio@58.0.12.patch": "Expo Audio's HTTP Media3 data source uses the app OkHttp provider. Files and platform URI sources keep their own data sources.",

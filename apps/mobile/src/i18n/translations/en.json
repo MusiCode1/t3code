@@ -6320,7 +6320,6 @@
   "3d99040e64e890ed": "Shows the full Pi status",
   "fb9c21fffbf9a7a4": ["Open agents, ", ["agents"]],
   "da53e8b2e6b0f117": "Opens this turn's subagents",
-  "04d0a2d5603e4a17": "You · Codex Live",
   "f7868e6f4f77c279": [["count", "plural", { "one": ["Open queue, ", ["count"], " message"], "other": ["Open queue, ", ["count"], " messages"] }]],
   "ae8b77333f48483d": "Opens queued messages to send now, edit, or remove",
   "17b875b68b15c9d7": "Scroll to end",
@@ -6534,7 +6533,6 @@
   "61c370c2415ab989": "Codex listens and replies by voice",
   "c5f2224b8a5cc70d": "Live call with Codex",
   "f224d8d3cbe71508": "You can speak",
-  "768b04aa29123ce6": "Codex is speaking",
   "548ecb985f2f8c42": "The agent cannot hear you",
   "47aa6b249760b427": "Conversation is still opening",
   "d8377f91945338d5": "You can record once sending finishes",
@@ -7420,5 +7418,11 @@
   "55253b2649fa3c7a": "This device's T3 Connect sign-in did not load",
   "c2ab471c74abf17c": "Reload or restart T3 Code on this device.",
   "9e2a4250338e7b0b": "If it still does not load, sign in to T3 Connect again in Settings.",
-  "69b9a667f6add019": ["Reference in ", ["source"]]
+  "69b9a667f6add019": ["Reference in ", ["source"]],
+  "ec1994530b13a011": "You · Live",
+  "5c445241e8572a3c": "Starting voice",
+  "97bd6b36ea8e615d": "Voice connection closed",
+  "ef26f5e6c7f38996": "Wait for the agent to finish before starting voice",
+  "24e4463ca46c7ff7": "Could not load this thread. Try starting voice again.",
+  "864b57da004c9d5e": "Live is unavailable in Supervised or Plan mode"
 }

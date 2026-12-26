@@ -8,6 +8,8 @@ import { environmentPresentations } from "../../../state/presentation";
 import { environmentSession, sessionHasScope } from "../../../state/session";
 import { environmentShell } from "../../../state/shell";
 import { environmentThreadShells } from "../../../state/threads";
+import { resolveLiveVoiceTransport } from "../core/voiceCall";
+import { hasAndroidPcmVoice } from "../io/androidPcmVoice";
 import { assistantEnvironmentStatus } from "./assistantTarget";
 
 export const assistantDestinationsAtom = Atom.make((get) => {
@@ -56,13 +58,16 @@ export const assistantDestinationsAtom = Atom.make((get) => {
           config.environment.capabilities.cloudVoiceSynthesis === true &&
           config.runDispatchProvenance === true,
         live:
-          config.environment.capabilities.codexRealtimeVoice === true &&
           providers
             .get(thread.environmentId)
             ?.some(
               (provider) =>
                 provider.instanceId === thread.modelSelection.instanceId &&
-                provider.driver === "codex",
+                resolveLiveVoiceTransport(
+                  config.environment.capabilities,
+                  provider.driver,
+                  hasAndroidPcmVoice,
+                ) !== undefined,
             ) === true,
       },
     ];

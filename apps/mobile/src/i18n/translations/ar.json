@@ -6562,7 +6562,6 @@
   "a2195e7a986c1341": "معلق",
   "fb9c21fffbf9a7a4": ["الوكلاء المفتوحون، ", ["agents"]],
   "da53e8b2e6b0f117": "يفتح الوكلاء الفرعيين لهذا الدور",
-  "04d0a2d5603e4a17": "You · Codex Live",
   "c2cd1abeed1da46d": "Context compaction",
   "39a01bbab0dfeb86": "Voice request",
   "c37f986818531665": "تحرير الرسالة المعلقة",
@@ -6915,7 +6914,6 @@
   "61c370c2415ab989": "Codex يستمع ويرد بالصوت",
   "c5f2224b8a5cc70d": "مكالمة مباشرة مع Codex",
   "f224d8d3cbe71508": "يمكنك التحدث",
-  "768b04aa29123ce6": "Codex يتحدث",
   "548ecb985f2f8c42": "الوكيل لا يسمعك",
   "47aa6b249760b427": "المحادثة لا تزال تُفتح",
   "d8377f91945338d5": "يمكنك التسجيل بعد انتهاء الإرسال",
@@ -7423,5 +7421,11 @@
   "76d971e4bb0bb02c": "The T3 Connect sign-in did not load.",
   "55253b2649fa3c7a": "This device's T3 Connect sign-in did not load",
   "c2ab471c74abf17c": "Reload or restart T3 Code on this device.",
-  "9e2a4250338e7b0b": "If it still does not load, sign in to T3 Connect again in Settings."
+  "9e2a4250338e7b0b": "If it still does not load, sign in to T3 Connect again in Settings.",
+  "ec1994530b13a011": "أنت · Live",
+  "5c445241e8572a3c": "جارٍ بدء المحادثة الصوتية",
+  "97bd6b36ea8e615d": "تم إغلاق الاتصال الصوتي",
+  "ef26f5e6c7f38996": "انتظر حتى ينتهي الوكيل قبل بدء المحادثة الصوتية",
+  "24e4463ca46c7ff7": "تعذّر تحميل هذه المحادثة. حاول بدء المحادثة الصوتية مرة أخرى.",
+  "864b57da004c9d5e": "لا يتوفر Live في وضع الإشراف أو التخطيط"
 }

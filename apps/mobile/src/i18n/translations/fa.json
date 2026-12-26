@@ -6570,7 +6570,6 @@
   "a2195e7a986c1341": "در انتظار",
   "fb9c21fffbf9a7a4": ["عوامل باز، ", ["agents"]],
   "da53e8b2e6b0f117": "عوامل فرعی این نوبت را باز می کند",
-  "04d0a2d5603e4a17": "You · Codex Live",
   "c2cd1abeed1da46d": "Context compaction",
   "39a01bbab0dfeb86": "Voice request",
   "c37f986818531665": "پیام معلق را ویرایش کنید",
@@ -6923,7 +6922,6 @@
   "61c370c2415ab989": "Codex می‌شنود و با صدا پاسخ می‌دهد",
   "c5f2224b8a5cc70d": "تماس زنده با Codex",
   "f224d8d3cbe71508": "می‌توانید صحبت کنید",
-  "768b04aa29123ce6": "Codex در حال صحبت است",
   "548ecb985f2f8c42": "عامل صدای شما را نمی‌شنود",
   "47aa6b249760b427": "گفتگو هنوز در حال باز شدن است",
   "d8377f91945338d5": "پس از پایان ارسال می‌توانید ضبط کنید",
@@ -7431,5 +7429,11 @@
   "76d971e4bb0bb02c": "The T3 Connect sign-in did not load.",
   "55253b2649fa3c7a": "This device's T3 Connect sign-in did not load",
   "c2ab471c74abf17c": "Reload or restart T3 Code on this device.",
-  "9e2a4250338e7b0b": "If it still does not load, sign in to T3 Connect again in Settings."
+  "9e2a4250338e7b0b": "If it still does not load, sign in to T3 Connect again in Settings.",
+  "ec1994530b13a011": "شما · Live",
+  "5c445241e8572a3c": "در حال شروع گفتگوی صوتی",
+  "97bd6b36ea8e615d": "اتصال صوتی بسته شد",
+  "ef26f5e6c7f38996": "پیش از شروع گفتگوی صوتی صبر کنید تا کار نماینده تمام شود",
+  "24e4463ca46c7ff7": "بارگیری این گفتگو ممکن نشد. دوباره گفتگوی صوتی را شروع کنید.",
+  "864b57da004c9d5e": "Live در حالت تحت نظارت یا برنامه‌ریزی در دسترس نیست"
 }

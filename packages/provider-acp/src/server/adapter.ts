@@ -160,6 +160,7 @@ import {
   flattenSelectChoices,
 } from "./sessionConfig.ts";
 import * as AcpSessionRuntime from "./AcpSessionRuntime.ts";
+import { type AcpRealtimeVoice, makeAcpVoiceTurnEmitter, makeVoiceOwner } from "./realtimeVoice.ts";
 import {
   mayContainT3PromptInstructions,
   startsWithT3PromptInstructions,
@@ -763,6 +764,11 @@ export interface AcpAdapterFlavor {
       sessionId: string,
     ) => Effect.Effect<void, EffectAcpErrors.AcpError>;
   };
+  /**
+   * fork(realtime-voice) flavor-voice: Runs a call as the only writer of the conversation. The agent
+   * process is closed for the call's scope and the next turn loads the conversation again.
+   */
+  readonly realtimeVoice?: AcpRealtimeVoice;
   readonly runtimeHarness?: string;
   readonly registerExtensions?: (
     context: AcpAdapterExtensionContext,
@@ -3930,6 +3936,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         let runtimeMcpBridge: AcpMcpOverAcpBridge | undefined;
         // The process environment carries this thread's identity and MCP access.
         let runtimeThreadId: ThreadId | null = null;
+        // fork(realtime-voice) voice-owns-conversation
+        const voiceOwner = makeVoiceOwner(driver);
         yield* Effect.addFinalizer(() =>
           runtimeScope === undefined
             ? Effect.void
@@ -9610,6 +9618,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         // A new process is only needed when this one is gone or belongs to another thread:
         // replacing it ends the agent's terminals, and with them any dev server it started.
         const startFreshSession = Effect.fnUntraced(function* (threadId: ThreadId | null) {
+          yield* voiceOwner.rejectDuringCall;
           if (threadId !== runtimeThreadId || (yield* Ref.get(runtimeRestartRequired))) {
             return yield* startReplacementAcpRuntime(threadId);
           }
@@ -11310,6 +11319,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const restartRuntimeAfterTeardownIfRequired = Effect.fnUntraced(function* (
           threadId: ThreadId | null,
         ) {
+          yield* voiceOwner.rejectDuringCall;
           const restartRequired = yield* Ref.get(runtimeRestartRequired);
           if (!restartRequired) return false;
           yield* reportStartupPhase("launch");
@@ -12619,7 +12629,91 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
           return false;
         });
+        // fork(realtime-voice) start-voice
+        const startVoice = Effect.fn("AcpAdapter.realtimeVoice.start")(function* (
+          voice: AcpRealtimeVoice,
+          voiceInput: Parameters<ProviderAdapter.ProviderAdapterRealtimeVoice["start"]>[0],
+        ) {
+          const sessionId = yield* nativeThreadId(driver, voiceInput.providerThread);
+          const scope = yield* voiceOwner
+            .take({
+              isBusy: Effect.gen(function* () {
+                return (
+                  (yield* Ref.get(activeTurn)) !== null ||
+                  (yield* sessionHasPendingBackgroundWork) ||
+                  (yield* hasRunningDetachedOutlivingCommands(sessionId, { commandsOnly: true }))
+                );
+              }),
+              releaseAgent: Effect.gen(function* () {
+                yield* runtimeCallbackPermit.withPermit(
+                  Effect.gen(function* () {
+                    yield* quarantineNativeTransportAtGeneration(
+                      yield* Ref.get(runtimeCallbackGeneration),
+                    );
+                    yield* advanceRuntimeCallbackGeneration;
+                  }),
+                );
+                yield* requireRuntimeRestart;
+                if (runtimeScope !== undefined) {
+                  yield* Scope.close(runtimeScope, Exit.void).pipe(Effect.ignore);
+                }
+              }),
+            })
+            .pipe(runtimeTransitionPermit.withPermit);
+          const { processEnvironment } = yield* readSessionMcpContext(
+            voiceInput.providerThread.appThreadId,
+          );
+          const turnEmitter = makeAcpVoiceTurnEmitter({
+            driver,
+            emitProviderEvent,
+            deriveTurnId: (nativeTurnId) =>
+              idAllocator.derive.providerTurn({ driver, nativeTurnId }),
+            deriveTurnItemId: providerTurnItemId,
+            deriveMessageId: providerMessageId,
+            buildToolTurnItem: (base, toolCall) =>
+              Effect.map(isSearchedFile(toolCall), (searchedFile) => {
+                const rawOutput = toolCall.data.rawOutput ?? toolCall.data.content;
+                const rawInputRecord = unknownRecord(toolCall.data.rawInput);
+                const rawOutputRecord = unknownRecord(rawOutput);
+                const mcpIdentity = extractMcpToolCallIdentity(toolCall);
+                return mcpIdentity !== undefined
+                  ? {
+                      ...base,
+                      ...mcpToolPresentation({
+                        serverName: mcpIdentity.server,
+                        toolName: mcpIdentity.tool,
+                        source: unknownRecord(
+                          (unknownRecord(rawOutputRecord?.result) ?? rawOutputRecord)?._meta,
+                        )?.source,
+                      }),
+                      type: "dynamic_tool",
+                      toolName: `${mcpIdentity.server}.${mcpIdentity.tool}`,
+                      input:
+                        mcpIdentity.input ??
+                        unknownRecord(rawInputRecord?.arguments) ??
+                        rawInputRecord ??
+                        {},
+                      ...(rawOutput === undefined
+                        ? {}
+                        : { output: acpMcpToolCallOutput(rawOutput) }),
+                    }
+                  : buildAcpStandardToolTurnItem({ base, toolCall, searchedFile });
+              }),
+          });
+          return yield* voice({
+            sessionId,
+            cwd: input.runtimePolicy.cwd ?? process.cwd(),
+            processEnvironment,
+            call: voiceInput,
+            turnEmitter,
+          }).pipe(Scope.provide(scope));
+        });
+        yield* Effect.addFinalizer(() => voiceOwner.release);
+        const { realtimeVoice } = flavor;
         const sessionRuntime: ProviderAdapter.ProviderAdapterSessionRuntime = {
+          ...(realtimeVoice === undefined
+            ? {}
+            : { realtimeVoice: { start: (voiceInput) => startVoice(realtimeVoice, voiceInput) } }),
           instanceId: options.instanceId,
           driver,
           providerSessionId: input.providerSessionId,
