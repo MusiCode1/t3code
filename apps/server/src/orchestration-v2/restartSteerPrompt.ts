@@ -1,14 +1,13 @@
-import {
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2RunAttempt,
-  withMessageSenderNote,
+import type {
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2RunAttempt,
 } from "@t3tools/contracts";
 import type { ProviderAdapterSessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import * as Effect from "effect/Effect";
 
 import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
 import { withMessageReferences } from "./NotificationMailbox.ts";
+import { providerMessageText } from "./providerMessageText.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { isProviderCommand } from "./runOutput.ts";
 
@@ -56,13 +55,8 @@ export const restartSteerPrompt = Effect.fn("ProviderTurnStartService.restartSte
     const promptMessages = [...carriedSteers, providerMessage];
     const promptText = promptMessages
       .map((part, index) => {
-        const text = withMessageSenderNote(
-          part,
-          projectComposerContextForProvider({
-            text: part.text,
-            records: part.context?.records ?? [],
-          }),
-        );
+        // fork(read-aloud)
+        const text = providerMessageText(part);
         return part.createdBy === "user" && promptMessages[index - 1]?.createdBy === "agent"
           ? `User message:\n${text}`
           : text;

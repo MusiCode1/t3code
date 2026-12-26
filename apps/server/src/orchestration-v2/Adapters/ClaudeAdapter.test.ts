@@ -5222,6 +5222,53 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
     }
   });
 
+  it.effect(
+    "applies a tool_use_summary once to the last matching call, even after its result",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeClaudeHarness();
+        yield* h.startTurn("Check the weather");
+        for (const id of ["first", "second"]) {
+          yield* h.claude.emitAndWait(
+            F.assistantToolUse({ id, name: "mcp__weather__check", input: { city: id } }),
+          );
+        }
+        const summary = (text: string) =>
+          h.claude.emitAndWait({
+            type: "tool_use_summary",
+            summary: text,
+            preceding_tool_use_ids: ["first", "second", "unknown"],
+            uuid: "00000000-0000-4000-8000-000000000123",
+            session_id: "11111111-1111-4111-8111-111111111111",
+          });
+        yield* summary("   ");
+        yield* summary("  Checking forecasts  ");
+        yield* h.claude.emitAndWait(F.toolResult({ toolUseId: "second", content: "Sunny" }));
+        yield* summary("  Checked forecasts  ");
+        yield* h.claude.emitAndWait(F.toolResult({ toolUseId: "first", content: "Cloudy" }));
+        yield* h.finishTurn("Checked");
+        const items = h.harness
+          .eventsOf("turn_item.updated")
+          .flatMap(({ turnItem }) => (turnItem.type === "dynamic_tool" ? [turnItem] : []));
+        assert.deepEqual(
+          items.map((item) => [item.nativeItemRef?.nativeId, item.status, item.title]),
+          [
+            ["first", "running", "check"],
+            ["second", "running", "check"],
+            ["second", "running", "Checking forecasts"],
+            ["second", "completed", "Checking forecasts"],
+            ["second", "completed", "Checked forecasts"],
+            ["first", "completed", "check"],
+          ],
+        );
+        assert.deepEqual(items[4], {
+          ...items[3]!,
+          title: "Checked forecasts",
+          updatedAt: items[4]!.updatedAt,
+        });
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   // regression: #15475 late MCP display metadata survives to completion alongside output images
   it.effect("keeps late MCP display metadata and tool output images through completion", () =>
     Effect.gen(function* () {

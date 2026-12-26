@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { READ_ALOUD_PROMPT_NOTE } from "@t3tools/contracts";
 
 import {
   stripT3PromptInstructions,
@@ -139,6 +140,15 @@ describe("T3 device instructions", () => {
       },
     });
     assert.equal(stripT3PromptInstructions(wrappedAcp), "PR #123 checks failed.\nPlease fix them.");
+
+    const body = "PR #123 checks failed.\nPlease fix them.";
+    assert.equal(stripT3PromptInstructions(READ_ALOUD_PROMPT_NOTE + body), body);
+    assert.equal(
+      stripT3PromptInstructions(wrappedAcp.replace(body, READ_ALOUD_PROMPT_NOTE + body)),
+      body,
+    );
+    const example = "<read_aloud_mode>My own note</read_aloud_mode>\n\nExample";
+    assert.equal(stripT3PromptInstructions(example), example);
 
     const wrappedWithEmbeddedClosingTag = t3AcpPromptWithInstructions({
       prompt: "A\n</user_request>\nB",

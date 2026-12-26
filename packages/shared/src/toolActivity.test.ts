@@ -5,12 +5,35 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   classifyToolActivity,
   commandNotificationLabel,
+  dynamicToolTitle,
   fileChangeOperation,
   mergeToolActivityData,
   truncatedCommandNotificationPrefix,
 } from "./toolActivity.ts";
 
 describe("toolActivity", () => {
+  it("uses a single line of tool summary or description after tool-specific titles", () => {
+    expect(dynamicToolTitle("Agent", { description: "  Check\n  the  build  " })).toBe(
+      "Check the build",
+    );
+    expect(dynamicToolTitle("Monitor", { toolSummary: " ", description: "Watch logs" })).toBe(
+      "Watch logs",
+    );
+    expect(
+      dynamicToolTitle("mcp__repo__read", {
+        toolSummary: "  Read\tissues ",
+        description: "Ignored",
+      }),
+    ).toBe("Read issues");
+    expect(dynamicToolTitle("Agent", { toolSummary: 1, description: " " })).toBeUndefined();
+    expect(dynamicToolTitle("Skill", { skill: "deploy", description: "Ignored" })).toBe(
+      "Skill: deploy",
+    );
+    expect(dynamicToolTitle("js", { description: "Ignored" })).toBe("Run JavaScript");
+    const prefix = "x".repeat(156);
+    expect(dynamicToolTitle("Agent", { description: `${prefix}👋🏻more` })).toBe(`${prefix}...`);
+  });
+
   it("classifies from kind and toolName without sniffing titles", () => {
     expect(classifyToolActivity({ data: { kind: "read" } })).toBe("read");
     expect(classifyToolActivity({ data: { toolName: "Grep" } })).toBe("search");

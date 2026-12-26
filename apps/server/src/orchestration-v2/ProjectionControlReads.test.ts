@@ -9,6 +9,7 @@ import {
   ProviderSessionId,
   ProviderThreadId,
   ProviderTurnId,
+  READ_ALOUD_PROMPT_NOTE,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
@@ -33,6 +34,7 @@ import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
+import { restartSteerPrompt } from "./restartSteerPrompt.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import { makeProviderSession } from "../../testkit/PersistenceFixtures.ts";
 import { makePersistenceLayers } from "../../testkit/PersistenceLayers.ts";
@@ -233,6 +235,78 @@ function makeControlSession(
   };
 }
 
+function controlSessions(controlSession: ProviderAdapter.ProviderAdapterSessionRuntime) {
+  return Layer.succeed(
+    ProviderSessionManager.ProviderSessionManagerV2,
+    ProviderSessionManager.ProviderSessionManagerV2.of({
+      shutdown: Effect.void,
+      checkCompatible: () => Effect.void,
+      open: () => Effect.die("Unexpected open in ProjectionControlReads"),
+      reserveVoiceThread: () => Effect.fail(new VoiceOperationError({ reason: "unavailable" })),
+      get: () => Effect.succeedSome(controlSession),
+      isLive: () => Effect.succeed(true),
+      close: () => Effect.void,
+      closeInstance: () => Effect.void,
+      release: () => Effect.void,
+      detach: () => Effect.void,
+      otherWorkingThreads: () => Effect.succeed([]),
+      releaseUnlessBusy: () => Effect.succeed(true),
+      forgetLoadedProviderThread: () => Effect.void,
+      holdForTurnStart: (_input, effect) => effect,
+      subscribePromptSuggestion: () => Stream.empty,
+    }),
+  );
+}
+
+it.effect("projects the read-aloud note only into enabled start and steer prompts", () =>
+  Effect.gen(function* () {
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const now = yield* DateTime.now;
+    const events = fixtureEvents(now);
+    yield* eventSink.write({ events });
+    const attempt = events.find((event) => event.type === "run-attempt.created")!.payload;
+    const original = events.find((event) => event.type === "message.updated")!;
+    const calls: string[] = [];
+    const session = makeControlSession(now, calls);
+    const layer = ProviderTurnControlService.layer.pipe(
+      Layer.provide(controlSessions(session)),
+      Layer.provide(McpAppModelContext.layerEmpty),
+    );
+    for (const [index, readAloud] of [undefined, true, false].entries()) {
+      if (readAloud !== undefined) {
+        yield* eventSink.write({
+          events: [
+            {
+              ...original,
+              id: EventId.make(`control:message:${index}`),
+              payload: { ...original.payload, context: { version: 1, records: [], readAloud } },
+            },
+          ],
+        });
+      }
+      const target = { threadId, providerThreadId, providerTurnId, providerSessionId, messageId };
+      const { message } = yield* store.getProviderControlContext(threadId, target);
+      assert.isDefined(message);
+      const start = yield* restartSteerPrompt({
+        attempt,
+        attempts: [attempt],
+        providerMessage: message,
+        manualResume: false,
+        session,
+      });
+      yield* Effect.gen(function* () {
+        const control = yield* ProviderTurnControlService.ProviderTurnControlServiceV2;
+        yield* control.steer(target);
+      }).pipe(Effect.provide(layer));
+      const expected = (readAloud ? READ_ALOUD_PROMPT_NOTE : "") + original.payload.text;
+      assert.equal(start.promptText, expected);
+      assert.equal(calls[index], expected);
+      assert.equal(message.text, original.payload.text);
+    }
+  }).pipe(Effect.provide(Layer.fresh(layerPersistence))),
+);
+
 it.effect("finds the active root turn without an attempt reverse link", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;
@@ -353,26 +427,7 @@ it.effect("controls and replies read only their exact durable targets", () =>
 
     const calls: string[] = [];
     const controlSession = makeControlSession(now, calls);
-    const layerSessions = Layer.succeed(
-      ProviderSessionManager.ProviderSessionManagerV2,
-      ProviderSessionManager.ProviderSessionManagerV2.of({
-        shutdown: Effect.void,
-        checkCompatible: () => Effect.void,
-        open: () => Effect.die("Unexpected open in ProjectionControlReads"),
-        reserveVoiceThread: () => Effect.fail(new VoiceOperationError({ reason: "unavailable" })),
-        get: () => Effect.succeedSome(controlSession),
-        isLive: () => Effect.succeed(true),
-        close: () => Effect.void,
-        closeInstance: () => Effect.void,
-        release: () => Effect.void,
-        detach: () => Effect.void,
-        otherWorkingThreads: () => Effect.succeed([]),
-        releaseUnlessBusy: () => Effect.succeed(true),
-        forgetLoadedProviderThread: () => Effect.void,
-        holdForTurnStart: (_input, effect) => effect,
-        subscribePromptSuggestion: () => Stream.empty,
-      }),
-    );
+    const layerSessions = controlSessions(controlSession);
     // Each pull is announced, so a second pull proves Stop evaluated the first event and kept waiting.
     const pulls = yield* Queue.unbounded<void>();
     const layerEvents = Layer.succeed(

@@ -3,6 +3,7 @@ import type {
   OrchestrationV2TurnItem,
   ToolLifecycleItemType,
 } from "@t3tools/contracts";
+import { truncate } from "./String.ts";
 
 const MULTI_COMMAND_NOTIFICATION_JOINER =
   /"(?: (?:finished|failed|was stopped|updated))?(?: \(exit -?\d+\))?(?: and command "|, command(?: "|(?: (?:finished|failed|was stopped|updated))?(?: \(exit -?\d+\))? and command "))/u;
@@ -130,7 +131,14 @@ export function describeDynamicToolTitle(
       : { kind: "run-javascript" };
   }
   const skill = claudeSkillInvocation(toolName, input);
-  return skill === undefined ? undefined : { kind: "skill", name: skill.name };
+  if (skill) return { kind: "skill", name: skill.name };
+
+  // fork(tool-titles)
+  const record = asRecord(input);
+  const summary = asTrimmedString(record?.toolSummary) ?? asTrimmedString(record?.description);
+  if (!summary) return undefined;
+  const title = summary.replace(/\s+/gu, " ");
+  return { kind: "title", title: title.length > 160 ? truncate(title, 157) : title };
 }
 
 export function dynamicToolTitle(

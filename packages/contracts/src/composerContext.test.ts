@@ -160,6 +160,15 @@ describe("ComposerContextRecord", () => {
 });
 
 describe("OrchestrationMessageContext", () => {
+  it("preserves the per-message read-aloud choice without adding it to older messages", () => {
+    const original = { version: 1, records: [] };
+    expect(decodeContext(original)).toStrictEqual(original);
+    for (const readAloud of [true, false]) {
+      const context = { ...original, readAloud };
+      expect(decodeContext(context)).toStrictEqual(context);
+    }
+  });
+
   it("drops undecodable records and keeps valid siblings", () => {
     const context = decodeContext({
       version: 1,

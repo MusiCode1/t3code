@@ -10,6 +10,11 @@ import {
   canSuggestPrompt,
   offerablePromptSuggestion,
 } from "@t3tools/provider-core/server/promptSuggestion";
+import {
+  type ClaudeToolSummaryTarget,
+  rememberSettledTool,
+  summarizeClaudeTool,
+} from "./ClaudeToolSummaries.ts";
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
 import {
   commandDescription,
@@ -6199,6 +6204,7 @@ interface ActiveClaudeTurnContext {
   } | null;
   compactionTokens: number | undefined;
   readonly toolCalls: Map<string, ActiveClaudeToolCall>;
+  readonly recentTools: Map<string, ClaudeToolSummaryTarget>;
   readonly streamToolBlocks: Map<
     number,
     {
@@ -6356,8 +6362,7 @@ interface ClaudeLiveQueryContext {
   transcriptPath: string | undefined;
 }
 
-interface ActiveClaudeToolCall {
-  readonly nativeItemId: string;
+interface ActiveClaudeToolCall extends ClaudeToolSummaryTarget {
   readonly toolName: string;
   readonly classification: ClaudeToolClassification;
   readonly input: ClaudeNativeToolInput;
@@ -9132,19 +9137,27 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           return { node, turnItem };
         };
 
-        const emitToolCallArtifacts = Effect.fnUntraced(function* (artifacts: {
-          readonly node: OrchestrationV2ExecutionNode;
-          readonly turnItem: OrchestrationV2TurnItem;
-        }) {
+        const emitToolCallArtifacts = Effect.fnUntraced(function* (
+          call: ActiveClaudeToolCall,
+          artifacts: {
+            readonly node: OrchestrationV2ExecutionNode;
+            readonly turnItem: OrchestrationV2TurnItem;
+          },
+        ) {
           yield* emitProviderEvent({
             type: "node.updated",
             driver: CLAUDE_PROVIDER,
             node: artifacts.node,
           });
+          // fork(tool-titles) Keep a summary through subsequent input and result updates.
+          call.lastItem =
+            call.summaryTitle === undefined
+              ? artifacts.turnItem
+              : { ...artifacts.turnItem, title: call.summaryTitle };
           yield* emitProviderEvent({
             type: "turn_item.updated",
             driver: CLAUDE_PROVIDER,
-            turnItem: artifacts.turnItem,
+            turnItem: call.lastItem,
           });
         });
 
@@ -10540,6 +10553,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             }
             const updatedAt = yield* DateTime.now;
             yield* emitToolCallArtifacts(
+              presented,
               buildToolCallArtifacts({
                 context: input.context,
                 nativeItemId: presented.nativeItemId,
@@ -10616,6 +10630,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           };
           input.registry.set(input.nativeItemId, toolCall);
           yield* emitToolCallArtifacts(
+            toolCall,
             buildToolCallArtifacts({
               context: input.context,
               nativeItemId: toolCall.nativeItemId,
@@ -10854,6 +10869,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               (yield* Ref.get(interruptedTurns)).has(input.context.providerTurnId));
           yield* stopTaskOutputTail(toolCall.nativeItemId);
           yield* emitToolCallArtifacts(
+            toolCall,
             buildToolCallArtifacts({
               context: input.context,
               nativeItemId: toolCall.nativeItemId,
@@ -10880,6 +10896,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               presentation: toolCall.presentation,
             }),
           );
+          if (input.context) rememberSettledTool(input.context.recentTools, toolCall);
           input.registry.delete(toolCall.nativeItemId);
         });
 
@@ -11424,6 +11441,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           for (const toolCall of input.toolCalls) {
             yield* stopTaskOutputTail(toolCall.nativeItemId);
             yield* emitToolCallArtifacts(
+              toolCall,
               buildToolCallArtifacts({
                 context: input.context,
                 nativeItemId: toolCall.nativeItemId,
@@ -11802,6 +11820,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             completedAt: input.completedAt,
           });
           input.context.toolCalls.clear();
+          input.context.recentTools.clear();
           input.context.streamToolBlocks.clear();
           for (const toolCall of endingSubagentCalls) {
             subagentToolCalls.delete(toolCall.nativeItemId);
@@ -14136,6 +14155,23 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               yield* Effect.logWarning("orchestration-v2.claude-subagent-frames-dropped", {
                 providerTurnId: context.providerTurnId,
                 parentToolUseId: droppedToolUseId,
+              });
+            }
+            return;
+          }
+
+          // fork(tool-titles)
+          if (message.type === "tool_use_summary") {
+            const turnItem = summarizeClaudeTool(
+              message,
+              (id) => findToolCall(context, id) ?? context.recentTools.get(id),
+              yield* DateTime.now,
+            );
+            if (turnItem) {
+              yield* emitProviderEvent({
+                type: "turn_item.updated",
+                driver: CLAUDE_PROVIDER,
+                turnItem,
               });
             }
             return;
@@ -17026,6 +17062,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               streamUsage: null,
               compactionTokens: undefined,
               toolCalls: new Map(),
+              recentTools: new Map(),
               streamToolBlocks: new Map(),
               compaction: null,
               ignoredTaskIds: new Set(),

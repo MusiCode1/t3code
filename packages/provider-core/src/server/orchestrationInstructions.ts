@@ -1,4 +1,4 @@
-import type { ProviderInteractionMode } from "@t3tools/contracts";
+import { type ProviderInteractionMode, READ_ALOUD_PROMPT_NOTE } from "@t3tools/contracts";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 import { AGENT_FEEDBACK_INSTRUCTIONS } from "./runtimeInstructions.ts";
 
@@ -183,12 +183,12 @@ function isT3RuntimeBlock(text: string): boolean {
 
 /** Whether text opens like T3's prompt envelope, before its end has been seen. */
 export function startsWithT3PromptInstructions(text: string): boolean {
-  return T3_PROMPT_START.test(text);
+  return T3_PROMPT_START.test(text) || text.startsWith(READ_ALOUD_PROMPT_NOTE);
 }
 
 /** The display cut can split the envelope or a trailing runtime block. */
 export function mayContainT3PromptInstructions(text: string): boolean {
-  return T3_PROMPT_START.test(text) || text.includes(T3_RUNTIME_START);
+  return startsWithT3PromptInstructions(text) || text.includes(T3_RUNTIME_START);
 }
 
 /** Where the user's text ends before a trailing runtime block, or -1 when the text ends otherwise. */
@@ -200,6 +200,8 @@ export function t3RuntimeSuffixStart(text: string): number {
 
 /** Unwraps T3's prompt envelope and drops its runtime block when a provider echoes or replays a user prompt. */
 export function stripT3PromptInstructions(text: string): string {
+  // fork(read-aloud) Restarted steers and inline history can put the note inside the prompt.
+  text = text.replaceAll(READ_ALOUD_PROMPT_NOTE, "");
   if (T3_PROMPT_START.test(text)) {
     const match = T3_PROMPT_INSTRUCTIONS_ENVELOPE.exec(text);
     return match?.[1] ?? match?.[2] ?? text;
