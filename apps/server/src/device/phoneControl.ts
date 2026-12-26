@@ -31,11 +31,7 @@ export function makePhoneControl() {
     return yield* Effect.callback<PhoneDelivery>((resume) => {
       const thread = input.threadId;
       const finish = (value: PhoneDelivery) => resume(Effect.succeed(value));
-      let session = sessions.get(thread);
-      if (session && session.until <= now) {
-        close(thread, session);
-        session = undefined;
-      }
+      const session = sessions.get(thread);
       if (input.kind === "start" && !session) {
         const current: Session = { client, lease: input.lease, until: now + 120000 };
         sessions.set(thread, current);
@@ -47,7 +43,7 @@ export function makePhoneControl() {
         !session ||
         session.client !== client ||
         session.lease !== input.lease ||
-        session.deliver ||
+        (session.deliver && input.kind !== "stop") ||
         input.kind === "start"
       ) {
         finish({ state: "closed" });

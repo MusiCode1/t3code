@@ -38,12 +38,13 @@ class SharedPhoneService : AccessibilityService() {
         }
         .create()
       dialog.setOnDismissListener { done(started) }
+      dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
       dialog.show()
     }
   }
 
   private val main = Handler(Looper.getMainLooper())
-  private val manager by lazy { getSystemService(WindowManager::class.java) }
+  private val manager by lazy { requireNotNull(getSystemService(WindowManager::class.java)) }
   private var bar: LinearLayout? = null
   private var lease: String? = null
   private var owner: String? = null
@@ -76,8 +77,8 @@ class SharedPhoneService : AccessibilityService() {
     super.onDestroy()
   }
 
-  private fun awake() = !getSystemService(KeyguardManager::class.java).isDeviceLocked &&
-    getSystemService(PowerManager::class.java).isInteractive
+  private fun awake() = getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false &&
+    getSystemService(PowerManager::class.java)?.isInteractive == true
 
   fun valid(key: String) = lease == key && SystemClock.elapsedRealtime() < until && awake()
   fun release(key: String) { if (key == lease) stop() }
@@ -175,6 +176,7 @@ class SharedPhoneService : AccessibilityService() {
       else -> return done("Unsupported")
     }
     val text = (args["text"] as? String).orEmpty().take(500)
+    val bounds = android.graphics.Rect().also(node::getBoundsInScreen)
     val original = node.text?.toString()
     val description = node.contentDescription?.toString()
     val deadline = SystemClock.elapsedRealtime() + 7000
@@ -188,6 +190,7 @@ class SharedPhoneService : AccessibilityService() {
         val current = rootInActiveWindow
         if (!valid(key) || SystemClock.elapsedRealtime() >= deadline || current?.windowId != root.windowId ||
           current.packageName?.toString() != pkg || !node.refresh() || !node.isVisibleToUser || node.isPassword ||
+          android.graphics.Rect().also(node::getBoundsInScreen) != bounds || node.packageName?.toString() != pkg ||
           node.text?.toString() != original || node.contentDescription?.toString() != description) {
           result = "Screen changed"
           return@setPositiveButton

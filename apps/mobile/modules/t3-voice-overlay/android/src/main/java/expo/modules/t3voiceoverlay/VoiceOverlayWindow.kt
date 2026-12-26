@@ -90,7 +90,7 @@ internal class VoiceOverlayWindow(
     layout()
     manager.addView(root, params)
     attached = true
-    AssistantScreen.attach(root)
+    AssistantScreen.attach(root) { current?.bind(data, systemDark) }
     root.requestApplyInsets()
   }
 

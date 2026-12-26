@@ -81,7 +81,11 @@ internal object AssistantScreen {
   private var recording: String? = null
   private var overlay = java.lang.ref.WeakReference<android.view.View>(null)
 
-  fun attach(view: android.view.View) {
+  val attached get() = destination != null
+  private var refresh: (() -> Unit)? = null
+
+  fun attach(view: android.view.View, update: () -> Unit) {
+    refresh = update
     overlay.get()?.keepScreenOn = false
     overlay = java.lang.ref.WeakReference(view)
     view.keepScreenOn = destination != null
@@ -91,6 +95,7 @@ internal object AssistantScreen {
     if (overlay.get() === view) {
       view.keepScreenOn = false
       overlay.clear()
+      refresh = null
     }
   }
 
@@ -111,6 +116,7 @@ internal object AssistantScreen {
     bitmap = null
     destination = null
     recording = null
+    refresh?.invoke()
     val previous = dialog
     dialog = null
     previous?.dismiss()
@@ -145,6 +151,7 @@ internal object AssistantScreen {
         if (bitmap === image && activity.unlocked()) {
           destination = environment to thread
           overlay.get()?.keepScreenOn = true
+          refresh?.invoke()
         }
       }
       .setNegativeButton(R.string.assistant_screen_no, null)

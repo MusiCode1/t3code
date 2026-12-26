@@ -5,7 +5,6 @@ import {
   createVoiceInputTarget,
   type VoiceInputSession,
 } from "../../voice-input/voiceInputSession";
-import { androidVoiceOverlay } from "./androidVoiceOverlay";
 import type { SavedRecordings } from "./savedRecordings";
 import type { CapturedRecording } from "./voiceRecording";
 
@@ -17,6 +16,7 @@ export async function captureVoiceInput(options: {
   readonly target: ScopedThreadRef;
   readonly signal: AbortSignal;
   readonly allowBackground: () => boolean;
+  readonly onRecordingCreated?: (id: string) => void;
   readonly onStarted: () => void;
 }): Promise<CapturedRecording | null> {
   const { session, recordings, owner, target, signal } = options;
@@ -45,9 +45,7 @@ export async function captureVoiceInput(options: {
   const uri = session.recordingUri;
   if (active() && uri && !signal.aborted) {
     id ??= recordings.begin(target, uri);
-    void androidVoiceOverlay
-      ?.bindAssistantScreen?.(target.environmentId, target.threadId, id)
-      .catch(() => undefined);
+    options.onRecordingCreated?.(id);
     options.onStarted();
   }
   if (active() && !signal.aborted) {

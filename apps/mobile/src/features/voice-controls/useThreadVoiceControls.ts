@@ -399,6 +399,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       target: threadRef,
       signal,
       allowBackground: () => canBackground() || recordingService.held(),
+      onRecordingCreated(id) {
+        void androidVoiceOverlay
+          ?.bindAssistantScreen?.(threadRef.environmentId, threadRef.threadId, id)
+          .catch(() => undefined);
+      },
       onStarted() {
         setDelivery(null);
         setRecordingStartedAtMs(liveClockNow());

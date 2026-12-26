@@ -602,7 +602,15 @@ internal class VoiceOverlayPanel(
 
   private fun bindCaption(snapshot: VoiceOverlaySnapshot) {
     val showingWhy = whyMessage.isNotBlank()
-    val caption = if (showingWhy) whyMessage else snapshot.text("caption")
+    val removable = AssistantScreen.attached && !showingWhy
+    val caption = when {
+      showingWhy -> whyMessage
+      removable -> context.getString(R.string.assistant_screen_remove)
+      else -> snapshot.text("caption")
+    }
+    if (removable) captionView.setOnClickListener { AssistantScreen.clear() }
+    else captionView.setOnClickListener(null)
+    captionView.isClickable = removable
     if (captionView.text != caption) captionView.text = caption
     captionView.setTextColor(if (showingWhy) palette.text else palette.muted)
     captionView.setTypeface(captionView.typeface, if (showingWhy) Typeface.BOLD else Typeface.NORMAL)
