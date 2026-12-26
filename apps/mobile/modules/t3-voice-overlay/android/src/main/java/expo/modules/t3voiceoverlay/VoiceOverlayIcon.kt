@@ -197,6 +197,28 @@ internal class VoiceOverlayIcon(
         line(15f, 8f, 15f, 16f)
         line(20f, 10f, 20f, 14f)
       }
+      "keyboard" -> {
+        canvas.drawRoundRect(2.5f, 5.5f, 21.5f, 18.5f, 2.5f, 2.5f, paint)
+        line(6.5f, 9.5f, 6.5f, 9.5f)
+        line(10.2f, 9.5f, 10.2f, 9.5f)
+        line(13.8f, 9.5f, 13.8f, 9.5f)
+        line(17.5f, 9.5f, 17.5f, 9.5f)
+        line(7.5f, 12.5f, 7.5f, 12.5f)
+        line(12f, 12.5f, 12f, 12.5f)
+        line(16.5f, 12.5f, 16.5f, 12.5f)
+        line(8f, 15.5f, 16f, 15.5f)
+      }
+      "screenShare" -> {
+        canvas.drawRoundRect(6.5f, 2.5f, 17.5f, 21.5f, 2.5f, 2.5f, paint)
+        line(10.5f, 18.5f, 13.5f, 18.5f)
+        canvas.drawArc(9f, 7.5f, 15f, 13.5f, 200f, 140f, false, paint)
+        paint.style = Paint.Style.FILL
+        canvas.drawCircle(12f, 11.5f, 1.3f, paint)
+        paint.style = Paint.Style.STROKE
+      }
+      "check" -> {
+        path(5.5f, 12.5f, 10f, 17f, 18.5f, 7.5f)
+      }
     }
     canvas.restore()
   }

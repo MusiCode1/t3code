@@ -22,7 +22,15 @@ class T3VoiceOverlayModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("T3VoiceOverlay")
-    Events("onAction", "onRecordingEnded", "onAssistantLaunch", "onAssistantPanelDismissed", "onOverlayReturnRequested")
+    Events(
+      "onAction",
+      "onSubmitText",
+      "onPhoneShareChanged",
+      "onRecordingEnded",
+      "onAssistantLaunch",
+      "onAssistantPanelDismissed",
+      "onOverlayReturnRequested"
+    )
     Function("elapsedRealtime") { SystemClock.elapsedRealtime().toDouble() }
     OnCreate {
       VoiceOverlayService.onReturnRequested = returnRequested
@@ -32,13 +40,22 @@ class T3VoiceOverlayModule : Module() {
       VoiceOverlayService.emit = { action, sessionId ->
         sendEvent("onAction", mapOf("action" to action, "sessionId" to sessionId))
       }
+      VoiceOverlayService.onSubmitText = { text, sessionId ->
+        sendEvent("onSubmitText", mapOf("text" to text, "sessionId" to sessionId))
+      }
+      SharedPhoneService.onStateChanged = { state ->
+        sendEvent("onPhoneShareChanged", state)
+      }
     }
     OnDestroy {
       if (VoiceOverlayService.onReturnRequested === returnRequested) VoiceOverlayService.onReturnRequested = null
       VoiceAssistantPanel.onDismiss = null
       VoiceAssistantLaunch.notify = null
       VoiceOverlayService.emit = null
+      VoiceOverlayService.onSubmitText = null
       VoiceRecordingService.emit = null
+      SharedPhoneService.onStateChanged = null
+      SharedPhoneService.stopSharing()
       appContext.reactContext?.let { VoiceOverlayService.stop(it) }
       appContext.reactContext?.let { context ->
         Handler(Looper.getMainLooper()).post { VoiceRecordingService.stop(context) }
@@ -60,21 +77,28 @@ class T3VoiceOverlayModule : Module() {
     AsyncFunction("chooseAssistant") {
       appContext.currentActivity?.let(VoiceAssistantSettings::choose) ?: false
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("sharePhone") { title: String, lease: String, singleApp: Boolean, promise: Promise ->
-      val activity = appContext.currentActivity
-      if (activity == null || activity.isFinishing || activity.isDestroyed) promise.resolve(false)
-      else SharedPhoneService.ask(activity,title,lease,singleApp) { promise.resolve(it) }
+    AsyncFunction("startPhoneShare") { lease: String, singleApp: Boolean ->
+      SharedPhoneService.startSharing(lease, singleApp)
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("stopSharingPhone") { lease: String ->
-      SharedPhoneService.active?.release(lease)
+    AsyncFunction("stopPhoneShare") { lease: String? ->
+      SharedPhoneService.stopSharing(lease)
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("pickPhoneShareApp") { lease: String ->
+      SharedPhoneService.pickCurrentApp(lease)
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("openAccessibilitySettings") {
+      appContext.reactContext?.let(SharedPhoneService::openAccessibilitySettings) == true
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("phoneShareState") {
+      SharedPhoneService.state()
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("phoneShared") { lease: String ->
       SharedPhoneService.active?.valid(lease) == true
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("phoneAction") { lease: String, args: Map<String,Any?>, promise: Promise ->
+    AsyncFunction("phoneAction") { lease: String, args: Map<String, Any?>, promise: Promise ->
       val service = SharedPhoneService.active
       if (service == null) promise.resolve("Stopped")
-      else service.execute(lease,args) { promise.resolve(it) }
+      else service.execute(lease, args) { promise.resolve(it) }
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("previewAssistantScreen") { environment: String, thread: String, title: String, promise: Promise ->
       val activity = appContext.currentActivity

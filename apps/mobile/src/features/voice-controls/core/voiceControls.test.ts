@@ -2,8 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { continuesPress, decidePrimaryPress } from "./primaryButton";
 import {
+  canOpenVoiceOverlay,
   canSelectMode,
   canSubmitTranscript,
+  decideVoiceEvent,
   formatLiveDuration,
   type VoiceControlState,
 } from "./voiceControls";
@@ -84,5 +86,39 @@ describe("voice controls", () => {
     expect(continuesPress(first, { button: "previous", at: 1200 })).toBe(true);
     expect(continuesPress(first, { button: "previous", at: 5000 })).toBe(false);
     expect(continuesPress(first, { button: "next", at: 1200 })).toBe(false);
+  });
+
+  it("allows opening the floating overlay in write mode and keeps it open when switching to write", () => {
+    const writing: VoiceControlState = {
+      mode: "write",
+      liveBusy: false,
+      recordingBusy: false,
+      canRead: true,
+      canLive: false,
+      permitted: true,
+      blocked: false,
+      audioInputBusy: false,
+      canStartLive: false,
+      liveConnected: false,
+      liveStopping: false,
+      muted: false,
+      recording: false,
+      recordingPreparing: false,
+      recordingSending: false,
+      canRecord: false,
+      readEnabled: false,
+      floating: false,
+      overlayOpening: false,
+    };
+    expect(canOpenVoiceOverlay(writing)).toBe(true);
+    expect(
+      decideVoiceEvent(
+        { ...writing, mode: "read", floating: true },
+        { type: "select", mode: "write" },
+      ),
+    ).not.toContain("stopOverlay");
+    expect(
+      decideVoiceEvent({ ...writing, mode: "read", floating: true }, { type: "end" }),
+    ).toContain("stopOverlay");
   });
 });

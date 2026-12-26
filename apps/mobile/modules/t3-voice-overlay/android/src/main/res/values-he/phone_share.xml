@@ -1,6 +1,6 @@
 <resources>
   <string name="t3_access_title">שיתוף הטלפון עם T3</string>
-  <string name="t3_access_detail">בזמן השיתוף השיחה יכולה לקרוא, לצלם ולשלוט באפליקציה הפעילה עד שתי דקות. לחיצה ארוכה על לחצן הטלפון מגבילה את השיתוף לאפליקציה אחת.</string>
+  <string name="t3_access_detail">בזמן השיתוף השיחה יכולה לקרוא, לצלם ולשלוט באפליקציה הפעילה עד לעצירה, נעילת מסך או סגירת החלון הצף. לחיצה ארוכה מגבילה את השיתוף לאפליקציה אחת.</string>
   <string name="t3_access_settings">פתיחת הגדרות הנגישות</string>
   <string name="t3_access_start">התחלת שיתוף עם %1$s</string>
   <string name="t3_access_choose">שיתוף האפליקציה הזו</string>

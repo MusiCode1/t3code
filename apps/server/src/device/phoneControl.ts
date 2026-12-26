@@ -8,10 +8,12 @@ import type {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
+const POLL_LIVENESS_MS = 45_000;
+
 interface Session {
   readonly client: symbol;
   readonly lease: string;
-  readonly until: number;
+  expiresAt: number;
   deliver?: ((delivery: PhoneDelivery) => void) | undefined;
   pending?: { id: string; finish: (result: PhoneResult) => void } | undefined;
 }
@@ -33,13 +35,13 @@ export function makePhoneControl() {
     input: PhoneExchange,
   ) {
     const now = yield* Clock.currentTimeMillis;
-    for (const [thread, session] of sessions) if (session.until <= now) close(thread, session);
+    for (const [thread, session] of sessions) if (session.expiresAt <= now) close(thread, session);
     return yield* Effect.callback<PhoneDelivery>((resume) => {
       const thread = input.threadId;
       const finish = (value: PhoneDelivery) => resume(Effect.succeed(value));
       const session = sessions.get(thread);
       if (input.kind === "start" && !session) {
-        const current: Session = { client, lease: input.lease, until: now + 120000 };
+        const current: Session = { client, lease: input.lease, expiresAt: now + POLL_LIVENESS_MS };
         sessions.set(thread, current);
 
         finish({ state: "ready" });
@@ -60,6 +62,7 @@ export function makePhoneControl() {
         finish({ state: "closed" });
         return;
       }
+      session.expiresAt = now + POLL_LIVENESS_MS;
       if (session.pending || input.reply) {
         if (!session.pending || !input.reply || session.pending.id !== input.reply.id) {
           close(thread, session);
@@ -81,7 +84,16 @@ export function makePhoneControl() {
     }).pipe(
       Effect.timeoutOrElse({
         duration: "8 seconds",
-        orElse: () => Effect.succeed<PhoneDelivery>({ state: "ready" }),
+        orElse: () =>
+          Clock.currentTimeMillis.pipe(
+            Effect.map((currentTime) => {
+              const s = sessions.get(input.threadId);
+              if (s?.client === client && s.lease === input.lease) {
+                s.expiresAt = currentTime + POLL_LIVENESS_MS;
+              }
+              return { state: "ready" } as PhoneDelivery;
+            }),
+          ),
       }),
       Effect.onInterrupt(() =>
         Effect.sync(() => {
@@ -99,7 +111,8 @@ export function makePhoneControl() {
     return yield* Effect.callback<PhoneResult>((resume) => {
       const session = sessions.get(thread);
       const finish = (message: string) => resume(Effect.succeed({ message }));
-      if (!session || session.until <= now) {
+      if (!session || session.expiresAt <= now) {
+        if (session) close(thread, session);
         finish("No phone shared with this thread.");
         return;
       }

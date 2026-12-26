@@ -39,8 +39,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { formatLiveDuration } from "./core/voiceControls";
 import type { VoiceDisplayIcon, VoiceTransportIcon, VoiceTransportSlot } from "./core/voiceState";
 import IconDeviceMobile from "@tabler/icons-react-native/IconDeviceMobile";
-import { sharePhone } from "./io/sharePhone";
-import { androidVoiceOverlay, liveClockNow } from "./io/androidVoiceOverlay";
+import { liveClockNow } from "./io/androidVoiceOverlay";
 import { SavedRecordingCard } from "./SavedRecordingCard";
 import { useThreadVoiceControls, type ThreadVoiceControlsOptions } from "./useThreadVoiceControls";
 import { voicePanelPalette, voicePanelSurface } from "./voicePanelTheme";
@@ -358,7 +357,7 @@ export function AndroidThreadVoiceControls(
       : []),
     ...(props.canLive || voice.mode === "live" ? [{ mode: "live" as const, label: gt`Live` }] : []),
   ];
-  if (modes.length === 1) return null;
+  if (modes.length === 1 && !voice.overlayAvailable) return null;
   const compactModeRow = width < 360 * fontScale;
   const modePadding = compactModeRow ? "px-2" : "px-4";
   const floatingLabel = voice.floating ? gt`End floating` : gt`Floating`;
@@ -366,6 +365,89 @@ export function AndroidThreadVoiceControls(
   const palette = voicePanelPalette(themeAppearance === "dark");
   const surface = voicePanelSurface(palette, voice.display.tone, voice.display.tinted);
   const toneColors = palette.tones[voice.display.tone];
+
+  const floatingButton = voice.overlayAvailable ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={floatingLabel}
+      disabled={
+        voice.overlayPending || (!voice.floating && (!props.canOperate || !props.connected))
+      }
+      onPress={voice.floating ? voice.end : () => void voice.beginOverlay()}
+      className={`h-10 min-w-0 flex-row items-center rounded-full active:opacity-70 disabled:opacity-40 ${compactModeRow ? "w-11 shrink-0 justify-center" : "shrink gap-1.5 px-2"}`}
+    >
+      <View className="shrink-0">
+        <IconPictureInPictureOn size={20} color={palette.muted} strokeWidth={2} />
+      </View>
+      {compactModeRow ? null : (
+        <AppText
+          className="min-w-0 shrink text-[14.5px] font-semibold"
+          numberOfLines={1}
+          style={{ color: palette.muted }}
+        >
+          {floatingLabel}
+        </AppText>
+      )}
+    </Pressable>
+  ) : null;
+
+  const phoneShareBanner = voice.phoneShare.active ? (
+    <View
+      className="flex-row items-center gap-2 rounded-2xl px-3 py-2"
+      style={{
+        backgroundColor: palette.tones.listen.bg,
+        borderWidth: 1,
+        borderColor: palette.tones.listen.solid,
+      }}
+    >
+      <IconDeviceMobile size={18} color={palette.tones.listen.solid} strokeWidth={2} />
+      <AppText className="flex-1 text-[13.5px] font-semibold" style={{ color: palette.text }}>
+        {voice.phoneShare.label}
+      </AppText>
+      <Pressable
+        accessibilityRole="button"
+        onPress={voice.phoneShare.stop}
+        className="rounded-full px-3 py-1 active:opacity-80"
+        style={{ backgroundColor: palette.stop }}
+      >
+        <AppText className="text-[12.5px] font-semibold" style={{ color: "#ffffff" }}>
+          {voice.phoneShare.stopLabel}
+        </AppText>
+      </Pressable>
+    </View>
+  ) : null;
+
+  const overlayErrorNotice = voice.overlayError ? (
+    <View className="mt-2 gap-1">
+      <AppText
+        accessibilityLiveRegion="polite"
+        className="text-center text-sm"
+        style={{ color: palette.muted }}
+      >
+        {
+          {
+            "overlay-permission": gt`Allow display over other apps to use floating controls.`,
+            "microphone-permission": gt`Allow microphone access for floating voice calls or recording.`,
+            "notifications-permission": gt`Allow notifications in Android settings to use floating controls.`,
+            unavailable: gt`Could not open floating controls.`,
+          }[voice.overlayError]
+        }{" "}
+        {gt`You can continue in this conversation.`}
+      </AppText>
+      {voice.overlayError === "notifications-permission" ||
+      voice.overlayError === "microphone-permission" ? (
+        <Pressable
+          accessibilityRole="button"
+          className="min-h-11 items-center justify-center"
+          onPress={() => void Linking.openSettings().catch(() => undefined)}
+        >
+          <AppText className="text-sm font-semibold" style={{ color: palette.text }}>
+            {gt`Open settings`}
+          </AppText>
+        </Pressable>
+      ) : null}
+    </View>
+  ) : null;
 
   const showDisabledReason = () => {
     if (!voice.disabledReasonLabel) return;
@@ -380,7 +462,7 @@ export function AndroidThreadVoiceControls(
   if (voice.mode === "write") {
     return (
       <View onLayout={props.onLayout} className="shrink-0 gap-2 bg-screen px-4 pt-1">
-        <View className="flex-row items-center justify-between">
+        <View className="flex-row items-center justify-between gap-1">
           <View
             className="h-10 min-w-0 shrink flex-row rounded-full p-[3px]"
             style={{ backgroundColor: palette.soft }}
@@ -408,10 +490,13 @@ export function AndroidThreadVoiceControls(
               );
             })}
           </View>
+          {floatingButton}
         </View>
+        {phoneShareBanner}
         {voice.saved ? (
           <SavedRecordingCard key={voice.saved.recording.id} {...voice.saved} />
         ) : null}
+        {overlayErrorNotice}
       </View>
     );
   }
@@ -660,43 +745,9 @@ export function AndroidThreadVoiceControls(
             );
           })}
         </View>
-        {props.phoneControl &&
-        androidVoiceOverlay?.sharePhone &&
-        props.canOperate &&
-        props.connected ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={gt`Share`}
-            onPress={() => void sharePhone(props.threadRef, props.thread.title)}
-            onLongPress={() => void sharePhone(props.threadRef, props.thread.title, true)}
-            className="size-10 items-center justify-center rounded-full active:opacity-70"
-          >
-            <IconDeviceMobile size={20} color={palette.muted} strokeWidth={2} />
-          </Pressable>
-        ) : null}
-        {voice.overlayAvailable ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={floatingLabel}
-            disabled={voice.overlayPending}
-            onPress={voice.floating ? voice.end : () => void voice.beginOverlay()}
-            className={`h-10 min-w-0 flex-row items-center rounded-full active:opacity-70 disabled:opacity-40 ${compactModeRow ? "w-11 shrink-0 justify-center" : "shrink gap-1.5 px-2"}`}
-          >
-            <View className="shrink-0">
-              <IconPictureInPictureOn size={20} color={palette.muted} strokeWidth={2} />
-            </View>
-            {compactModeRow ? null : (
-              <AppText
-                className="min-w-0 shrink text-[14.5px] font-semibold"
-                numberOfLines={1}
-                style={{ color: palette.muted }}
-              >
-                {floatingLabel}
-              </AppText>
-            )}
-          </Pressable>
-        ) : null}
+        {floatingButton}
       </View>
+      {phoneShareBanner ? <View className="mb-2">{phoneShareBanner}</View> : null}
 
       {/* Display Row 1: status icon + word + dots + end slot */}
       <View className="h-9 flex-row items-center gap-2">
@@ -787,37 +838,7 @@ export function AndroidThreadVoiceControls(
         </View>
       ) : null}
 
-      {voice.overlayError ? (
-        <View className="mt-2 gap-1">
-          <AppText
-            accessibilityLiveRegion="polite"
-            className="text-center text-sm"
-            style={{ color: palette.muted }}
-          >
-            {
-              {
-                "overlay-permission": gt`Allow display over other apps to use floating controls.`,
-                "microphone-permission": gt`Allow microphone access for floating voice calls or recording.`,
-                "notifications-permission": gt`Allow notifications in Android settings to use floating controls.`,
-                unavailable: gt`Could not open floating controls.`,
-              }[voice.overlayError]
-            }{" "}
-            {gt`You can continue in this conversation.`}
-          </AppText>
-          {voice.overlayError === "notifications-permission" ||
-          voice.overlayError === "microphone-permission" ? (
-            <Pressable
-              accessibilityRole="button"
-              className="min-h-11 items-center justify-center"
-              onPress={() => void Linking.openSettings().catch(() => undefined)}
-            >
-              <AppText className="text-sm font-semibold" style={{ color: palette.text }}>
-                {gt`Open settings`}
-              </AppText>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
+      {overlayErrorNotice}
     </View>
   );
 }

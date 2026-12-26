@@ -220,7 +220,7 @@ export function decideVoiceEvent(
       }
       switch (event.mode) {
         case "write":
-          return [...stopMessage, ...endVoice];
+          return [...stopMessage, ...stopAudio, "write"];
         case "read":
           return [
             "dismissKeyboard",
@@ -274,7 +274,7 @@ export function deliveryHold(input: Parameters<typeof canSubmitTranscript>[0]) {
 }
 
 export function canOpenVoiceOverlay(state: VoiceControlState) {
-  return state.permitted && state.mode !== "write" && !state.floating && !state.overlayOpening;
+  return state.permitted && !state.floating && !state.overlayOpening;
 }
 
 export function formatLiveDuration(startedAtMs: number, nowMs: number): string {

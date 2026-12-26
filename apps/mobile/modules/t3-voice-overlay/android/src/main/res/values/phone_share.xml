@@ -1,6 +1,6 @@
 <resources>
   <string name="t3_access_title">Share phone with T3</string>
-  <string name="t3_access_detail">During sharing, this conversation can read, capture and control the active app for up to two minutes. Hold the phone button to limit sharing to one app.</string>
+  <string name="t3_access_detail">During sharing, this conversation can read, capture and control the active app until stopped, locked, or the floating window is closed. Hold to limit sharing to one app.</string>
   <string name="t3_access_settings">Open accessibility settings</string>
   <string name="t3_access_start">Start sharing with %1$s</string>
   <string name="t3_access_choose">Share this app</string>

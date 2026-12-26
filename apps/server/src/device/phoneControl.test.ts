@@ -79,3 +79,39 @@ it.effect("disconnect invalidates an in-flight action even if the same phone rec
     });
   }),
 );
+
+it.effect(
+  "keeps an actively polling phone alive past two minutes and expires abandoned leases",
+  () =>
+    Effect.gen(function* () {
+      const broker = makePhoneControl();
+      const phone = Symbol();
+      const threadId = ThreadId.make("thread");
+      const input = { threadId, lease: "local" };
+      expect(yield* broker.exchange(phone, { ...input, kind: "start" })).toEqual({
+        state: "ready",
+      });
+      for (let i = 0; i < 20; i++) {
+        const poll = yield* Effect.forkChild(broker.exchange(phone, { ...input, kind: "next" }), {
+          startImmediately: true,
+        });
+        yield* TestClock.adjust("8 seconds");
+        expect(yield* Fiber.join(poll)).toEqual({ state: "ready" });
+      }
+      const livePoll = yield* Effect.forkChild(broker.exchange(phone, { ...input, kind: "next" }), {
+        startImmediately: true,
+      });
+      const status = yield* Effect.forkChild(broker.request(threadId, { action: "status" }));
+      expect((yield* Fiber.join(livePoll)).request?.action).toBe("status");
+      yield* broker.exchange(phone, { ...input, kind: "stop" });
+      expect((yield* Fiber.join(status)).message).toContain("unknown");
+
+      expect(yield* broker.exchange(phone, { ...input, kind: "start" })).toEqual({
+        state: "ready",
+      });
+      yield* TestClock.adjust("46 seconds");
+      expect(yield* broker.request(threadId, { action: "status" })).toEqual({
+        message: "No phone shared with this thread.",
+      });
+    }),
+);

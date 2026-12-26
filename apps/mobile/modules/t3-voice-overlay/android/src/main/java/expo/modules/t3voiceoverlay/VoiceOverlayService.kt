@@ -30,6 +30,7 @@ import android.view.WindowManager
 class VoiceOverlayService : Service() {
   companion object {
     @Volatile var emit: ((String, String?) -> Unit)? = null
+    @Volatile var onSubmitText: ((String, String?) -> Unit)? = null
     @Volatile var onReturnRequested: (() -> Unit)? = null
     private val returnRequests = VoiceOverlayReturnRequest()
     private const val LEASE = "overlay"
@@ -220,7 +221,7 @@ class VoiceOverlayService : Service() {
       }
       val windowContext = ContextThemeWrapper(visualContext, android.R.style.Theme_Material)
       val manager = requireNotNull(visualContext.getSystemService(WindowManager::class.java))
-      overlayWindow = VoiceOverlayWindow(windowContext, manager, ::handleAction) { end("lost") }
+      overlayWindow = VoiceOverlayWindow(windowContext, manager, ::handleAction, ::handleSubmitText) { end("lost") }
       val initial = VoiceOverlaySnapshot(snapshot)
       requireNotNull(overlayWindow).attach(initial)
       calls.set(initial.isRecording)
@@ -242,7 +243,7 @@ class VoiceOverlayService : Service() {
 
   private fun label(key: String) = snapshot[key] as? String ?: ""
 
-  private fun notificationStatus() = listOf(label("status"), label("caption"))
+  private fun notificationStatus() = listOf(label("phoneShareNotice"), label("status"), label("caption"))
     .filter(String::isNotBlank).distinct().joinToString(" · ")
 
   private fun notification(): Notification {
@@ -300,11 +301,20 @@ class VoiceOverlayService : Service() {
     }
   }
 
+  private fun handleSubmitText(text: String) {
+    if (intentional || locked()) return
+    onSubmitText?.invoke(text, sessionId)
+  }
+
   private fun handleAction(action: String) {
     if (intentional || locked()) return
     when (action) {
       "expand" -> {
         val shown = withWindow(false) { setExpanded(true) }
+        if (!shown && !intentional) openChat()
+      }
+      "expandWrite" -> {
+        val shown = withWindow(false) { setExpanded(true, focusInput = true) }
         if (!shown && !intentional) openChat()
       }
       "collapse" -> withWindow(Unit) { setExpanded(false) }
@@ -339,6 +349,7 @@ class VoiceOverlayService : Service() {
     intentional = true
     sessionId?.let(::cancelReturnRequest)
     VoiceRecordingLease.set(LEASE, false)
+    SharedPhoneService.stopSharing()
     emit?.invoke(action, sessionId)
     stopSelf()
   }
@@ -355,6 +366,7 @@ class VoiceOverlayService : Service() {
     if (instance === this) {
       instance = null
       VoiceRecordingLease.set(LEASE, false)
+      SharedPhoneService.stopSharing()
       if (!intentional) emit?.invoke("lost", sessionId)
     }
     try {

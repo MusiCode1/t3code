@@ -120,6 +120,30 @@ describe("voiceState", () => {
       canRecord: false,
     });
     expect(thinking.kind).toBe("thinking");
+
+    // Write mode stays silent (ignores playback/readFailure) and reflects text lifecycle
+    expect(
+      resolveVoiceDisplayState({
+        ...base,
+        mode: "write",
+        hasReadFailure: true,
+        playback: readingPlayback,
+      }).kind,
+    ).toBe("ready");
+    expect(
+      resolveVoiceDisplayState({
+        ...base,
+        mode: "write",
+        delivery: "sending",
+      }).kind,
+    ).toBe("sending");
+    expect(
+      resolveVoiceDisplayState({
+        ...base,
+        mode: "write",
+        threadStatus: "working",
+      }).kind,
+    ).toBe("thinking");
     expect(thinking.clock).toBe("thinking");
     expect(thinking.disabledReason).toBe("thinking");
   });

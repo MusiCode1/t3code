@@ -1,8 +1,14 @@
-import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  CommandId,
+  MessageId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { shouldRetryThreadOutboxDelivery } from "@t3tools/client-runtime/state/thread-outbox";
 import { Option } from "effect";
+import { uuidv4 } from "../../../lib/uuid";
 import { appAtomRegistry } from "../../../state/atom-registry";
 import { threadEnvironment } from "../../../state/threads";
 import { environmentPresentations } from "../../../state/presentation";
@@ -74,4 +80,45 @@ export async function sendVoiceTranscript(
   return shouldRetryThreadOutboxDelivery(squashAtomCommandFailure(result))
     ? "unconfirmed"
     : "refused";
+}
+
+export async function sendOverlayText(
+  thread: EnvironmentThreadShell,
+  text: string,
+): Promise<boolean> {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  const access = readVoiceTargetAccess({
+    environmentId: thread.environmentId,
+    threadId: thread.id,
+  });
+  if (!access.connected || !access.authorized || access.connection === null) return false;
+  const needsTitle = thread.title === "New thread" || thread.latestUserAuthoredMessageAt == null;
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    threadEnvironment.startTurn,
+    {
+      environmentId: thread.environmentId,
+      input: {
+        commandId: CommandId.make(uuidv4()),
+        creationSource: "mobile",
+        threadId: thread.id,
+        message: {
+          messageId: MessageId.make(uuidv4()),
+          role: "user",
+          text: trimmed,
+          attachments: [],
+        },
+        modelSelection: thread.modelSelection,
+        runtimeMode: thread.runtimeMode,
+        interactionMode: thread.interactionMode,
+        createdAt: new Date().toISOString(),
+        dispatchMode: "start",
+        resendAfterSocketLoss: false,
+        ...(needsTitle ? { titleSeed: trimmed.slice(0, 120) } : {}),
+      },
+    },
+    { reportFailure: false, reportDefect: false },
+  );
+  return result._tag === "Success";
 }

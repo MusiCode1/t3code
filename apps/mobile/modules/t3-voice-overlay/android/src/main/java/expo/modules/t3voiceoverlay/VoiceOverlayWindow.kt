@@ -6,11 +6,13 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import kotlin.math.roundToInt
 
@@ -18,11 +20,32 @@ internal class VoiceOverlayWindow(
   private val context: Context,
   private val manager: WindowManager,
   private val onAction: (String) -> Unit,
+  private val onSubmitText: (String) -> Unit,
   private val onLost: () -> Unit
 ) {
   private data class Anchor(val right: Boolean, val height: Float)
   private val placement = context.getSharedPreferences("voice_overlay_placement", Context.MODE_PRIVATE)
-  private val root = FrameLayout(context).apply { clipChildren = false }
+  private var typingFocused = false
+  private var draftText = ""
+
+  private val root = object : FrameLayout(context) {
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+      if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && typingFocused) {
+        clearTypingFocus()
+        return true
+      }
+      return super.onTouchEvent(event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+      if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && typingFocused) {
+        clearTypingFocus()
+        return true
+      }
+      return super.dispatchKeyEvent(event)
+    }
+  }.apply { clipChildren = false }
+
   private val params = WindowManager.LayoutParams(
     1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -85,17 +108,72 @@ internal class VoiceOverlayWindow(
       .apply()
   }
 
+  private fun syncKeepScreenOn() {
+    val keep = data.bool("phoneShareActive") || AssistantScreen.attached
+    val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+    val nextFlags = if (keep) params.flags or flag else params.flags and flag.inv()
+    root.keepScreenOn = keep
+    if (nextFlags != params.flags) {
+      params.flags = nextFlags
+      if (attached) runCatching { manager.updateViewLayout(root, params) }
+    }
+  }
+
+  private fun setTypingFocus(focusable: Boolean) {
+    if (typingFocused == focusable) return
+    typingFocused = focusable
+    val notFocusable = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+    val altIm = WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+    val notTouchModal = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+    val watchOutside = WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+    params.flags = if (focusable) {
+      (params.flags and notFocusable.inv() and altIm.inv()) or notTouchModal or watchOutside
+    } else {
+      (params.flags and notTouchModal.inv() and watchOutside.inv()) or notFocusable or altIm
+    }
+    if (attached) runCatching { manager.updateViewLayout(root, params) }
+  }
+
+  private fun requestTypingFocus(target: View) {
+    if (!attached) return
+    setTypingFocus(true)
+    target.post {
+      if (!attached || !typingFocused) return@post
+      target.requestFocus()
+      val imm = context.getSystemService(InputMethodManager::class.java)
+      imm?.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT)
+    }
+  }
+
+  private fun clearTypingFocus() {
+    val wasFocused = typingFocused
+    val input = current?.blurInput()
+    if (input != null) {
+      val imm = context.getSystemService(InputMethodManager::class.java)
+      imm?.hideSoftInputFromWindow(input.windowToken, 0)
+    }
+    if (wasFocused) {
+      setTypingFocus(false)
+      scheduleGeometry()
+    }
+  }
+
   fun attach(snapshot: VoiceOverlaySnapshot) {
     data = snapshot
+    syncKeepScreenOn()
     layout()
     manager.addView(root, params)
     attached = true
-    AssistantScreen.attach(root) { current?.bind(data, systemDark) }
+    AssistantScreen.attach(root) {
+      syncKeepScreenOn()
+      current?.bind(data, systemDark)
+    }
     root.requestApplyInsets()
   }
 
   fun setVisible(visible: Boolean) {
     val visibility = if (visible) View.VISIBLE else View.INVISIBLE
+    if (!visible) clearTypingFocus()
     if (root.visibility == visibility) return
     root.visibility = visibility
     val notTouchable = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -105,6 +183,7 @@ internal class VoiceOverlayWindow(
 
   fun update(snapshot: VoiceOverlaySnapshot) {
     data = snapshot
+    syncKeepScreenOn()
     layout()
   }
 
@@ -112,16 +191,20 @@ internal class VoiceOverlayWindow(
     current?.updateAudioLevels(levels)
   }
 
-  fun setExpanded(value: Boolean): Boolean {
+  fun setExpanded(value: Boolean, focusInput: Boolean = false): Boolean {
+    if (!value) clearTypingFocus()
     expanded = value
     cancelGesture()
     layout()
-    return current != null && current != panels[VoiceOverlayPanel.Form.BAR]
+    val isExpanded = current != null && current != panels[VoiceOverlayPanel.Form.BAR]
+    if (isExpanded && focusInput) current?.focusTextInput()
+    return isExpanded
   }
 
   fun configurationChanged(newConfig: Configuration? = null) {
     val cfg = newConfig ?: context.resources.configuration
     systemDark = cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    clearTypingFocus()
     cancelGesture()
     removePanels()
     layout()
@@ -152,17 +235,24 @@ internal class VoiceOverlayWindow(
     }
     bounds = visibleBounds()
     val compactWidth = minOf(dp(258), bounds.width())
-    val panelWidth = minOf(dp(316), bounds.width())
+    val panelWidth = minOf(dp(320), bounds.width())
     var selected: VoiceOverlayPanel? = null
     if (expanded && panelWidth >= dp(252)) {
       if (panelWidth >= dp(264)) {
         selected = fittingPanel(VoiceOverlayPanel.Form.FULL, panelWidth)
       }
       if (selected == null) selected = fittingPanel(VoiceOverlayPanel.Form.SHORT, panelWidth)
+      // Never collapse to the compact bar while the user is actively typing in an open IME.
+      if (selected == null && typingFocused) {
+        selected = panel(VoiceOverlayPanel.Form.SHORT).also { measure(it, panelWidth) }
+      }
     }
     val panel = selected ?: panel(VoiceOverlayPanel.Form.BAR)
     val width = if (selected == null) compactWidth else panelWidth
-    if (selected == null) measure(panel, width)
+    if (selected == null) {
+      if (typingFocused) clearTypingFocus()
+      measure(panel, width)
+    }
     val old = current
     if (old !== panel) {
       cancelGesture()
@@ -170,10 +260,11 @@ internal class VoiceOverlayWindow(
       root.removeAllViews()
       root.addView(panel, FrameLayout.LayoutParams(-1, -2))
       current = panel
+      panel.setDraftText(draftText)
       if (hadFocus) panel.toggle.requestFocus()
     }
     params.width = width.coerceAtLeast(1)
-    params.height = panel.measuredHeight.coerceAtLeast(1)
+    params.height = minOf(panel.measuredHeight, maxOf(1, bounds.height())).coerceAtLeast(1)
     position(anchor)
   }
 
@@ -192,8 +283,23 @@ internal class VoiceOverlayWindow(
 
   private fun panel(form: VoiceOverlayPanel.Form): VoiceOverlayPanel {
     val panel = panels.getOrPut(form) {
-      VoiceOverlayPanel(context, form, onAction).also { wireMovement(it.handle) }
+      VoiceOverlayPanel(
+        context = context,
+        form = form,
+        onAction = onAction,
+        onSubmitText = { text ->
+          draftText = ""
+          panels.values.forEach { it.setDraftText("") }
+          clearTypingFocus()
+          onSubmitText(text)
+        },
+        onDraftChanged = { text -> draftText = text },
+        onRequestTypingFocus = ::requestTypingFocus,
+        onClearTypingFocus = ::clearTypingFocus,
+        onRequestLayout = { layout() },
+      ).also { wireMovement(it.handle) }
     }
+    panel.setDraftText(draftText)
     panel.bind(data, systemDark)
     return panel
   }
@@ -348,6 +454,7 @@ internal class VoiceOverlayWindow(
   }
 
   fun dispose() {
+    clearTypingFocus()
     AssistantScreen.detach(root)
     root.removeCallbacks(recalculate)
     removePanels()

@@ -15,13 +15,24 @@ import type {
 
 export interface OverlaySlot {
   readonly slot: VoiceTransportSlotId;
-  readonly action: VoiceTransportAction;
-  readonly icon: VoiceTransportIcon;
+  readonly action: VoiceTransportAction | "expandWrite";
+  readonly icon: VoiceTransportIcon | "keyboard";
   readonly label: string;
   readonly enabled: boolean;
   readonly solid?: boolean;
   readonly halo?: boolean;
   readonly callGo?: boolean;
+}
+
+export type OverlayPhoneShareState = "off" | "needsAccessibility" | "pickingApp" | "active";
+
+export interface PhoneShareNativeState {
+  readonly accessibilityEnabled: boolean;
+  readonly sharing: boolean;
+  readonly lease: string | null;
+  readonly singleApp: boolean;
+  readonly appPackage: string | null;
+  readonly appLabel: string | null;
 }
 
 export interface OverlaySnapshot {
@@ -34,10 +45,28 @@ export interface OverlaySnapshot {
   readonly direction?: "ltr" | "rtl";
   readonly microphoneService?: boolean;
   readonly appearance?: "light" | "dark" | "system";
-  readonly mode?: "read" | "live";
+  readonly mode?: "write" | "read" | "live";
+  readonly canWrite?: boolean;
+  readonly canRead?: boolean;
+  readonly canSendText?: boolean;
+  readonly writeModeLabel?: string;
+  readonly readModeLabel?: string;
+  readonly writePlaceholder?: string;
+  readonly writeSendLabel?: string;
+  readonly quickTypeLabel?: string;
+  readonly replyPreview?: string;
+  readonly phoneControlAvailable?: boolean;
+  readonly phoneShareState?: OverlayPhoneShareState;
+  readonly phoneShareActive?: boolean;
+  readonly phoneShareLabel?: string;
+  readonly phoneShareCompactLabel?: string;
+  readonly phoneShareStopLabel?: string;
+  readonly phoneSharePickLabel?: string;
+  readonly phoneShareSettingsLabel?: string;
+  readonly phoneShareNotice?: string;
   readonly kind: VoiceDisplayKind;
   readonly tone: VoiceTone;
-  readonly icon: VoiceDisplayIcon;
+  readonly icon: VoiceDisplayIcon | "keyboard";
   readonly workingDots: boolean;
   readonly status: string;
   readonly caption?: string;
@@ -75,6 +104,13 @@ type OverlayAction =
   | "cycleSpeed"
   | "newThread"
   | "retryRead"
+  | "modeWrite"
+  | "modeRead"
+  | "phoneShareStart"
+  | "phoneShareStartSingle"
+  | "phoneSharePickApp"
+  | "phoneShareSettings"
+  | "phoneShareStop"
   | "end"
   | "lost";
 
@@ -132,8 +168,14 @@ interface AndroidVoiceOverlay {
     thread: string,
     id: string,
   ): Promise<UploadChatImageAttachment | null>;
-  sharePhone?(title: string, lease: string, singleApp: boolean): Promise<boolean>;
-  stopSharingPhone?(lease: string): Promise<void>;
+  startPhoneShare?(
+    lease: string,
+    singleApp: boolean,
+  ): Promise<"started" | "needs_accessibility" | "unavailable">;
+  stopPhoneShare?(lease?: string | null): Promise<void>;
+  pickPhoneShareApp?(lease: string): Promise<boolean>;
+  openAccessibilitySettings?(): Promise<boolean>;
+  phoneShareState?(): Promise<PhoneShareNativeState>;
   phoneShared?(lease: string): Promise<boolean>;
   phoneAction?(lease: string, action: PhoneAction): Promise<string | PhoneResult>;
   takeAssistantLaunch?(): Promise<boolean>;
@@ -164,6 +206,14 @@ interface AndroidVoiceOverlay {
 
 type NativeVoiceOverlay = AndroidVoiceOverlay & {
   addListener(
+    event: "onSubmitText",
+    listener: (event: { text: string; sessionId?: string }) => void,
+  ): { remove(): void };
+  addListener(
+    event: "onPhoneShareChanged",
+    listener: (event: PhoneShareNativeState) => void,
+  ): { remove(): void };
+  addListener(
     event: "onRecordingEnded",
     listener: (event: { reason: "stop" | "lost" }) => void,
   ): { remove(): void };
@@ -179,6 +229,16 @@ const nativeOverlay =
     : null;
 
 export const androidVoiceOverlay = nativeOverlay?.isAvailable() ? nativeOverlay : null;
+
+export function addSubmitTextListener(
+  listener: (event: { text: string; sessionId?: string }) => void,
+) {
+  return androidVoiceOverlay?.addListener("onSubmitText", listener);
+}
+
+export function addPhoneShareChangedListener(listener: (event: PhoneShareNativeState) => void) {
+  return androidVoiceOverlay?.addListener("onPhoneShareChanged", listener);
+}
 
 export function addAssistantLaunchListener(listener: () => void) {
   return androidVoiceOverlay?.addListener("onAssistantLaunch", listener);

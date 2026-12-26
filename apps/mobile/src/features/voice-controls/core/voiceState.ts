@@ -151,6 +151,15 @@ const META: Record<
 };
 
 function resolveKind(input: VoiceDisplayInput): VoiceDisplayKind {
+  if (input.mode === "write") {
+    if (input.openingThread) return "openingThread";
+    if (input.delivery === "sending") return "sending";
+    if (!input.connected) return "offline";
+    if (input.pendingRequest) return "needsYou";
+    if (input.threadStatus === "working" || input.threadStatus === "waiting") return "thinking";
+    if (input.threadStatus === "failed") return "agentFailed";
+    return "ready";
+  }
   if (input.mode === "live") {
     if (input.livePhase === "error") return "liveFailed";
     if (input.livePhase === "idle") return "liveReady";

@@ -68,6 +68,7 @@ import {
 } from "./core/voiceState";
 import {
   addRecordingEndedListener,
+  addSubmitTextListener,
   androidVoiceOverlay,
   liveClockNow,
   microphoneGranted,
@@ -89,9 +90,15 @@ import {
 import { clearOverlayPlaybackTarget, setOverlayPlaybackTarget } from "./io/voiceOverlayPlayback";
 import { createVoiceOverlayLease, type OverlayFailure } from "./io/voiceOverlayLease";
 import { dispatchVoiceEvent } from "./voiceControlDispatcher";
-import { readVoiceTargetAccess, sendVoiceTranscript } from "./io/sendVoiceTranscript";
+import {
+  readVoiceTargetAccess,
+  sendOverlayText,
+  sendVoiceTranscript,
+} from "./io/sendVoiceTranscript";
+import { usePhoneShare } from "./io/sharePhone";
 
 export interface ThreadVoiceControlsOptions {
+  readonly phoneControl?: boolean;
   readonly thread: EnvironmentThreadShell;
   readonly threadRef: ScopedThreadRef;
   readonly feed?: ReadonlyArray<ThreadFeedEntry>;
@@ -181,7 +188,9 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const [overlayPending, setOverlayPending] = useState(false);
   const [overlayError, setOverlayError] = useState<OverlayFailure | null>(null);
   const [delivery, setDelivery] = useState<"opening" | "transcribing" | "sending" | null>(null);
+  const [sendingText, setSendingText] = useState(false);
   const [failure, setFailure] = useState<RecordingFailure | null>(null);
+  const phoneShare = usePhoneShare(threadRef);
   const [lockedRecording, setLockedRecording] = useState(true);
   const savedRecording = useSavedRecording(threadRef);
   const [savedPlaying, setSavedPlaying] = useState(false);
@@ -453,9 +462,14 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const changeMode = (next: VoiceMode) => {
     if (!disposed.current) setChosenMode(next);
     rememberReadMode(threadRef, next === "read");
+    if (overlay.active() || overlay.opening()) {
+      if (next === "read") setOverlayPlaybackTarget(threadRef);
+      else clearOverlayPlaybackTarget(threadRef);
+    }
   };
   const stopOverlay = () => {
     overlay.stop(!disposed.current);
+    phoneShare.stop();
     clearOverlayPlaybackTarget(threadRef);
     overlaySession.current = undefined;
     microphoneOverlay.current = false;
@@ -592,8 +606,13 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     !voiceState.recordingBusy &&
     !dictation.isBusy,
   );
-  const effectiveDelivery =
-    delivery ?? (recordingPhase === "idle" && !failure && !savedRecording ? heldDelivery : null);
+  const canSendText = Boolean(
+    permitted && !options.blocked && !sendingText && delivery === null && !recordingBusy,
+  );
+  const effectiveDelivery = sendingText
+    ? "sending"
+    : (delivery ??
+      (recordingPhase === "idle" && !failure && !savedRecording ? heldDelivery : null));
   const display = resolveVoiceDisplayState({
     mode,
     connected: options.connected,
@@ -729,7 +748,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       case "openingThread":
         return projectTitle ?? options.thread.title;
       case "ready":
-        return gt`Tap red and speak`;
+        return mode === "write" ? gt`Write a message` : gt`Tap red and speak`;
       case "openingMic":
         return gt`Opening microphone`;
       case "recording":
@@ -899,16 +918,55 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       case "retryRead":
         controls.getSnapshot()?.invoke("retry");
         return;
+      case "modeWrite":
+        dispatch({ type: "select", mode: "write" });
+        return;
+      case "modeRead":
+        dispatch({ type: "select", mode: "read" });
+        return;
+      case "phoneShareStart":
+        phoneShare.start(false);
+        return;
+      case "phoneShareStartSingle":
+        phoneShare.start(true);
+        return;
+      case "phoneSharePickApp":
+        phoneShare.pickApp();
+        return;
+      case "phoneShareSettings":
+        phoneShare.openSettings();
+        return;
+      case "phoneShareStop":
+        phoneShare.stop();
+        return;
       default:
         runTransportAction(action as VoiceTransportAction);
     }
+  });
+  const submitOverlayText = useEffectEvent((text: string, sessionId?: string) => {
+    if (sessionId !== undefined && sessionId !== overlaySession.current) return;
+    if (!overlay.active() || !canSendText) return;
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    setSendingText(true);
+    setLastSentTranscript(trimmed);
+    setSentAtMs(liveClockNow());
+    void sendOverlayText(latestRoute.current.thread, trimmed).finally(() => {
+      if (!disposed.current) setSendingText(false);
+    });
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- bridge native controls to the active scoped voice session
   useEffect(() => {
     const listener = androidVoiceOverlay?.addListener("onAction", ({ action, sessionId }) =>
       overlayAction(action, sessionId),
     );
-    return () => listener?.remove();
+    const submitListener = addSubmitTextListener(({ text, sessionId }) =>
+      submitOverlayText(text, sessionId),
+    );
+    return () => {
+      listener?.remove();
+      submitListener?.remove();
+    };
   }, []);
 
   const speedFormat = new Intl.NumberFormat(formattingLocale);
@@ -984,6 +1042,32 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const displayTitle =
     options.thread.title === "New thread" ? gt`New thread` : options.thread.title;
 
+  const phoneControlAvailable = Boolean(
+    options.phoneControl &&
+    androidVoiceOverlay?.startPhoneShare &&
+    options.canOperate &&
+    options.connected,
+  );
+  const phoneShareLabel = (() => {
+    switch (phoneShare.phase) {
+      case "active":
+        return phoneShare.singleApp && phoneShare.appLabel
+          ? gt`Access limited to ${{ app: phoneShare.appLabel }}`
+          : gt`Agent has access to your apps`;
+      case "pickingApp":
+        return gt`Open an app and tap to share`;
+      case "needsAccessibility":
+        return gt`Enable accessibility service for app access`;
+      case "off":
+        return gt`Allow agent access to apps`;
+    }
+  })();
+  const phoneShareCompactLabel =
+    phoneShare.singleApp && phoneShare.appLabel ? phoneShare.appLabel : gt`App access active`;
+  const phoneShareStopLabel = gt({ context: "verb, stop sharing phone access" })`Stop`;
+  const phoneSharePickLabel = gt`Share this app`;
+  const phoneShareSettingsLabel = gt`Settings`;
+
   const snapshot: OverlaySnapshot = {
     title: displayTitle,
     ...(projectTitle ? { projectTitle } : {}),
@@ -992,10 +1076,30 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     ...(presentation ? { serverTitle: presentation.entry.target.label } : {}),
     appearance: themeMode === "system" ? "system" : themeAppearance,
     direction,
-    mode: mode === "live" ? "live" : "read",
+    mode,
+    canWrite: canSelectMode(voiceState, "write"),
+    canRead: canSelectMode(voiceState, "read"),
+    canSendText,
+    writeModeLabel: gt`Write`,
+    readModeLabel: gt`Read aloud`,
+    writePlaceholder: gt`Write a message…`,
+    writeSendLabel: gt({ context: "verb, send a text message" })`Send`,
+    quickTypeLabel: gt`Type a message`,
+    ...(latestAssistantMessage?.text
+      ? { replyPreview: latestAssistantMessage.text.slice(0, 2000) }
+      : {}),
+    phoneControlAvailable,
+    phoneShareState: phoneShare.phase,
+    phoneShareActive: phoneShare.active,
+    phoneShareLabel,
+    phoneShareCompactLabel,
+    phoneShareStopLabel,
+    phoneSharePickLabel,
+    phoneShareSettingsLabel,
+    ...(phoneShare.active ? { phoneShareNotice: gt`App access active` } : {}),
     kind: display.kind,
     tone: display.tone,
-    icon: display.icon,
+    icon: mode === "write" && display.kind === "ready" ? "keyboard" : display.icon,
     workingDots: display.workingDots,
     status: statusWord,
     ...(displayCaption ? { caption: displayCaption } : {}),
@@ -1015,13 +1119,22 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     deleteConfirmLabel: gt({ context: "verb, delete a voice recording" })`Delete`,
     deleteCancelLabel: gt`Back`,
     ...(disabledReasonLabel ? { disabledReasonLabel } : {}),
-    callLayout: transport.callLayout,
-    slots: transport.slots.map(toOverlaySlot),
-    ...(transport.compactSecondary
+    callLayout: mode === "write" ? false : transport.callLayout,
+    slots: mode === "write" ? [] : transport.slots.map(toOverlaySlot),
+    ...(mode !== "write" && transport.compactSecondary
       ? { compactSecondary: toOverlaySlot(transport.compactSecondary) }
       : {}),
-    compactRed: toOverlaySlot(transport.compactRed),
-    panelTitle: mode === "live" ? gt`Codex Live` : gt`Read aloud`,
+    compactRed:
+      mode === "write"
+        ? {
+            slot: "red",
+            action: "expandWrite",
+            icon: "keyboard",
+            label: gt`Write`,
+            enabled: true,
+          }
+        : toOverlaySlot(transport.compactRed),
+    panelTitle: mode === "live" ? gt`Codex Live` : mode === "write" ? gt`T3 Code` : gt`Read aloud`,
     collapseLabel: gt`Collapse voice controls`,
     openLabel: gt`Open conversation`,
     endLabel: gt`End voice controls`,
@@ -1052,7 +1165,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     const sessionId = uuidv4();
     // Android only grants a service the microphone while the app is visible, so take it before any recording.
     const microphoneService =
-      overlayNeedsMicrophone(mode, recordingBusy || primaryButton) || (await microphoneGranted());
+      (mode !== "write" && overlayNeedsMicrophone(mode, recordingBusy || primaryButton)) ||
+      (await microphoneGranted());
     if (!canOpen()) return;
     overlaySession.current = sessionId;
     microphoneOverlay.current = microphoneService;
@@ -1259,5 +1373,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     overlayPending,
     overlayError,
     overlayAvailable: androidVoiceOverlay !== null,
+    phoneShare: {
+      active: phoneShare.active,
+      label: phoneShareLabel,
+      stopLabel: phoneShareStopLabel,
+      stop: phoneShare.stop,
+    },
   };
 }
