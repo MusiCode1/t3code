@@ -17,7 +17,7 @@ const decodeCredentials = Schema.decodeUnknownOption(
 export const serviceAuthFromConfig = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const configured = yield* Config.string("T3CODE_CLOUDFLARE_ACCESS_PEER_CREDENTIAL_FILES").pipe(
+  const configured = yield* Config.String("T3CODE_CLOUDFLARE_ACCESS_PEER_CREDENTIAL_FILES").pipe(
     Config.withDefault("{}"),
     Effect.orElseSucceed(() => "{}"),
   );

@@ -159,6 +159,7 @@ interface PeerLinkRow {
 const decodeUrls = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 const encodeUrls = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 const decodeAccess = Schema.decodeUnknownEffect(AuthMcpClientAccess);
+const decodeGateway = Schema.decodeUnknownEffect(PeerLinkGateway);
 
 /** Fails with a fixed storage error that keeps its cause; the log gets the details. */
 const failStorage = (cause: unknown) =>
@@ -366,7 +367,7 @@ const make = Effect.gen(function* () {
   });
 
   const toLink = Effect.fn("PeerLinks.toLink")(function* (row: PeerLinkRow) {
-    const gateway = yield* Schema.decodeUnknownEffect(PeerLinkGateway)(row.gateway);
+    const gateway = yield* decodeGateway(row.gateway);
     return {
       ...(gateway === "direct" ? {} : { gateway }),
       environmentId: EnvironmentId.make(row.environment_id),
@@ -817,7 +818,7 @@ const make = Effect.gen(function* () {
       storedGateway: string,
     ) {
       const urls = yield* decodeUrls(urlsJson);
-      const gateway = yield* Schema.decodeUnknownEffect(PeerLinkGateway)(storedGateway);
+      const gateway = yield* decodeGateway(storedGateway);
       const gatewayClient = yield* gatewayTransport(gateway, urls);
       // A race over no addresses never settles.
       if (urls.length === 0) return false;
