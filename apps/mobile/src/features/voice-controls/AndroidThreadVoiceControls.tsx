@@ -22,6 +22,7 @@ import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Linking,
   Pressable,
   useWindowDimensions,
@@ -360,7 +361,7 @@ export function AndroidThreadVoiceControls(
       : []),
   ];
   if (modes.length === 1 && !voice.overlayAvailable) return null;
-  const compactModeRow = width < 360 * fontScale;
+  const compactModeRow = width < (voice.phoneShare.available ? 420 : 360) * fontScale;
   const modePadding = compactModeRow ? "px-2" : "px-4";
   const floatingLabel = voice.floating ? gt`End floating` : gt`Floating`;
 
@@ -393,30 +394,32 @@ export function AndroidThreadVoiceControls(
     </Pressable>
   ) : null;
 
-  const phoneShareBanner = voice.phoneShare.active ? (
-    <View
-      className="flex-row items-center gap-2 rounded-2xl px-3 py-2"
-      style={{
-        backgroundColor: palette.tones.listen.bg,
-        borderWidth: 1,
-        borderColor: palette.tones.listen.solid,
+  const phoneButton = voice.phoneShare.available ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{
+        selected: voice.phoneShare.active,
+        busy: voice.phoneShare.reconnecting,
       }}
+      accessibilityLabel={
+        voice.phoneShare.active || voice.phoneShare.reconnecting
+          ? `${voice.phoneShare.label}. ${gt`Stop sharing`}`
+          : voice.phoneShare.label
+      }
+      onPress={voice.phoneShare.toggle}
+      className="h-10 w-11 shrink-0 items-center justify-center rounded-full active:opacity-70"
+      style={voice.phoneShare.active ? { backgroundColor: palette.tones.listen.solid } : undefined}
     >
-      <IconDeviceMobile size={18} color={palette.tones.listen.solid} strokeWidth={2} />
-      <AppText className="flex-1 text-[13.5px] font-semibold" style={{ color: palette.text }}>
-        {voice.phoneShare.label}
-      </AppText>
-      <Pressable
-        accessibilityRole="button"
-        onPress={voice.phoneShare.stop}
-        className="rounded-full px-3 py-1 active:opacity-80"
-        style={{ backgroundColor: palette.stop }}
-      >
-        <AppText className="text-[12.5px] font-semibold" style={{ color: "#ffffff" }}>
-          {voice.phoneShare.stopLabel}
-        </AppText>
-      </Pressable>
-    </View>
+      {voice.phoneShare.reconnecting ? (
+        <ActivityIndicator size="small" color={palette.muted} />
+      ) : (
+        <IconDeviceMobile
+          size={20}
+          color={voice.phoneShare.active ? palette.onSolid : palette.muted}
+          strokeWidth={2}
+        />
+      )}
+    </Pressable>
   ) : null;
 
   const overlayErrorNotice = voice.overlayError ? (
@@ -492,9 +495,9 @@ export function AndroidThreadVoiceControls(
               );
             })}
           </View>
+          {phoneButton}
           {floatingButton}
         </View>
-        {phoneShareBanner}
         {voice.saved ? (
           <SavedRecordingCard key={voice.saved.recording.id} {...voice.saved} />
         ) : null}
@@ -748,9 +751,9 @@ export function AndroidThreadVoiceControls(
             );
           })}
         </View>
+        {phoneButton}
         {floatingButton}
       </View>
-      {phoneShareBanner ? <View className="mb-2">{phoneShareBanner}</View> : null}
 
       {/* Display Row 1: status icon + word + dots + end slot */}
       <View className="h-9 flex-row items-center gap-2">

@@ -10,7 +10,7 @@ import {
 } from "../core/primaryButton";
 
 interface NativeMediaButtons {
-  listen(keyCodes: readonly number[]): Promise<boolean>;
+  listen(keyCodes: readonly number[], recordingReady: boolean): Promise<boolean>;
   stop(): Promise<void>;
   playCue(name: "on" | "off" | "rejected"): Promise<void>;
   addListener(
@@ -27,6 +27,7 @@ const native =
 export const mediaButtonsAvailable = native !== null;
 
 interface Claim {
+  recordingReady: boolean;
   readonly keyCodes: readonly number[];
   readonly onPress: (button: PrimaryButton) => void;
 }
@@ -53,22 +54,31 @@ function applyLatestClaim() {
     lastPress = press;
     if (!repeated) claims.at(-1)?.onPress(button);
   });
-  void native.listen(claim.keyCodes).catch(() => {});
+  void native.listen(claim.keyCodes, claim.recordingReady).catch(() => {});
 }
 
 /** The latest claim receives the buttons; releasing it returns them to the one before. */
-export function claimMediaButtons(
-  buttons: readonly PrimaryButton[],
-  onPress: Claim["onPress"],
-): () => void {
-  const claim = { keyCodes: buttons.flatMap(primaryButtonKeyCodes), onPress };
+export function claimMediaButtons(buttons: readonly PrimaryButton[], onPress: Claim["onPress"]) {
+  const claim = {
+    recordingReady: false,
+    keyCodes: buttons.flatMap(primaryButtonKeyCodes),
+    onPress,
+  };
   claims.push(claim);
   applyLatestClaim();
-  return () => {
+  const release = () => {
     const index = claims.indexOf(claim);
     if (index === -1) return;
     claims.splice(index, 1);
     applyLatestClaim();
+  };
+  return {
+    release,
+    setRecordingReady(ready: boolean) {
+      if (claim.recordingReady === ready) return;
+      claim.recordingReady = ready;
+      if (claims.at(-1) === claim) applyLatestClaim();
+    },
   };
 }
 

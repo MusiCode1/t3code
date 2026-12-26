@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { phoneRecovery } from "./phoneShare";
 import { continuesPress, decidePrimaryPress } from "./primaryButton";
 import {
   canOpenVoiceOverlay,
@@ -14,6 +15,30 @@ import {
 
 describe("voice controls", () => {
   const thread = { environmentId: "environment", threadId: "thread" };
+
+  it("only restores a previously accepted share with the original live lease and target", () => {
+    const active = {
+      owner: thread,
+      target: thread,
+      previouslyActive: true,
+      leaseValid: true,
+      connected: true,
+      authorized: true,
+      stopped: false,
+    };
+    expect(phoneRecovery(active)).toBe("restore");
+    expect(phoneRecovery({ ...active, connected: false, authorized: false })).toBe("wait");
+    for (const change of [
+      { owner: null },
+      { owner: { ...thread, environmentId: "other" } },
+      { owner: { ...thread, threadId: "other" } },
+      { previouslyActive: false },
+      { leaseValid: false },
+      { stopped: true },
+      { authorized: false },
+    ])
+      expect(phoneRecovery({ ...active, ...change })).toBe("stop");
+  });
 
   it("calculates Live duration from the original connection without intermediate ticks", () => {
     expect(formatLiveDuration(1234, 1234)).toBe("0:00");

@@ -46,7 +46,11 @@ The **Model** line downloads the selected model. To pick another, open **Advance
 
 ## Record with a headset, remote, or car button
 
-On Android, open **Settings → Voice → Primary button** and press the button you want to use. While a thread is reading aloud, press it once to record and again to send. In a live call, it mutes and unmutes you. With floating voice controls, you can also use it with the screen off or another app open. Android may send the button to a music player instead. If that happens, use the floating controls.
+On Android, open **Settings → Voice → Primary button** and press the button you want to use. While a thread is reading aloud, press it once to record and again to send. In a live call, it mutes and unmutes you. With floating voice controls, you can also use it with the screen off or another app open. Android may send the button to a music player instead.
+
+If music takes the button, open **Recording button during music** under **Settings → Voice** and enable **Share phone with T3** in Android accessibility settings. This lets the service see key presses while ready to record or recording. It intercepts only the assigned recording button. Some remotes bypass accessibility, especially with the screen off. The floating controls still work without key filtering.
+
+To let the agent access apps, tap the phone icon in the thread or use the floating window. Enabling the accessibility service alone does not share your apps. The colored icon indicates active sharing. Tap it again to stop. If the connection drops, sharing can resume in the same thread while the app stays open. Stop sharing, end voice mode, or lock the phone to prevent reconnection.
 
 You can choose play/pause, track, fast forward, rewind, stop, and record buttons. Volume buttons and gestures your headset handles itself can't be used. Outside voice mode, the button keeps its usual job.
 

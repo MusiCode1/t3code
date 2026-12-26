@@ -9,6 +9,7 @@ import { saveMobilePreferences } from "../../../state/preferences";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import { PRIMARY_BUTTONS, type PrimaryButton } from "../core/primaryButton";
 import { claimMediaButtons, mediaButtonsAvailable, playButtonCue } from "../io/androidMediaButtons";
+import { androidVoiceOverlay } from "../io/androidVoiceOverlay";
 import { primaryButtonAtom } from "./primaryButtonPreference";
 
 const NO_PRESS_HINT_MS = 10_000;
@@ -39,7 +40,7 @@ export function PrimaryButtonSettings() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens to hardware buttons only while the user is choosing one
   useEffect(() => {
     if (!listening) return;
-    const release = claimMediaButtons(PRIMARY_BUTTONS, (pressed) => choose(pressed));
+    const { release } = claimMediaButtons(PRIMARY_BUTTONS, (pressed) => choose(pressed));
     const timer = setTimeout(() => setPhase("silent"), NO_PRESS_HINT_MS);
     return () => {
       clearTimeout(timer);
@@ -72,6 +73,13 @@ export function PrimaryButtonSettings() {
             onPress={() => setPhase("listening")}
           />
         )}
+        {button && !listening ? (
+          <ListActionRow
+            label={gt`Recording button during music`}
+            description={gt`Enable T3 in Android accessibility settings to let it see key presses and catch your recording button while music plays.`}
+            onPress={() => void androidVoiceOverlay?.openAccessibilitySettings?.()}
+          />
+        ) : null}
         {button && !listening ? (
           <ListActionRow
             label={gt`Remove primary button`}

@@ -64,6 +64,11 @@ internal class VoiceOverlayIcon(
         paint.style = Paint.Style.FILL
         canvas.drawCircle(12f, 12f, 7f, paint)
       }
+      "deviceMobile" -> {
+        paint.style = Paint.Style.STROKE
+        canvas.drawRoundRect(5f, 2f, 19f, 22f, 2f, 2f, paint)
+        line(11f, 18f, 13f, 18f)
+      }
       "phone" -> {
         paint.style = Paint.Style.FILL
         val handset = Path().apply {

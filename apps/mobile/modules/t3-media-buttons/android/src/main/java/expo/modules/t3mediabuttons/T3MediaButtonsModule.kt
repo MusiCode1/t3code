@@ -1,5 +1,6 @@
 package expo.modules.t3mediabuttons
 
+import expo.modules.t3voiceoverlay.SharedPhoneService
 import android.content.Intent
 import android.media.AudioManager
 import android.media.session.MediaSession
@@ -66,10 +67,11 @@ class T3MediaButtonsModule : Module() {
       if (speechOwner == owner) closeSpeech()
     }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("listen") { keyCodes: List<Int> ->
+    AsyncFunction("listen") { keyCodes: List<Int>, recordingReady: Boolean ->
       val context = appContext.reactContext ?: return@AsyncFunction false
       claimed = keyCodes.toSet()
       MediaButtonInterceptor.handler = claim
+      SharedPhoneService.recordButton(if (recordingReady) claimed else emptySet(), claim)
       if (session == null) {
         openSession(context)
         if (keyCodes.size > 4 || !(context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager).isMusicActive) MediaButtonTone.SILENCE.play()
@@ -132,7 +134,10 @@ class T3MediaButtonsModule : Module() {
   }
 
   private fun release() {
-    if (MediaButtonInterceptor.handler === claim) MediaButtonInterceptor.handler = null
+    if (MediaButtonInterceptor.handler === claim) {
+      MediaButtonInterceptor.handler = null
+      SharedPhoneService.recordButton(emptySet(), claim)
+    }
     claimed = emptySet()
     if (speechOwner != null) return
     session?.release()

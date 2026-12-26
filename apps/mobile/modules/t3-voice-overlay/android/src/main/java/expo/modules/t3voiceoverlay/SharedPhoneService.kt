@@ -1,5 +1,7 @@
 package expo.modules.t3voiceoverlay
 
+import android.view.KeyEvent
+import android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
@@ -32,6 +34,19 @@ class SharedPhoneService : AccessibilityService() {
 
     @Volatile
     var onStateChanged: ((Map<String, Any?>) -> Unit)? = null
+
+    private var assigned = emptySet<Int>()
+    private var handle: ((KeyEvent) -> Boolean)? = null
+
+    fun recordButton(keys: Set<Int>, action: (KeyEvent) -> Boolean) {
+      if (Looper.myLooper() != Looper.getMainLooper()) {
+        Handler(Looper.getMainLooper()).post { if (handle === action) recordButton(keys, action) }
+        return
+      }
+      assigned = keys
+      handle = action.takeIf { keys.isNotEmpty() }
+      active?.updateFilter()
+    }
 
     fun state(): Map<String, Any?> {
       val service = active
@@ -96,7 +111,30 @@ class SharedPhoneService : AccessibilityService() {
 
   override fun onServiceConnected() {
     active = this
+    updateFilter()
     notifyState()
+  }
+
+  private val presses = RecordPresses()
+
+  private fun updateFilter() {
+    val info = serviceInfo ?: return
+    val enabled = assigned.isNotEmpty() || presses.pending
+    if (enabled == (info.flags and FLAG_REQUEST_FILTER_KEY_EVENTS != 0)) return
+    info.flags = if (enabled) info.flags or FLAG_REQUEST_FILTER_KEY_EVENTS
+      else info.flags and FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
+    serviceInfo = info
+  }
+
+  override fun onKeyEvent(event: KeyEvent): Boolean {
+    if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
+    val result = presses.decide(event.deviceId, event.keyCode, event.downTime,
+      event.action == KeyEvent.ACTION_DOWN, event.repeatCount, event.keyCode in assigned)
+    if (result == RecordPresses.Decision.FIRE) handle?.invoke(event)
+    if (result == RecordPresses.Decision.CONSUME && !presses.pending && assigned.isEmpty()) {
+      updateFilter()
+    }
+    return result != RecordPresses.Decision.PASS
   }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {

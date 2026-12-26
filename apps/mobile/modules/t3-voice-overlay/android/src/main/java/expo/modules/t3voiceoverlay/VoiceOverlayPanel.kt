@@ -957,15 +957,17 @@ internal class VoiceOverlayPanel(
     if (phoneShareText.text != label) phoneShareText.text = label
 
     when (state) {
-      "active" -> {
+      "active", "reconnecting" -> {
         phoneShareRow.isClickable = false
         phoneShareRow.isLongClickable = false
         phoneShareRow.setOnClickListener(null)
         phoneShareRow.setOnLongClickListener(null)
-        phoneShareRow.background = roundedRect(palette.listen.bg, 14, palette.listen.solid, 1)
-        phoneShareDot.visibility = VISIBLE
+        val connected = state == "active"
+        phoneShareRow.background = if (connected) roundedRect(palette.listen.bg, 14, palette.listen.solid, 1)
+          else roundedRect(palette.buttonSoft(currentTone), 14)
+        phoneShareDot.visibility = if (connected) VISIBLE else GONE
         phoneShareDot.background = roundedRect(palette.listen.solid, 4)
-        phoneShareIcon.setImageDrawable(VoiceOverlayIcon("screenShare", palette.listen.solid, dp(18)))
+        phoneShareIcon.setImageDrawable(VoiceOverlayIcon("deviceMobile", if (connected) palette.listen.solid else palette.muted, dp(18)))
         phoneShareText.setTextColor(palette.text)
         phoneShareSecondaryBtn.visibility = GONE
         phoneSharePrimaryBtn.visibility = VISIBLE
@@ -986,7 +988,7 @@ internal class VoiceOverlayPanel(
         phoneShareRow.background = roundedRect(palette.listen.bg, 14, palette.listen.solid, 1)
         phoneShareDot.visibility = VISIBLE
         phoneShareDot.background = roundedRect(palette.listen.solid, 4)
-        phoneShareIcon.setImageDrawable(VoiceOverlayIcon("screenShare", palette.listen.solid, dp(18)))
+        phoneShareIcon.setImageDrawable(VoiceOverlayIcon("deviceMobile", palette.listen.solid, dp(18)))
         phoneShareText.setTextColor(palette.text)
         phoneShareSecondaryBtn.visibility = VISIBLE
         phoneShareSecondaryBtn.text = snapshot.text("phoneSharePickLabel").ifBlank { "Share this app" }
@@ -1037,7 +1039,7 @@ internal class VoiceOverlayPanel(
       }
       else -> {
         phoneShareDot.visibility = GONE
-        phoneShareIcon.setImageDrawable(VoiceOverlayIcon("screenShare", palette.muted, dp(18)))
+        phoneShareIcon.setImageDrawable(VoiceOverlayIcon("deviceMobile", palette.muted, dp(18)))
         phoneShareText.setTextColor(palette.text)
         phoneShareSecondaryBtn.visibility = GONE
         phoneSharePrimaryBtn.visibility = GONE

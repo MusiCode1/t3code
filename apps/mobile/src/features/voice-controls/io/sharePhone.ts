@@ -2,6 +2,7 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { PhoneExchange, ScopedThreadRef } from "@t3tools/contracts";
 import { useCallback, useSyncExternalStore } from "react";
 
+import { phoneRecovery, sameThread } from "../core/phoneShare";
 import { uuidv4 } from "../../../lib/uuid";
 import { appAtomRegistry } from "../../../state/atom-registry";
 import { serverEnvironment } from "../../../state/server";
@@ -29,15 +30,10 @@ const IDLE_SNAPSHOT: PhoneShareSnapshot = {
   appLabel: null,
 };
 
-function sameThread(a: ScopedThreadRef | null, b: ScopedThreadRef | null): boolean {
-  return (
-    a !== null && b !== null && a.environmentId === b.environmentId && a.threadId === b.threadId
-  );
-}
-
 let currentState: PhoneShareSnapshot = IDLE_SNAPSHOT;
 let activeLease: string | null = null;
 let activeRun = 0;
+let connectionEpoch = 0;
 let nativeSubscribed = false;
 const listeners = new Set<() => void>();
 
@@ -65,10 +61,12 @@ function applyNativeState(nativeState: PhoneShareNativeState) {
   }
   if (!activeLease) return;
   if (!nativeState.sharing || nativeState.lease !== activeLease) {
+    activeRun++;
     activeLease = null;
     publish(IDLE_SNAPSHOT);
     return;
   }
+  if (currentState.phase === "reconnecting") return;
   publish({
     phase: nativeState.singleApp && !nativeState.appPackage ? "pickingApp" : "active",
     threadRef: currentState.threadRef,
@@ -114,8 +112,10 @@ async function startPhoneShareInternal(ref: ScopedThreadRef, singleApp = false) 
   const initial = readVoiceTargetAccess(ref);
   if (!initial.connected || !initial.authorized || !initial.connection) return;
 
-  await stopPhoneShareInternal();
-  const run = ++activeRun;
+  const stopping = stopPhoneShareInternal();
+  const run = activeRun;
+  await stopping;
+  if (run !== activeRun) return;
   const lease = uuidv4();
   const outcome = await native.startPhoneShare(lease, singleApp).catch(() => "unavailable");
   if (run !== activeRun) {
@@ -130,13 +130,14 @@ async function startPhoneShareInternal(ref: ScopedThreadRef, singleApp = false) 
       appPackage: null,
       appLabel: null,
     });
+    await openAccessibilitySettingsInternal();
     return;
   }
   if (outcome !== "started") return;
 
   activeLease = lease;
   publish({
-    phase: singleApp ? "pickingApp" : "active",
+    phase: "reconnecting",
     threadRef: ref,
     singleApp,
     appPackage: null,
@@ -155,42 +156,88 @@ async function startPhoneShareInternal(ref: ScopedThreadRef, singleApp = false) 
       { reportFailure: false },
     );
 
+  let accepted = false;
+  const valid = () => run === activeRun && activeLease === lease;
   try {
-    let result = await exchange("start");
-    while (
-      run === activeRun &&
-      result._tag === "Success" &&
-      result.value.state !== "closed" &&
-      (await native.phoneShared(lease).catch(() => false))
-    ) {
-      const current = readVoiceTargetAccess(ref);
-      if (!current.connected || !current.authorized || current.connection !== initial.connection) {
-        break;
-      }
-      const request = result.value.request;
-      if (request) {
-        const response = await native.phoneAction(lease, request).catch(() => "Stopped");
-        const reply = typeof response === "string" ? { message: response } : response;
-        if (
-          run !== activeRun ||
-          !(await native.phoneShared(lease).catch(() => false)) ||
-          readVoiceTargetAccess(ref).connection !== initial.connection
-        ) {
-          break;
+    while (valid()) {
+      const epoch = connectionEpoch;
+      const connection = readVoiceTargetAccess(ref).connection;
+      const online = () => {
+        const access = readVoiceTargetAccess(ref);
+        return (
+          valid() &&
+          connection !== null &&
+          connectionEpoch === epoch &&
+          access.connected &&
+          access.authorized &&
+          access.connection === connection
+        );
+      };
+      if (online()) {
+        let result = await exchange("start");
+        while (valid() && result._tag === "Success") {
+          if (result.value.state === "closed") return;
+          if (!(await native.phoneShared(lease).catch(() => false))) return;
+          if (!online()) break;
+          if (currentState.phase === "reconnecting") {
+            const state = await native.phoneShareState?.().catch(() => null);
+            if (!state?.sharing || state.lease !== lease) return;
+            if (!online()) break;
+            accepted = true;
+            publish({
+              ...currentState,
+              phase: state.singleApp && !state.appPackage ? "pickingApp" : "active",
+              appPackage: state.appPackage,
+              appLabel: state.appLabel,
+            });
+          }
+          const request = result.value.request;
+          if (request) {
+            const response = await native.phoneAction(lease, request).catch(() => "Stopped");
+            if (!(await native.phoneShared(lease).catch(() => false))) return;
+            if (!online()) break;
+            const reply = typeof response === "string" ? { message: response } : response;
+            result = await exchange("next", { id: request.id, ...reply });
+          } else {
+            result = await exchange("next");
+          }
         }
-        result = await exchange("next", { id: request.id, ...reply });
-      } else {
-        result = await exchange("next");
+      }
+      if (!valid() || !accepted) return;
+      publish({ ...currentState, phase: "reconnecting" });
+      // Keep the native lease (including any single-app restriction), never replay a pending action.
+      for (;;) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+        if (!valid()) return;
+        const leaseValid = await native.phoneShared(lease).catch(() => false);
+        const access = readVoiceTargetAccess(ref);
+        const recovery = phoneRecovery({
+          owner: currentState.threadRef,
+          target: ref,
+          previouslyActive: accepted,
+          leaseValid,
+          connected: access.connected && access.connection !== null,
+          authorized: access.authorized,
+          stopped: !valid(),
+        });
+        if (recovery === "stop") return;
+        if (recovery === "restore") break;
       }
     }
   } finally {
-    await native.stopPhoneShare?.(lease).catch(() => undefined);
-    await exchange("stop").catch(() => undefined);
-    if (run === activeRun) {
+    if (valid()) {
       activeLease = null;
       publish(IDLE_SNAPSHOT);
     }
+    await native.stopPhoneShare?.(lease).catch(() => undefined);
+    await exchange("stop").catch(() => undefined);
   }
+}
+
+export function phoneDisconnected(ref: ScopedThreadRef) {
+  if (!activeLease || !sameThread(currentState.threadRef, ref)) return;
+  connectionEpoch++;
+  publish({ ...currentState, phase: "reconnecting" });
 }
 
 async function pickPhoneShareAppInternal(ref: ScopedThreadRef) {
@@ -238,6 +285,7 @@ export function usePhoneShare(ref: ScopedThreadRef) {
     singleApp: state.singleApp,
     appPackage: state.appPackage,
     appLabel: state.appLabel,
+    reconnecting: state.phase === "reconnecting",
     active: state.phase === "active" || state.phase === "pickingApp",
     start,
     pickApp,

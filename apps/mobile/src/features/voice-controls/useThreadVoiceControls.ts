@@ -108,7 +108,7 @@ import {
   sendOverlayText,
   sendVoiceTranscript,
 } from "./io/sendVoiceTranscript";
-import { usePhoneShare } from "./io/sharePhone";
+import { phoneDisconnected, usePhoneShare } from "./io/sharePhone";
 
 export interface ThreadVoiceControlsOptions extends VoiceDispatchContext {
   readonly phoneControl?: boolean;
@@ -578,6 +578,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     else if (phase === "delivering") recording.cancel();
   };
   const changeMode = (next: VoiceMode) => {
+    if (next === "write" && mode !== "write") phoneShare.stop();
     if (!disposed.current) setChosenMode(next);
     rememberReadMode(threadRef, next === "read");
   };
@@ -674,7 +675,10 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const end = () => dispatch({ type: "end" });
   const endCurrent = useEffectEvent(end);
   const leaveCurrent = useEffectEvent(() => dispatch({ type: "leave" }));
-  const goOffline = useEffectEvent(() => dispatch({ type: "offline" }));
+  const goOffline = useEffectEvent(() => {
+    phoneDisconnected(threadRef);
+    dispatch({ type: "offline" });
+  });
   const resumeReadMode = useEffectEvent(() => {
     if (!automatic || !messageReading) dispatch({ type: "resume" });
   });
@@ -1216,6 +1220,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   );
   const phoneShareLabel = (() => {
     switch (phoneShare.phase) {
+      case "reconnecting":
+        return gt`Reconnecting device controls...`;
       case "active":
         return phoneShare.singleApp && phoneShare.appLabel
           ? gt`Access limited to ${{ app: phoneShare.appLabel }}`
@@ -1518,6 +1524,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   }, [assistantGoal, mode, permitted, floating, live.phase, canStartLiveNow]);
 
   const releaseRoute = useEffectEvent(() => {
+    phoneShare.stop();
     if (denied || (!automatic && !messageReading)) {
       leaveCurrent();
       return;
@@ -1586,8 +1593,12 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     phoneShare: {
       active: phoneShare.active,
       label: phoneShareLabel,
-      stopLabel: phoneShareStopLabel,
-      stop: phoneShare.stop,
+      available: phoneControlAvailable || phoneShare.active || phoneShare.reconnecting,
+      reconnecting: phoneShare.reconnecting,
+      toggle:
+        phoneShare.active || phoneShare.reconnecting
+          ? phoneShare.stop
+          : () => phoneShare.start(false),
     },
   };
 }

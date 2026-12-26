@@ -24,7 +24,12 @@ export interface OverlaySlot {
   readonly callGo?: boolean;
 }
 
-export type OverlayPhoneShareState = "off" | "needsAccessibility" | "pickingApp" | "active";
+export type OverlayPhoneShareState =
+  | "off"
+  | "reconnecting"
+  | "needsAccessibility"
+  | "pickingApp"
+  | "active";
 
 export interface PhoneShareNativeState {
   readonly accessibilityEnabled: boolean;

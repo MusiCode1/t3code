@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { AppState } from "react-native";
 
+import { useAppActive } from "../../../lib/appState";
 import { decidePrimaryPress } from "../core/primaryButton";
 import type { VoiceControlState, VoiceEvent } from "../core/voiceControls";
 import { claimMediaButtons, mediaButtonsAvailable, playButtonCue } from "../io/androidMediaButtons";
@@ -16,7 +17,12 @@ export function usePrimaryButton(input: {
   const { state } = input;
   const button = useAtomValue(primaryButtonAtom);
   const configured = mediaButtonsAvailable && button !== null;
-  const listening = configured && state.permitted && state.mode !== "write";
+  const listening = configured && (state.permitted || state.recording) && state.mode !== "write";
+  const active = useAppActive();
+  const ready =
+    state.mode === "read" &&
+    decidePrimaryPress(state, active || input.canBackground()).kind === "run";
+  const claim = useRef<ReturnType<typeof claimMediaButtons> | null>(null);
   const awaitingRecording = useRef(false);
 
   const onPress = useEffectEvent(() => {
@@ -35,8 +41,18 @@ export function usePrimaryButton(input: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- claims the hardware button only while a voice mode can use it
   useEffect(() => {
     if (!listening || button === null) return;
-    return claimMediaButtons([button], () => onPress());
+    const current = claimMediaButtons([button], () => onPress());
+    claim.current = current;
+    return () => {
+      claim.current = null;
+      current.release();
+    };
   }, [listening, button]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- update the Android filter without releasing the media session between presses
+  useEffect(() => {
+    if (listening && button) claim.current?.setRecordingReady(ready);
+  }, [listening, button, ready]);
 
   const { recording, recordingBusy } = state;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the start sound must follow the microphone actually opening
