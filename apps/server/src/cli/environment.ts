@@ -47,12 +47,12 @@ import { readSettingsObject, resolveSettingsPaths, updateSettingsFile } from "./
  * Links live in this environment's database and secret store, so these
  * commands work whether or not its server is running.
  */
-const runWithPeerLinks = Effect.fn("environment.runWithPeerLinks")(function* <A, E>(
+const runWithPeerLinks = Effect.fn("environment.runWithPeerLinks")(function* <A, E, R>(
   flags: CliAuthLocationFlags,
   run: (
     links: PeerLinks.PeerLinks["Service"],
     source: Effect.Effect<ExecutionEnvironmentDescriptor>,
-  ) => Effect.Effect<A, E>,
+  ) => Effect.Effect<A, E, R>,
   options?: { readonly quietLogs?: boolean },
 ) {
   const logLevel = yield* GlobalFlag.LogLevel;
