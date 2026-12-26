@@ -17,6 +17,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -306,6 +307,41 @@ it.effect("registers the device tools and returns the screenshot as image conten
         .callTool({ name: "phone_control", arguments: { action: "snapshot" } })
         .pipe(callWith([]), Effect.provideService(McpSchema.McpServerClient, client));
       expect(deniedPhone.isError).toBe(true);
+      const broker = (yield* DeviceService.DeviceService).phone;
+      const owner = Symbol();
+      const session = { threadId, lease: "test" };
+      yield* broker.exchange(owner, { ...session, kind: "start" });
+      const poll = yield* Effect.forkChild(broker.exchange(owner, { ...session, kind: "next" }), {
+        startImmediately: true,
+      });
+      const capture = yield* Effect.forkChild(
+        server
+          .callTool({ name: "phone_control", arguments: { action: "screenshot" } })
+          .pipe(callWith(["device"]), Effect.provideService(McpSchema.McpServerClient, client)),
+      );
+      const { request } = yield* Fiber.join(poll);
+      expect(request?.action).toBe("screenshot");
+      const screenshot = { mimeType: "image/jpeg" as const, width: 2, height: 1, data: "/9j/2Q==" };
+      const next = yield* Effect.forkChild(
+        broker.exchange(owner, {
+          ...session,
+          kind: "next",
+          reply: { id: request!.id, message: "window", screenshot },
+        }),
+        { startImmediately: true },
+      );
+      const result = yield* Fiber.join(capture);
+      expect(result.content[1]).toMatchObject({
+        type: "image",
+        mimeType: "image/jpeg",
+        data: new Uint8Array([255, 216, 255, 217]),
+      });
+      expect(result.structuredContent).toEqual({
+        message: "window",
+        screenshot: { mimeType: "image/jpeg", width: 2, height: 1 },
+      });
+      yield* broker.disconnect(owner);
+      yield* Fiber.join(next);
       const opened = yield* server
         .callTool({ name: "device_open", arguments: { platform: "ios" } })
         .pipe(callWith(["device"]), Effect.provideService(McpSchema.McpServerClient, client));

@@ -124,6 +124,7 @@ import * as IssuesHandlers from "./toolkits/issues/handlers.ts";
 import { IssuesToolkit } from "./toolkits/issues/tools.ts";
 import * as DeviceHandlers from "./toolkits/device/handlers.ts";
 import {
+  PhoneTool,
   DeviceScreenshotTool,
   DeviceScreenshotToolkit,
   DeviceStandardToolkit,
@@ -934,8 +935,8 @@ const registerPreviewSnapshot = Effect.fn("McpHttpServer.registerPreviewSnapshot
 });
 
 interface ImageToolResult {
-  readonly screenshot: {
-    readonly mimeType: "image/png";
+  readonly screenshot?: {
+    readonly mimeType: "image/png" | "image/jpeg";
     readonly data: string;
     readonly width: number;
     readonly height: number;
@@ -1039,6 +1040,14 @@ const registerImageTool = Effect.fn("McpHttpServer.registerImageTool")(function*
             onFailure: imageToolFailure(tool.name, operation, failureText),
             onSuccess: ({ encodedResult }) => {
               const { screenshot, ...rest } = encodedResult as ImageToolResult;
+              if (!screenshot)
+                return Effect.succeed(
+                  new McpSchema.CallToolResult({
+                    isError: false,
+                    structuredContent: rest,
+                    content: [{ type: "text", text: JSON.stringify(rest) }],
+                  }),
+                );
               const metadata = {
                 ...rest,
                 screenshot: {
@@ -1072,6 +1081,23 @@ const registerDeviceScreenshot = Effect.fn("McpHttpServer.registerDeviceScreensh
   const devices = yield* DeviceService.DeviceService;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const built = yield* decodeAsAdvertised(DeviceScreenshotToolkit);
+  yield* registerImageTool(
+    PhoneTool,
+    (payload) =>
+      built
+        .handle("phone_control", payload)
+        .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption)),
+    (effect) =>
+      effect.pipe(
+        Effect.provideService(DeviceService.DeviceService, devices),
+        Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+      ),
+    "phone_control",
+    (error) =>
+      isOrchestratorMcpFailure(error) || isDeviceToolError(error)
+        ? error.message
+        : (parameterValidationMessage(error) ?? "Phone request failed."),
+  );
   yield* registerImageTool(
     DeviceScreenshotTool,
     (payload) =>
@@ -1359,6 +1385,7 @@ const withToolAnalytics =
 const SCREENSHOT_TOOLS: ReadonlySet<string> = new Set([
   "preview_snapshot",
   "device_screenshot",
+  "phone_control",
   "html_preview",
 ]);
 

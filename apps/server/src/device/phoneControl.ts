@@ -1,5 +1,11 @@
 import * as Clock from "effect/Clock";
-import type { PhoneAction, PhoneDelivery, PhoneExchange, ThreadId } from "@t3tools/contracts";
+import type {
+  PhoneAction,
+  PhoneResult,
+  PhoneDelivery,
+  PhoneExchange,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 interface Session {
@@ -7,7 +13,7 @@ interface Session {
   readonly lease: string;
   readonly until: number;
   deliver?: ((delivery: PhoneDelivery) => void) | undefined;
-  pending?: { id: string; finish: (message: string) => void } | undefined;
+  pending?: { id: string; finish: (result: PhoneResult) => void } | undefined;
 }
 
 // A command can only go straight to a waiting phone. There is no queue to replay on reconnect.
@@ -17,9 +23,9 @@ export function makePhoneControl() {
     if (sessions.get(thread) !== session) return;
     sessions.delete(thread);
     session.deliver?.({ state: "closed" });
-    session.pending?.finish(
-      "Phone disconnected. Outcome unknown. Inspect before any further action.",
-    );
+    session.pending?.finish({
+      message: "Phone disconnected. Outcome unknown. Inspect before any further action.",
+    });
   };
   let sequence = 0;
   const exchange = Effect.fn("PhoneControl.exchange")(function* (
@@ -60,7 +66,7 @@ export function makePhoneControl() {
           finish({ state: "closed" });
           return;
         }
-        session.pending.finish(input.reply.message);
+        session.pending.finish(input.reply);
         session.pending = undefined;
       }
       const current = session;
@@ -90,7 +96,7 @@ export function makePhoneControl() {
     action: PhoneAction,
   ) {
     const now = yield* Clock.currentTimeMillis;
-    return yield* Effect.callback<{ message: string }>((resume) => {
+    return yield* Effect.callback<PhoneResult>((resume) => {
       const session = sessions.get(thread);
       const finish = (message: string) => resume(Effect.succeed({ message }));
       if (!session || session.until <= now) {
@@ -110,8 +116,10 @@ export function makePhoneControl() {
 
       session.pending = {
         id,
-        finish: (message) => {
-          finish(message);
+        finish: ({ message, screenshot }) => {
+          if (action.action === "screenshot" && screenshot) {
+            resume(Effect.succeed({ message, screenshot }));
+          } else finish(message);
         },
       };
       session.deliver({ state: "action", request: { ...action, id } });
