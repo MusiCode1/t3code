@@ -38,7 +38,9 @@ import { AppText, ContentText } from "../../components/ui/AppText";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { formatLiveDuration } from "./core/voiceControls";
 import type { VoiceDisplayIcon, VoiceTransportIcon, VoiceTransportSlot } from "./core/voiceState";
-import { liveClockNow } from "./io/androidVoiceOverlay";
+import IconDeviceMobile from "@tabler/icons-react-native/IconDeviceMobile";
+import { sharePhone } from "./io/sharePhone";
+import { androidVoiceOverlay, liveClockNow } from "./io/androidVoiceOverlay";
 import { SavedRecordingCard } from "./SavedRecordingCard";
 import { useThreadVoiceControls, type ThreadVoiceControlsOptions } from "./useThreadVoiceControls";
 import { voicePanelPalette, voicePanelSurface } from "./voicePanelTheme";
@@ -657,6 +659,16 @@ export function AndroidThreadVoiceControls(
             );
           })}
         </View>
+        {androidVoiceOverlay?.sharePhone && props.canOperate && props.connected ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={gt`Share`}
+            onPress={() => void sharePhone(props.threadRef, props.thread.title)}
+            className="size-10 items-center justify-center rounded-full active:opacity-70"
+          >
+            <IconDeviceMobile size={20} color={palette.muted} strokeWidth={2} />
+          </Pressable>
+        ) : null}
         {voice.overlayAvailable ? (
           <Pressable
             accessibilityRole="button"

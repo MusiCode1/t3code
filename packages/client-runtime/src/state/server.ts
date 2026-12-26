@@ -2167,6 +2167,10 @@ export function createServerEnvironmentAtoms<R, E>(
           JSON.stringify([environmentId, input.threadId, input.turnItemId]),
       },
     }),
+    exchangePhone: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:phone:exchange",
+      tag: WS_METHODS.phoneExchange,
+    }),
     storePastedSecret: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:secrets:store-pasted",
       tag: WS_METHODS.secretsStorePasted,

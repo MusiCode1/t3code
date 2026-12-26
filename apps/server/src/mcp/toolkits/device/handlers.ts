@@ -290,6 +290,13 @@ const settleClaims = Effect.fn("handlers.settleClaims")(function* (opened: {
 const toolError = (error: DeviceError | DeviceToolUnavailableError) => error;
 
 const handlers = {
+  phone_control: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const scope = yield* requireDeviceAccess;
+      const devices = yield* DeviceService.DeviceService;
+      return yield* devices.phone.request(scope.thread.threadId, input);
+    }).pipe(Effect.mapError(toolError)),
+  ),
   device_list: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
       const scope = yield* requireDeviceAccess;

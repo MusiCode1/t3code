@@ -4108,6 +4108,8 @@ const layerWsRpc = (
             sandboxPermissions?.answer(input) ?? Effect.fail(SandboxPermissions.disabled()),
           [WS_METHODS.sandboxPermissionsRevoke]: (input) =>
             sandboxPermissions?.revoke(input) ?? Effect.fail(SandboxPermissions.disabled()),
+          [WS_METHODS.phoneExchange]: (input) =>
+            deviceService.phone.exchange(currentSessionId, input),
           [WS_METHODS.secretsAnswerRequest]: (input) =>
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(secretRequests.answer(input)),

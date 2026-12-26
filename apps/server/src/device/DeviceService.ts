@@ -1,3 +1,4 @@
+import { makePhoneControl } from "./phoneControl.ts";
 import {
   type DeviceActionInput,
   type DeviceCloseInput,
@@ -191,6 +192,7 @@ export const isDeviceListFailedError = Schema.is(DeviceListFailedError);
 export class DeviceService extends Context.Service<
   DeviceService,
   {
+    readonly phone: ReturnType<typeof makePhoneControl>;
     readonly testHost: (
       config: SshDeviceHostConfig,
     ) => Effect.Effect<DeviceHostSummary, DeviceError>;
@@ -1439,6 +1441,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
 
   return {
     ...DeviceService.of({
+      phone: makePhoneControl(),
       testHost,
       updateTool: Effect.fn("DeviceService.updateTool")(function (tool) {
         return lifecycleLock.withPermit(

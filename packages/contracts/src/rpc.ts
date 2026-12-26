@@ -1,3 +1,4 @@
+import { PhoneExchange, PhoneDelivery } from "./phoneControl.ts";
 import {
   VoiceCallEvent,
   VoiceCallInput,
@@ -750,6 +751,7 @@ export const WS_METHODS = {
   scheduledTasksDelete: "scheduledTasks.delete",
   scheduledTasksRunNow: "scheduledTasks.runNow",
   scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
+  phoneExchange: "phone.exchange",
   secretsAnswerRequest: "secrets.answerRequest",
   sandboxPermissionsWatch: "sandboxPermissions.watch",
   sandboxPermissionsAnswer: "sandboxPermissions.answer",
@@ -2817,6 +2819,12 @@ const WsSandboxPermissionsRevokeRpc = Rpc.make(WS_METHODS.sandboxPermissionsRevo
   error: sandboxPermissionRpcError,
 });
 
+const WsPhoneExchangeRpc = Rpc.make(WS_METHODS.phoneExchange, {
+  payload: PhoneExchange,
+  success: PhoneDelivery,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsSecretsAnswerRequestRpc = Rpc.make(WS_METHODS.secretsAnswerRequest, {
   payload: SecretRequestAnswerInput,
   error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
@@ -2984,6 +2992,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsScheduledTasksDeleteRpc,
   WsScheduledTasksRunNowRpc,
   WsScheduledTasksRotateWebhookTokenRpc,
+  WsPhoneExchangeRpc,
   WsSecretsAnswerRequestRpc,
   WsSandboxPermissionsWatchRpc,
   WsSandboxPermissionsAnswerRpc,
