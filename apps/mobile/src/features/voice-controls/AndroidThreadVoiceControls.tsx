@@ -21,7 +21,13 @@ import IconVolume from "@tabler/icons-react-native/IconVolume";
 import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, View, type LayoutChangeEvent } from "react-native";
+import {
+  Linking,
+  Pressable,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -321,6 +327,7 @@ export function AndroidThreadVoiceControls(
   },
 ) {
   const gt = useGT();
+  const { width, fontScale } = useWindowDimensions();
   const { themeAppearance } = useAppearancePreferences();
   const voice = useThreadVoiceControls(props);
   const [confirmingDeleteKind, setConfirmingDeleteKind] = useState<string | null>(null);
@@ -349,6 +356,9 @@ export function AndroidThreadVoiceControls(
     ...(props.canLive || voice.mode === "live" ? [{ mode: "live" as const, label: gt`Live` }] : []),
   ];
   if (modes.length === 1) return null;
+  const compactModeRow = width < 360 * fontScale;
+  const modePadding = compactModeRow ? "px-2" : "px-4";
+  const floatingLabel = voice.floating ? gt`End floating` : gt`Floating`;
 
   const palette = voicePanelPalette(themeAppearance === "dark");
   const surface = voicePanelSurface(palette, voice.display.tone, voice.display.tinted);
@@ -369,7 +379,7 @@ export function AndroidThreadVoiceControls(
       <View onLayout={props.onLayout} className="shrink-0 gap-2 bg-screen px-4 pt-1">
         <View className="flex-row items-center justify-between">
           <View
-            className="h-10 flex-row rounded-full p-[3px]"
+            className="h-10 min-w-0 shrink flex-row rounded-full p-[3px]"
             style={{ backgroundColor: palette.soft }}
           >
             {modes.map(({ mode, label }) => {
@@ -381,11 +391,12 @@ export function AndroidThreadVoiceControls(
                   accessibilityState={{ selected, disabled: !voice.canSelect(mode) }}
                   disabled={!voice.canSelect(mode)}
                   onPress={() => voice.select(mode)}
-                  className="justify-center rounded-full px-4 disabled:opacity-40"
+                  className={`min-w-0 shrink justify-center rounded-full disabled:opacity-40 ${modePadding}`}
                   style={selected ? { backgroundColor: palette.surface } : undefined}
                 >
                   <AppText
                     className="text-[15px] font-semibold"
+                    numberOfLines={1}
                     style={{ color: selected ? palette.text : palette.muted }}
                   >
                     {label}
@@ -618,9 +629,9 @@ export function AndroidThreadVoiceControls(
       }}
     >
       {/* Top row: compact mode switcher + floating window button */}
-      <View className="mb-3 h-10 flex-row items-center justify-between">
+      <View className="mb-3 h-10 flex-row items-center justify-between gap-1">
         <View
-          className="h-10 flex-row rounded-full p-[3px]"
+          className="h-10 min-w-0 shrink flex-row rounded-full p-[3px]"
           style={{ backgroundColor: surface.soft }}
         >
           {modes.map(({ mode, label }) => {
@@ -632,11 +643,12 @@ export function AndroidThreadVoiceControls(
                 accessibilityState={{ selected, disabled: !voice.canSelect(mode) }}
                 disabled={!voice.canSelect(mode)}
                 onPress={() => voice.select(mode)}
-                className="justify-center rounded-full px-4 disabled:opacity-40"
+                className={`min-w-0 shrink justify-center rounded-full disabled:opacity-40 ${modePadding}`}
                 style={selected ? { backgroundColor: palette.surface } : undefined}
               >
                 <AppText
                   className="text-[15px] font-semibold"
+                  numberOfLines={1}
                   style={{ color: selected ? palette.text : palette.muted }}
                 >
                   {label}
@@ -648,14 +660,23 @@ export function AndroidThreadVoiceControls(
         {voice.overlayAvailable ? (
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={floatingLabel}
             disabled={voice.overlayPending}
             onPress={voice.floating ? voice.end : () => void voice.beginOverlay()}
-            className="h-10 flex-row items-center gap-1.5 rounded-full px-2 active:opacity-70 disabled:opacity-40"
+            className={`h-10 min-w-0 flex-row items-center rounded-full active:opacity-70 disabled:opacity-40 ${compactModeRow ? "w-11 shrink-0 justify-center" : "shrink gap-1.5 px-2"}`}
           >
-            <IconPictureInPictureOn size={20} color={palette.muted} strokeWidth={2} />
-            <AppText className="text-[14.5px] font-semibold" style={{ color: palette.muted }}>
-              {voice.floating ? gt`End floating` : gt`Floating`}
-            </AppText>
+            <View className="shrink-0">
+              <IconPictureInPictureOn size={20} color={palette.muted} strokeWidth={2} />
+            </View>
+            {compactModeRow ? null : (
+              <AppText
+                className="min-w-0 shrink text-[14.5px] font-semibold"
+                numberOfLines={1}
+                style={{ color: palette.muted }}
+              >
+                {floatingLabel}
+              </AppText>
+            )}
           </Pressable>
         ) : null}
       </View>
