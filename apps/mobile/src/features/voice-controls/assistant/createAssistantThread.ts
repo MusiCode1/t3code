@@ -8,13 +8,20 @@ import {
   ThreadId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 
 import { connectionAtomRuntime } from "../../../connection/runtime";
+import {
+  buildModelOptions,
+  resolveDefaultableModelSelection,
+  resolveNewTaskModelSelection,
+  serverConfigForCwd,
+} from "../../../lib/modelOptions";
 import { uuidv4 } from "../../../lib/uuid";
 import { appAtomRegistry } from "../../../state/atom-registry";
-import { environmentPresentations } from "../../../state/presentation";
 import { environmentProjects } from "../../../state/projects";
+import { serverEnvironment } from "../../../state/server";
 import { environmentThreadShells } from "../../../state/threads";
 import { resolveNewThreadRuntimeMode } from "../../threads/thread-settings-options";
 import {
@@ -34,24 +41,31 @@ export async function createEmptyAssistantThread(
 ): Promise<ScopedThreadRef | null> {
   const environmentId = EnvironmentId.make(projectRef.environmentId);
   const projectId = ProjectId.make(projectRef.projectId);
-  const presentation = appAtomRegistry.get(
-    environmentPresentations.presentationAtom(environmentId),
-  );
-  const serverConfig = presentation?.serverConfig;
   const project = appAtomRegistry
     .get(environmentProjects.projectsAtom)
     .find((candidate) => candidate.environmentId === environmentId && candidate.id === projectId);
+  const serverConfig = serverConfigForCwd(
+    appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId)),
+    project?.workspaceRoot ?? null,
+  );
   if (!serverConfig || !project) return null;
 
-  const providers =
-    appAtomRegistry.get(environmentPresentations.providersByEnvironmentAtom).get(environmentId) ??
-    [];
+  const { settings } = resolveProjectSettings(serverConfig.settings, projectId, project);
+  const projectDefaultSelection = resolveDefaultableModelSelection(
+    serverConfig,
+    settings.defaultModelSelection,
+    projectId,
+  );
   const modelSelection = resolveNewThreadModelSelection({
-    defaultSelection: project.defaultModelSelection ?? null,
-    explicitSelection: null,
-    fallbackSelection: serverConfig.settings.fallbackModelSelection ?? null,
-    providers,
-    settings: serverConfig.settings,
+    defaultSelection: resolveNewTaskModelSelection({
+      draftSelection: null,
+      projectDefaultSelection,
+      stickySelection: null,
+      modelOptions: buildModelOptions(serverConfig, projectDefaultSelection, undefined, projectId),
+    }),
+    fallbackSelection: settings.fallbackModelSelection ?? null,
+    providers: serverConfig.providers,
+    settings,
     projectId,
     now: Date.now(),
   }).selection;
