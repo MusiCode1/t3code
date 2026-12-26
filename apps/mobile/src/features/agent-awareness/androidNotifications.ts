@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from "expo";
 import Constants from "expo-constants";
 import { Linking, Platform } from "react-native";
+import { scheduleAndroidBackgroundDelay } from "../../lib/androidBackgroundDelay";
 
 interface AndroidAgentNotifications {
   configure(deviceId: string, userId: string, scheme: string, ongoingEnabled: boolean): void;
@@ -8,7 +9,6 @@ interface AndroidAgentNotifications {
   setThreadOnScreen?(path: string | null): void;
   openLiveUpdateSettings?(): boolean;
   showShowcaseActivity?(scheme: string, data: Record<string, string>): void;
-  waitForCompletionGrace?(delayMs: number): Promise<void>;
 }
 
 const native =
@@ -51,21 +51,14 @@ export function scheduleAndroidNotificationGrace(
   callback: () => void,
   delayMs: number,
 ): () => void {
-  let cancelled = false;
-  // React Native's frame timers stop on Activity pause, while the socket can still receive completion.
-  const wait = native?.waitForCompletionGrace?.(delayMs);
-  if (wait === undefined) {
+  const cancel = scheduleAndroidBackgroundDelay(callback, delayMs, (error) =>
+    console.warn("Could not wait for local completion notification.", error),
+  );
+  if (!cancel) {
     console.warn("Local completion notifications require an updated native client.");
     return () => undefined;
   }
-  void wait
-    .then(() => {
-      if (!cancelled) callback();
-    })
-    .catch((error) => console.warn("Could not wait for local completion notification.", error));
-  return () => {
-    cancelled = true;
-  };
+  return cancel;
 }
 
 export function supportsAndroidLiveUpdateSettings(): boolean {

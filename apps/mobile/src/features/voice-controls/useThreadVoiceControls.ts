@@ -23,6 +23,7 @@ import { saveMobilePreferences } from "../../state/preferences";
 import { environmentProjects } from "../../state/projects";
 import { useEnvironmentScopeDenied } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { scheduleAndroidBackgroundDelay } from "../../lib/androidBackgroundDelay";
 import { uuidv4 } from "../../lib/uuid";
 import {
   type AssistantMode,
@@ -160,7 +161,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const [lastSentTranscript, setLastSentTranscript] = useState<string>();
   const [heldDelivery, setHeldDelivery] = useState<"transcribing" | "sending" | null>(null);
   const heldDeliveryUntilRef = useRef(0);
-  const heldDeliveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelHeldDeliveryDelay = useRef<(() => void) | null>(null);
   const navigation = useNavigation();
   const focused = useIsFocused();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- open speech settings on the most recently focused conversation's server
@@ -345,10 +346,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       progress(phase) {
         if (phase === "opening") session.setOwnerFocused(owner, true);
         if (disposed.current) return;
-        if (heldDeliveryTimerRef.current) {
-          clearTimeout(heldDeliveryTimerRef.current);
-          heldDeliveryTimerRef.current = null;
-        }
+        cancelHeldDeliveryDelay.current?.();
+        cancelHeldDeliveryDelay.current = null;
         setDelivery(phase);
         if (phase === "transcribing" || phase === "sending") {
           setHeldDelivery(phase);
@@ -359,10 +358,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         setFailure(null);
       },
       failed(reason) {
-        if (heldDeliveryTimerRef.current) {
-          clearTimeout(heldDeliveryTimerRef.current);
-          heldDeliveryTimerRef.current = null;
-        }
+        cancelHeldDeliveryDelay.current?.();
+        cancelHeldDeliveryDelay.current = null;
         if (!disposed.current) {
           setHeldDelivery(null);
           setFailure(reason);
@@ -374,14 +371,22 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         setDelivery(null);
         setRecordingStartedAtMs(undefined);
         const remaining = heldDeliveryUntilRef.current - Date.now();
-        if (remaining > 0) {
-          if (heldDeliveryTimerRef.current) clearTimeout(heldDeliveryTimerRef.current);
-          heldDeliveryTimerRef.current = setTimeout(() => {
-            heldDeliveryTimerRef.current = null;
-            if (!disposed.current) setHeldDelivery(null);
-          }, remaining);
-        } else {
+        if (remaining <= 0) {
           setHeldDelivery(null);
+          return;
+        }
+        const releaseHold = () => {
+          cancelHeldDeliveryDelay.current = null;
+          if (!disposed.current) setHeldDelivery(null);
+        };
+        const cancel = scheduleAndroidBackgroundDelay(releaseHold, remaining, releaseHold);
+        if (cancel) {
+          cancelHeldDeliveryDelay.current = cancel;
+        } else if (Platform.OS !== "android" || AppState.currentState === "active") {
+          const timer = setTimeout(releaseHold, remaining);
+          cancelHeldDeliveryDelay.current = () => clearTimeout(timer);
+        } else {
+          releaseHold();
         }
       },
     };
@@ -1200,11 +1205,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     });
     return () => {
       disposed.current = true;
-      if (heldDeliveryTimerRef.current) clearTimeout(heldDeliveryTimerRef.current);
+      cancelHeldDeliveryDelay.current?.();
       subscription.remove();
       leaveCurrent();
     };
-  }, []);
+  }, [cancelHeldDeliveryDelay]);
 
   return {
     mode,
