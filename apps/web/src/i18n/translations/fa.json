@@ -257,6 +257,10 @@
   "b85b2b5b53c9a874": "Another environment answered",
   "8e4409d2062d8f3d": "Could not get a pairing code there",
   "123b603bb41f3798": "Could not link",
+  "c7931b9f43618117": "Direct connection",
+  "6de652834b6d183b": "Cloudflare Access",
+  "3e28b40bc7161de9": "The linking server must have a Cloudflare Access service credential for this HTTPS origin.",
+  "5c280dc8716d5890": "Update the linking server to use Cloudflare Access.",
   "778771cda9fabf61": "a machine",
   "0f383e3376d7de0b": ["Checking access on ", ["target"], "…"],
   "375a5129f8602c27": [["target"], " is turned off in this app."],
@@ -18270,6 +18274,7 @@
   "dfabc4c20ab78d41": "هیچ مجوزی با جستجو مطابقت ندارد.",
   "a6f0345697704afa": "در حال بارگیری اعلامیه های منبع باز…",
   "b52370a0dcac31a2": "پیش نمایش انیمیشن پنل Replay",
+  "1898196fefddf643": "Connection method",
   "1ecf552066a9867c": ["Send ", ["signal"]],
   "7048eb1a797cac72": [
     "Send ",

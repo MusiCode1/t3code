@@ -16,6 +16,7 @@ import {
   type AuthMcpClientAccess,
   type EnvironmentId,
   type PeerLinkSummary,
+  type PeerLinkGateway,
 } from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
@@ -32,6 +33,7 @@ import { textDirection } from "../../textDirection";
 
 import { requestConfirmDialog } from "~/confirmDialog";
 import { useEnvironment } from "~/state/environments";
+import { useServerConfigs } from "~/state/entities";
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
 import {
   peerLinkEnvironment,
@@ -65,6 +67,8 @@ import {
 import { Input } from "../ui/input";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
+// fork(peer-link-gateway): explicit server-to-server connection method.
+import { PeerLinkGatewayPicker } from "./PeerLinkGatewayPicker";
 import { LinkAccessPicker } from "./LinkAccessPicker";
 import { LinkAddressWarning, LinkMachineSelect, LinkPairingWait } from "./LinkMachineSelect";
 import { LinkSeveralEnvironmentsAction } from "./LinkSeveralEnvironments";
@@ -330,13 +334,21 @@ export function LinkEnvironmentDialog({
   // The target the user chose to paste a code for while this app could not create one.
   const [manualFor, setManualFor] = useState<string | null>(null);
   const [access, setAccess] = useState<AuthMcpClientAccess>("approval-required");
+  const [gateway, setGateway] = useState<PeerLinkGateway>("direct");
+  const gatewaySupported =
+    useServerConfigs().get(environmentId)?.environment.capabilities.peerLinkGateway === true;
+  const gatewaySelected = gateway === "cloudflare-access";
   const [busy, setBusy] = useState(false);
   // Machines whose minting already failed, so the dialog asks for a code instead.
   const [mintFailed, setMintFailed] = useState<ReadonlySet<EnvironmentId>>(new Set());
   // Enter then a click can both run before a re-render; this guard is synchronous.
   const inFlight = useRef(false);
   const formId = useId();
-  const link = useAtomCommand(peerLinkEnvironment.link, { label: LINK_COMMAND_LABEL });
+  const link = useAtomCommand(peerLinkEnvironment.link, {
+    label: LINK_COMMAND_LABEL,
+    reportFailure: false,
+    reportDefect: false,
+  });
   const linkOnTarget = useAtomCommand(peerLinkEnvironment.link, {
     label: "link environment back",
     // The failure cause holds the request, and with it the code; keep it out of the console.
@@ -364,13 +376,16 @@ export function LinkEnvironmentDialog({
   const mayMint = useEnvironmentScope(targetId, AuthAccessWriteScope);
   const mintDenied = useEnvironmentScopeDenied(targetId, AuthAccessWriteScope);
   // A picked machine that left the list has no address here either.
-  const needsAddress = selected !== null && (machine === null || machine.urls.length === 0);
-  const targetKey = `${selected ?? ""}\n${needsAddress ? address.trim() : ""}`;
+  const needsAddress =
+    selected !== null && (gatewaySelected || machine === null || machine.urls.length === 0);
+  const targetKey = `${selected ?? ""}\n${needsAddress ? address.trim() : ""}\n${gateway}`;
   const pairingCode = pasted.key === targetKey ? pasted.code : "";
   const failedHere = targetId !== null && mintFailed.has(targetId);
   const pairingInput = {
     machine: machine ?? undefined,
-    needsAddress,
+    needsAddress: gatewaySelected
+      ? !machine?.urls.some((url) => new URL(url).origin === URL.parse(address)?.origin)
+      : needsAddress,
     prepared: Option.isSome(prepared),
     access: mayMint ? "granted" : mintDenied ? "denied" : "pending",
     mintFailed: failedHere,
@@ -387,9 +402,11 @@ export function LinkEnvironmentDialog({
   const canMint = pairing.kind === "mint";
   // Minting with this client's own session there comes first: it needs no third machine. A pasted
   // code wins over a route, even one that shows up after the paste.
-  const throughCandidate = pairingInput.pasted
-    ? null
-    : (prefilledThrough ?? (targetId === null || canMint ? null : (routes.get(targetId) ?? null)));
+  const throughCandidate =
+    gatewaySelected || pairingInput.pasted
+      ? null
+      : (prefilledThrough ??
+        (targetId === null || canMint ? null : (routes.get(targetId) ?? null)));
   const via = useEnvironment(throughCandidate?.viaEnvironmentId ?? null);
   // The environment holding the link refuses a level this client's session there does not hold.
   const mayPairThrough = useAtomValue(
@@ -414,10 +431,11 @@ export function LinkEnvironmentDialog({
   const linkBack = useLinkBackOffers(environmentId, targetId === null ? [] : [targetId], open);
   const backOffer = linkBack.offerFor(targetId);
   const ready =
-    through !== null ||
-    (selected !== null &&
-      (!needsAddress || address.trim().length > 0) &&
-      (canMint || pairingCode.trim().length > 0));
+    (!gatewaySelected || gatewaySupported) &&
+    (through !== null ||
+      (selected !== null &&
+        (!needsAddress || address.trim().length > 0) &&
+        (canMint || pairingCode.trim().length > 0)));
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) {
@@ -426,6 +444,7 @@ export function LinkEnvironmentDialog({
       setPasted({ key: "", code: "" });
       setManualFor(null);
       setAccess("approval-required");
+      setGateway("direct");
       setMintFailed(new Set());
       setThroughFailed(new Set());
       setAlsoLinkBack(false);
@@ -471,8 +490,9 @@ export function LinkEnvironmentDialog({
     return null;
   };
   const submit = async () => {
-    const [url, ...alternateUrls] =
-      machine !== null && !needsAddress
+    const [url, ...alternateUrls] = gatewaySelected
+      ? [address.trim()]
+      : machine !== null && !needsAddress
         ? machine.urls
         : prefilledAddress
           ? [address.trim(), ...(prefill?.alternateAddresses ?? [])]
@@ -502,7 +522,7 @@ export function LinkEnvironmentDialog({
                 ...(alternateUrls.length > 0 ? { alternateUrls } : {}),
                 // A typed address links alone: only this app's own addresses, or the machine the
                 // dialog opened for at its address, name a machine.
-                ...(machine !== null && !needsAddress
+                ...(machine !== null && (!needsAddress || gatewaySelected)
                   ? { expectedEnvironmentId: machine.environmentId, expectedLabel: machine.label }
                   : prefilledExpected !== null
                     ? {
@@ -511,12 +531,14 @@ export function LinkEnvironmentDialog({
                       }
                     : {}),
                 pairingCode: code,
+                ...(gatewaySelected ? { gateway } : {}),
                 access,
               },
             });
     // The link back is its own link, made on the other machine: it never undoes this one.
     const back =
       result?._tag === "Success" &&
+      !gatewaySelected &&
       alsoLinkBack &&
       backOffer.kind === "offered" &&
       linkBack.source !== null &&
@@ -605,10 +627,26 @@ export function LinkEnvironmentDialog({
                 onChange={(next) => {
                   // The opt-in names one machine: it does not carry over to another.
                   if (next !== selected) setAlsoLinkBack(false);
+                  if (gatewaySelected && next !== selected) setAddress("");
                   setChoice(next);
                 }}
               />
             ) : null}
+            <PeerLinkGatewayPicker
+              value={gateway}
+              supported={gatewaySupported}
+              disabled={busy}
+              onChange={(next) => {
+                if (next !== gateway) {
+                  setPasted({ key: "", code: "" });
+                  setManualFor(null);
+                }
+                if (next === "cloudflare-access" && address.trim() === "" && machine?.urls[0]) {
+                  setAddress(machine.urls[0]);
+                }
+                setGateway(next);
+              }}
+            />
             {machine?.linked ? (
               <p className="text-xs text-muted-foreground">
                 <T>Already linked. Linking again renews it with the access you pick.</T>
@@ -637,7 +675,7 @@ export function LinkEnvironmentDialog({
                   nativeInput
                   spellCheck={false}
                 />
-                {machine !== null ? (
+                {machine !== null && !gatewaySelected ? (
                   <span className="block text-xs text-muted-foreground">
                     <T>
                       This app has no address for <Var>{machine.label}</Var> that another machine
@@ -694,7 +732,8 @@ export function LinkEnvironmentDialog({
               </label>
             )}
             <LinkAccessPicker value={access} onChange={setAccess} disabled={busy} />
-            {machine === null || source === null ? null : backOffer.kind === "offered" ? (
+            {gatewaySelected || machine === null || source === null ? null : backOffer.kind ===
+              "offered" ? (
               <label className="flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
                 <Checkbox
                   checked={alsoLinkBack}

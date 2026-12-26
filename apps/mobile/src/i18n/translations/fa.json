@@ -5105,6 +5105,10 @@
   "b85b2b5b53c9a874": "Another environment answered",
   "8e4409d2062d8f3d": "Could not get a pairing code there",
   "123b603bb41f3798": "Could not link",
+  "c7931b9f43618117": "Direct connection",
+  "6de652834b6d183b": "Cloudflare Access",
+  "3e28b40bc7161de9": "The linking server must have a Cloudflare Access service credential for this HTTPS origin.",
+  "5c280dc8716d5890": "Update the linking server to use Cloudflare Access.",
   "778771cda9fabf61": "a machine",
   "0f383e3376d7de0b": ["Checking access on ", ["target"], "…"],
   "375a5129f8602c27": [["target"], " is turned off in this app."],
@@ -11711,6 +11715,8 @@
   "5883004554464d02": "Close environments",
   "3f48a92617b7e6ce": "پین شد",
   "f505b62311ba6476": "Other environments",
+  "185bcce6f0b3b8d5": "Link an environment",
+  "9a6eb2d330e82178": ["Link from ", ["environment"]],
   "83a931e05f64c696": ["Link several machines to ", ["environment"], "…"],
   "613383a88d730855": "Link several environments",
   "9a39c49efb0558f8": [
@@ -11773,6 +11779,7 @@
     },
     " to add one."
   ],
+  "60adb9ac8a8e147c": "Connection method",
   "b745d481a18e6108": "خاموش",
   "c0c0088eed04bdaa": "Keep source control requests on this environment.",
   "66767f7dc1521327": "PR را بخوانید",

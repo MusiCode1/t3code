@@ -3,6 +3,8 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { AuthMcpClientAccess } from "./auth.ts";
+// fork(peer-link-gateway): accept explicit user intent at the MCP boundary.
+import { PeerLinkGateway } from "./peerLinkGateway.ts";
 import {
   ContextTransferId,
   EnvironmentId,
@@ -1106,6 +1108,10 @@ export const OrchestratorMcpRequestSecretResult = Schema.Union([
 export type OrchestratorMcpRequestSecretResult = typeof OrchestratorMcpRequestSecretResult.Type;
 
 export const OrchestratorMcpEnvironmentLinkInput = Schema.Struct({
+  gateway: Schema.optionalKey(PeerLinkGateway).annotate({
+    description:
+      "Use cloudflare-access only when the user explicitly chose it. Omit for direct linking.",
+  }),
   environmentId: Schema.optional(EnvironmentId).annotate({
     description:
       "The machine, when known, e.g. from a mentioned machine. Otherwise the user picks it in the card.",

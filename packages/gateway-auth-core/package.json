@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./server/outbound": {
+      "types": "./src/server/outbound.ts",
+      "import": "./src/server/outbound.ts"
+    },
     "./core": {
       "types": "./src/core/handoffProtocol.ts",
       "import": "./src/core/handoffProtocol.ts"

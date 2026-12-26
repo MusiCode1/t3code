@@ -3,6 +3,7 @@ import {
   ENVIRONMENT_NAME_MAX_LENGTH,
   EnvironmentId,
   PeerLinkError,
+  PeerLinkGateway,
   peerLinkFailureKind,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
@@ -96,7 +97,7 @@ const formatLinks = (links: ReadonlyArray<PeerLinkSummary>) =>
     : `${links
         .map(
           (link) =>
-            `${link.label} (${link.environmentId})\n  ${link.status}, access ${link.access}, expires ${DateTime.formatIso(link.expiresAt)}\n  ${link.urls.join(", ")}${link.lastError === null ? "" : `\n  last error: ${link.lastError}`}`,
+            `${link.label} (${link.environmentId})\n  ${link.status}, access ${link.access}, expires ${DateTime.formatIso(link.expiresAt)}${link.gateway === "cloudflare-access" ? ", Cloudflare Access" : ""}\n  ${link.urls.join(", ")}${link.lastError === null ? "" : `\n  last error: ${link.lastError}`}`,
         )
         .join("\n\n")}\n`;
 
@@ -156,6 +157,7 @@ const linkBatch = Effect.fn("environment.linkBatch")(function* (
   links: PeerLinks.PeerLinks["Service"],
   text: string,
   access: AuthMcpClientAccess,
+  gateway: PeerLinkGateway,
 ) {
   const entries = parseLinkBatch(text);
   if (entries.length === 0) {
@@ -172,20 +174,22 @@ const linkBatch = Effect.fn("environment.linkBatch")(function* (
             linked: false,
             text: `line ${entry.line}: failed: expected \`<url> <pairing-code>\``,
           })
-        : links.linkUnlessLinked({ url: entry.url, pairingCode: entry.pairingCode, access }).pipe(
-            Effect.map(({ link, alreadyLinked }) => ({
-              linked: true,
-              text: alreadyLinked
-                ? `${linkBatchEntryName(entry)}: already linked as ${link.label} (${link.environmentId}), left as it is`
-                : `${linkBatchEntryName(entry)}: linked ${link.label} (${link.environmentId}) with ${link.access} access`,
-            })),
-            Effect.catch((error) =>
-              Effect.succeed({
-                linked: false,
-                text: `${linkBatchEntryName(entry)}: ${FAILURE_KIND_LABELS[peerLinkFailureKind(error)]}: ${error.message}`,
-              }),
+        : links
+            .linkUnlessLinked({ url: entry.url, pairingCode: entry.pairingCode, access, gateway })
+            .pipe(
+              Effect.map(({ link, alreadyLinked }) => ({
+                linked: true,
+                text: alreadyLinked
+                  ? `${linkBatchEntryName(entry)}: already linked as ${link.label} (${link.environmentId}), left as it is`
+                  : `${linkBatchEntryName(entry)}: linked ${link.label} (${link.environmentId}) with ${link.access} access`,
+              })),
+              Effect.catch((error) =>
+                Effect.succeed({
+                  linked: false,
+                  text: `${linkBatchEntryName(entry)}: ${FAILURE_KIND_LABELS[peerLinkFailureKind(error)]}: ${error.message}`,
+                }),
+              ),
             ),
-          ),
     { concurrency: LINK_BATCH_CONCURRENCY },
   );
   const failed = outcomes.filter((outcome) => !outcome.linked).length;
@@ -214,6 +218,12 @@ const environmentLinkCommand = Command.make("link", {
       "Where the other environment answers: its T3 Connect, Tailscale, LAN or loopback address.",
     ),
     Argument.optional,
+  ),
+  gateway: Flag.Literals("gateway", PeerLinkGateway.literals).pipe(
+    Flag.withDescription(
+      "How the linking server reaches the target. Cloudflare Access requires server authorization.",
+    ),
+    Flag.withDefault("direct" as const),
   ),
   alternateUrl: Flag.String("url").pipe(
     Flag.withDescription("Another address for the same environment, tried after the first."),
@@ -252,7 +262,9 @@ const environmentLinkCommand = Command.make("link", {
           });
         }
         const text = yield* readLinkBatch(flags.from.value);
-        return yield* runWithPeerLinks(flags, (links) => linkBatch(links, text, flags.access));
+        return yield* runWithPeerLinks(flags, (links) =>
+          linkBatch(links, text, flags.access, flags.gateway),
+        );
       }
       if (Option.isNone(flags.url) || Option.isNone(flags.pairingCode)) {
         return yield* new EnvironmentLinkUsageError({
@@ -268,6 +280,7 @@ const environmentLinkCommand = Command.make("link", {
             alternateUrls: flags.alternateUrl,
             pairingCode,
             access: flags.access,
+            gateway: flags.gateway,
           });
           yield* Console.log(
             `Linked ${linked.label} (${linked.environmentId}) with ${linked.access} access, until ${DateTime.formatIso(linked.expiresAt)}.\n`,

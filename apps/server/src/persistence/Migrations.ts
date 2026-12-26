@@ -440,6 +440,8 @@ const migrationEntries = [
     () => import("./Migrations/149_HomeWidgetInlineWorkOutput.ts"),
   ],
   [150, "SandboxPermissions", () => import("./Migrations/150_SandboxPermissions.ts")],
+  // fork(peer-link-gateway): persist the route, without shared service credentials.
+  [151, "PeerLinkGateway", () => import("./Migrations/151_PeerLinkGateway.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

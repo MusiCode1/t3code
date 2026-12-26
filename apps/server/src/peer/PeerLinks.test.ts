@@ -4,9 +4,12 @@ import * as NodeFS from "node:fs";
 import * as NodeHttps from "node:https";
 import { NodeHttpClient, NodeHttpServer } from "@effect/platform-node";
 import * as Undici from "@effect/platform-node/Undici";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { type ExecutionEnvironmentDescriptor, OrchestratorMcpFailure } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as FileSystem from "effect/FileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -32,8 +35,10 @@ import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as McpToolAccess from "../mcp/McpToolAccess.ts";
 import * as PeerLinks from "./PeerLinks.ts";
+import { GatewayFetch } from "./PeerLinkGateway.ts";
 import { layerReaderDatabase, traceSqlRouting } from "../persistence/testkit/SqliteRouting.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
 import {
   descriptorOf,
   layerLinkingEnvironment,
@@ -89,8 +94,16 @@ const makeA = (
   descriptor: ExecutionEnvironmentDescriptor,
   secrets?: typeof ServerSecretStore.layer,
   machine?: Layer.Layer<never>,
+  baseDir?: string,
 ) =>
-  layerLinkingEnvironment(descriptor, secrets, undefined, undefined, machine).pipe(
+  layerLinkingEnvironment(
+    descriptor,
+    secrets,
+    baseDir === undefined ? undefined : Sqlite.layerFromPath(`${baseDir}/links.sqlite`),
+    undefined,
+    machine,
+    baseDir,
+  ).pipe(
     Layer.build,
     Effect.map((context) => ({
       links: Context.get(context, PeerLinks.PeerLinks),
@@ -300,6 +313,142 @@ it.live("does not follow a login redirect during direct peer discovery", () =>
       expect(yield* local.links.list).toEqual([]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live(
+  "links through explicit Access, reuses the saved route, and revokes only the T3 link",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const b = yield* serveB({
+          ...box,
+          capabilities: { ...box.capabilities, peerLinkPairingCodes: true },
+        });
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped();
+        const file = `${dir}/credential.json`;
+        const origin = "https://peer.example";
+        const other = "https://other.example";
+        let syntheticSecret = "synthetic-first";
+        const writeCredential = () =>
+          fs.writeFileString(
+            file,
+            JSON.stringify({
+              client_id: "synthetic-client",
+              client_secret: syntheticSecret,
+            }),
+          );
+        yield* writeCredential();
+        const seen: Array<{ origin: string; path: string; authorized: boolean }> = [];
+        let redirect = false;
+        const fetch: typeof globalThis.fetch = async (input, init) => {
+          const url = new URL(String(input));
+          const headers = new Headers(init?.headers);
+          const authorized =
+            headers.get("cf-access-client-id") === "synthetic-client" &&
+            headers.get("cf-access-client-secret") === syntheticSecret;
+          seen.push({ origin: url.origin, path: url.pathname, authorized });
+          expect(init?.redirect).toBe("manual");
+          if (url.origin !== origin || !authorized || redirect) {
+            return new Response(null, { status: 302, headers: { location: other } });
+          }
+          // Model the Access edge; the T3 OAuth and MCP routes still run on the real test peer.
+          headers.delete("cf-access-client-id");
+          headers.delete("cf-access-client-secret");
+          headers.set("host", url.host);
+          headers.set("x-forwarded-proto", "https");
+          return globalThis.fetch(`${b.url}${url.pathname}${url.search}`, { ...init, headers });
+        };
+        const machine = Layer.mergeAll(
+          Layer.succeed(GatewayFetch, fetch),
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({
+              T3CODE_CLOUDFLARE_ACCESS_PEER_CREDENTIAL_FILES: JSON.stringify({ [origin]: file }),
+            }),
+          ),
+        );
+        const open = () => makeA(laptop, undefined, machine, dir);
+        const directCount = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const a = yield* open();
+            const pairing = yield* b.auth.issuePairingCredential({
+              purpose: "peer-link",
+              access: "read-only",
+            });
+            const input = {
+              url: origin,
+              access: "read-only" as const,
+              pairingCode: pairing.credential,
+            };
+            const direct = yield* a.links.link(input).pipe(Effect.flip);
+            expect(direct.reason).toBe("not_a_t3_environment");
+            expect(seen.every((request) => !request.authorized)).toBe(true);
+            const directCount = seen.length;
+            const gatewayInput = { ...input, gateway: "cloudflare-access" as const };
+            const unconfigured = yield* a.links
+              .link({ ...gatewayInput, url: other })
+              .pipe(Effect.flip);
+            expect(unconfigured.reason).toBe("gateway_auth_unavailable");
+            const alternate = yield* a.links
+              .link({ ...gatewayInput, alternateUrls: [other] })
+              .pipe(Effect.flip);
+            expect(alternate.reason).toBe("invalid_gateway_target");
+            expect(seen).toHaveLength(directCount);
+            redirect = true;
+            const refused = yield* a.links.link(gatewayInput).pipe(Effect.flip);
+            expect(refused.reason).toBe("gateway_auth_unavailable");
+            expect(seen.every((request) => request.origin === origin)).toBe(true);
+            redirect = false;
+            const wrong = yield* a.links
+              .link({ ...gatewayInput, expectedEnvironmentId: laptop.environmentId })
+              .pipe(Effect.flip);
+            expect(wrong.answeredAs).toBe("Box");
+            expect(yield* b.linkedSessions).toEqual([]);
+            const linked = yield* a.links.link(gatewayInput);
+            expect(linked).toMatchObject({
+              gateway: "cloudflare-access",
+              access: "read-only",
+              urls: [origin],
+            });
+            expect(Option.getOrThrow(yield* a.links.get(box.environmentId)).gateway).toBe(
+              "cloudflare-access",
+            );
+            expect((yield* a.links.list)[0]?.status).toBe("reachable");
+            expect((yield* probe(a)).caller).toBe("T3 Code · Laptop");
+
+            return directCount;
+          }),
+        );
+        const a = yield* open();
+        expect((yield* a.links.list)[0]?.gateway).toBe("cloudflare-access");
+        expect((yield* probe(a)).caller).toBe("T3 Code · Laptop");
+
+        // Rotation affects the next outbound operation and is independent of the T3 link.
+        syntheticSecret = "synthetic-rotated";
+        yield* writeCredential();
+        expect((yield* probe(a)).caller).toBe("T3 Code · Laptop");
+        yield* fs.writeFileString(file, "malformed file");
+        const beforeMissing = seen.length;
+        expect((yield* a.links.resolve(box.environmentId).pipe(Effect.flip)).reason).toBe(
+          "gateway_auth_unavailable",
+        );
+        expect(seen).toHaveLength(beforeMissing);
+        yield* writeCredential();
+
+        expect(yield* a.links.unlink(box.environmentId)).toEqual({
+          removed: true,
+          endedThere: true,
+        });
+        expect(yield* b.linkedSessions).toEqual([]);
+        expect(yield* fs.readFileString(file)).toContain("synthetic-rotated");
+        expect(
+          seen
+            .slice(directCount)
+            .every((request) => request.authorized && request.origin === origin),
+        ).toBe(true);
+      }),
+    ).pipe(Effect.provide(Layer.mergeAll(NodeHttpServer.layerTest, NodeServices.layer))),
+  15_000,
 );
 
 it.effect("never follows a peer's redirect with the pairing code", () =>

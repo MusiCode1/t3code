@@ -2,6 +2,9 @@ import * as Schema from "effect/Schema";
 
 import { AuthEnvironmentScope, AuthMcpClientAccess } from "./auth.ts";
 import { EnvironmentId, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+// fork(peer-link-gateway): share the explicit route selection across link requests.
+import { PeerLinkGatewaySelection } from "./peerLinkGateway.ts";
+export { PeerLinkGateway } from "./peerLinkGateway.ts";
 
 /**
  * A link from this environment to another one (the peer). This environment
@@ -14,6 +17,7 @@ export const PeerLink = Schema.Struct({
   label: Schema.String,
   /** Addresses the peer was linked at, tried in order. */
   urls: Schema.Array(TrimmedNonEmptyString),
+  ...PeerLinkGatewaySelection,
   access: AuthMcpClientAccess,
   linkedAt: Schema.DateTimeUtc,
   expiresAt: Schema.DateTimeUtc,
@@ -43,6 +47,7 @@ export const PeerLinkName = Schema.Struct({
 export type PeerLinkName = typeof PeerLinkName.Type;
 
 export const PeerLinkCreateInput = Schema.Struct({
+  ...PeerLinkGatewaySelection,
   /** Where the peer answers: an https, Tailscale, LAN or loopback base URL. */
   url: TrimmedNonEmptyString,
   /** More addresses for the same peer, tried after `url`. */
@@ -78,6 +83,8 @@ export class PeerLinkError extends Schema.TaggedError<PeerLinkError>()("PeerLink
     "incompatible",
     "self",
     "pairing_rejected",
+    "gateway_auth_unavailable",
+    "invalid_gateway_target",
     "expired",
     "unknown_link",
     "storage",
@@ -258,6 +265,7 @@ export const PeerLinkRequestAnswerInput = Schema.Struct({
   answer: Schema.Union([
     Schema.Struct({
       type: Schema.Literal("link"),
+      ...PeerLinkGatewaySelection,
       /** The machine the user picked, when they picked one rather than typing an address. */
       environmentId: Schema.optionalKey(EnvironmentId),
       /** What the client calls that machine. */
@@ -279,6 +287,8 @@ const PEER_LINK_REQUEST_FAILURE_MESSAGES = {
   not_found: "This link request no longer exists.",
   already_answered: "This link request was already answered.",
   record_failed: "Could not update the link request.",
+  gateway_confirmation_required:
+    "Choose the gateway in an updated client before approving this request.",
 } as const;
 
 export const PeerLinkRequestFailureReason = Schema.Literals(

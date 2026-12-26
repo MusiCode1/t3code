@@ -41,6 +41,27 @@ const serveMachine = (descriptor: ExecutionEnvironmentDescriptor) =>
     ),
   );
 
+it.effect("accepts an explicit gateway without falling back to direct linking", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-environment-cli-" });
+      const failed = yield* runCli([
+        "environment",
+        "link",
+        "https://unconfigured.example",
+        "--gateway",
+        "cloudflare-access",
+        "--pairing-code",
+        "synthetic",
+        "--base-dir",
+        baseDir,
+      ]).pipe(Effect.flip);
+      expect(String(failed)).toContain("no usable Cloudflare Access service credential");
+    }),
+  ).pipe(Effect.provide(layerCliRuntime)),
+);
+
 it.effect("links a file of environments, reports each line, and fails when one did not link", () =>
   Effect.scoped(
     Effect.gen(function* () {

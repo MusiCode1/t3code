@@ -5,6 +5,7 @@ import {
   type EnvironmentMachineKind,
   type OrchestrationV2TurnItem,
   type PeerLinkRequestAnswerInput,
+  type PeerLinkGateway,
   type PeerLinkName,
   type PeerLinkSummary,
   resolveEnvironmentMachineKind,
@@ -22,6 +23,19 @@ import { connectionRoutes, routeHttpBaseUrl } from "./connection/routes.ts";
 import type { RelayDiscoveredEnvironment } from "./relay/discovery.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+
+// fork(peer-link-gateway): use the same explicit choices in web and mobile peer approvals.
+export const peerLinkGatewayLabels = {
+  direct: msg("Direct connection"),
+  "cloudflare-access": msg("Cloudflare Access"),
+} satisfies Record<PeerLinkGateway, string>;
+
+export const peerLinkGatewayHelp = msg(
+  "The linking server must have a Cloudflare Access service credential for this HTTPS origin.",
+);
+export const peerLinkGatewayUnsupported = msg(
+  "Update the linking server to use Cloudflare Access.",
+);
 
 export type LinkRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "link_request" }>;
 
@@ -495,6 +509,7 @@ export function linkRequestAnswerInput(
           | { readonly url: string };
         readonly access: AuthMcpClientAccess;
         readonly pairingCode: string;
+        readonly gateway?: PeerLinkGateway;
       }
     | { readonly type: "use-existing"; readonly environmentId: EnvironmentId }
     | { readonly type: "decline" },
@@ -504,10 +519,14 @@ export function linkRequestAnswerInput(
   const pairingCode = answer.pairingCode.trim();
   if (pairingCode.length === 0) return null;
   const { target } = answer;
+  const gateway = answer.gateway === undefined ? {} : { gateway: answer.gateway };
   if ("url" in target) {
     const url = target.url.trim();
     if (url.length === 0) return null;
-    return { ...base, answer: { type: "link", urls: [url], access: answer.access, pairingCode } };
+    return {
+      ...base,
+      answer: { type: "link", urls: [url], access: answer.access, pairingCode, ...gateway },
+    };
   }
   const [first, ...rest] = target.urls;
   if (first === undefined) return null;
@@ -520,6 +539,7 @@ export function linkRequestAnswerInput(
       urls: [first, ...rest],
       access: answer.access,
       pairingCode,
+      ...gateway,
     },
   };
 }
@@ -527,6 +547,7 @@ export function linkRequestAnswerInput(
 /** Failures whose message is written for the user and never echoes the request payload. */
 const USER_FACING_FAILURE_TAGS = new Set([
   "PeerLinkRequestError",
+  "PeerLinkError",
   "EnvironmentAuthorizationError",
   "PeerPairingCodeError",
 ]);

@@ -50,6 +50,8 @@ import {
   TurnItemId,
 } from "./baseSchemas.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
+// fork(peer-link-gateway): retain explicit gateway intent in the link approval card.
+import { PeerLinkGatewaySelection } from "./peerLinkGateway.ts";
 import { AssetImageDimensions } from "./assets.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
@@ -2110,6 +2112,7 @@ export type OrchestrationV2LinkRequestStatus = typeof OrchestrationV2LinkRequest
  */
 const OrchestrationV2LinkRequestFields = {
   type: Schema.Literal("link_request"),
+  ...PeerLinkGatewaySelection,
   /** The address the agent named, if it named one. */
   url: Schema.optional(TrimmedNonEmptyString),
   reason: Schema.String,
@@ -4377,6 +4380,7 @@ const OrchestrationV2InternalCommand = Schema.Union([
    */
   Schema.Struct({
     type: Schema.Literal("link_request.record"),
+    ...PeerLinkGatewaySelection,
     commandId: CommandId,
     threadId: ThreadId,
     runId: RunId,

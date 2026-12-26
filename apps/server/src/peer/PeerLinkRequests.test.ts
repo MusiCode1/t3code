@@ -667,6 +667,31 @@ it.effect("the agent asks without waiting, and the user links the box after its 
   ),
 );
 
+it.effect("an explicit gateway request needs a matching approval and can be declined", () =>
+  withBoth((a, b) =>
+    Effect.gen(function* () {
+      yield* seedThread(a);
+      const url = "https://peer.example";
+      const asked = yield* a.call({ url, gateway: "cloudflare-access" });
+      const card = yield* pendingCard(a);
+      expect(asked.structuredContent).toEqual({ status: "pending", turnItemId: card.id });
+      expect(card.gateway).toBe("cloudflare-access");
+      const rejected = yield* a.requests
+        .answer({
+          threadId,
+          turnItemId: card.id,
+          answer: { type: "link", urls: [url], access: "read-only", pairingCode: "synthetic" },
+        })
+        .pipe(Effect.flip);
+      expect(rejected.reason).toBe("gateway_confirmation_required");
+      expect((yield* pendingCard(a)).gateway).toBe("cloudflare-access");
+      yield* a.requests.answer({ threadId, turnItemId: card.id, answer: { type: "decline" } });
+      expect((yield* cardOf(a))?.linkStatus).toBe("declined");
+      expect(yield* b.linkedSessions).toEqual([]);
+    }),
+  ),
+);
+
 it.effect("a declined request links nothing and tells the agent", () =>
   Effect.gen(function* () {
     const a = yield* makeLaptop;

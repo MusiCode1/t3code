@@ -190,6 +190,7 @@ export const layerLinkingEnvironment = <E = never>(
   > = Sqlite.layerMemory,
   settings = ServerSettings.layerTest(),
   machine: Layer.Layer<never> = Layer.empty,
+  baseDir?: string,
 ) =>
   PeerMcpClient.layer.pipe(
     Layer.provideMerge(PeerLinks.layer),
@@ -207,7 +208,9 @@ export const layerLinkingEnvironment = <E = never>(
         getDescriptor: Effect.succeed(descriptor),
       }),
     ),
-    Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-peer-link-here-" })),
+    Layer.provide(
+      ServerConfig.layerTest(process.cwd(), baseDir ?? { prefix: "t3-peer-link-here-" }),
+    ),
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     Layer.fresh,
   );

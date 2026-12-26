@@ -14,6 +14,8 @@ import { LinkedEnvironmentsSection } from "./LinkedEnvironmentsSection";
 import { LocalEnvironmentList } from "./LocalEnvironmentList";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
 
+// fork(peer-link-gateway): allow adding a peer address without connecting the phone to it.
+import { LinkEnvironmentAction } from "./LinkEnvironmentAction";
 import { LinkSeveralEnvironmentsAction } from "./LinkSeveralEnvironments";
 
 export function ConnectionsRouteScreen() {
@@ -125,6 +127,10 @@ export function ConnectionsRouteScreen() {
           .map((environment) => (
             <Fragment key={environment.environmentId}>
               <LinkedEnvironmentsSection
+                environmentId={environment.environmentId}
+                environmentLabel={environment.environmentLabel}
+              />
+              <LinkEnvironmentAction
                 environmentId={environment.environmentId}
                 environmentLabel={environment.environmentLabel}
               />

@@ -936,6 +936,8 @@ function askedForLinkedMachine(
   linked: Extract<OrchestrationV2InternalCommand, { readonly type: "link_request.record" }>,
 ): boolean {
   if (card.requestedAccess !== linked.requestedAccess) return false;
+  // fork(peer-link-gateway): a direct request cannot close a gateway approval card.
+  if ((card.gateway ?? "direct") !== (linked.gateway ?? "direct")) return false;
   if (card.environmentId !== undefined) return card.environmentId === linked.linkedEnvironmentId;
   if (card.url !== undefined) return linked.url !== undefined && card.url === linked.url;
   const normalize = (text: string | undefined) => text?.trim().toLowerCase() ?? "";

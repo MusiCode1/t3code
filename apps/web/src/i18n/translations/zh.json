@@ -232,6 +232,10 @@
   "b85b2b5b53c9a874": "应答的是另一个环境",
   "8e4409d2062d8f3d": "无法在该机器上获取配对码",
   "123b603bb41f3798": "无法关联",
+  "c7931b9f43618117": "Direct connection",
+  "6de652834b6d183b": "Cloudflare Access",
+  "3e28b40bc7161de9": "The linking server must have a Cloudflare Access service credential for this HTTPS origin.",
+  "5c280dc8716d5890": "Update the linking server to use Cloudflare Access.",
   "778771cda9fabf61": "一台机器",
   "3286abe604774ebb": "正在等待原会话中的回答",
   "c2214771bde36125": "已关联一台机器",
@@ -16681,6 +16685,7 @@
   "dfabc4c20ab78d41": "没有匹配的许可。",
   "a6f0345697704afa": "正在加载开源声明…",
   "b52370a0dcac31a2": "重播面板动画预览",
+  "1898196fefddf643": "Connection method",
   "1ecf552066a9867c": ["发送 ", ["signal"]],
   "7048eb1a797cac72": [
     "发送 ",
@@ -22201,8 +22206,22 @@
   "a0a40e4f3b7652dd": [["label"], "条目"],
   "6bfbb7478e35f0f6": "词典",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": ["（经由 ", { "i": 3, "v": "v" }, "）"] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        "（经由 ",
+        {
+          "i": 3,
+          "v": "v"
+        },
+        "）"
+      ]
+    }
   ],
   "1d39176684bf17b3": "无法插入技能说明。请选择完整且可读的本地技能文件。",
   "215ec8bfe5df602c": "仍在把技能说明插入这条消息。",

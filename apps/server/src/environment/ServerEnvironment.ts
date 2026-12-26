@@ -328,6 +328,8 @@ export const make = Effect.gen(function* () {
           }
         : {}),
       peerLinks: true,
+      // fork(peer-link-gateway): clients can submit an explicit peer gateway selection.
+      peerLinkGateway: true,
       threadGroups: true,
       mcpModeLimitHeader: true,
       linkFence: true,

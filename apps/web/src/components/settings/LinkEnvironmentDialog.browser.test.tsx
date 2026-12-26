@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   link: vi.fn(async (_request: unknown): Promise<unknown> => undefined),
   pairThrough: vi.fn(async (_request: unknown): Promise<unknown> => undefined),
   through: { allowed: false },
+  gateway: { supported: false },
 }));
 
 vi.mock(import("~/state/use-atom-command"), async (original) => ({
@@ -47,6 +48,13 @@ vi.mock(import("~/state/environments"), async (original) => ({
   useEnvironment: ((environmentId: string | null) =>
     environmentId === "nucbox" ? { environmentId, label: "nucbox" } : null) as never,
 }));
+vi.mock(import("~/state/entities"), async (original) => ({
+  ...(await original()),
+  useServerConfigs: (() =>
+    new Map([
+      ["mac", { environment: { capabilities: { peerLinkGateway: mocks.gateway.supported } } }],
+    ])) as never,
+}));
 vi.mock(import("~/state/session"), async (original) => ({
   ...(await original()),
   usePreparedConnection: (() => Option.none()) as never,
@@ -64,7 +72,8 @@ const through = {
   label: "vm",
 };
 
-function renderDialog(prefill: Partial<LinkEnvironmentPrefill> = {}) {
+function renderDialog(prefill: Partial<LinkEnvironmentPrefill> = {}, gatewaySupported = false) {
+  mocks.gateway.supported = gatewaySupported;
   mocks.link.mockReset();
   // Settles as a cancelled link, so the dialog stays quiet once the request is seen.
   mocks.link.mockResolvedValue(AsyncResult.failure(Cause.interrupt()));
@@ -174,6 +183,27 @@ describe("LinkEnvironmentDialog", () => {
       url: "https://vm.other.example",
       expectedEnvironmentId: vmId,
       pairingCode: "MINTED",
+    });
+    expect(linkInput()).not.toHaveProperty("alternateUrls");
+  });
+
+  it("uses only the explicitly chosen gateway origin and clears the old code", async () => {
+    await using _screen = await renderDialog(
+      { alternateAddresses: ["https://backup.example"] },
+      true,
+    );
+    const pairing = page.getByPlaceholder("From Sharing & access there, or t3 pair");
+    await userEvent.fill(pairing, "DIRECT-CODE");
+    await userEvent.click(page.getByRole("combobox", { name: "Connection method" }));
+    await userEvent.click(page.getByRole("option", { name: "Cloudflare Access" }));
+    await expect.element(pairing).toHaveValue("");
+    await userEvent.fill(pairing, "GATEWAY-CODE");
+    await userEvent.click(page.getByRole("button", { name: "Link", exact: true }));
+    await vi.waitFor(() => expect(mocks.link).toHaveBeenCalledOnce());
+    expect(linkInput()).toMatchObject({
+      url: "https://vm.example.ts.net",
+      gateway: "cloudflare-access",
+      pairingCode: "GATEWAY-CODE",
     });
     expect(linkInput()).not.toHaveProperty("alternateUrls");
   });
