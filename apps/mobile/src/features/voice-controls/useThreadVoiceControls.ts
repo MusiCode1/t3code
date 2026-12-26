@@ -4,12 +4,14 @@ import { setAudioModeAsync } from "expo-audio";
 import {
   AuthOrchestrationOperateScope,
   READ_ALOUD_SPEEDS,
+  type OrchestrationV2ThreadProjection,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-list";
 import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
+import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
@@ -22,6 +24,8 @@ import { useEnvironmentPresentation } from "../../state/presentation";
 import { saveMobilePreferences } from "../../state/preferences";
 import { environmentProjects } from "../../state/projects";
 import { useEnvironmentScopeDenied } from "../../state/session";
+import { environmentThreadDetails } from "../../state/threads";
+import { useTimelineVisibleTurnItems } from "../../state/use-thread-detail";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { scheduleAndroidBackgroundDelay } from "../../lib/androidBackgroundDelay";
 import { uuidv4 } from "../../lib/uuid";
@@ -116,23 +120,53 @@ export interface ThreadVoiceControlsOptions {
   readonly dismissKeyboard: () => void;
 }
 
-function extractFeedVoiceContext(feed: ReadonlyArray<ThreadFeedEntry> | undefined) {
+const EMPTY_STREAMING_REPLY_ATOM = Atom.make<string | null>(null);
+
+function extractFeedVoiceContext(
+  feed: ReadonlyArray<ThreadFeedEntry> | undefined,
+  timelineItems: OrchestrationV2ThreadProjection["visibleTurnItems"] | undefined,
+) {
   let latestUserPrompt: string | undefined;
   let latestAssistantMessage: { readonly id: string; readonly text: string } | undefined;
-  if (!feed) return { latestUserPrompt, latestAssistantMessage };
-  for (let i = feed.length - 1; i >= 0; i--) {
-    const entry = feed[i];
-    if (!entry || entry.type !== "message") continue;
-    const text = entry.message.text.trim();
-    if (!text) continue;
-    if (!latestUserPrompt && entry.message.role === "user") {
-      latestUserPrompt = text;
-    } else if (!latestAssistantMessage && entry.message.role === "assistant") {
-      latestAssistantMessage = { id: entry.message.id, text: entry.message.text };
+  let latestStreamingAssistantItemId:
+    | OrchestrationV2ThreadProjection["visibleTurnItems"][number]["item"]["id"]
+    | undefined;
+  if (feed) {
+    for (let i = feed.length - 1; i >= 0; i--) {
+      const entry = feed[i];
+      if (!entry || entry.type !== "message") continue;
+      const text = entry.message.text.trim();
+      if (!text) continue;
+      if (!latestUserPrompt && entry.message.role === "user") {
+        latestUserPrompt = text;
+      } else if (!latestAssistantMessage && entry.message.role === "assistant") {
+        latestAssistantMessage = { id: entry.message.id, text: entry.message.text };
+      }
+      if (latestUserPrompt && latestAssistantMessage) break;
+    }
+    return { latestUserPrompt, latestAssistantMessage, latestStreamingAssistantItemId };
+  }
+  if (!timelineItems) {
+    return { latestUserPrompt, latestAssistantMessage, latestStreamingAssistantItemId };
+  }
+  for (let i = timelineItems.length - 1; i >= 0; i--) {
+    const item = timelineItems[i]?.item;
+    if (!item) continue;
+    if (!latestUserPrompt && item.type === "user_message") {
+      const text = item.text.trim();
+      if (text) latestUserPrompt = text;
+    } else if (!latestAssistantMessage && item.type === "assistant_message") {
+      if (item.status === "running") {
+        latestStreamingAssistantItemId ??= item.id;
+      }
+      const text = item.text.trim();
+      if (text) {
+        latestAssistantMessage = { id: item.messageId, text: item.text };
+      }
     }
     if (latestUserPrompt && latestAssistantMessage) break;
   }
-  return { latestUserPrompt, latestAssistantMessage };
+  return { latestUserPrompt, latestAssistantMessage, latestStreamingAssistantItemId };
 }
 
 function isoToElapsedRealtimeMs(iso: string | null | undefined): number | undefined {
@@ -208,6 +242,12 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   );
   const disposed = useRef(false);
   const [recording] = useState(createVoiceRecording);
+  const timelineItems = useTimelineVisibleTurnItems(options.feed === undefined ? threadRef : null);
+  const latestTimelineItems = useRef(timelineItems);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep latest timeline items accessible to replay handler
+  useLayoutEffect(() => {
+    latestTimelineItems.current = timelineItems;
+  }, [timelineItems]);
   const latestRoute = useRef(options);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- async audio callbacks validate the current route at each I/O boundary
   useLayoutEffect(() => {
@@ -485,7 +525,10 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     else controls.getSnapshot()?.invoke(action);
   };
   const replayLastAssistant = () => {
-    const latest = extractFeedVoiceContext(latestRoute.current.feed).latestAssistantMessage;
+    const latest = extractFeedVoiceContext(
+      latestRoute.current.feed,
+      latestTimelineItems.current,
+    ).latestAssistantMessage;
     if (!latest) return;
     const id = messagePlaybackId(threadRef, latest.id);
     readAloudVoice.withVoice((voice) => {
@@ -634,7 +677,16 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     liveSpeaking,
   });
 
-  const { latestUserPrompt, latestAssistantMessage } = extractFeedVoiceContext(options.feed);
+  const { latestUserPrompt, latestAssistantMessage, latestStreamingAssistantItemId } =
+    extractFeedVoiceContext(options.feed, timelineItems);
+  const liveStreamingReply = useAtomValue(
+    floating && mode === "write" && latestStreamingAssistantItemId !== undefined
+      ? environmentThreadDetails.assistantMessageTextAtom(threadRef, latestStreamingAssistantItemId)
+      : EMPTY_STREAMING_REPLY_ATOM,
+  );
+  const replyPreviewText = liveStreamingReply?.trim()
+    ? liveStreamingReply
+    : latestAssistantMessage?.text;
   const canReplay = Boolean(latestAssistantMessage && readAloudVoice.settings.provider !== "off");
   const canStartLiveNow = permitted && live.canStart && !options.blocked && !dictation.isBusy;
   const transport = resolveVoiceTransportRow({
@@ -1085,9 +1137,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     writePlaceholder: gt`Write a message…`,
     writeSendLabel: gt({ context: "verb, send a text message" })`Send`,
     quickTypeLabel: gt`Type a message`,
-    ...(latestAssistantMessage?.text
-      ? { replyPreview: latestAssistantMessage.text.slice(0, 2000) }
-      : {}),
+    ...(replyPreviewText ? { replyPreview: replyPreviewText.slice(0, 2000) } : {}),
     phoneControlAvailable,
     phoneShareState: phoneShare.phase,
     phoneShareActive: phoneShare.active,
