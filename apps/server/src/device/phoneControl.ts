@@ -3,7 +3,7 @@ import type { PhoneAction, PhoneDelivery, PhoneExchange, ThreadId } from "@t3too
 import * as Effect from "effect/Effect";
 
 interface Session {
-  readonly client: string;
+  readonly client: symbol;
   readonly lease: string;
   readonly until: number;
   deliver?: ((delivery: PhoneDelivery) => void) | undefined;
@@ -23,7 +23,7 @@ export function makePhoneControl() {
   };
   let sequence = 0;
   const exchange = Effect.fn("PhoneControl.exchange")(function* (
-    client: string,
+    client: symbol,
     input: PhoneExchange,
   ) {
     const now = yield* Clock.currentTimeMillis;
@@ -123,5 +123,11 @@ export function makePhoneControl() {
       }),
     );
   });
-  return { exchange, request };
+  const disconnect = (client: symbol) =>
+    Effect.sync(() => {
+      for (const [thread, session] of sessions) {
+        if (session.client === client) close(thread, session);
+      }
+    });
+  return { exchange, request, disconnect };
 }

@@ -3494,6 +3494,8 @@ const layerWsRpc = (
         const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
         const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
         const deviceService = yield* DeviceService.DeviceService;
+        const phoneConnection = Symbol("phoneConnection");
+        yield* Effect.addFinalizer(() => deviceService.phone.disconnect(phoneConnection));
         const orchestrationEngine = yield* Orchestrator.OrchestratorV2;
         const voice = Option.getOrElse(
           yield* Effect.serviceOption(RealtimeVoice.RealtimeVoice),
@@ -4109,7 +4111,7 @@ const layerWsRpc = (
           [WS_METHODS.sandboxPermissionsRevoke]: (input) =>
             sandboxPermissions?.revoke(input) ?? Effect.fail(SandboxPermissions.disabled()),
           [WS_METHODS.phoneExchange]: (input) =>
-            deviceService.phone.exchange(currentSessionId, input),
+            deviceService.phone.exchange(phoneConnection, input),
           [WS_METHODS.secretsAnswerRequest]: (input) =>
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(secretRequests.answer(input)),

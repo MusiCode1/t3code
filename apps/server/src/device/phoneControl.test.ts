@@ -8,12 +8,13 @@ import { makePhoneControl } from "./phoneControl.ts";
 it.effect("delivers only to the leased phone, once, and rejects late results", () =>
   Effect.gen(function* () {
     const broker = makePhoneControl();
+    const phone = Symbol();
     const threadId = ThreadId.make("thread");
     const poll = { threadId, lease: "local", kind: "next" } as const;
-    const exchange = (input: Parameters<typeof broker.exchange>[1], client = "phone") =>
+    const exchange = (input: Parameters<typeof broker.exchange>[1], client = phone) =>
       broker.exchange(client, input);
     expect(yield* exchange({ ...poll, kind: "start" })).toEqual({ state: "ready" });
-    expect(yield* exchange(poll, "another")).toEqual({ state: "closed" });
+    expect(yield* exchange(poll, Symbol())).toEqual({ state: "closed" });
     const first = yield* Effect.forkChild(exchange(poll), { startImmediately: true });
     const action = yield* Effect.forkChild(broker.request(threadId, { action: "snapshot" }));
     const delivered = yield* Fiber.join(first);
@@ -36,9 +37,10 @@ it.effect("delivers only to the leased phone, once, and rejects late results", (
 it.effect("lets the owner stop a waiting phone and closes a lease on an unanswered action", () =>
   Effect.gen(function* () {
     const broker = makePhoneControl();
+    const phone = Symbol();
     const threadId = ThreadId.make("thread");
     const exchange = (kind: "start" | "next" | "stop") =>
-      broker.exchange("phone", { threadId, lease: "local", kind });
+      broker.exchange(phone, { threadId, lease: "local", kind });
     yield* exchange("start");
     const waiting = yield* Effect.forkChild(exchange("next"), { startImmediately: true });
     yield* exchange("stop");
@@ -52,5 +54,28 @@ it.effect("lets the owner stop a waiting phone and closes a lease on an unanswer
     yield* TestClock.adjust("11 seconds");
     expect((yield* Fiber.join(action)).message).toContain("unknown");
     expect(yield* exchange("next")).toEqual({ state: "closed" });
+  }),
+);
+
+it.effect("disconnect invalidates an in-flight action even if the same phone reconnects", () =>
+  Effect.gen(function* () {
+    const broker = makePhoneControl();
+    const phone = Symbol();
+    const threadId = ThreadId.make("thread");
+    const input = { threadId, lease: "local" };
+    yield* broker.exchange(phone, { ...input, kind: "start" });
+    const waiting = yield* Effect.forkChild(broker.exchange(phone, { ...input, kind: "next" }), {
+      startImmediately: true,
+    });
+    const action = yield* Effect.forkChild(
+      broker.request(threadId, { action: "back", snapshot: "s" }),
+    );
+    const command = yield* Fiber.join(waiting);
+    yield* broker.disconnect(phone);
+    expect((yield* Fiber.join(action)).message).toContain("unknown");
+    const reply = { id: command.request!.id, message: "done" };
+    expect(yield* broker.exchange(Symbol(), { ...input, kind: "next", reply })).toEqual({
+      state: "closed",
+    });
   }),
 );
