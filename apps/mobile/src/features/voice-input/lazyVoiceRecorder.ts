@@ -129,6 +129,7 @@ export function createLazyVoiceRecorder<TStatus, TRecorderState>(input: {
     },
     record() {
       if (!recorder) throw translatableError(msg("The voice recorder isn’t ready. Try again."));
+      // fork(voice-controls) request-voice-message-focus
       recorder.setVoiceMessageFocus?.(input.pauseMusic?.() === true);
       recorder.record();
       if (recorder.voiceMessageFocusGranted?.() === false) {

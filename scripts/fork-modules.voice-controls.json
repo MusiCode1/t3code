@@ -56,5 +56,6 @@
   "apps/mobile/src/features/voice-controls/io/androidMediaButtons",
   "apps/mobile/src/features/voice-controls/primary-button/primaryButtonPreference",
   "apps/mobile/src/features/voice-controls/primary-button/usePrimaryButton",
-  "apps/mobile/src/features/voice-controls/primary-button/PrimaryButtonSettings"
+  "apps/mobile/src/features/voice-controls/primary-button/PrimaryButtonSettings",
+  "packages/client-runtime/src/readAloudQueue"
 ]

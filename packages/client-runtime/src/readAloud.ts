@@ -708,6 +708,7 @@ export function createReadAloudController<Settings extends ReadAloudSettings = R
       if (at === undefined) return null;
       if (at >= chunkFrom && at < chunkEnd && playback?.seek?.(at - chunkStart))
         return Promise.resolve();
+      // fork(voice-controls) keep-paused-seek-position
       return start(id, reading.markdown, reading.settings, from, true, at, reading.words);
     },
     /** Reads on at `speed`; players that cannot change rate read again from the current word. */

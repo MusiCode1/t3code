@@ -334,6 +334,38 @@ export function createReadAloudPlayback(ports: {
       });
   });
 
+  const removeEntries = (cancelled: Entry[]) => {
+    for (const entry of cancelled) entry.abort.abort();
+    if (cancelled.length === 0) return;
+    if (selected && cancelled.includes(selected)) {
+      selected = undefined;
+      replay.navigate(undefined, undefined);
+      ports.native.requestPlay(false, ++revision);
+      ports.native.arm(requested && !held, ++revision);
+    }
+    void serialize(async () => {
+      editing = true;
+      try {
+        for (let index = attached.length - 1; index >= 0; index--) {
+          const entry = attached[index]!;
+          if (!cancelled.includes(entry)) continue;
+          await ports.native.remove(index);
+          attached.splice(index, 1);
+        }
+        for (const entry of cancelled) {
+          await release(entry);
+          const index = entries.indexOf(entry);
+          if (index >= 0 && index < cursor) cursor--;
+          if (selected === entry) selected = undefined;
+          if (index >= 0) entries.splice(index, 1);
+        }
+      } finally {
+        editing = false;
+      }
+      drive();
+    });
+  };
+
   const playback = {
     accept(output: ReadAloudOutput) {
       if (output.generation !== ports.generation) {
@@ -349,36 +381,7 @@ export function createReadAloudPlayback(ports: {
       }
       if (!owns()) return;
       if (output.kind === "cancel-item") {
-        const cancelled = entries.filter((entry) => entry.bubbleId === output.itemId);
-        for (const entry of cancelled) entry.abort.abort();
-        if (cancelled.length === 0) return;
-        if (selected && cancelled.includes(selected)) {
-          selected = undefined;
-          replay.navigate(undefined, undefined);
-          ports.native.requestPlay(false, ++revision);
-          ports.native.arm(requested && !held, ++revision);
-        }
-        void serialize(async () => {
-          editing = true;
-          try {
-            for (let index = attached.length - 1; index >= 0; index--) {
-              const entry = attached[index]!;
-              if (!cancelled.includes(entry)) continue;
-              await ports.native.remove(index);
-              attached.splice(index, 1);
-            }
-            for (const entry of cancelled) {
-              await release(entry);
-              const index = entries.indexOf(entry);
-              if (index >= 0 && index < cursor) cursor--;
-              if (selected === entry) selected = undefined;
-              if (index >= 0) entries.splice(index, 1);
-            }
-          } finally {
-            editing = false;
-          }
-          drive();
-        });
+        removeEntries(entries.filter((entry) => entry.bubbleId === output.itemId));
         return;
       }
       const segment = output.segment;
@@ -562,11 +565,7 @@ export function createReadAloudPlayback(ports: {
       const target = entries[cursor + direction];
       if (!target || !navigation()[direction === -1 ? "previous" : "next"]) return;
       if (target.file?.exists?.() === false) {
-        playback.accept({
-          kind: "cancel-item",
-          generation: ports.generation,
-          itemId: target.bubbleId,
-        });
+        removeEntries([target]);
         return;
       }
       replay.navigate(

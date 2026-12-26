@@ -167,6 +167,7 @@ export interface Preferences {
   readonly interfaceLanguage?: InterfaceLanguage;
   readonly interfaceDirection?: InterfaceDirection;
   readonly readAloud?: ReadAloudSettings;
+  // fork(voice-controls) store-read-aloud-music-mode
   readonly readAloudMusicMode?: "duck" | "pause";
   readonly readAloudPlayback?: PlaybackOptions;
   readonly voiceCatalogSelections?: VoiceCatalogSelections;

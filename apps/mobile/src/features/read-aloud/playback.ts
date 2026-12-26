@@ -68,6 +68,7 @@ function watchForeground(settings: ReadAloudSettings) {
   return () => subscription.remove();
 }
 
+// fork(voice-controls) navigate-android-speech
 function bindMessageNavigation(update: (previous: boolean, next: boolean) => void) {
   const id = readAloudController.getSnapshot().id;
   const speech = id ? readAloudController.getReadingSpeech(id) : undefined;

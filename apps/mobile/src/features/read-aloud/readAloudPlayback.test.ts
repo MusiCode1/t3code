@@ -36,6 +36,7 @@ function deferred<A>() {
 const flush = () => vi.advanceTimersByTimeAsync(0);
 function fixture(
   options: {
+    missing?: Set<string>;
     delayedWrite?: boolean;
     delayedDetach?: boolean;
     stream?: NonNullable<Parameters<typeof createReadAloudPlayback>[0]["stream"]>;
@@ -126,6 +127,7 @@ function fixture(
       events.push(`written:${write.uri}`);
       return {
         uri: write.uri,
+        exists: () => !options.missing?.has(write.uri),
         remove() {
           events.push(`delete:${write.uri}`);
         },
@@ -182,6 +184,30 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("read-aloud HTTP/file/native playlist", () => {
+  it("removes only the evicted segment of a multi-segment reply", async () => {
+    const missing = new Set<string>();
+    const h = fixture({ missing });
+    for (const segment of h.segments("item", "First complete sentence. Second complete sentence."))
+      h.accept(segment);
+    h.requests[0]!.resolve(mp3);
+    await flush();
+    h.requests[1]!.resolve(mp3);
+    await flush();
+    h.event({ kind: "state", uri: "file://1.mp3", automatic: true, ended: false, failed: false });
+    missing.add("file://0.mp3");
+    h.playback.navigate(-1);
+    await h.playback.settled;
+    expect(h.states.at(-1)).toMatchObject({
+      index: 0,
+      count: 1,
+      previous: false,
+      currentText: "Second complete sentence.",
+    });
+    expect(h.events).not.toContain("remove:1");
+    expect(h.requests).toHaveLength(2);
+    await h.playback.dispose();
+  });
+
   it("replays the final two segments through the origin before a new update", async () => {
     const h = fixture();
     const state = (n: number, ended = false) =>

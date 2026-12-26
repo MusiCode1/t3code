@@ -146,6 +146,7 @@ export const voiceInputAtom = Atom.make((get) => {
     if (!session.allowsBackground()) void session.controller.appMovedToBackground();
   });
   const recorder = createLazyVoiceRecorder({
+    // fork(voice-controls) apply-voice-message-focus
     pauseMusic: () => session.pausesMusic(),
     focusDenied: () => {
       void getMessages().then((m) =>
