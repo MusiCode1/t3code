@@ -37,6 +37,13 @@ export const peerLinkGatewayUnsupported = msg(
   "Update the linking server to use Cloudflare Access.",
 );
 
+export const peerLinkGatewayCode = msg(
+  "Create a link pairing code in Sharing & access on the destination at the same access level.",
+);
+
+export const peerLinkGatewayAddress = (urls: ReadonlyArray<string>): string =>
+  urls.find((url) => URL.parse(url)?.protocol === "https:") ?? "";
+
 export type LinkRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "link_request" }>;
 
 /** Whether an environment offers links: it supports them and no managed policy turns them off. */

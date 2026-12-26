@@ -1,4 +1,5 @@
 import { PeerLinkError, type PeerLinkGateway } from "@t3tools/contracts";
+// fork(gateway-auth): compose the outbound provider for server-to-server peer links.
 import { serviceAuthFromConfig } from "@t3tools/gateway-auth-cloudflare/server/service-auth";
 import { secureOrigin } from "@t3tools/gateway-auth-core/core";
 import * as Context from "effect/Context";
@@ -11,6 +12,11 @@ export const GatewayFetch = Context.Reference<typeof globalThis.fetch | undefine
   { defaultValue: () => undefined },
 );
 
+export const peerLinkGatewayOrigin = (url: string): string | null => {
+  const parsed = URL.parse(url);
+  return parsed?.protocol === "https:" && !parsed.search && !parsed.hash ? secureOrigin(url) : null;
+};
+
 export const makeGatewayTransport = Effect.fn("PeerLinkGateway.makeTransport")(function* (
   httpClient: HttpClient.HttpClient,
   fetch: typeof globalThis.fetch,
@@ -22,11 +28,12 @@ export const makeGatewayTransport = Effect.fn("PeerLinkGateway.makeTransport")(f
   ) {
     if (gateway !== "cloudflare-access") return undefined;
     const [url] = urls;
-    const origin = url === undefined ? null : secureOrigin(url);
-    if (origin === null || urls.length !== 1 || URL.parse(url ?? "")?.protocol !== "https:") {
+    const origin = url === undefined ? null : peerLinkGatewayOrigin(url);
+    if (origin === null || urls.length !== 1) {
       return yield* new PeerLinkError({
         reason: "invalid_gateway_target",
-        message: "Cloudflare Access peer links require a single HTTPS address without credentials.",
+        message:
+          "Cloudflare Access peer links require a single HTTPS address without credentials, query, or fragment.",
       });
     }
     const authorized = yield* loadCredential(origin, fetch);

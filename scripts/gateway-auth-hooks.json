@@ -47,6 +47,7 @@
   "apps/mobile/src/lib/appLinking.ts": "Recognize the Access callback in the deep-link filter independently of the native gateway runtime.",
   "apps/mobile/src/lib/gateway.ts": "Install the gateway provider with the Android ports and localized messages.",
   "apps/mobile/src/lib/runtime.ts": "Attach gateway credentials to mobile HTTP transport.",
+  "apps/server/src/peer/PeerLinkGateway.ts": "Compose outbound gateway service authentication with the origin-bound peer HTTP transport.",
   "apps/server/src/auth/EnvironmentAuth.test.ts": "Verify renewal of DPoP gateway pairings and fixed bearer lifetimes.",
   "apps/server/src/auth/EnvironmentAuth.ts": "Apply gateway pairing renewal and revoke provider subjects when their provider or remote pairing is disabled.",
   "apps/server/src/auth/EnvironmentAuthAdmin.test.ts": "Verify provider disablement revokes gateway sessions and unused links on server startup.",

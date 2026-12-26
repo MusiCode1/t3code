@@ -33,6 +33,7 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "./PeerLinks.ts";
+import { peerLinkGatewayOrigin } from "./PeerLinkGateway.ts";
 
 type LinkRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "link_request" }>;
 
@@ -211,6 +212,17 @@ const make = Effect.gen(function* () {
             "Pass either environmentId or url, not both. Pass neither to let the user pick the machine.",
         });
       }
+      const requestedUrl =
+        input.gateway === "cloudflare-access" && input.url !== undefined
+          ? peerLinkGatewayOrigin(input.url)
+          : input.url;
+      if (requestedUrl === null) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "Give a single HTTPS address without credentials, query, or fragment for Cloudflare Access.",
+        });
+      }
       // A machine already linked needs no card: the agent can use it now.
       if (input.environmentId !== undefined && input.gateway !== "cloudflare-access") {
         const linked = yield* usableLink(input.environmentId).pipe(
@@ -281,7 +293,7 @@ const make = Effect.gen(function* () {
           threadId,
           runId: run.id,
           nodeId: run.rootNodeId,
-          ...(input.url === undefined ? {} : { url: input.url }),
+          ...(requestedUrl === undefined ? {} : { url: requestedUrl }),
           reason: input.reason ?? "",
           ...(input.environmentId === undefined ? {} : { environmentId: input.environmentId }),
           ...(input.hint === undefined ? {} : { hint: input.hint }),
@@ -311,7 +323,7 @@ const make = Effect.gen(function* () {
   /** Links the machine the user picked, or finds the link they chose to keep. */
   const answerOutcome = (
     answer: PeerLinkRequestAnswerInput["answer"],
-  ): Effect.Effect<LinkRequestOutcome> => {
+  ): Effect.Effect<LinkRequestOutcome, PeerLinkRequestError> => {
     switch (answer.type) {
       case "decline":
         return Effect.succeed({ linkStatus: "declined" });
@@ -350,8 +362,15 @@ const make = Effect.gen(function* () {
           })
           .pipe(
             Effect.map(linkedOutcome),
-            Effect.catch((error) =>
-              Effect.succeed<LinkRequestOutcome>({ linkStatus: "failed", failure: error.message }),
+            Effect.catch((error): Effect.Effect<LinkRequestOutcome, PeerLinkRequestError> =>
+              answer.gateway === "cloudflare-access"
+                ? Effect.fail(
+                    new PeerLinkRequestError({
+                      reason: "gateway_link_failed",
+                      detail: error.message,
+                    }),
+                  )
+                : Effect.succeed({ linkStatus: "failed", failure: error.message }),
             ),
           );
       }

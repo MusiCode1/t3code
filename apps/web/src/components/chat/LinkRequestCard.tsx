@@ -4,6 +4,7 @@ import {
   ANOTHER_ADDRESS,
   type LinkableMachine,
   linkRequestAnswerInput,
+  peerLinkGatewayAddress,
   linkRequestDefaultAccess,
   linkRequestDisplay,
   linkRequestFailureMessage,
@@ -25,10 +26,11 @@ import {
   type AuthMcpClientAccess,
   type EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
+  type PeerLinkGateway,
 } from "@t3tools/contracts";
 import { PeerLinkGatewayPicker } from "../settings/PeerLinkGatewayPicker";
 import { useServerConfigs } from "../../state/entities";
-import type { PeerLinkGateway } from "@t3tools/contracts";
+
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -206,8 +208,8 @@ function LinkRequestDialog(props: {
   const [address, setAddress] = useState(item.url ?? "");
   const [access, setAccess] = useState<AuthMcpClientAccess>(() => linkRequestDefaultAccess(item));
   const [gateway, setGateway] = useState<PeerLinkGateway>(item.gateway ?? "direct");
-  const gatewaySupported =
-    useServerConfigs().get(props.environmentId)?.environment.capabilities.peerLinkGateway === true;
+  const source = useServerConfigs().get(props.environmentId)?.environment;
+  const gatewaySupported = source?.capabilities.peerLinkGateway === true;
   const gatewaySelected = gateway === "cloudflare-access";
   // Kept with the target it was pasted for, so it never goes to another machine or address.
   const [pasted, setPasted] = useState({ key: "", code: "" });
@@ -241,9 +243,13 @@ function LinkRequestDialog(props: {
   const prepared = usePreparedConnection(targetId);
   const mayMint = useEnvironmentScope(targetId, AuthAccessWriteScope);
   const mintDenied = useEnvironmentScopeDenied(targetId, AuthAccessWriteScope);
+  const knownGatewayAddress = target.kind === "machine" ? peerLinkGatewayAddress(target.urls) : "";
   const needsAddress =
-    target.kind === "address" || (target.kind === "machine" && target.urls.length === 0);
+    target.kind === "address" ||
+    (target.kind === "machine" &&
+      (gatewaySelected ? knownGatewayAddress === "" : target.urls.length === 0));
   const machine = machines.find((candidate) => candidate.environmentId === targetId);
+  const gatewayAddress = needsAddress ? address : knownGatewayAddress;
   const targetKey = `${targetId ?? target.kind}\n${needsAddress ? address.trim() : ""}`;
   const pairingCode = pasted.key === targetKey ? pasted.code : "";
   const failedHere = targetId !== null && mintFailed.has(targetId);
@@ -277,9 +283,7 @@ function LinkRequestDialog(props: {
     target.kind !== "none" && (useExisting || !needsAddress || address.trim().length > 0);
   const ready =
     machineReady &&
-    (!gatewaySelected ||
-      (gatewaySupported &&
-        (needsAddress || (target.kind === "machine" && target.urls.length > 0)))) &&
+    (!gatewaySelected || (gatewaySupported && gatewayAddress.trim().length > 0)) &&
     (useExisting || canMint || pairingCode.trim().length > 0);
 
   const reset = () => {
@@ -322,11 +326,11 @@ function LinkRequestDialog(props: {
     return linkRequestAnswerInput(item, {
       type: "link",
       target:
-        target.kind === "machine" && target.urls.length > 0
-          ? gatewaySelected
-            ? { ...target, urls: target.urls.slice(0, 1) }
-            : target
-          : { url: address },
+        target.kind === "machine" && gatewaySelected
+          ? { ...target, urls: [gatewayAddress] }
+          : target.kind === "machine" && target.urls.length > 0
+            ? target
+            : { url: address },
       ...(gatewaySelected ? { gateway } : {}),
       access,
       pairingCode: code,
@@ -467,8 +471,13 @@ function LinkRequestDialog(props: {
                         setError(null);
                       }}
                     />
-                    {gatewaySelected && target.kind === "machine" && target.urls[0] ? (
-                      <LinkAddressWarning address={target.urls[0]} />
+                    {gatewaySelected && source ? (
+                      <p className="text-xs text-muted-foreground">
+                        {gt`Link from ${{ environment: source.label }}`}
+                      </p>
+                    ) : null}
+                    {gatewaySelected && !needsAddress ? (
+                      <LinkAddressWarning address={gatewayAddress} />
                     ) : null}
                     {needsAddress ? <LinkAddressWarning address={address} /> : null}
                     {canMint ? null : waiting !== null && machine !== undefined ? (

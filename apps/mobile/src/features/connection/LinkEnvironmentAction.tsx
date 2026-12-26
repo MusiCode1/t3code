@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   linkRequestFailureMessage,
   offersLinkedEnvironments,
+  peerLinkGatewayCode,
 } from "@t3tools/client-runtime/link-request";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AuthMcpClientAccess, EnvironmentId, PeerLinkGateway } from "@t3tools/contracts";
@@ -103,7 +104,19 @@ function LinkEnvironmentSheet({
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic"
       >
-        <SettingsSection>
+        <PeerLinkGatewayPicker
+          value={gateway}
+          supported={gatewaySupported}
+          disabled={busy}
+          onChange={(value) => {
+            setGateway(value);
+            setPairingCode("");
+            setError(null);
+          }}
+        />
+        <SettingsSection
+          footer={gateway === "cloudflare-access" ? m(peerLinkGatewayCode) : undefined}
+        >
           <ConnectionInputRow
             label={gt`Address`}
             placeholder="https://example.com"
@@ -125,16 +138,6 @@ function LinkEnvironmentSheet({
             onChangeText={setPairingCode}
           />
         </SettingsSection>
-        <PeerLinkGatewayPicker
-          value={gateway}
-          supported={gatewaySupported}
-          disabled={busy}
-          onChange={(value) => {
-            setGateway(value);
-            setPairingCode("");
-            setError(null);
-          }}
-        />
         <SettingsSection title={gt`What agents here may do there`}>
           {LINK_ACCESS_CHOICES.map((choice, index) => (
             <ListChoiceRow

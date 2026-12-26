@@ -287,6 +287,7 @@ const PEER_LINK_REQUEST_FAILURE_MESSAGES = {
   not_found: "This link request no longer exists.",
   already_answered: "This link request was already answered.",
   record_failed: "Could not update the link request.",
+  gateway_link_failed: "Could not link through the selected gateway.",
   gateway_confirmation_required:
     "Choose the gateway in an updated client before approving this request.",
 } as const;
@@ -306,11 +307,12 @@ export class PeerLinkRequestError extends Schema.TaggedError<PeerLinkRequestErro
   "PeerLinkRequestError",
   {
     reason: PeerLinkRequestFailureReason,
+    detail: Schema.optionalKey(Schema.String),
     cause: Schema.optionalKey(Schema.Defect()),
   },
 ) {
   override get message(): string {
-    return PEER_LINK_REQUEST_FAILURE_MESSAGES[this.reason];
+    return this.detail ?? PEER_LINK_REQUEST_FAILURE_MESSAGES[this.reason];
   }
 }
 

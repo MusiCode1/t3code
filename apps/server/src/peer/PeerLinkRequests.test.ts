@@ -685,6 +685,24 @@ it.effect("an explicit gateway request needs a matching approval and can be decl
         .pipe(Effect.flip);
       expect(rejected.reason).toBe("gateway_confirmation_required");
       expect((yield* pendingCard(a)).gateway).toBe("cloudflare-access");
+      const unavailable = yield* a.requests
+        .answer({
+          threadId,
+          turnItemId: card.id,
+          answer: {
+            type: "link",
+            gateway: "cloudflare-access",
+            urls: [url],
+            access: "read-only",
+            pairingCode: "synthetic",
+          },
+        })
+        .pipe(Effect.flip);
+      expect(unavailable).toMatchObject({
+        reason: "gateway_link_failed",
+        detail: expect.stringContaining("no usable Cloudflare Access service credential"),
+      });
+      expect((yield* pendingCard(a)).gateway).toBe("cloudflare-access");
       yield* a.requests.answer({ threadId, turnItemId: card.id, answer: { type: "decline" } });
       expect((yield* cardOf(a))?.linkStatus).toBe("declined");
       expect(yield* b.linkedSessions).toEqual([]);

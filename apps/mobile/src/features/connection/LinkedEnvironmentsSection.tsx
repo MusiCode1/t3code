@@ -1,6 +1,9 @@
-import { useGT, plural, part } from "gt-react-native";
+import { useGT, useMessages, plural, part } from "gt-react-native";
 import { RegistryContext } from "@effect/atom-react";
-import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
+import {
+  offersLinkedEnvironments,
+  peerLinkGatewayLabels,
+} from "@t3tools/client-runtime/link-request";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import { AuthAccessReadScope, type EnvironmentId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -14,12 +17,15 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { useFocusEffect } from "@react-navigation/native";
+// fork(peer-link-gateway): the mobile peer list can revoke a protected link.
+import { GatewayPeerLinkActions } from "./GatewayPeerLinkActions";
 
 export function LinkedEnvironmentsSection(props: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const config = useEnvironmentServerConfig(props.environmentId);
   const canRead = useEnvironmentScope(props.environmentId, AuthAccessReadScope);
   const supported = canRead && offersLinkedEnvironments(config);
@@ -95,7 +101,11 @@ export function LinkedEnvironmentsSection(props: {
                 numberOfLines={2}
               >
                 {status}
+                {link.gateway ? ` · ${m(peerLinkGatewayLabels[link.gateway])}` : null}
               </Text>
+              {link.gateway === "cloudflare-access" ? (
+                <GatewayPeerLinkActions environmentId={props.environmentId} link={link} />
+              ) : null}
             </View>
           );
         })}

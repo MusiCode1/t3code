@@ -196,8 +196,9 @@ describe("LinkEnvironmentDialog", () => {
     await userEvent.fill(pairing, "DIRECT-CODE");
     await userEvent.click(page.getByRole("combobox", { name: "Connection method" }));
     await userEvent.click(page.getByRole("option", { name: "Cloudflare Access" }));
-    await expect.element(pairing).toHaveValue("");
-    await userEvent.fill(pairing, "GATEWAY-CODE");
+    const gatewayPairing = page.getByPlaceholder("Paste the code");
+    await expect.element(gatewayPairing).toHaveValue("");
+    await userEvent.fill(gatewayPairing, "GATEWAY-CODE");
     await userEvent.click(page.getByRole("button", { name: "Link", exact: true }));
     await vi.waitFor(() => expect(mocks.link).toHaveBeenCalledOnce());
     expect(linkInput()).toMatchObject({
