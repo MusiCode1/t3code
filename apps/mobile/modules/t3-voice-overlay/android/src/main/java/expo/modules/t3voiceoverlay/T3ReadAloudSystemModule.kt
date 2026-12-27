@@ -55,6 +55,7 @@ internal object PhoneAnnouncement {
   private var engine: TextToSpeech? = null
   private var ready = false
   private var active: String? = null
+  var duck = true
   private var release: (() -> Unit)? = null
   private val retry = Runnable { next() }
   private val monitor = object : Runnable {
@@ -125,7 +126,7 @@ internal object PhoneAnnouncement {
         return
       }
       val manager = job.context.getSystemService(android.media.AudioManager::class.java) ?: return finish(id, false)
-      release = expo.modules.audio.SpeechAudioRequest.acquire(manager, false) { change ->
+      release = expo.modules.audio.SpeechAudioRequest.acquire(manager, duck) { change ->
         if (change < 0 && active == id) cancel(id)
       } ?: return finish(id, false)
     }

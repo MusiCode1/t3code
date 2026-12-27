@@ -176,7 +176,13 @@ export interface PhoneSettings {
 
 interface AndroidVoiceOverlay {
   phoneSettings?(command: string, value: string): Promise<PhoneSettings | null>;
-  shareAssistant?(lease: string, title: string, stop: string, phrase: string): Promise<boolean>;
+  shareAssistant?(
+    lease: string,
+    title: string,
+    stop: string,
+    phrase: string,
+    duck: boolean,
+  ): Promise<boolean>;
   isAvailable(): boolean;
   assistantRole?(): Promise<"active" | "inactive" | "unavailable">;
   chooseAssistant?(): Promise<boolean>;

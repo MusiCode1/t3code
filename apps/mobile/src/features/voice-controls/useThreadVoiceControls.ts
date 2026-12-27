@@ -19,9 +19,10 @@ import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input"
 import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { Alert, AppState, Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { messageFromError, resolveMarkedText } from "@t3tools/client-runtime/errors";
 
+import * as Dialog from "../../components/ui/Dialog";
 import { useUiLanguage } from "../../i18n";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
@@ -579,8 +580,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     if (phase === "capturing") void saveVoiceInput(session, owner);
     else if (phase === "delivering") recording.cancel();
   };
-  const changeMode = (next: VoiceMode) => {
-    if (next === "write" && mode !== "write") phoneShare.stop();
+  const changeMode = (next: VoiceMode, keepAssistant = false) => {
+    if (!keepAssistant && next === "write" && mode !== "write") phoneShare.stop();
     if (!disposed.current) setChosenMode(next);
     rememberReadMode(threadRef, next === "read");
   };
@@ -671,7 +672,13 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     dispatchVoiceEvent(
       { ...voiceState, floating: overlay.active(), overlayOpening: overlay.opening() },
       event,
-      adapters,
+      phoneShare.assistant &&
+        !denied &&
+        !overlay.active() &&
+        !overlay.opening() &&
+        (event.type === "background" || event.type === "leave")
+        ? { ...adapters, stopOverlay: () => undefined, write: () => changeMode("write", true) }
+        : adapters,
     );
   const handleVoiceCommand = useEffectEvent(() => {
     if (!navigation.isFocused() || disposed.current) return false;
@@ -1617,7 +1624,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         phoneShare.active || phoneShare.reconnecting
           ? phoneShare.stop
           : () =>
-              Alert.alert(
+              Dialog.alert(
                 gt`Share with this thread`,
                 gt`Media and local alerts work while locked. Reading and replying require unlocking. Requested messages go to the server, model and chat history.`,
                 [
@@ -1627,13 +1634,13 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
                     text: gt`Media and messages`,
                     onPress: () => {
                       if (!options.phoneAssistant)
-                        return Alert.alert(gt`Update the server to use media and messages.`);
+                        return Dialog.alert(gt`Update the server to use media and messages.`);
                       phoneShare.startAssistant({
                         title: gt`Media and messages`,
                         stop: phoneShareStopLabel,
                         phrase: gt`New message`,
                         failed: () =>
-                          Alert.alert(
+                          Dialog.alert(
                             gt`Enable notifications and notification access in Android settings.`,
                           ),
                       });

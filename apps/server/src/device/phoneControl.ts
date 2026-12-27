@@ -140,6 +140,13 @@ export function makePhoneControl() {
         );
         return;
       }
+      if (
+        action.action === "reply_send" &&
+        (!action.token || Object.keys(action).some((key) => key !== "action" && key !== "token"))
+      ) {
+        finish("Send requires the confirmation token alone.");
+        return;
+      }
       if (!session.deliver || session.pending) {
         finish("Phone busy or offline. No action sent.");
         return;

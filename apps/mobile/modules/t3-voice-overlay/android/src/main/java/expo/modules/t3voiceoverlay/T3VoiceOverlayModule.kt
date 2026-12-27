@@ -86,8 +86,8 @@ class T3VoiceOverlayModule : Module() {
     AsyncFunction("phoneSettings") { command: String, value: String ->
       appContext.reactContext?.let { PhoneNotifications.settings(it, command, value) }
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("shareAssistant") { key: String, title: String, stop: String, phrase: String ->
-      runCatching { PhoneNotifications.connected?.begin(key, title, stop, phrase) == true }.getOrDefault(false)
+    AsyncFunction("shareAssistant") { key: String, title: String, stop: String, phrase: String, duck: Boolean ->
+      runCatching { PhoneNotifications.connected?.begin(key, title, stop, phrase, duck) == true }.getOrDefault(false)
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("startPhoneShare") { lease: String, singleApp: Boolean ->
       SharedPhoneService.startSharing(lease, singleApp)

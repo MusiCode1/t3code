@@ -69,17 +69,17 @@ class PhoneNotifications : NotificationListenerService() {
   private fun locked() = getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false
   private fun id() = UUID.randomUUID().toString()
 
-  override fun onListenerConnected() { connected = this }
+  override fun onListenerConnected() { connected = this; changed() }
   override fun onListenerDisconnected() {
     if (connected === this) connected = null
-    end()
+    if (lease == null) changed() else end()
   }
   override fun onDestroy() {
     onListenerDisconnected()
     super.onDestroy()
   }
 
-  fun begin(key: String, title: String, stop: String, phrase: String): Boolean {
+  fun begin(key: String, title: String, stop: String, phrase: String, duck: Boolean): Boolean {
     if (locked() || !manager.areNotificationsEnabled()) return false
     end()
     manager.createNotificationChannel(NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW))
@@ -94,6 +94,8 @@ class PhoneNotifications : NotificationListenerService() {
     groups = prefs.getBoolean("groups", false)
     announcement = phrase
     lease = key
+    PhoneAnnouncement.duck = duck
+    changed()
     return true
   }
 
@@ -110,10 +112,13 @@ class PhoneNotifications : NotificationListenerService() {
     SharedPhoneService.onStateChanged?.invoke(SharedPhoneService.state())
   }
 
+  private fun changed() = SharedPhoneService.onStateChanged?.invoke(SharedPhoneService.state())
+
   private fun cancel(key: String) {
     if (key == "all") rules.clear() else rules.remove(key)
     PhoneAnnouncement.clear()
     if (rules.isEmpty()) seen.clear()
+    changed()
   }
 
   private fun allowed(n: StatusBarNotification) = lease != null && n.packageName in apps &&
@@ -185,6 +190,7 @@ class PhoneNotifications : NotificationListenerService() {
         current().forEach { n -> n.incoming(groups).forEach { remember(it) } }
         val key = id()
         rules[key] = rule
+        changed()
         return "Local alerts enabled for this session. Rule handle $key"
       }
       "messages_read" -> {

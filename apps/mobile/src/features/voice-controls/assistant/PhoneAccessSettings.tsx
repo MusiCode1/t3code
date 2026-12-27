@@ -1,32 +1,36 @@
 import { useGT } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppState, View } from "react-native";
 
 import { ListActionRow } from "../../../components/ui/ListActionRow";
-import { androidVoiceOverlay, type PhoneSettings } from "../io/androidVoiceOverlay";
+import {
+  addPhoneShareChangedListener,
+  androidVoiceOverlay,
+  type PhoneSettings,
+} from "../io/androidVoiceOverlay";
 
 export function PhoneAccessSettings() {
   const gt = useGT();
   const [settings, setSettings] = useState<PhoneSettings | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const update = (command = "read", value = "") => {
+  const update = useCallback((command = "read", value = "") => {
     void androidVoiceOverlay
       ?.phoneSettings?.(command, value)
       .then(setSettings)
       .catch(() => setSettings(null));
-  };
+  }, []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Android grants and voice rules can change outside this screen.
   useEffect(() => {
     update();
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") update();
     });
-    const timer = setInterval(() => update(), 5000);
+    const listener = addPhoneShareChangedListener(() => update());
     return () => {
-      clearInterval(timer);
+      listener?.remove();
       subscription.remove();
     };
-  }, []);
+  }, [update]);
   if (!settings) return null;
   return (
     <View className="mt-3 overflow-hidden rounded-2xl bg-secondary">
@@ -45,7 +49,7 @@ export function PhoneAccessSettings() {
         <ListActionRow
           key={rule.id}
           label={rule.text}
-          description={gt`Cancel`}
+          description={`${rule.match === "app" ? gt`App` : rule.match === "person" ? gt`Name` : gt`Chat`} · ${gt`Cancel`}`}
           onPress={() => update("cancel", rule.id)}
         />
       ))}

@@ -67,6 +67,7 @@ internal fun PhoneNotifications.media(action: String, args: Map<String, Any?>): 
       "media_next" -> skipToNext()
       "media_previous" -> skipToPrevious()
       "media_search" -> playFromSearch((args["text"] as? String)?.takeIf { it.isNotBlank() } ?: return "Need search text", null)
+      else -> return "Unsupported action"
     }
   }
   return "Requested. Check media_status to verify."

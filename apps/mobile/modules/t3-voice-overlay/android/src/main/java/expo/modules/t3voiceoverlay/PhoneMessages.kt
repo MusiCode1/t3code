@@ -65,9 +65,9 @@ internal fun StatusBarNotification.replyAction() = notification.actions?.firstOr
 }
 
 internal fun PhoneNotifications.dispatch(action: Notification.Action, text: String): String {
-  val input = action.remoteInputs.single { it.allowFreeFormInput }
+  val input = requireNotNull(action.remoteInputs).single { it.allowFreeFormInput }
   val result = Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
   RemoteInput.addResultsToIntent(arrayOf(input), result, Bundle().apply { putCharSequence(input.resultKey, text) })
-  action.actionIntent.send(this, 0, result)
+  requireNotNull(action.actionIntent).send(this, 0, result)
   return "Reply handed to the app. Delivery unverified. Do not retry."
 }

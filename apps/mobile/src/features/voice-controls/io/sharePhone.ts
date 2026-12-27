@@ -1,10 +1,12 @@
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { PhoneExchange, ScopedThreadRef } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import { useCallback, useSyncExternalStore } from "react";
 
 import { phoneRecovery, sameThread } from "../core/phoneShare";
 import { uuidv4 } from "../../../lib/uuid";
 import { appAtomRegistry } from "../../../state/atom-registry";
+import { mobilePreferencesAtom } from "../../../state/preferences";
 import { serverEnvironment } from "../../../state/server";
 import {
   addPhoneShareChangedListener,
@@ -131,9 +133,12 @@ async function startPhoneShareInternal(
   await stopping;
   if (run !== activeRun) return;
   const lease = uuidv4();
+  const preferences = appAtomRegistry.get(mobilePreferencesAtom);
+  const duck =
+    !AsyncResult.isSuccess(preferences) || preferences.value.readAloudMusicMode !== "pause";
   const outcome = assistant
     ? (await native
-        .shareAssistant?.(lease, assistant.title, assistant.stop, assistant.phrase)
+        .shareAssistant?.(lease, assistant.title, assistant.stop, assistant.phrase, duck)
         .catch(() => false))
       ? "started"
       : "unavailable"
