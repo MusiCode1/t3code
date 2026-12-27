@@ -1,10 +1,5 @@
+import type { OverlayFailure } from "../core/voiceControls";
 import type { OverlaySnapshot } from "./androidVoiceOverlay";
-
-export type OverlayFailure =
-  | "overlay-permission"
-  | "microphone-permission"
-  | "notifications-permission"
-  | "unavailable";
 
 interface OverlayPorts {
   readonly prepare: (

@@ -35,6 +35,7 @@ import {
   canSelectMode,
   overlayNeedsMicrophone,
   voiceButtons,
+  type OverlayFailure,
   type VoiceControlIntent,
   type VoiceControlState,
   type VoiceEffect,
@@ -60,7 +61,7 @@ import {
   type RecordingFailure,
 } from "./io/voiceRecording";
 import { clearOverlayPlaybackTarget, setOverlayPlaybackTarget } from "./io/voiceOverlayPlayback";
-import { createVoiceOverlayLease, type OverlayFailure } from "./io/voiceOverlayLease";
+import { createVoiceOverlayLease } from "./io/voiceOverlayLease";
 import { dispatchVoiceEvent } from "./voiceControlDispatcher";
 import { readVoiceTargetAccess, sendVoiceTranscript } from "./io/sendVoiceTranscript";
 

@@ -21,6 +21,10 @@
       "value": { "openai": "", "xai": "", "openrouter": "", "elevenlabs": "" },
       "locked": true
     },
+    "cloudTts": {
+      "value": { "provider": "elevenlabs", "voiceId": null, "key": "" },
+      "locked": true
+    },
     "codexMcpToolApprovals": { "value": [], "locked": true },
     "continueThreadsAfterServerUpdate": { "value": true, "locked": true },
     "defaultAppearance": { "value": "", "locked": true },

@@ -1,5 +1,11 @@
 export type VoiceMode = "write" | "read" | "live";
 
+export type OverlayFailure =
+  | "overlay-permission"
+  | "microphone-permission"
+  | "notifications-permission"
+  | "unavailable";
+
 interface ModeContext {
   readonly mode: VoiceMode;
   readonly liveBusy: boolean;

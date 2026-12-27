@@ -2,8 +2,7 @@ import { requireOptionalNativeModule } from "expo";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 
-import type { OverlayFailure } from "./voiceOverlayLease";
-import type { VoiceControlAction, VoiceControlIntent } from "../core/voiceControls";
+import type { OverlayFailure, VoiceControlAction, VoiceControlIntent } from "../core/voiceControls";
 
 export interface VoiceControl {
   readonly action: VoiceControlAction;
