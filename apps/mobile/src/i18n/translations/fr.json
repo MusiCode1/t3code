@@ -7974,5 +7974,18 @@
   "a1e943c01fdfb217": "Utiliser le modèle par défaut du projet",
   "273c66414b591fc4": "Pour les nouvelles conversations. Live peut utiliser un autre modèle vocal.",
   "ec97e8f78c60b750": "Les apps peuvent activer le micro dans ce projet.",
-  "9fc08455d689098b": "Impossible de démarrer la voix. Vérifiez le projet de l’assistant, la connexion, les autorisations du micro et de la fenêtre flottante et la prise en charge de Live."
+  "9fc08455d689098b": "Impossible de démarrer la voix. Vérifiez le projet de l’assistant, la connexion, les autorisations du micro et de la fenêtre flottante et la prise en charge de Live.",
+  "d3283f75ecc204f5": "Nouvelle activation",
+  "b692279f0c60c5d1": "Toujours démarrer une nouvelle conversation",
+  "2bf6e216b42bf4cc": "Selon l’application d’origine",
+  "c196f168bc4f74b2": "Poursuivre la dernière conversation",
+  "bf6d1a27f0e0bd4e": "Arrêter après un silence",
+  "3d20a6f3cfa7e062": "1,5 seconde",
+  "303b419e49515039": "2 secondes",
+  "c42db0bf9a7225bc": "3 secondes",
+  "bdff1646d1845ec7": "Arrêter aussi les enregistrements par bouton après un silence",
+  "7332f762bdedd7da": "Autoriser l’assistant sur l’écran verrouillé",
+  "267adf636c369ef3": "Toute personne à proximité pourra donner des instructions à l’agent et entendre ses réponses.",
+  "5545e315c61946d3": "Assistant T3",
+  "e544353b2d8a5979": "Ouverture…"
 }

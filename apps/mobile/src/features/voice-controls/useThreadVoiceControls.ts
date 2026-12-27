@@ -1477,6 +1477,7 @@ export function useThreadVoiceControls(
     const sessionId = options.surface ?? uuidv4();
     // Android only grants a service the microphone while the app is visible, so take it before any recording.
     const microphoneService =
+      !!options.surface ||
       (mode !== "write" && overlayNeedsMicrophone(mode, recordingBusy || primaryButton)) ||
       (await microphoneGranted());
     if (!canOpen()) return;
@@ -1629,7 +1630,7 @@ export function useThreadVoiceControls(
     if (
       !assistantRequest ||
       !permitted ||
-      Boolean(assistantRequest.external?.surfaceId) !== Boolean(options.surface)
+      Boolean(assistantRequest.surface) !== Boolean(options.surface)
     )
       return;
     let cancelled = false;

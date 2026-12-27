@@ -8571,5 +8571,18 @@
   "a1e943c01fdfb217": "Użyj domyślnego modelu projektu",
   "273c66414b591fc4": "Dotyczy nowych rozmów. Live może używać osobnego modelu głosowego.",
   "ec97e8f78c60b750": "Aplikacje mogą włączać mikrofon w tym projekcie.",
-  "9fc08455d689098b": "Nie można uruchomić głosu. Sprawdź projekt asystenta, połączenie, uprawnienia mikrofonu i pływającego okna oraz obsługę Live."
+  "9fc08455d689098b": "Nie można uruchomić głosu. Sprawdź projekt asystenta, połączenie, uprawnienia mikrofonu i pływającego okna oraz obsługę Live.",
+  "d3283f75ecc204f5": "Ponowne uruchomienie",
+  "b692279f0c60c5d1": "Zawsze rozpoczynaj nową rozmowę",
+  "2bf6e216b42bf4cc": "Zgodnie z aplikacją wywołującą",
+  "c196f168bc4f74b2": "Kontynuuj ostatnią rozmowę",
+  "bf6d1a27f0e0bd4e": "Zakończ po ciszy",
+  "3d20a6f3cfa7e062": "1,5 sekundy",
+  "303b419e49515039": "2 sekundy",
+  "c42db0bf9a7225bc": "3 sekundy",
+  "bdff1646d1845ec7": "Kończ po ciszy również nagrania rozpoczęte przyciskiem",
+  "7332f762bdedd7da": "Zezwól na asystenta na zablokowanym ekranie",
+  "267adf636c369ef3": "Każdy w pobliżu może wydawać agentowi polecenia i słyszeć jego odpowiedzi.",
+  "5545e315c61946d3": "Asystent T3",
+  "e544353b2d8a5979": "Otwieranie…"
 }

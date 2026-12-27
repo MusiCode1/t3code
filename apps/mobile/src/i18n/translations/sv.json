@@ -7714,5 +7714,18 @@
   "a1e943c01fdfb217": "Använd projektets standard",
   "273c66414b591fc4": "Gäller nya konversationer. Live kan använda en separat röstmodell.",
   "ec97e8f78c60b750": "Appar kan aktivera mikrofonen i det här projektet.",
-  "9fc08455d689098b": "Det gick inte att starta röstläget. Kontrollera assistentprojekt, anslutning, behörigheter för mikrofon och flytande fönster samt stöd för Live."
+  "9fc08455d689098b": "Det gick inte att starta röstläget. Kontrollera assistentprojekt, anslutning, behörigheter för mikrofon och flytande fönster samt stöd för Live.",
+  "d3283f75ecc204f5": "Upprepad aktivering",
+  "b692279f0c60c5d1": "Starta alltid ett nytt samtal",
+  "2bf6e216b42bf4cc": "Följ den anropande appen",
+  "c196f168bc4f74b2": "Fortsätt det senaste samtalet",
+  "bf6d1a27f0e0bd4e": "Avsluta efter tystnad",
+  "3d20a6f3cfa7e062": "1,5 sekunder",
+  "303b419e49515039": "2 sekunder",
+  "c42db0bf9a7225bc": "3 sekunder",
+  "bdff1646d1845ec7": "Avsluta även knappstartade inspelningar efter tystnad",
+  "7332f762bdedd7da": "Tillåt assistenten när enheten är låst",
+  "267adf636c369ef3": "Alla i närheten kan ge agenten instruktioner och höra svaren.",
+  "5545e315c61946d3": "T3-assistent",
+  "e544353b2d8a5979": "Öppnar…"
 }

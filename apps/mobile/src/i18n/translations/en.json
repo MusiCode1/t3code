@@ -7462,5 +7462,18 @@
   "a1e943c01fdfb217": "Use project default",
   "273c66414b591fc4": "Applies to new conversations. Live may use a separate voice model.",
   "ec97e8f78c60b750": "Apps can start the microphone in this project.",
-  "9fc08455d689098b": "Could not start voice. Check the assistant project, connection, microphone and floating window permissions, and Live support."
+  "9fc08455d689098b": "Could not start voice. Check the assistant project, connection, microphone and floating window permissions, and Live support.",
+  "d3283f75ecc204f5": "Repeat activation",
+  "b692279f0c60c5d1": "Always start a new conversation",
+  "2bf6e216b42bf4cc": "Follow the calling app",
+  "c196f168bc4f74b2": "Continue the last conversation",
+  "bf6d1a27f0e0bd4e": "Finish after silence",
+  "3d20a6f3cfa7e062": "1.5 seconds",
+  "303b419e49515039": "2 seconds",
+  "c42db0bf9a7225bc": "3 seconds",
+  "bdff1646d1845ec7": "Also finish button recordings after silence",
+  "7332f762bdedd7da": "Allow the assistant while locked",
+  "267adf636c369ef3": "Anyone nearby can give the agent instructions and hear its replies.",
+  "5545e315c61946d3": "T3 Assistant",
+  "e544353b2d8a5979": "Opening…"
 }

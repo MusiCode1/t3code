@@ -81,6 +81,7 @@ internal object AssistantAudio {
         recorder = audio
         focus.start { audio.startRecording() }
         check(audio.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+        InstantAssistant.mark(context, "microphone")
         if (cue) main.post { if (!take.stop) MediaButtonTone.ON.play() }
         val destination = File.createTempFile("capture-", ".wav", context.filesDir)
         file = destination

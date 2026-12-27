@@ -7954,5 +7954,18 @@
   "a1e943c01fdfb217": "Usar el predeterminado del proyecto",
   "273c66414b591fc4": "Se aplica a conversaciones nuevas. Live puede usar otro modelo de voz.",
   "ec97e8f78c60b750": "Las apps pueden activar el micrófono en este proyecto.",
-  "9fc08455d689098b": "No se pudo iniciar la voz. Comprueba el proyecto del asistente, la conexión, los permisos de micrófono y ventana flotante y la compatibilidad con Live."
+  "9fc08455d689098b": "No se pudo iniciar la voz. Comprueba el proyecto del asistente, la conexión, los permisos de micrófono y ventana flotante y la compatibilidad con Live.",
+  "d3283f75ecc204f5": "Activación repetida",
+  "b692279f0c60c5d1": "Iniciar siempre una conversación nueva",
+  "2bf6e216b42bf4cc": "Según la aplicación de origen",
+  "c196f168bc4f74b2": "Continuar la última conversación",
+  "bf6d1a27f0e0bd4e": "Finalizar tras un silencio",
+  "3d20a6f3cfa7e062": "1,5 segundos",
+  "303b419e49515039": "2 segundos",
+  "c42db0bf9a7225bc": "3 segundos",
+  "bdff1646d1845ec7": "Finalizar también las grabaciones con botón tras un silencio",
+  "7332f762bdedd7da": "Permitir el asistente con el dispositivo bloqueado",
+  "267adf636c369ef3": "Cualquier persona cercana podrá dar instrucciones al agente y escuchar sus respuestas.",
+  "5545e315c61946d3": "Asistente de T3",
+  "e544353b2d8a5979": "Abriendo…"
 }

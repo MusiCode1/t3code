@@ -20,6 +20,12 @@ internal object InstantAssistant {
   private var pending: File? = null
   private var sending = false
   private var awaiting = false
+  private var failedBeforeCapture = false
+
+  fun mark(context: Context, event: String) {
+    if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+      android.util.Log.i("AssistantTiming", event)
+  }
   private var settings = JSONObject()
   private var sequence = 0
   private var request: Map<String, Any>? = null
@@ -78,7 +84,9 @@ internal object InstantAssistant {
         ready(false)
         return
       }
+      mark(context, if (reuse) "reuse" else "attached")
       awaiting = true
+      failedBeforeCapture = false
       pending = sentence
       val number = ++sequence
       request = mapOf("id" to number, "session" to id, "mode" to mode, "fresh" to fresh,
@@ -96,7 +104,11 @@ internal object InstantAssistant {
         AssistantAudio.start(context, settings.optInt("quiet",2000), true) { file ->
           if (session == id && sequence == number) {
             pending = file
-            if (file == null) { awaiting = false; show("ready") } else show("sending")
+            when {
+              file == null -> { awaiting = false; show("ready") }
+              failedBeforeCapture -> show("retry")
+              else -> show("sending")
+            }
             settle()
           } else file?.delete()
         }
@@ -124,6 +136,7 @@ internal object InstantAssistant {
   private fun retry() {
     val old = request ?: return
     if (pending == null || sending) return
+    failedBeforeCapture = false
     request = old + ("id" to ++sequence)
     awaiting = true
     changed?.invoke()
@@ -149,9 +162,13 @@ internal object InstantAssistant {
   fun complete(id: Int, failed: Boolean) {
     if (id != sequence) return
     sending = false
+    if (failed && AssistantAudio.active) failedBeforeCapture = true
     if (failed && pending != null) {
       show("retry")
-    } else if (!AssistantAudio.active) awaiting = false
+    } else if (!AssistantAudio.active) {
+      awaiting = false
+      if (failed) show("failed")
+    }
   }
 
   fun closed(id: String?) {

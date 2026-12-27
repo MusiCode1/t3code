@@ -8114,5 +8114,18 @@
   "a1e943c01fdfb217": "Projektstandard verwenden",
   "273c66414b591fc4": "Gilt für neue Unterhaltungen. Live kann ein eigenes Sprachmodell verwenden.",
   "ec97e8f78c60b750": "Apps können in diesem Projekt das Mikrofon aktivieren.",
-  "9fc08455d689098b": "Sprachstart fehlgeschlagen. Prüfe Assistentenprojekt, Verbindung, Mikrofon- und Overlayberechtigungen sowie Live-Unterstützung."
+  "9fc08455d689098b": "Sprachstart fehlgeschlagen. Prüfe Assistentenprojekt, Verbindung, Mikrofon- und Overlayberechtigungen sowie Live-Unterstützung.",
+  "d3283f75ecc204f5": "Erneute Aktivierung",
+  "b692279f0c60c5d1": "Immer ein neues Gespräch beginnen",
+  "2bf6e216b42bf4cc": "Vorgabe der aufrufenden App",
+  "c196f168bc4f74b2": "Letztes Gespräch fortsetzen",
+  "bf6d1a27f0e0bd4e": "Bei Stille beenden",
+  "3d20a6f3cfa7e062": "1,5 Sekunden",
+  "303b419e49515039": "2 Sekunden",
+  "c42db0bf9a7225bc": "3 Sekunden",
+  "bdff1646d1845ec7": "Auch per Taste gestartete Aufnahmen bei Stille beenden",
+  "7332f762bdedd7da": "Assistent bei gesperrtem Gerät zulassen",
+  "267adf636c369ef3": "Alle Personen in der Nähe können dem Agenten Anweisungen geben und seine Antworten hören.",
+  "5545e315c61946d3": "T3-Assistent",
+  "e544353b2d8a5979": "Wird geöffnet…"
 }

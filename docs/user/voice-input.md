@@ -74,7 +74,13 @@ startActivity(Intent(Intent.ACTION_ASSIST).apply {
 })
 ```
 
-The string `mode` accepts `record`, `live`, or `default` for the preference in Voice settings. A missing or unknown mode opens the assistant without starting the microphone. The boolean `new_thread` defaults to false. Set it to true to skip recent conversations. An unused empty conversation with the right model can be reused.
+The string `mode` accepts `record`, `live`, or `default` for the preference in Voice settings. A missing or unknown mode opens the assistant without starting the microphone. Under **Repeat activation**, the default continues a conversation you wrote in during the last 30 minutes in the assistant project, even when the caller requests a new one. You can always start a new conversation, or choose **Follow the calling app** to honor `new_thread` (false by default). You can also start a new conversation from the floating controls.
+
+**Finish after silence** sends a recording after 2 seconds of silence. Choose 1.5 or 3 seconds, or turn it off to finish manually. With silence detection on, the assistant discards a recording if it detects no speech for 6 seconds. Other voices and music can keep it recording. Press the recording button to send sooner. Button recordings use silence detection only if you enable it separately.
+
+To share a recorded sentence, choose **T3 Assistant** as the target. Send `ACTION_SEND` with type `audio/wav`, a readable `content://` URI in `EXTRA_STREAM`, and `mode` set to `sentence`. Use a standard 44-byte WAV header and mono 16-bit PCM at 16 kHz, up to 75 seconds. T3 copies the recording before the sender closes. Without the sentence mode or external activation permission, the normal sharing screen opens.
+
+By default, unlock your phone before the assistant sends a sentence. **Allow the assistant while locked** starts a fresh conversation with limited controls on the lock screen. Anyone nearby can instruct the agent and hear its replies. The agent retains its usual permissions.
 
 ## Use a car’s voice command button on Android
 

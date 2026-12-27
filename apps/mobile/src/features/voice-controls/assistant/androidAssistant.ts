@@ -11,6 +11,7 @@ export type AssistantMode = "live" | "read" | "resume";
 export type AssistantRequest = {
   readonly ref: ScopedThreadRef;
   readonly mode: AssistantMode;
+  readonly surface?: boolean;
   readonly external?: ExternalLaunch | undefined;
 };
 

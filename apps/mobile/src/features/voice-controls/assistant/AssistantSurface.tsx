@@ -194,14 +194,18 @@ function Session({
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hand off one launch to the mounted conversation controller.
   useEffect(() => {
-    const external = new ExternalLaunch(
-      launch.mode === "live" ? "live" : "record",
-      liveClockNow() + 30000,
-      () => {},
-      launch.id,
-    );
+    const external =
+      launch.mode === "read"
+        ? undefined
+        : new ExternalLaunch(
+            launch.mode === "live" ? "live" : "record",
+            liveClockNow() + 30000,
+            () => {},
+            launch.id,
+          );
     requestAssistantVoice({
       ref: target,
+      surface: true,
       mode: launch.mode === "live" ? "live" : "read",
       external,
     });

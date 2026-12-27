@@ -284,7 +284,7 @@ class VoiceOverlayService : Service() {
         Notification.Action.Builder(null, label("endLabel"), PendingIntent.getService(this, 1, endIntent, flags))
           .build()
       )
-    builder.setContentIntent(PendingIntent.getActivity(this, 2, returnIntent, flags))
+    if (!locked()) builder.setContentIntent(PendingIntent.getActivity(this, 2, returnIntent, flags))
     return builder.build()
   }
 
