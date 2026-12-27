@@ -52,6 +52,11 @@ export function restoreSettingsLinkState(
   if (first < 0) return state;
   if (list < 0) routes.splice(first, 0, { name: "Settings" });
   const top = routes.at(-1);
+  // fork(voice-catalog) A running app resets to the route params and drops the original link path.
+  if (top?.name === "SettingsVoice" && top.path?.split("?")[0]?.endsWith("settings/microphone")) {
+    routes[routes.length - 1] = { ...top, params: { ...top.params, section: "dictation" } };
+    return { ...state, index: routes.length - 1, routes };
+  }
   if (page && top?.name === "Settings") routes.push({ name: page });
   return routes.length === state.routes.length
     ? state

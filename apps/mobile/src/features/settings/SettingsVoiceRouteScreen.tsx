@@ -4,8 +4,8 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
-import { type StaticScreenProps, useNavigation, useRoute } from "@react-navigation/native";
-import { useState } from "react";
+import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
+import { useState, useSyncExternalStore } from "react";
 import { Linking, Platform, useWindowDimensions, View } from "react-native";
 import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,7 +32,9 @@ import { ListRow } from "../../components/ui/ListRow";
 
 import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
 
-import { useWorkspaceTabControls } from "../layout/workspace/WorkspaceTabsContext";
+import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
+import { activeGlobalReadAloud } from "../read-aloud/globalReadAloud";
+import { useAndroidFloatingTabs } from "./appearance/AppearancePreferencesProvider";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import {
   chooseVoiceDestination,
@@ -254,17 +256,13 @@ type VoiceSection = "reading" | "dictation" | "assistant";
 export function SettingsVoiceRouteScreen({
   route,
 }: StaticScreenProps<{ readonly section?: VoiceSection } | undefined>) {
-  // fork(voice-catalog) Keep the old microphone link on dictation.
-  const path = useRoute().path;
   const requested = route.params?.section;
   const section =
-    Platform.OS !== "android" || requested === "dictation"
+    Platform.OS !== "android"
       ? "dictation"
-      : requested === "assistant"
-        ? "assistant"
-        : !requested && path?.split("?")[0]?.endsWith("settings/microphone")
-          ? "dictation"
-          : "reading";
+      : requested === "assistant" || requested === "dictation"
+        ? requested
+        : "reading";
   const gt = useGT();
   const m = useMessages();
   const navigation = useNavigation();
@@ -281,7 +279,12 @@ export function SettingsVoiceRouteScreen({
       environment.serverConfig?.environment.capabilities.cloudVoiceTranscription === true,
   );
   const insets = useSafeAreaInsets();
-  const workspace = useWorkspaceTabControls();
+  const player = useSyncExternalStore(
+    activeGlobalReadAloud.subscribe,
+    activeGlobalReadAloud.getBackground,
+  );
+  const { fabClearance } = useAndroidControlSizing();
+  const floatingTabs = useAndroidFloatingTabs();
   const { permission, request: requestPermission } = useMicrophonePermission();
   const destination = grant?.destination;
   const status = !destination ? (
@@ -333,7 +336,9 @@ export function SettingsVoiceRouteScreen({
         contentContainerStyle={{
           paddingBottom: Math.max(
             Math.max(insets.bottom, 18) + 18,
-            Platform.OS === "android" ? (workspace?.bottomClearance ?? 0) : 0,
+            Platform.OS === "android" && player
+              ? fabClearance + 16 + (floatingTabs ? insets.bottom : 0)
+              : 0,
           ),
         }}
       >
