@@ -30,7 +30,7 @@ internal object InstantAssistant {
   private var sequence = 0
   private var request: Map<String, Any>? = null
   private val extras = mutableListOf<File>()
-  private var lastSentence: String? = null
+  private val recentSentences = linkedSetOf<String>()
   var session: String? = null
     private set
   val busy get() = AssistantAudio.active || sending || awaiting
@@ -62,8 +62,8 @@ internal object InstantAssistant {
 
   fun launch(activity: Activity, mode: String, fresh: Boolean, locked: Boolean, sentence: File?, source: String?, ready: (Boolean) -> Unit) {
     if (sentence != null) {
-      if (source == lastSentence) { sentence.delete(); ready(false); return }
-      lastSentence = source
+      if (source == null || !recentSentences.add(source)) { sentence.delete(); ready(false); return }
+      if (recentSentences.size > 32) recentSentences.remove(recentSentences.first())
       if (busy || VoiceAssistantLaunch.busy) {
         extras.add(sentence)
         changed?.invoke()
@@ -79,6 +79,7 @@ internal object InstantAssistant {
     fun begin(ok: Boolean) {
       if (!ok) {
         session = null
+        if (source != null) recentSentences.remove(source)
         sentence?.delete()
         MediaButtonTone.REJECTED.play()
         ready(false)

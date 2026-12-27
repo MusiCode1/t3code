@@ -15,7 +15,6 @@ import {
   liveClockNow,
   type InstantRequest,
 } from "../io/androidVoiceOverlay";
-import { savedRecordings } from "../io/savedRecordingStore";
 import {
   assistantModelKey,
   createEmptyAssistantThread,
@@ -28,15 +27,6 @@ import { resolveLiveVoiceTransport } from "../core/voiceCall";
 import { hasAndroidPcmVoice } from "../io/androidPcmVoice";
 
 const surfaceFocus = { isFocused: () => true };
-function retainFiles(target: ScopedThreadRef) {
-  void native?.instantFiles().then((files) => {
-    for (const uri of files) {
-      const id = savedRecordings.begin(target, uri);
-      savedRecordings.finish(id, uri);
-    }
-  });
-}
-
 export function AssistantSurface() {
   const prefs = useAtomValue(mobilePreferencesAtom);
   const settings = prefs._tag === "Success" ? prefs.value : null;
@@ -58,13 +48,12 @@ export function AssistantSurface() {
     const refresh = () => {
       void native?.instantRequest().then((next) => {
         if (next) setRequest((old) => (old?.id === next.id ? old : next));
-        if (selection) retainFiles(selection.target);
       });
     };
     const listener = native?.addListener("onInstantAssistant", refresh);
     refresh();
     return () => listener?.remove();
-  }, [selection]);
+  }, []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- bind native audio once after the server catalog synchronizes.
   useEffect(() => {
     if (!request || !project || started.current === request.id) return;

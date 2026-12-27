@@ -361,6 +361,21 @@ export function useThreadVoiceControls(
     androidVoiceOverlay?.assistantBusy?.(voiceBusy);
     return () => androidVoiceOverlay?.assistantBusy?.(false);
   }, [focused, voiceBusy]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retain an incoming sentence without interrupting the current call or recording.
+  useEffect(() => {
+    const native = androidVoiceOverlay;
+    if (!native || !focused || (!options.surface && !voiceBusy)) return;
+    const retain = () =>
+      void native.instantFiles().then((files) => {
+        for (const uri of files) {
+          const id = savedRecordings.begin(threadRef, uri);
+          savedRecordings.finish(id, uri);
+        }
+      });
+    const listener = native.addListener("onInstantAssistant", retain);
+    retain();
+    return () => listener.remove();
+  }, [focused, voiceBusy, options.surface, threadRef]);
   const permitted = focused && options.canOperate && options.connected;
   const keepScreenOnForReadMode = focused && mode === "read";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read mode stays awake while waiting for the next reply.
@@ -577,7 +592,7 @@ export function useThreadVoiceControls(
     )
       return;
     const surfaceId = external?.surfaceId;
-    const useNative = !!surfaceId || (!external && canBackground() && buttonQuiet > 0);
+    const useNative = !!surfaceId || (!external && buttonQuiet > 0 && !!androidVoiceOverlay);
     setLockedRecording(true);
     void recording
       .start({
@@ -601,9 +616,26 @@ export function useThreadVoiceControls(
         },
         capture: async (signal) => {
           if (useNative && androidVoiceOverlay) {
+            const standalone = !surfaceId && !canBackground();
+            if (standalone) {
+              if (
+                !(await microphoneGranted()) ||
+                !(await recordingService.start({
+                  title: gt`Recording`,
+                  text: options.thread.title,
+                  stop: gt`Stop and save`,
+                }))
+              )
+                return signal.aborted ? null : captureRecording(signal, external);
+              if (signal.aborted) {
+                recordingService.stop();
+                return null;
+              }
+            }
             externalStart.current = null;
             external?.finish(true);
             setAssistantGoal(null);
+            holdNative.current = false;
             setNativeCapture(true);
             setDelivery(null);
             setRecordingStartedAtMs(liveClockNow());
@@ -616,9 +648,10 @@ export function useThreadVoiceControls(
               if (!uri) return null;
               const id = savedRecordings.begin(threadRef, uri);
               savedRecordings.finish(id, uri);
-              return { id, interrupted: signal.aborted };
+              return { id, interrupted: signal.aborted || holdNative.current };
             } finally {
               signal.removeEventListener("abort", abort);
+              if (standalone) recordingService.stop();
               setNativeCapture(false);
             }
           }
@@ -645,10 +678,13 @@ export function useThreadVoiceControls(
     setFailure(null);
     if (savedRecording) savedRecordings.remove(savedRecording.id);
   };
+  const holdNative = useRef(false);
   const saveRecording = () => {
     const phase = recording.phase();
-    if (nativeCapture) void androidVoiceOverlay?.stopInstantAudio(false);
-    else if (phase === "capturing") void saveVoiceInput(session, owner);
+    if (nativeCapture) {
+      holdNative.current = true;
+      void androidVoiceOverlay?.stopInstantAudio(false);
+    } else if (phase === "capturing") void saveVoiceInput(session, owner);
     else if (phase === "delivering") recording.cancel();
   };
   const changeMode = (next: VoiceMode, keepAssistant = false) => {

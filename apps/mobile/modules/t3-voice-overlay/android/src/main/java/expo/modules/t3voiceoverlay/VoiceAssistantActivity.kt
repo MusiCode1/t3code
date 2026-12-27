@@ -114,6 +114,12 @@ class VoiceAssistantActivity : Activity() {
       finish()
       return
     }
+    // A caller must grant access to this item, even if T3 itself could otherwise read it.
+    if (checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
+        Intent.FLAG_GRANT_READ_URI_PERMISSION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      finish()
+      return
+    }
     source = uri.toString()
     mode = "sentence"
     newThread = intent.getBooleanExtra("new_thread", false)
@@ -214,6 +220,25 @@ class VoiceAssistantActivity : Activity() {
       }, 250L)
     } else {
       openAssistant()
+    }
+  }
+
+  override fun onNewIntent(next: Intent) {
+    super.onNewIntent(next)
+    if (next.action != Intent.ACTION_SEND || panel == null) return
+    // A locked panel is singleTop. Keep its controls alive while copying a second sentence.
+    if (!preferences.optBoolean("enabled") || next.type != "audio/wav" ||
+      next.getStringExtra("mode") != "sentence") return
+    @Suppress("DEPRECATION")
+    val uri = next.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM) ?: return
+    if (checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
+        Intent.FLAG_GRANT_READ_URI_PERMISSION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+    kotlin.concurrent.thread(name = "Copy additional sentence") {
+      val file = runCatching { AssistantAudio.copy(applicationContext, uri) }.getOrNull() ?: return@thread
+      runOnUiThread {
+        if (isFinishing || isDestroyed) file.delete()
+        else InstantAssistant.launch(this, "sentence", true, true, file, uri.toString()) {}
+      }
     }
   }
 
