@@ -455,7 +455,7 @@ patchedDependencies:
   dbus-next@0.10.2: 106e4eb30a91772bdbd43527c94c8b69e4a6fd487119a572f9c9b7c68a0fe86a
   effect@4.2.0: d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea
   electron-updater@6.8.9: 1155dbd933faab74ff909296e2f5c7fcddd1aa1d150c42683260e7502a3e9293
-  expo-audio@58.0.12: 06205ad387e624e26b952464e69a45f9b0b39c341903228ed060078b2cfb4fde
+  expo-audio@58.0.12: ec32dd7ab560d22bfe281bc45dd00990b0c4ebca58ff61c4259e0d24e5f46617
   expo-camera@58.0.14: 1764985677bc2215652889506d6505cfed4b3d83b706ce69456cf9865c261c1b
   expo-image-manipulator@58.0.16: f287251b6a1a6977d3caf5e65cfb48c4660637f812dbc0ecf2b5e44b46082b66
   expo-modules-core@58.1.0: 664c5922b030643a22ce05bb70f7b24565a100a9fdb3881f8693affbe0ba3d99
@@ -775,7 +775,7 @@ importers:
         version: 58.0.21(cc01108da3bd1870e896a4c915582e89)
       expo-audio:
         specifier: 58.0.12
-        version: 58.0.12(patch_hash=06205ad387e624e26b952464e69a45f9b0b39c341903228ed060078b2cfb4fde)(3f7f27f09777b9668cfd96e362262ba0)
+        version: 58.0.12(patch_hash=ec32dd7ab560d22bfe281bc45dd00990b0c4ebca58ff61c4259e0d24e5f46617)(3f7f27f09777b9668cfd96e362262ba0)
       expo-auth-session:
         specifier: ~58.0.19
         version: 58.0.19(cc01108da3bd1870e896a4c915582e89)
@@ -23905,7 +23905,7 @@ snapshots:
       - supports-color
       - typescript
 
-  expo-audio@58.0.12(patch_hash=06205ad387e624e26b952464e69a45f9b0b39c341903228ed060078b2cfb4fde)(3f7f27f09777b9668cfd96e362262ba0):
+  expo-audio@58.0.12(patch_hash=ec32dd7ab560d22bfe281bc45dd00990b0c4ebca58ff61c4259e0d24e5f46617)(3f7f27f09777b9668cfd96e362262ba0):
     dependencies:
       expo: 58.0.26(74fcb4ecf49821175632777c23098bc9)
       expo-asset: 58.0.21(cc01108da3bd1870e896a4c915582e89)
