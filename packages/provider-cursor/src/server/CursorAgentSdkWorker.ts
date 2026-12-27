@@ -72,6 +72,7 @@ const runCursorSdkWorkerWithStdio = Effect.fn("CursorAgentSdkWorker.run")(functi
     Queue.offerUnsafe(outgoing, encodeWorkerFrame(message));
   };
 
+  // One worker hosts every Cursor session; each session is keyed by its open request id.
   const sessions = new Map<number, CursorAgentSdk.CursorAgentSdkSession>();
   const openingSessionIds = new Set<number>();
   const pendingClosedSessionIds = new Set<number>();
