@@ -6,6 +6,7 @@ import { Modal, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText } from "../../../components/ui/AppText";
+import { ListSection } from "../../../components/ui/ListSection";
 import { ListActionRow } from "../../../components/ui/ListActionRow";
 import { useControlTheme } from "../../../components/ui/useControlTheme";
 import { useUiLanguage } from "../../../i18n";
@@ -75,11 +76,16 @@ export function AndroidAssistantSettings() {
   };
 
   return (
-    <View className="px-5 pt-3">
-      <AppText className="mb-1.5 px-2 text-xs font-semibold text-foreground-secondary">
-        {gt`Assistant`}
-      </AppText>
-      <View className="overflow-hidden rounded-2xl bg-secondary">
+    <>
+      <ListSection
+        title={gt`Assistant`}
+        separated
+        footer={
+          assistantProject
+            ? gt`Opening the assistant shows the floating window in this project. The microphone stays off until you tap.`
+            : gt`Opening the assistant shows the conversation list.`
+        }
+      >
         <ListActionRow
           label={gt`Default assistant`}
           description={
@@ -97,7 +103,6 @@ export function AndroidAssistantSettings() {
               .catch(() => setFailed(true));
           }}
         />
-        <View className="h-px bg-separator" />
         <ListActionRow
           label={gt`Assistant project`}
           description={
@@ -109,13 +114,7 @@ export function AndroidAssistantSettings() {
           }
           onPress={() => setPickerOpen(true)}
         />
-      </View>
-      <AppText className="mt-1.5 px-2 text-xs text-foreground-secondary">
-        {assistantProject
-          ? gt`Opening the assistant shows the floating window in this project. The microphone stays off until you tap.`
-          : gt`Opening the assistant shows the conversation list.`}
-      </AppText>
-
+      </ListSection>
       <PhoneAccessSettings />
       <Modal
         visible={pickerOpen}
@@ -203,6 +202,6 @@ export function AndroidAssistantSettings() {
           </View>
         </View>
       </Modal>
-    </View>
+    </>
   );
 }

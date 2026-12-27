@@ -56,7 +56,7 @@ export function AndroidReadAloudSection() {
   return (
     <>
       <MusicSection />
-      <ListSection>
+      <ListSection separated>
         {selected && (
           <ListActionRow
             label={gt`Read-aloud environment`}
@@ -140,6 +140,7 @@ function MusicSection() {
     AsyncResult.isSuccess(preferences) && preferences.value.readAloudMusicMode === "pause";
   return (
     <ListSection
+      separated
       title={gt`Music during read aloud`}
       footer={gt`Ask the music player to lower the volume or pause during speech. Resuming depends on the player.`}
     >

@@ -1,7 +1,8 @@
 import { useGT } from "gt-react-native";
 import { useCallback, useEffect, useState } from "react";
-import { AppState, View } from "react-native";
+import { AppState } from "react-native";
 
+import { ListSection } from "../../../components/ui/ListSection";
 import { ListActionRow } from "../../../components/ui/ListActionRow";
 import {
   addPhoneShareChangedListener,
@@ -33,12 +34,11 @@ export function PhoneAccessSettings() {
   }, [update]);
   if (!settings) return null;
   return (
-    <View className="mt-3 overflow-hidden rounded-2xl bg-secondary">
-      <ListActionRow
-        label={gt`Media and messages`}
-        description={gt`Android grants access to all notifications. Select apps below, then share from a thread. Alerts require a voice or chat request. Changing access stops sharing.`}
-        onPress={() => update("open")}
-      />
+    <ListSection
+      separated
+      title={gt`Media and messages`}
+      footer={gt`Android grants access to all notifications. Select apps below, then share from a thread. Alerts require a voice or chat request. Changing access stops sharing.`}
+    >
       <ListActionRow
         label={gt`Notification access`}
         description={settings.enabled ? gt`Enabled` : gt`Disabled`}
@@ -49,7 +49,8 @@ export function PhoneAccessSettings() {
         <ListActionRow
           key={rule.id}
           label={rule.text}
-          description={`${rule.match === "app" ? gt`App` : rule.match === "person" ? gt`Name` : gt`Chat`} · ${gt`Cancel`}`}
+          description={gt`Cancel alert`}
+          detail={rule.match === "app" ? gt`App` : rule.match === "person" ? gt`Name` : gt`Chat`}
           onPress={() => update("cancel", rule.id)}
         />
       ))}
@@ -72,6 +73,6 @@ export function PhoneAccessSettings() {
             onPress={() => update("app", app)}
           />
         ))}
-    </View>
+    </ListSection>
   );
 }

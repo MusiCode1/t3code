@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import * as Option from "effect/Option";
 import * as Speech from "expo-speech";
 import { plural, part, T, useGT } from "gt-react-native";
-import { ScrollView, TextInput, View } from "react-native";
+import { Platform, ScrollView, TextInput, View } from "react-native";
 import {
   AuthSettingsWriteScope,
   CLOUD_SPEECH_PROVIDER_NAMES,
@@ -311,6 +311,7 @@ export function ReadAloudSection({ environmentSource }: { environmentSource?: En
   return (
     <>
       <ListSection
+        separated={Platform.OS === "android"}
         title={gt`Read aloud`}
         footer={
           environmentSource
@@ -381,7 +382,7 @@ export function ReadAloudSection({ environmentSource }: { environmentSource?: En
       </ListSection>
       {environmentSource?.cloudEditor}
       {(environmentSource || settings.provider !== "off") && (
-        <ListSection title={gt`Playback`}>
+        <ListSection title={gt`Playback`} separated={Platform.OS === "android"}>
           <ListActionRow
             label={gt`Speed`}
             detail={gt`${{ speed: speedFormat.format(settings.speed) }}×`}

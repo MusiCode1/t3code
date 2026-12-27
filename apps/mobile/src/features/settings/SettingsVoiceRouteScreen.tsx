@@ -5,8 +5,14 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { useNavigation } from "@react-navigation/native";
-import { useState } from "react";
-import { Linking, Platform, useWindowDimensions, View } from "react-native";
+import { useRef, useState } from "react";
+import {
+  Linking,
+  Platform,
+  type ScrollView as NativeScrollView,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -32,6 +38,7 @@ import { ListRow } from "../../components/ui/ListRow";
 
 import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
 
+import { useWorkspaceTabControls } from "../layout/workspace/WorkspaceTabsContext";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import {
   chooseVoiceDestination,
@@ -269,6 +276,8 @@ export function SettingsVoiceRouteScreen() {
       environment.serverConfig?.environment.capabilities.cloudVoiceTranscription === true,
   );
   const insets = useSafeAreaInsets();
+  const scroll = useRef<NativeScrollView>(null);
+  const workspace = useWorkspaceTabControls();
   const { permission, request: requestPermission } = useMicrophonePermission();
   const destination = grant?.destination;
   const status = !destination ? (
@@ -295,32 +304,38 @@ export function SettingsVoiceRouteScreen() {
   return (
     <SettingsScreen title={gt`Voice`}>
       {Platform.OS === "android" && (
-        <View className="px-5 pt-3">
-          <SegmentedControl
+        <View className="px-5 py-3">
+          <SegmentedControl<"reading" | "dictation">
             role="tab"
             options={[
               { value: "reading", label: gt`Read aloud` },
               { value: "dictation", label: gt`Dictation` },
             ]}
             selected={section}
-            onSelect={setSection}
+            onSelect={(next) => {
+              if (next === section) return;
+              scroll.current?.scrollTo({ y: 0, animated: false });
+              setSection(next);
+            }}
           />
         </View>
       )}
       <ScrollView
+        ref={scroll}
         keyboardShouldPersistTaps={Platform.OS === "android" ? "handled" : undefined}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
-        contentContainerClassName="gap-3 px-5 pt-4"
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+        contentContainerClassName={
+          Platform.OS === "android" ? "gap-3 px-5 pt-1" : "gap-3 px-5 pt-4"
+        }
+        contentContainerStyle={{
+          paddingBottom: Math.max(
+            Math.max(insets.bottom, 18) + 18,
+            Platform.OS === "android" ? (workspace?.bottomClearance ?? 0) : 0,
+          ),
+        }}
       >
-        {Platform.OS === "android" && (
-          <View className="-mx-5">
-            <AndroidAssistantSettings />
-            <PrimaryButtonSettings />
-          </View>
-        )}
         {section === "reading" ? (
           <AndroidReadAloudSection />
         ) : (
@@ -432,6 +447,12 @@ export function SettingsVoiceRouteScreen() {
                 onPress={() => navigation.navigate("SettingsVoiceAdvanced")}
               />
             </SettingsSection>
+          </>
+        )}
+        {Platform.OS === "android" && (
+          <>
+            <AndroidAssistantSettings />
+            <PrimaryButtonSettings />
           </>
         )}
       </ScrollView>

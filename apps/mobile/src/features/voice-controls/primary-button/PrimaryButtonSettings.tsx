@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
-import { View } from "react-native";
 
 import { ListActionRow } from "../../../components/ui/ListActionRow";
 import { ListSection } from "../../../components/ui/ListSection";
@@ -63,50 +62,49 @@ export function PrimaryButtonSettings() {
 
   if (!mediaButtonsAvailable) return null;
   return (
-    <View className="px-5 pt-3">
-      <ListSection
-        footer={gt`In read aloud, press once to record and again to send. In a live call, press to mute or unmute.`}
-      >
-        {listening ? (
-          <ListActionRow
-            label={gt`Press the button now`}
-            description={
-              phase === "silent"
-                ? gt`No press has arrived. Check that the device is connected, or try another button. Tap here to cancel.`
-                : gt`Use your headset, remote, or car. Tap here to cancel.`
-            }
-            onPress={() => setPhase("idle")}
-          />
-        ) : (
-          <ListActionRow
-            label={gt`Primary button`}
-            description={
-              button ? m(BUTTON_NAMES[button]) : gt`Choose a button on your headset, remote, or car`
-            }
-            onPress={() => setPhase("listening")}
-          />
-        )}
-        {button && !listening ? (
-          <ListActionRow
-            label={gt`Recording button during music`}
-            description={
-              route === "full"
-                ? gt`Full access. Android can send T3 the recording button even with the screen off.`
-                : route === "screen"
-                  ? gt`Screen on only. Accessibility can catch the recording button on compatible remotes.`
-                  : gt`Basic access. Music may take the button. Enable T3 in Accessibility to detect key presses while the screen is on.`
-            }
-            onPress={() => void androidVoiceOverlay?.openAccessibilitySettings?.()}
-          />
-        ) : null}
-        {button && !listening ? (
-          <ListActionRow
-            label={gt`Remove primary button`}
-            tone="danger"
-            onPress={() => void savePreferences({ primaryVoiceButton: null })}
-          />
-        ) : null}
-      </ListSection>
-    </View>
+    <ListSection
+      separated
+      footer={gt`In read aloud, press once to record and again to send. In a live call, press to mute or unmute.`}
+    >
+      {listening ? (
+        <ListActionRow
+          label={gt`Press the button now`}
+          description={
+            phase === "silent"
+              ? gt`No press has arrived. Check that the device is connected, or try another button. Tap here to cancel.`
+              : gt`Use your headset, remote, or car. Tap here to cancel.`
+          }
+          onPress={() => setPhase("idle")}
+        />
+      ) : (
+        <ListActionRow
+          label={gt`Primary button`}
+          description={
+            button ? m(BUTTON_NAMES[button]) : gt`Choose a button on your headset, remote, or car`
+          }
+          onPress={() => setPhase("listening")}
+        />
+      )}
+      {button && !listening ? (
+        <ListActionRow
+          label={gt`Recording button during music`}
+          description={
+            route === "full"
+              ? gt`Full access. Android can send T3 the recording button even with the screen off.`
+              : route === "screen"
+                ? gt`Screen on only. Accessibility can catch the recording button on compatible remotes.`
+                : gt`Basic access. Music may take the button. Enable T3 in Accessibility to detect key presses while the screen is on.`
+          }
+          onPress={() => void androidVoiceOverlay?.openAccessibilitySettings?.()}
+        />
+      ) : null}
+      {button && !listening ? (
+        <ListActionRow
+          label={gt`Remove primary button`}
+          tone="danger"
+          onPress={() => void savePreferences({ primaryVoiceButton: null })}
+        />
+      ) : null}
+    </ListSection>
   );
 }
