@@ -72,6 +72,29 @@ Find what the merge broke, fix it on sync/auto and push. The next timer run chec
   exit 0
 fi
 
+identify() {
+  git config user.name > /dev/null || git config user.name "fork-sync"
+  git config user.email > /dev/null || git config user.email "fork-sync@users.noreply.github.com"
+}
+clean() {
+  git merge --abort 2> /dev/null || true
+  git reset -q --hard
+  git clean -qfd
+}
+
+# `patched` moved under an unfinished candidate: carry it over, so that conflicts resolved there
+# are not resolved again. When that conflicts too, start over from `patched`.
+if [ -n "$candidate" ] && ! git merge-base --is-ancestor "$candidate" "$patched"; then
+  clean
+  identify
+  git checkout -q --detach "$candidate"
+  if git merge -q --no-ff -m "chore: merge patched ($(git rev-parse --short "$patched")) into sync/auto" "$patched" > /dev/null 2>&1; then
+    git push -q "$fork_url" HEAD:refs/heads/sync/auto
+    echo "Merged patched into sync/auto ($(git rev-parse HEAD)); the next run starts its check"
+    exit 0
+  fi
+fi
+
 if git merge-base --is-ancestor "$incoming" "$patched"; then
   echo "patched already contains $incoming"
   exit 0
@@ -84,16 +107,13 @@ fi
 today=$(date +%F)
 if [ "$(cat "$state/merged-on" 2> /dev/null)" = "$today $patched" ]; then exit 0; fi
 
-git merge --abort 2> /dev/null || true
-git reset -q --hard
-git clean -qfd
+clean
+identify
 git checkout -q --detach "$patched"
 # From `patched`, not from the merge: the incoming side must not change what resolves it.
 tool=$(mktemp)
 trap 'rm -f "$tool"' EXIT
 git show "$patched:scripts/fork-merge.py" > "$tool"
-git config user.name > /dev/null || git config user.name "fork-sync"
-git config user.email > /dev/null || git config user.email "fork-sync@users.noreply.github.com"
 
 git merge -q --no-commit --no-ff "$incoming" > /dev/null 2>&1 || true
 git rev-parse -q --verify MERGE_HEAD > /dev/null || { echo "The merge did not start" >&2; exit 1; }
@@ -114,7 +134,7 @@ if [ -n "$left" ]; then
 
 $(printf '%s\n' "$left" | sed 's/^/- /')
 
-In a new worktree from patched: merge that commit with --no-commit, run python3 -I scripts/fork-merge.py --modules, and resolve the files above by hand, keeping both what the upstream changed and what the fork adds. Also look for changes Git merged without a conflict but wrongly: type check the packages you touched and run the tests next to the files. When a conflict comes from fork code inside an upstream file, move that code to its own module as part of the resolution. Commit and push the result to sync/auto (never to patched). The next timer run checks it on GitHub and moves patched when the check passes."
+In a new worktree from patched: merge that commit with --no-commit, run python3 -I scripts/fork-merge.py --modules, and resolve the files above by hand, keeping both what the upstream changed and what the fork adds. Also look for changes Git merged without a conflict but wrongly: type check the packages you touched and run the tests next to the files. When a conflict comes from fork code inside an upstream file, move that code to its own module as part of the resolution. Commit the merge with a message that starts with \"chore: merge ttv20/t3code\" (scripts/fork-footprint.py looks for it) and push it to sync/auto (never to patched). The next timer run checks it on GitHub and moves patched when the check passes."
   exit 0
 fi
 git commit -q -m "chore: merge ${upstream##*github.com/} $branch ($(git rev-parse --short "$incoming"))"
