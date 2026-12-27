@@ -87,6 +87,8 @@ internal object VoiceAssistantLaunch {
 
 class VoiceAssistantActivity : Activity() {
   private var deadline = 0L
+  private var handedOff = false
+  private var resumed = false
   private var command = false
   private var mode: String? = null
   private var newThread = false
@@ -139,11 +141,27 @@ class VoiceAssistantActivity : Activity() {
       // Keep this singleTop activity above the caller for a burst. Otherwise a second
       // launch can bring the caller's task back over MainActivity during startup.
       window.decorView.postDelayed({
-        if (!isFinishing && !isDestroyed && hasWindowFocus()) openAssistant() else cancel()
+        if (resumed) openAssistant() else cancel()
       }, 250L)
     } else {
       openAssistant()
     }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    resumed = true
+  }
+
+  override fun onPause() {
+    resumed = false
+    super.onPause()
+  }
+
+  override fun onDestroy() {
+    // Back can destroy the activity before Android delivers onDismissCancelled.
+    if (!handedOff && deadline != 0L) VoiceAssistantLaunch.finishExternal(deadline)
+    super.onDestroy()
   }
 
   private fun afterDismiss(keyguard: KeyguardManager, remaining: Int) {
@@ -171,6 +189,7 @@ class VoiceAssistantActivity : Activity() {
         VoiceAssistantLaunch.request(command, mode, newThread)
         try {
           startActivity(launch)
+          handedOff = true
         } catch (_: RuntimeException) {
           VoiceAssistantLaunch.clear()
         }
