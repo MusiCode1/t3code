@@ -177,6 +177,7 @@ export interface PhoneSettings {
 
 interface AndroidVoiceOverlay {
   phoneSettings?(command: string, value: string): Promise<PhoneSettings | null>;
+  setAnnouncementDucking?(lease: string, duck: boolean): Promise<void>;
   shareAssistant?(
     lease: string,
     title: string,
