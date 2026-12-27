@@ -207,7 +207,14 @@ interface AndroidVoiceOverlay {
   phoneShareState?(): Promise<PhoneShareNativeState>;
   phoneShared?(lease: string): Promise<boolean>;
   phoneAction?(lease: string, action: PhoneAction): Promise<string | PhoneResult>;
-  takeAssistantLaunch?(): Promise<"record" | "assist" | null>;
+  assistantBusy?(busy: boolean): void;
+  finishExternal?(): Promise<void>;
+  takeAssistantLaunch?(): Promise<{
+    command: boolean;
+    mode: string;
+    newThread: boolean;
+    remaining: number;
+  } | null>;
   showAssistantPanel?(model: AssistantPanelModel): Promise<boolean>;
   awaitAssistantPanelDismissal?(panelId: string): Promise<void>;
   updateAssistantPanel?(model: AssistantPanelModel): Promise<void>;

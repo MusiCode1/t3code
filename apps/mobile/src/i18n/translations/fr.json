@@ -7961,5 +7961,15 @@
   "311c7b5195f1128c": "Le lecteur de musique sera invité à baisser le volume ou à se mettre en pause pendant la lecture. La reprise dépend du lecteur.",
   "3694145d37c45dc9": "Baisser le volume",
   "788ebbbaf19c6b89": "Mettre la musique en pause",
-  "38a4c2e334bac716": "Impossible de mettre la musique en pause pendant l’enregistrement."
+  "38a4c2e334bac716": "Impossible de mettre la musique en pause pendant l’enregistrement.",
+  "215138c235e6793d": "Autoriser les autres apps à activer le micro",
+  "b4b7423062c08d04": "Si cette option est activée, toute app du téléphone peut lancer un enregistrement ou Live via T3.",
+  "3ba1997f7de9c694": "Mode de démarrage par défaut",
+  "b596f5413b4c7b87": "Modèle de l’assistant",
+  "d7711b4bfa372a69": "Modèle indisponible. Le modèle par défaut du projet sera utilisé.",
+  "ae4ea6adee0a9045": "Par défaut du projet",
+  "a1e943c01fdfb217": "Utiliser le modèle par défaut du projet",
+  "273c66414b591fc4": "Pour les nouvelles conversations. Live peut utiliser un autre modèle vocal.",
+  "ec97e8f78c60b750": "Les apps peuvent activer le micro dans ce projet.",
+  "9fc08455d689098b": "Impossible de démarrer la voix. Vérifiez le projet de l’assistant, la connexion, les autorisations du micro et de la fenêtre flottante et la prise en charge de Live."
 }

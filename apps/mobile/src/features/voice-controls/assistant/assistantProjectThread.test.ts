@@ -1,11 +1,12 @@
+import { resolveAssistantProjectStatus } from "./assistantProjectThread";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   ASSISTANT_RECENT_WINDOW_MS,
+  externalMode,
   pickAssistantProjectThread,
-  resolveAssistantProjectStatus,
   type AssistantProjectThreadCandidate,
-} from "./assistantProjectThread";
+} from "@t3tools/client-runtime/assistant-launch";
 
 const project = { environmentId: "env-1", projectId: "proj-personal" };
 const nowMs = Date.parse("2026-12-25T20:00:00.000Z");
@@ -147,4 +148,36 @@ describe("assistantProjectThread", () => {
       }),
     ).toBe("ready");
   });
+});
+
+it("skips recent conversations and never repurposes an incompatible or previously run thread", () => {
+  const threads = [
+    makeThread({ id: "recent", latestUserAuthoredMessageAt: new Date(nowMs).toISOString() }),
+    makeThread({ id: "wrong", title: "New thread" }),
+    makeThread({ id: "used", title: "New thread", latestRunId: "run" }),
+  ];
+  const input = {
+    project,
+    threads,
+    nowMs,
+    newThread: true,
+    reuseEmpty: (thread: AssistantProjectThreadCandidate) => thread.id !== "wrong",
+  };
+  expect(pickAssistantProjectThread(input)).toEqual({ kind: "create" });
+  const empty = makeThread({ id: "right", title: "New thread" });
+  expect(pickAssistantProjectThread({ ...input, threads: [...threads, empty] })).toEqual({
+    kind: "existing",
+    thread: empty,
+    reason: "empty",
+  });
+});
+
+it("requires explicit opt-in and a recognized mode", () => {
+  for (const value of [undefined, null, true, "", "LIVE", "unknown"])
+    expect(externalMode(value, true)).toBeNull();
+  for (const value of ["record", "live", "default"]) expect(externalMode(value, false)).toBeNull();
+  expect(externalMode("default", true)).toBe("record");
+  expect(externalMode("default", true, "live")).toBe("live");
+  expect(externalMode("record", true, "live")).toBe("record");
+  expect(externalMode("live", true)).toBe("live");
 });

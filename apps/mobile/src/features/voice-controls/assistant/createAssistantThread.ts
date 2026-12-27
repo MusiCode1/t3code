@@ -7,6 +7,7 @@ import {
   ProjectId,
   ThreadId,
   type ScopedThreadRef,
+  type ModelSelection,
 } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -20,6 +21,7 @@ import {
 } from "../../../lib/modelOptions";
 import { uuidv4 } from "../../../lib/uuid";
 import { appAtomRegistry } from "../../../state/atom-registry";
+import { mobilePreferencesAtom } from "../../../state/preferences";
 import { environmentProjects } from "../../../state/projects";
 import { serverEnvironment } from "../../../state/server";
 import { environmentThreadShells } from "../../../state/threads";
@@ -28,7 +30,7 @@ import {
   EMPTY_ASSISTANT_THREAD_TITLE,
   isUnusedAssistantThread,
   type AssistantProjectRef,
-} from "./assistantProjectThread";
+} from "@t3tools/client-runtime/assistant-launch";
 import { openAssistantThread } from "./assistantNavigation";
 
 const launchAssistantThread = createEnvironmentRpcCommand(connectionAtomRuntime, {
@@ -36,9 +38,24 @@ const launchAssistantThread = createEnvironmentRpcCommand(connectionAtomRuntime,
   tag: ORCHESTRATION_V2_WS_METHODS.launchThread,
 });
 
-export async function createEmptyAssistantThread(
-  projectRef: AssistantProjectRef,
-): Promise<ScopedThreadRef | null> {
+export function assistantModelKey(project: AssistantProjectRef) {
+  return JSON.stringify([project.environmentId, project.projectId]);
+}
+
+export function availableAssistantModel(
+  config: Parameters<typeof buildModelOptions>[0],
+  selection: ModelSelection | null,
+  projectId: ProjectId,
+) {
+  if (!selection || !config) return null;
+  const listed = buildModelOptions(config, null, undefined, projectId).some(
+    ({ selection: candidate }) =>
+      candidate.instanceId === selection.instanceId && candidate.model === selection.model,
+  );
+  return listed ? resolveDefaultableModelSelection(config, selection, projectId) : null;
+}
+
+function assistantDefaults(projectRef: AssistantProjectRef) {
   const environmentId = EnvironmentId.make(projectRef.environmentId);
   const projectId = ProjectId.make(projectRef.projectId);
   const project = appAtomRegistry
@@ -56,9 +73,14 @@ export async function createEmptyAssistantThread(
     settings.defaultModelSelection,
     projectId,
   );
+  const preferences = appAtomRegistry.get(mobilePreferencesAtom);
+  const preferred =
+    preferences._tag === "Success"
+      ? preferences.value.assistantModels?.[assistantModelKey(projectRef)]
+      : null;
   const modelSelection = resolveNewThreadModelSelection({
     defaultSelection: resolveNewTaskModelSelection({
-      draftSelection: null,
+      draftSelection: availableAssistantModel(serverConfig, preferred ?? null, projectId),
       projectDefaultSelection,
       stickySelection: null,
       modelOptions: buildModelOptions(serverConfig, projectDefaultSelection, undefined, projectId),
@@ -76,6 +98,21 @@ export async function createEmptyAssistantThread(
     DEFAULT_RUNTIME_MODE,
     serverConfig.managedPolicy,
   );
+  return { modelSelection, runtimeMode, projectId, environmentId };
+}
+
+export function matchesAssistantModel(project: AssistantProjectRef) {
+  const expected = assistantDefaults(project)?.modelSelection;
+  return (thread: { readonly modelSelection: ModelSelection }) =>
+    Boolean(expected && JSON.stringify(thread.modelSelection) === JSON.stringify(expected));
+}
+
+export async function createEmptyAssistantThread(
+  projectRef: AssistantProjectRef,
+): Promise<ScopedThreadRef | null> {
+  const defaults = assistantDefaults(projectRef);
+  if (!defaults) return null;
+  const { modelSelection, runtimeMode, projectId, environmentId } = defaults;
   const threadId = ThreadId.make(uuidv4());
   const commandId = CommandId.make(uuidv4());
 
@@ -113,6 +150,7 @@ export async function startNewVoiceThreadInProject(input: {
   readonly currentThreadId?: ThreadId;
 }): Promise<boolean> {
   const threads = appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
+  const matches = matchesAssistantModel(input);
   const reusableEmpty = threads.find(
     (thread) =>
       thread.environmentId === input.environmentId &&
@@ -121,7 +159,8 @@ export async function startNewVoiceThreadInProject(input: {
       !thread.archivedAt &&
       !thread.deletedAt &&
       !thread.delegatedFrom &&
-      isUnusedAssistantThread(thread),
+      isUnusedAssistantThread(thread) &&
+      matches(thread),
   );
   if (reusableEmpty) {
     openAssistantThread(

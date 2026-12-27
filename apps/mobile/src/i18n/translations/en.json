@@ -7449,5 +7449,15 @@
   "311c7b5195f1128c": "Ask the music player to lower the volume or pause during speech. Resuming depends on the player.",
   "3694145d37c45dc9": "Lower volume",
   "788ebbbaf19c6b89": "Pause music",
-  "38a4c2e334bac716": "Could not pause music during recording."
+  "38a4c2e334bac716": "Could not pause music during recording.",
+  "215138c235e6793d": "Allow external microphone activation",
+  "b4b7423062c08d04": "Any app on this phone can start recording or Live through T3 when enabled.",
+  "3ba1997f7de9c694": "Default launch mode",
+  "b596f5413b4c7b87": "Assistant model",
+  "d7711b4bfa372a69": "Model unavailable. Using the project default.",
+  "ae4ea6adee0a9045": "Project default",
+  "a1e943c01fdfb217": "Use project default",
+  "273c66414b591fc4": "Applies to new conversations. Live may use a separate voice model.",
+  "ec97e8f78c60b750": "Apps can start the microphone in this project.",
+  "9fc08455d689098b": "Could not start voice. Check the assistant project, connection, microphone and floating window permissions, and Live support."
 }

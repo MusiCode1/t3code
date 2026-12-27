@@ -7905,5 +7905,15 @@
   "311c7b5195f1128c": "Vamos pedir ao reprodutor para baixar o volume ou pausar a música durante a leitura. A retomada depende do reprodutor.",
   "3694145d37c45dc9": "Baixar o volume",
   "788ebbbaf19c6b89": "Pausar música",
-  "38a4c2e334bac716": "Não foi possível pausar a música durante a gravação."
+  "38a4c2e334bac716": "Não foi possível pausar a música durante a gravação.",
+  "215138c235e6793d": "Permitir que outros apps ativem o microfone",
+  "b4b7423062c08d04": "Quando ativado, qualquer app do celular pode iniciar uma gravação ou o Live pelo T3.",
+  "3ba1997f7de9c694": "Modo de início padrão",
+  "b596f5413b4c7b87": "Modelo do assistente",
+  "d7711b4bfa372a69": "Modelo indisponível. Será usado o padrão do projeto.",
+  "ae4ea6adee0a9045": "Padrão do projeto",
+  "a1e943c01fdfb217": "Usar padrão do projeto",
+  "273c66414b591fc4": "Aplica-se a novas conversas. O Live pode usar outro modelo de voz.",
+  "ec97e8f78c60b750": "Os apps podem ativar o microfone neste projeto.",
+  "9fc08455d689098b": "Não foi possível iniciar a voz. Confira o projeto do assistente, a conexão, as permissões de microfone e janela flutuante e o suporte ao Live."
 }

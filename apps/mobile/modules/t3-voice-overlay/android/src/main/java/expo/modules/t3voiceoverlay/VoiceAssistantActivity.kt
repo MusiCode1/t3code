@@ -12,6 +12,20 @@ import android.view.WindowManager
 internal object VoiceAssistantLaunch {
   private const val REQUEST_TIMEOUT_MS = 30_000L
   private var pendingUntil = 0L
+  private var mode: String? = null
+  private var freshThread = false
+  private var externalUntil = 0L
+  @Volatile var busy = false
+  fun reserve(): Boolean {
+    val now = SystemClock.elapsedRealtime()
+    if (busy || now < externalUntil || now < nextCommandAt || pendingUntil > now) return false
+    externalUntil = now + REQUEST_TIMEOUT_MS
+    return true
+  }
+  fun finishExternal() {
+    externalUntil = 0L
+    nextCommandAt = SystemClock.elapsedRealtime() + 1500L
+  }
   private var voiceCommand = false
   private var nextCommandAt = 0L
   private var selection: Map<String, String>? = null
@@ -25,19 +39,23 @@ internal object VoiceAssistantLaunch {
     return true
   }
 
-  fun request(command: Boolean = false) {
+  fun request(command: Boolean = false, requested: String? = null, newThread: Boolean = false) {
+    mode = requested
+    freshThread = newThread
     if (command) clear()
     voiceCommand = command
     pendingUntil = SystemClock.elapsedRealtime() + REQUEST_TIMEOUT_MS
     runCatching { notify?.invoke() }
   }
 
-  fun take(): String? {
+  fun take(): Map<String, Any>? {
+    if (pendingUntil == 0L) return null
     val valid = pendingUntil > SystemClock.elapsedRealtime()
     pendingUntil = 0
-    if (!valid) return null
+    if (!valid && mode == null) return null
     if (voiceCommand) nextCommandAt = SystemClock.elapsedRealtime() + 1500L
-    return if (voiceCommand) "record" else "assist"
+    return mapOf("command" to voiceCommand, "mode" to (mode ?: ""), "newThread" to freshThread,
+      "remaining" to (externalUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L).toDouble())
   }
 
   fun select(environmentId: String, threadId: String, mode: String) {
@@ -66,6 +84,8 @@ internal object VoiceAssistantLaunch {
 
 class VoiceAssistantActivity : Activity() {
   private var command = false
+  private var mode: String? = null
+  private var newThread = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -79,9 +99,23 @@ class VoiceAssistantActivity : Activity() {
       return
     }
 
+    if (!command) {
+      mode = runCatching { intent.getStringExtra("mode") }.getOrNull()?.takeIf {
+        it == "record" || it == "live" || it == "default"
+      }
+      newThread = runCatching { intent.getBooleanExtra("new_thread", false) }.getOrDefault(false)
+      if (mode != null && !VoiceAssistantLaunch.reserve()) {
+        finish()
+        return
+      }
+      if (mode != null) {
+        if (Build.VERSION.SDK_INT >= 27) setTurnScreenOn(true)
+        else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+      }
+    }
     AssistantScreen.clear()
     val keyguard = getSystemService(KeyguardManager::class.java)
-    if (keyguard?.isDeviceLocked == true) {
+    if (keyguard != null && (keyguard.isDeviceLocked || (mode != null && keyguard.isKeyguardLocked))) {
       if (Build.VERSION.SDK_INT >= 27) {
         setShowWhenLocked(true)
       } else {
@@ -90,12 +124,17 @@ class VoiceAssistantActivity : Activity() {
       }
       keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
         override fun onDismissSucceeded() { openAssistant() }
-        override fun onDismissCancelled() { finish() }
-        override fun onDismissError() { finish() }
+        override fun onDismissCancelled() { cancel() }
+        override fun onDismissError() { cancel() }
       })
     } else {
       openAssistant()
     }
+  }
+
+  private fun cancel() {
+    if (mode != null) VoiceAssistantLaunch.finishExternal()
+    finish()
   }
 
   private fun openAssistant() {
@@ -105,10 +144,10 @@ class VoiceAssistantActivity : Activity() {
       finish()
       return
     }
-    if (command || (!VoiceOverlayService.showForAssistant() && !VoiceAssistantPanel.isShowing())) {
+    if (command || mode != null || newThread || (!VoiceOverlayService.showForAssistant() && !VoiceAssistantPanel.isShowing())) {
       val launch = VoiceAssistantLaunch.appIntent(this)
       if (launch != null) {
-        VoiceAssistantLaunch.request(command)
+        VoiceAssistantLaunch.request(command, mode, newThread)
         try {
           startActivity(launch)
         } catch (_: RuntimeException) {

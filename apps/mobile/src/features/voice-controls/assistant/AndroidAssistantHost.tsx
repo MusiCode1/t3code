@@ -1,9 +1,11 @@
+import { resolveAssistantProjectStatus } from "./assistantProjectThread";
 import { useAtomValue } from "@effect/atom-react";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   AppState,
   BackHandler,
   Pressable,
@@ -28,6 +30,7 @@ import {
   type AssistantPanelModel,
 } from "../io/androidVoiceOverlay";
 import {
+  ExternalLaunch,
   loadAssistantPin,
   readForegroundVoice,
   recordInForegroundVoice,
@@ -38,15 +41,17 @@ import {
 import { openAssistantThread } from "./assistantNavigation";
 import {
   pickAssistantProjectThread,
-  resolveAssistantProjectStatus,
   type AssistantProjectRef,
-} from "./assistantProjectThread";
+} from "@t3tools/client-runtime/assistant-launch";
 import {
   assistantLauncherStatus,
   sameAssistantTarget,
   selectAssistantTarget,
 } from "./assistantTarget";
-import { createEmptyAssistantThread } from "./createAssistantThread";
+import { externalMode } from "@t3tools/client-runtime/assistant-launch";
+import { playButtonCue } from "../io/androidMediaButtons";
+import { microphoneGranted } from "../io/androidVoiceOverlay";
+import { createEmptyAssistantThread, matchesAssistantModel } from "./createAssistantThread";
 
 import { assistantDestinationsAtom } from "./assistantDestinations";
 import "../io/assistantPanelRefresh";
@@ -74,12 +79,26 @@ async function openWithScreen(ref: ScopedThreadRef, mode?: AssistantMode) {
 
 export function AndroidAssistantHost() {
   const [open, setOpen] = useState(false);
-  const [directProject, setDirectProject] = useState<AssistantProjectRef | null>(null);
+  const gt = useGT();
+  const [directProject, setDirectProject] = useState<{
+    project: AssistantProjectRef;
+    fresh: boolean;
+    external: ExternalLaunch | null;
+  } | null>(null);
+  const reject = useEffectEvent(() => {
+    setDirectProject(null);
+    playButtonCue("rejected");
+    Alert.alert(
+      gt`Assistant unavailable`,
+      gt`Could not start voice. Check the assistant project, connection, microphone and floating window permissions, and Live support.`,
+    );
+  });
+  const hydrated = useAtomValue(mobilePreferencesAtom)._tag !== "Initial";
   const nativePanel = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consume cold and warm Android assistant invocations once
   useEffect(() => {
     const native = androidVoiceOverlay;
-    if (!native?.takeAssistantLaunch) return;
+    if (!native?.takeAssistantLaunch || !hydrated) return;
     let mounted = true;
     const consume = () => {
       if (AppState.currentState !== "active") return;
@@ -110,23 +129,42 @@ export function AndroidAssistantHost() {
         }
         const launch = await native.takeAssistantLaunch?.();
         if (!launch || !mounted || AppState.currentState !== "active") return;
-        if (launch === "record") {
+        if (launch.command) {
           setDirectProject(null);
           setOpen(!recordInForegroundVoice());
           return;
         }
+        const preferences = appAtomRegistry.get(mobilePreferencesAtom);
+        const settings = preferences._tag === "Success" ? preferences.value : null;
+        const mode = externalMode(
+          launch.mode,
+          settings?.assistantExternal === true,
+          settings?.assistantDefault,
+        );
+        const external = mode ? new ExternalLaunch(mode, launch.remaining, () => reject()) : null;
+        if (launch.mode && !external) void native.finishExternal?.();
         const active = readForegroundVoice();
-        if (active) {
+        if (!external && !launch.newThread && active) {
           setDirectProject(null);
           void openWithScreen(active, "resume");
           return;
         }
         const project = configuredAssistantProject();
         if (project) {
+          if (
+            external &&
+            (!(await microphoneGranted()) ||
+              !(await native.canDrawOverlays().catch(() => false)) ||
+              !external.valid())
+          ) {
+            external.finish(false);
+            return;
+          }
           setOpen(false);
-          setDirectProject(project);
+          setDirectProject({ project, fresh: launch.newThread, external });
           return;
         }
+        external?.finish(false);
         await loadAssistantPin();
         if (mounted && AppState.currentState === "active") {
           setDirectProject(null);
@@ -141,7 +179,7 @@ export function AndroidAssistantHost() {
       }
       if (state === "background" && !nativePanel.current) {
         setOpen(false);
-        setDirectProject(null);
+        setDirectProject((current) => (current?.external ? current : null));
       }
     });
     const request = addAssistantLaunchListener(consume);
@@ -157,13 +195,16 @@ export function AndroidAssistantHost() {
       request?.remove();
       dismissed?.remove();
     };
-  }, []);
+  }, [hydrated]);
 
   if (directProject) {
     return (
       <AssistantProjectLauncher
-        project={directProject}
+        project={directProject.project}
+        fresh={directProject.fresh}
+        external={directProject.external}
         close={() => {
+          directProject.external?.finish(false, true);
           setDirectProject(null);
           void androidVoiceOverlay?.returnToPreviousApp?.();
         }}
@@ -175,7 +216,13 @@ export function AndroidAssistantHost() {
         }}
         activate={(ref) => {
           setDirectProject(null);
-          void openWithScreen(ref, "read");
+          if (directProject.external)
+            openAssistantThread(
+              ref,
+              directProject.external.mode === "live" ? "live" : "read",
+              directProject.external,
+            );
+          else void openWithScreen(ref, "read");
         }}
       />
     );
@@ -205,6 +252,8 @@ export function AndroidAssistantHost() {
 
 function AssistantProjectLauncher(props: {
   readonly project: AssistantProjectRef;
+  readonly fresh: boolean;
+  readonly external: ExternalLaunch | null;
   readonly close: () => void;
   readonly openVoiceSettings: () => void;
   readonly activate: (ref: ScopedThreadRef) => void;
@@ -236,7 +285,7 @@ function AssistantProjectLauncher(props: {
     catalogReady: isReady,
     environmentStatus,
     projectExists: Boolean(projectRecord),
-    canRead,
+    canRead: props.external?.mode === "live" || canRead,
   });
 
   const { close, activate } = props;
@@ -251,11 +300,14 @@ function AssistantProjectLauncher(props: {
 
   const launchNow = useEffectEvent(() => {
     if (launchingRef.current || status !== "ready") return;
+    if (props.external && !props.external.valid()) return props.external.finish(false);
     launchingRef.current = true;
     setCreateError(false);
     const picked = pickAssistantProjectThread({
       project: props.project,
       threads,
+      newThread: props.fresh,
+      reuseEmpty: matchesAssistantModel(props.project),
       nowMs: Date.now(),
     });
     if (picked.kind === "existing") {
@@ -267,6 +319,8 @@ function AssistantProjectLauncher(props: {
     }
     void createEmptyAssistantThread(props.project).then((created) => {
       launchingRef.current = false;
+      if (props.external && (!created || !props.external.valid()))
+        return props.external.finish(false);
       if (created) activate(created);
       else setCreateError(true);
     });
@@ -274,8 +328,16 @@ function AssistantProjectLauncher(props: {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- open or create the configured project's thread as soon as the environment is ready
   useEffect(() => {
-    if (status === "ready") launchNow();
-  }, [status]);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      if (status === "ready") launchNow();
+      else if (status !== "loading") props.external?.finish(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [status, props.external]);
 
   const message = createError
     ? gt`Could not open a conversation in this project.`
@@ -313,9 +375,11 @@ function AssistantProjectLauncher(props: {
           </AppText>
         </View>
         {!isFailed ? (
-          <AppText className="text-xs text-foreground-secondary">
-            {gt`Microphone stays off until you tap.`}
-          </AppText>
+          props.external ? null : (
+            <AppText className="text-xs text-foreground-secondary">
+              {gt`Microphone stays off until you tap.`}
+            </AppText>
+          )
         ) : (
           <View className="flex-row flex-wrap gap-2">
             <LauncherButton

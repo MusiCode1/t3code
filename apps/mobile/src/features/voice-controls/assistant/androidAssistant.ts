@@ -8,7 +8,39 @@ import { androidVoiceOverlay } from "../io/androidVoiceOverlay";
 import { sameAssistantTarget } from "./assistantTarget";
 
 export type AssistantMode = "live" | "read" | "resume";
-export type AssistantRequest = { readonly ref: ScopedThreadRef; readonly mode: AssistantMode };
+export type AssistantRequest = {
+  readonly ref: ScopedThreadRef;
+  readonly mode: AssistantMode;
+  readonly external?: ExternalLaunch | undefined;
+};
+
+export class ExternalLaunch {
+  private readonly until: number;
+  private readonly timer: ReturnType<typeof setTimeout>;
+  private closed = false;
+  abort?: () => void;
+  readonly mode: "record" | "live";
+  private readonly report: () => void;
+  constructor(mode: "record" | "live", remaining: number, report: () => void) {
+    this.mode = mode;
+    this.report = report;
+    this.until = performance.now() + remaining;
+    this.timer = setTimeout(() => this.finish(false), remaining);
+  }
+  valid() {
+    return !this.closed && performance.now() < this.until && AppState.currentState === "active";
+  }
+  finish(success: boolean, silent = false) {
+    if (this.closed) return;
+    this.closed = true;
+    clearTimeout(this.timer);
+    void androidVoiceOverlay?.finishExternal?.();
+    if (!success) {
+      this.abort?.();
+      if (!silent) this.report();
+    }
+  }
+}
 
 const assistantRequestAtom = Atom.make<AssistantRequest | null>(null).pipe(Atom.keepAlive);
 const assistantPinAtom = Atom.make<ScopedThreadRef | null>(null).pipe(Atom.keepAlive);
@@ -69,6 +101,7 @@ export function requestAssistantVoice(request: AssistantRequest) {
   setTimeout(() => {
     if (appAtomRegistry.get(assistantRequestAtom) === request) {
       appAtomRegistry.set(assistantRequestAtom, null);
+      request.external?.finish(false);
     }
   }, 15_000);
 }

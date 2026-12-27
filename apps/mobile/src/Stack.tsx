@@ -1,3 +1,4 @@
+import { AssistantModelScreen } from "./features/voice-controls/assistant/AndroidAssistantSettings";
 import { PullRequestGuideStopScreen } from "./features/pull-requests/guide/PullRequestGuideScreen";
 import { modalRoute, pageRoute, sheetRoute, immersiveRoute } from "./features/layout/route-options";
 import { AdaptiveWorkspaceLayout } from "./features/layout/AdaptiveWorkspaceLayout";
@@ -447,6 +448,10 @@ const SETTINGS_SCREENS = {
   SettingsScheduledTaskThread: createNativeStackScreen({
     screen: ScheduledTaskThreadPickerRouteScreen,
     options: settingsPage(),
+  }),
+  AssistantModel: createNativeStackScreen({
+    screen: AssistantModelScreen,
+    options: THREAD_SETTINGS_ROUTE,
   }),
   SettingsScheduledTaskModel: createNativeStackScreen({
     screen: ScheduledTaskModelPickerRouteScreen,

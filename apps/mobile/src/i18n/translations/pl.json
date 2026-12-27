@@ -8558,5 +8558,15 @@
   "311c7b5195f1128c": "Poprosimy odtwarzacz o ściszenie lub wstrzymanie muzyki podczas czytania. Wznowienie zależy od odtwarzacza.",
   "3694145d37c45dc9": "Ścisz",
   "788ebbbaf19c6b89": "Wstrzymaj muzykę",
-  "38a4c2e334bac716": "Nie udało się wstrzymać muzyki podczas nagrywania."
+  "38a4c2e334bac716": "Nie udało się wstrzymać muzyki podczas nagrywania.",
+  "215138c235e6793d": "Zezwól innym aplikacjom włączać mikrofon",
+  "b4b7423062c08d04": "Po włączeniu każda aplikacja w telefonie może rozpocząć nagrywanie lub Live przez T3.",
+  "3ba1997f7de9c694": "Domyślny tryb uruchamiania",
+  "b596f5413b4c7b87": "Model asystenta",
+  "d7711b4bfa372a69": "Model niedostępny. Zostanie użyty domyślny model projektu.",
+  "ae4ea6adee0a9045": "Domyślny model projektu",
+  "a1e943c01fdfb217": "Użyj domyślnego modelu projektu",
+  "273c66414b591fc4": "Dotyczy nowych rozmów. Live może używać osobnego modelu głosowego.",
+  "ec97e8f78c60b750": "Aplikacje mogą włączać mikrofon w tym projekcie.",
+  "9fc08455d689098b": "Nie można uruchomić głosu. Sprawdź projekt asystenta, połączenie, uprawnienia mikrofonu i pływającego okna oraz obsługę Live."
 }

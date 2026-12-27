@@ -58,6 +58,24 @@ You can choose play/pause, track, fast forward, rewind, stop, and record buttons
 
 You can record while the agent is still working. A live call can only start when the thread is idle.
 
+## Start the Android assistant from another app
+
+Choose **Settings → Voice → Assistant project**. Select **Assistant model** to override the project default for new conversations. Live uses the provider’s voice session and may use a separate voice model.
+
+**Allow external microphone activation** is off by default. Turning it on lets **any app on this phone** start recording or Live through T3. Grant microphone, notification and floating window access first. Unlock the phone when prompted. Wait for the start sound before speaking. Use the recording button to send a voice message.
+
+Send an explicit Android intent from a visible activity. Android [restricts background activity launches](https://developer.android.com/guide/components/activities/secure-bal), so a background wake-word service may need a user action.
+
+```kotlin
+startActivity(Intent(Intent.ACTION_ASSIST).apply {
+    setClassName("com.ttv20.t3code.rtl", "expo.modules.t3voiceoverlay.VoiceAssistantActivity")
+    putExtra("mode", "record")
+    putExtra("new_thread", true)
+})
+```
+
+The string `mode` accepts `record`, `live`, or `default` for the preference in Voice settings. A missing or unknown mode opens the assistant without starting the microphone. The boolean `new_thread` defaults to false. Set it to true to skip recent conversations. An unused empty conversation with the right model can be reused.
+
 ## Use a car’s voice command button on Android
 
 If your car sends a voice command when you hold the assistant button, choose **T3 Code** and **Always** in Android’s app chooser. This choice can be separate from your default assistant. If another app opens automatically, clear its default under Android’s app settings and try again while parked.

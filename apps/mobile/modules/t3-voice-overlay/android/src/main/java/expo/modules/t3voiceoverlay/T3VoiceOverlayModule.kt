@@ -141,6 +141,8 @@ class T3VoiceOverlayModule : Module() {
         promise.resolve(runCatching { AssistantScreen.encode(image) }.getOrNull())
       }
     }.runOnQueue(Queues.MAIN)
+    Function("assistantBusy") { busy: Boolean -> VoiceAssistantLaunch.busy = busy }
+    AsyncFunction("finishExternal") { VoiceAssistantLaunch.finishExternal() }.runOnQueue(Queues.MAIN)
     AsyncFunction("takeAssistantLaunch") {
       val activity = appContext.currentActivity
       if (activity == null || activity.isFinishing ||

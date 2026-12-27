@@ -1,6 +1,7 @@
 import { resolveInterfaceLanguage } from "@t3tools/client-runtime/i18n";
 import { ThreadSwipePreferences } from "@t3tools/client-runtime/state/thread-list";
 import {
+  ModelSelection,
   ReadAloudSettings,
   EnvironmentId,
   IssueInvolvement,
@@ -158,6 +159,8 @@ const ThreadProject = Schema.Struct({
   environmentId: Schema.NonEmptyString,
   projectId: Schema.NonEmptyString,
 });
+const AssistantModels = Schema.Record(Schema.String, ModelSelection);
+const isAssistantModels = Schema.is(AssistantModels);
 const isThreadProject = Schema.is(ThreadProject);
 // fork(voice-controls) remember-read-mode-thread
 const ReadModeThread = Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId });
@@ -176,6 +179,9 @@ export interface Preferences {
   readonly projectVoiceSelections?: ProjectVoiceSelections;
   readonly readModeThread?: typeof ReadModeThread.Type | null;
   // fork(android-assistant) default-assistant-project
+  readonly assistantExternal?: boolean;
+  readonly assistantDefault?: "record" | "live";
+  readonly assistantModels?: typeof AssistantModels.Type;
   readonly assistantProject?: typeof ThreadProject.Type | null;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
@@ -335,6 +341,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     readToolDescriptions?: boolean;
     projectVoiceSelections?: ProjectVoiceSelections;
     readModeThread?: typeof ReadModeThread.Type;
+    assistantExternal?: boolean;
+    assistantDefault?: "record" | "live";
+    assistantModels?: typeof AssistantModels.Type;
     assistantProject?: typeof ThreadProject.Type | null;
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
@@ -435,6 +444,12 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (isProjectVoiceSelections(parsed.projectVoiceSelections))
     preferences.projectVoiceSelections = parsed.projectVoiceSelections;
   if (isReadModeThread(parsed.readModeThread)) preferences.readModeThread = parsed.readModeThread;
+  if (typeof parsed.assistantExternal === "boolean")
+    preferences.assistantExternal = parsed.assistantExternal;
+  if (parsed.assistantDefault === "live" || parsed.assistantDefault === "record")
+    preferences.assistantDefault = parsed.assistantDefault;
+  if (isAssistantModels(parsed.assistantModels))
+    preferences.assistantModels = parsed.assistantModels;
   if (parsed.assistantProject === null || isThreadProject(parsed.assistantProject)) {
     preferences.assistantProject = parsed.assistantProject;
   }
