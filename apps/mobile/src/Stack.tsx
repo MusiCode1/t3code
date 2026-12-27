@@ -1,4 +1,4 @@
-import { AssistantModelScreen } from "./features/voice-controls/assistant/AndroidAssistantSettings";
+import { AssistantModelScreen } from "./features/voice-controls/assistant/AssistantLaunchSettings";
 import { PullRequestGuideStopScreen } from "./features/pull-requests/guide/PullRequestGuideScreen";
 import { modalRoute, pageRoute, sheetRoute, immersiveRoute } from "./features/layout/route-options";
 import { AdaptiveWorkspaceLayout } from "./features/layout/AdaptiveWorkspaceLayout";
