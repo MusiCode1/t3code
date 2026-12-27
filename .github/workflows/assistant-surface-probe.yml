@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: access1148b
+  group: access1148c
   cancel-in-progress: true
 jobs:
   probe:
@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         api: ["36","37.0"]
-        suite: [manual, cycles, cold, hebrew]
+        suite: [locked, noService, cancel]
     env:
       SUITE: ${{ matrix.suite }}
     timeout-minutes: 17
@@ -107,7 +107,13 @@ jobs:
           elif suite=="locked":
               lock();go();waitmic()
               if mic():press(164)
-              check("locked",10);unlock();check("unlocked",9)
+              check("locked",10)
+              shell("input keyevent HOME");time.sleep(2);shell("input keyevent SLEEP");time.sleep(3)
+              unlock();time.sleep(3)
+              if "Enter PIN" in labels():
+                  for digit in "8426":click("^"+digit+"$")
+                  shell("input keyevent ENTER")
+              check("unlocked",9)
           elif suite=="noService":
               shell("settings put secure enabled_accessibility_services null");time.sleep(3)
               record("disabled")
@@ -120,7 +126,7 @@ jobs:
               snap("setting");player();record("overlay")
           elif suite=="cancel":
               for i in range(3):
-                  go();waitmic();time.sleep(.35);close();check("cancel"+str(i),5)
+                  go();waitmic();time.sleep(.8);close();check("cancel"+str(i),5)
           '''
           p.write_text(s)
           PY
