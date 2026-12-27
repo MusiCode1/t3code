@@ -68,6 +68,7 @@ import {
   voiceButtons,
   type VoiceDispatchContext,
   type VoiceControlAction,
+  type OverlayFailure,
   type VoiceControlState,
   type VoiceEffect,
   type VoiceEvent,
@@ -104,7 +105,7 @@ import {
   type RecordingFailure,
 } from "./io/voiceRecording";
 import { clearOverlayPlaybackTarget, setOverlayPlaybackTarget } from "./io/voiceOverlayPlayback";
-import { createVoiceOverlayLease, type OverlayFailure } from "./io/voiceOverlayLease";
+import { createVoiceOverlayLease } from "./io/voiceOverlayLease";
 import { dispatchVoiceCommand, dispatchVoiceEvent } from "./voiceControlDispatcher";
 import {
   readVoiceTargetAccess,

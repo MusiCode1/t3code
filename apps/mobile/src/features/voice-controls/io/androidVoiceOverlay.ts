@@ -3,7 +3,7 @@ import { requireOptionalNativeModule } from "expo";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 
-import type { OverlayFailure } from "./voiceOverlayLease";
+import type { OverlayFailure } from "../core/voiceControls";
 import type {
   VoiceDisplayIcon,
   VoiceDisplayKind,
