@@ -20,6 +20,10 @@ on:
         description: Check what changed since the merge base with this branch or commit
         default: patched
         type: string
+      full_tests:
+        description: Also run the whole test suite, in shards
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -61,3 +65,33 @@ jobs:
           # Branches exist here only as origin/<name>.
           if git rev-parse --verify --quiet "origin/$BASE^{commit}" > /dev/null; then BASE="origin/$BASE"; fi
           vp run check:changed "$BASE" --timeout 1800
+
+  # An upstream merge can break a file neither side changed, so it needs every test.
+  full_tests:
+    name: Tests ${{ matrix.shard }}/8
+    if: github.repository == 'MusiCode1/t3code' && inputs.full_tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - uses: ./.github/actions/setup-ci-deps
+
+      - name: Ensure Electron runtime is installed
+        run: vp run --filter @t3tools/desktop ensure:electron
+
+      - name: Install Chromium
+        run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+
+      - name: Run one shard of every test
+        run: vp test run --shard=${{ matrix.shard }}/8
