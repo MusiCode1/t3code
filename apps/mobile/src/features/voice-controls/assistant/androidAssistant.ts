@@ -22,7 +22,7 @@ export class ExternalLaunch {
   abort?: () => void;
   readonly mode: "record" | "live";
   private readonly report: () => void;
-  constructor(mode: "record" | "live", deadline: number, report: () => void) {
+  constructor(mode: "record" | "live", deadline: number, report: () => void, readonly probe=false) {
     this.mode = mode;
     this.report = report;
     this.until = deadline;
@@ -32,7 +32,7 @@ export class ExternalLaunch {
     this.timer = setTimeout(() => this.finish(false), Math.max(0, deadline - liveClockNow()));
   }
   valid() {
-    return !this.closed && liveClockNow() < this.until && AppState.currentState === "active";
+    return !this.closed && liveClockNow() < this.until && (this.probe || AppState.currentState === "active");
   }
   finish(success: boolean, silent = false) {
     if (this.closed) return;
@@ -115,7 +115,7 @@ export function takeAssistantVoice(request: AssistantRequest, ref: ScopedThreadR
   if (
     appAtomRegistry.get(assistantRequestAtom) !== request ||
     !sameAssistantTarget(request.ref, ref) ||
-    AppState.currentState !== "active"
+    (!request.external?.probe && AppState.currentState !== "active")
   ) {
     return false;
   }

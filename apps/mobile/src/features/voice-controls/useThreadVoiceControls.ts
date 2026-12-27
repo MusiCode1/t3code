@@ -114,6 +114,7 @@ import {
 import { phoneDisconnected, usePhoneShare } from "./io/sharePhone";
 
 export interface ThreadVoiceControlsOptions extends VoiceDispatchContext {
+  readonly probe?: boolean;
   readonly phoneControl?: boolean;
   readonly phoneAssistant?: boolean;
   readonly thread: EnvironmentThreadShell;
@@ -294,8 +295,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const [liveStartedAtMs, setLiveStartedAtMs] = useState<number>();
   const [overlay] = useState(() =>
     createVoiceOverlayLease({
-      prepare: prepareAndroidVoiceOverlay,
-      start: (snapshot) => androidVoiceOverlay?.start(snapshot) ?? Promise.resolve(false),
+      prepare: options.probe ? async () => "ready" as const : prepareAndroidVoiceOverlay,
+      start: (snapshot) => options.probe ? Promise.resolve(true) : androidVoiceOverlay?.start(snapshot) ?? Promise.resolve(false),
       stop: (sessionId, cancelReturn) =>
         (sessionId && androidVoiceOverlay?.stop(sessionId, cancelReturn)) || Promise.resolve(),
     }),
@@ -529,6 +530,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           .catch(() => undefined);
       },
       onStarted() {
+        if(options.probe) androidVoiceOverlay?.probeStage("recording");
         if (external) {
           if (!external.valid() || !latestRoute.current.connected || !navigation.isFocused()) {
             external.finish(false);
@@ -578,7 +580,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           else currentRead?.invoke("stopCurrent");
         },
         async suspend() {
-          await requestRecordingNotification();
+          if (!options.probe) await requestRecordingNotification();
           if (message || !currentRead || !automatic) return true;
           return currentRead.suspendForRecording();
         },
@@ -1422,7 +1424,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       });
     if (!canOpen()) return;
     const requested = goal ?? assistantGoal;
-    const sessionId = uuidv4();
+    const sessionId = options.probe ? "probe" : uuidv4();
     // Android only grants a service the microphone while the app is visible, so take it before any recording.
     const microphoneService =
       (mode !== "write" && overlayNeedsMicrophone(mode, recordingBusy || primaryButton)) ||
@@ -1501,6 +1503,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         );
       },
       changed(status) {
+        if(options.probe) androidVoiceOverlay?.probeStage("overlay "+status);
         setOverlayPending(status === "opening");
         setFloating(status === "active");
         if (status === "opening" || status === "active") {
@@ -1591,6 +1594,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       busy: boolean,
     ) => {
       const external = externalStart.current;
+      if(options.probe) androidVoiceOverlay?.probeStage("sync "+mode+" "+goal+" floating="+floating+" ready="+readyForMessage+" automatic="+automatic+" read="+readReady+" available="+dictation.isAvailable);
       if (external && (!external.valid() || !permitted || !navigation.isFocused()))
         return external.finish(false);
       if (goal !== assistantGoal || !permitted || mode === "write") return;
@@ -1629,7 +1633,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         }
         return;
       }
-      if (!overlay.active() && !overlay.opening() && AppState.currentState === "active") {
+      if (!overlay.active() && !overlay.opening() && (options.probe || AppState.currentState === "active")) {
         void beginOverlay(goal);
       }
     },

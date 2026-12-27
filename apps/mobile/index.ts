@@ -53,3 +53,8 @@ function LaunchRoot() {
 }
 
 registerRootComponent(LaunchRoot);
+import { AppRegistry } from "react-native";
+AppRegistry.registerComponent("VoiceProbe", () => {
+  loadApp();
+  return require("./src/App").VoiceProbe;
+});

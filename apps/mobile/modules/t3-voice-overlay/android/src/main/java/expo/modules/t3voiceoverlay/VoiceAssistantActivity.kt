@@ -180,6 +180,21 @@ class VoiceAssistantActivity : Activity() {
       finish()
       return
     }
+    if (mode == "record" && intent.getBooleanExtra("surface_probe", false) &&
+      applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+      val start = SystemClock.elapsedRealtime()
+      VoiceOverlayService.start(this, mapOf("sessionId" to "probe", "panelTitle" to "Voice", "status" to "Opening", "microphoneService" to true)) { ready ->
+        android.util.Log.i("VoiceProbe", "overlay=$ready elapsed=" + (SystemClock.elapsedRealtime() - start))
+        if (ready) {
+          handedOff = true
+          val host = (application as com.facebook.react.ReactApplication).reactHost
+          val display = getSystemService(android.hardware.display.DisplayManager::class.java)!!.getDisplay(0)
+          host?.createSurface(applicationContext.createDisplayContext(display), "VoiceProbe", null)?.start()
+        }
+        finish()
+      }
+      return
+    }
     if (command || mode != null || newThread || (!VoiceOverlayService.showForAssistant() && !VoiceAssistantPanel.isShowing())) {
       val launch = VoiceAssistantLaunch.appIntent(this)
       if (launch != null) {

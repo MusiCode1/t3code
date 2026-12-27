@@ -33,6 +33,7 @@ class T3VoiceOverlayModule : Module() {
       "onOverlayReturnRequested"
     )
     Constant("supportsRecordingTicks") { true }
+    Function("probeStage") { stage: String -> android.util.Log.i("VoiceProbe", stage) }
     Function("elapsedRealtime") { SystemClock.elapsedRealtime().toDouble() }
     OnCreate {
       VoiceOverlayService.onReturnRequested = returnRequested
