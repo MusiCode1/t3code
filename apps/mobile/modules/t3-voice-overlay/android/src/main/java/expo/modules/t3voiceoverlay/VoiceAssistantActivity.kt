@@ -123,20 +123,17 @@ class VoiceAssistantActivity : Activity() {
     AssistantScreen.clear()
     val keyguard = getSystemService(KeyguardManager::class.java)
     if (keyguard != null && (keyguard.isDeviceLocked || (mode != null && keyguard.isKeyguardLocked))) {
-      if (Build.VERSION.SDK_INT >= 27) {
-        setShowWhenLocked(true)
-      } else {
-        @Suppress("DEPRECATION")
-        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+      // Occluding a secure keyguard while its PIN prompt is opening can cancel
+      // the dismissal. Keep the system prompt on top until the callback succeeds.
+      if (mode == null || !keyguard.isDeviceSecure) {
+        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
+        else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
       }
-      window.decorView.post {
-        if (isFinishing || isDestroyed) return@post
-        keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-          override fun onDismissSucceeded() { afterDismiss(keyguard, 20) }
-          override fun onDismissCancelled() { cancel() }
-          override fun onDismissError() { cancel() }
-        })
-      }
+      keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+        override fun onDismissSucceeded() { afterDismiss(keyguard, 20) }
+        override fun onDismissCancelled() { cancel() }
+        override fun onDismissError() { cancel() }
+      })
     } else if (mode != null) {
       // Keep this singleTop activity above the caller for a burst. Otherwise a second
       // launch can bring the caller's task back over MainActivity during startup.
