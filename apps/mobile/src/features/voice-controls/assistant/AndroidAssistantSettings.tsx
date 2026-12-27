@@ -14,6 +14,7 @@ import { environmentPresentations } from "../../../state/presentation";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../../state/preferences";
 import { environmentProjects } from "../../../state/projects";
 import { useAtomCommand } from "../../../state/use-atom-command";
+import { PhoneAccessSettings } from "./PhoneAccessSettings";
 import { androidVoiceOverlay } from "../io/androidVoiceOverlay";
 
 const roleAtom = makePermissionStatusAtom<"active" | "inactive" | "unavailable">({
@@ -115,6 +116,7 @@ export function AndroidAssistantSettings() {
           : gt`Opening the assistant shows the conversation list.`}
       </AppText>
 
+      <PhoneAccessSettings />
       <Modal
         visible={pickerOpen}
         transparent

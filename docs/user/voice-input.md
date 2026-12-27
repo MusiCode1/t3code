@@ -70,6 +70,16 @@ While only music is playing, use T3 Code’s controls to revisit a reply. Track 
 
 Under **Settings → Voice → Music during read aloud**, choose **Lower volume** (the default) or **Pause music**. This setting applies to speech. For voice messages and dictation, T3 Code always asks music to pause before the microphone opens. It releases the request when recording ends. Your music player decides whether to resume. If you start music yourself, recording continues without trying to pause it again. During dictation the assigned button stops recording and keeps the text in your draft.
 
+## Share media and messages on Android
+
+In **Settings → Voice → Media and messages**, allow Android notification access and enable T3 notifications. Android grants access to all notifications. T3 starts with no message apps selected. Choose apps by package name. Group chats and plain text notifications need a separate opt-in because plain text may not identify the conversation type or sender reliably.
+
+In the desired thread’s voice controls, tap the phone and choose **Media and messages**. This replaces screen sharing. Use the same button or the notification to stop. Changing permissions also ends the session. Screen sharing still stops when the screen turns off.
+
+Ask what is playing, change music volume or request playback. Search depends on the active player. Media and local alerts can continue when locked. To hear a generic “New message” alert, explicitly ask to be notified for an exact sender, conversation or app package. Alerts use the phone’s offline system voice and last for the sharing session. Cancel by voice or tap the rule in Voice settings.
+
+Unlock to ask about current notifications or reply. Requested messages go to the server and model and can remain in chat history. Only notifications offering quick reply can receive a response. Check the recipient and wording before confirming. If delivery is uncertain, check the messaging app before taking further action.
+
 ## Hear what the agent is doing
 
 On Android, turn on **Settings → Voice → Read aloud → Read tool descriptions** to hear the agent's short description of its current step while a thread is reading aloud. Commands themselves are never read, and some descriptions are skipped so speech doesn't fall behind. Agents that don't describe their tools stay silent.

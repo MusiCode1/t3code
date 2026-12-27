@@ -14,7 +14,15 @@ import {
 } from "./androidVoiceOverlay";
 import { readVoiceTargetAccess } from "./sendVoiceTranscript";
 
+interface AssistantLabels {
+  title: string;
+  stop: string;
+  phrase: string;
+  failed: () => void;
+}
+
 export interface PhoneShareSnapshot {
+  readonly assistant?: boolean;
   readonly phase: OverlayPhoneShareState;
   readonly threadRef: ScopedThreadRef | null;
   readonly singleApp: boolean;
@@ -39,6 +47,7 @@ const listeners = new Set<() => void>();
 
 function publish(next: PhoneShareSnapshot) {
   if (
+    currentState.assistant === next.assistant &&
     currentState.phase === next.phase &&
     sameThread(currentState.threadRef, next.threadRef) &&
     (currentState.threadRef === null) === (next.threadRef === null) &&
@@ -68,6 +77,7 @@ function applyNativeState(nativeState: PhoneShareNativeState) {
   }
   if (currentState.phase === "reconnecting") return;
   publish({
+    ...currentState,
     phase: nativeState.singleApp && !nativeState.appPackage ? "pickingApp" : "active",
     threadRef: currentState.threadRef,
     singleApp: nativeState.singleApp,
@@ -105,7 +115,11 @@ async function stopPhoneShareInternal(ref?: ScopedThreadRef) {
   }
 }
 
-async function startPhoneShareInternal(ref: ScopedThreadRef, singleApp = false) {
+async function startPhoneShareInternal(
+  ref: ScopedThreadRef,
+  singleApp = false,
+  assistant?: AssistantLabels,
+) {
   ensureNativeSubscription();
   const native = androidVoiceOverlay;
   if (!native?.startPhoneShare || !native.phoneShared || !native.phoneAction) return;
@@ -117,7 +131,13 @@ async function startPhoneShareInternal(ref: ScopedThreadRef, singleApp = false) 
   await stopping;
   if (run !== activeRun) return;
   const lease = uuidv4();
-  const outcome = await native.startPhoneShare(lease, singleApp).catch(() => "unavailable");
+  const outcome = assistant
+    ? (await native
+        .shareAssistant?.(lease, assistant.title, assistant.stop, assistant.phrase)
+        .catch(() => false))
+      ? "started"
+      : "unavailable"
+    : await native.startPhoneShare(lease, singleApp).catch(() => "unavailable");
   if (run !== activeRun) {
     if (outcome === "started") await native.stopPhoneShare?.(lease).catch(() => undefined);
     return;
@@ -133,11 +153,15 @@ async function startPhoneShareInternal(ref: ScopedThreadRef, singleApp = false) 
     await openAccessibilitySettingsInternal();
     return;
   }
-  if (outcome !== "started") return;
+  if (outcome !== "started") {
+    assistant?.failed();
+    return;
+  }
 
   activeLease = lease;
   publish({
     phase: "reconnecting",
+    assistant: !!assistant,
     threadRef: ref,
     singleApp,
     appPackage: null,
@@ -151,7 +175,13 @@ async function startPhoneShareInternal(ref: ScopedThreadRef, singleApp = false) 
       serverEnvironment.exchangePhone,
       {
         environmentId,
-        input: { kind, threadId, lease, ...(reply ? { reply } : {}) },
+        input: {
+          kind,
+          threadId,
+          lease,
+          ...(assistant ? { assistant: true } : {}),
+          ...(reply ? { reply } : {}),
+        },
       },
       { reportFailure: false },
     );
@@ -281,6 +311,8 @@ export function usePhoneShare(ref: ScopedThreadRef) {
   const stop = useCallback(() => void stopPhoneShareInternal(ref), [ref]);
 
   return {
+    assistant: state.assistant,
+    startAssistant: (labels: AssistantLabels) => void startPhoneShareInternal(ref, false, labels),
     phase: state.phase,
     singleApp: state.singleApp,
     appPackage: state.appPackage,

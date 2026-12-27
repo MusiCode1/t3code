@@ -4,7 +4,7 @@ name: Build test server archive
 # for a live server test. It never publishes a release.
 on:
   push:
-    branches: [test/t3-live-server]
+    branches: [test/t3-live-server, task/phone-media-messages]
 
 permissions:
   contents: read

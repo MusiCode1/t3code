@@ -19,7 +19,7 @@ import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input"
 import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { AppState, Platform } from "react-native";
+import { Alert, AppState, Platform } from "react-native";
 import { messageFromError, resolveMarkedText } from "@t3tools/client-runtime/errors";
 
 import { useUiLanguage } from "../../i18n";
@@ -113,6 +113,7 @@ import { phoneDisconnected, usePhoneShare } from "./io/sharePhone";
 
 export interface ThreadVoiceControlsOptions extends VoiceDispatchContext {
   readonly phoneControl?: boolean;
+  readonly phoneAssistant?: boolean;
   readonly thread: EnvironmentThreadShell;
   readonly threadRef: ScopedThreadRef;
   readonly feed?: ReadonlyArray<ThreadFeedEntry>;
@@ -1236,6 +1237,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       case "reconnecting":
         return gt`Reconnecting device controls...`;
       case "active":
+        if (phoneShare.assistant) return gt`Media and messages`;
         return phoneShare.singleApp && phoneShare.appLabel
           ? gt`Access limited to ${{ app: phoneShare.appLabel }}`
           : gt`Agent has access to your apps`;
@@ -1247,8 +1249,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         return gt`Allow agent access to apps`;
     }
   })();
-  const phoneShareCompactLabel =
-    phoneShare.singleApp && phoneShare.appLabel ? phoneShare.appLabel : gt`App access active`;
+  const phoneShareCompactLabel = phoneShare.assistant
+    ? phoneShareLabel
+    : phoneShare.singleApp && phoneShare.appLabel
+      ? phoneShare.appLabel
+      : gt`App access active`;
   const phoneShareStopLabel = gt({ context: "verb, stop sharing phone access" })`Stop`;
   const phoneSharePickLabel = gt`Share this app`;
   const phoneShareSettingsLabel = gt`Settings`;
@@ -1288,7 +1293,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     phoneShareStopLabel,
     phoneSharePickLabel,
     phoneShareSettingsLabel,
-    ...(phoneShare.active ? { phoneShareNotice: gt`App access active` } : {}),
+    ...(phoneShare.active ? { phoneShareNotice: phoneShareCompactLabel } : {}),
     kind: display.kind,
     tone: display.tone,
     icon:
@@ -1611,7 +1616,31 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       toggle:
         phoneShare.active || phoneShare.reconnecting
           ? phoneShare.stop
-          : () => phoneShare.start(false),
+          : () =>
+              Alert.alert(
+                gt`Share with this thread`,
+                gt`Media and local alerts work while locked. Reading and replying require unlocking. Requested messages go to the server, model and chat history.`,
+                [
+                  { text: gt`Cancel`, style: "cancel" },
+                  { text: gt`Allow agent access to apps`, onPress: () => phoneShare.start(false) },
+                  {
+                    text: gt`Media and messages`,
+                    onPress: () => {
+                      if (!options.phoneAssistant)
+                        return Alert.alert(gt`Update the server to use media and messages.`);
+                      phoneShare.startAssistant({
+                        title: gt`Media and messages`,
+                        stop: phoneShareStopLabel,
+                        phrase: gt`New message`,
+                        failed: () =>
+                          Alert.alert(
+                            gt`Enable notifications and notification access in Android settings.`,
+                          ),
+                      });
+                    },
+                  },
+                ],
+              ),
     },
   };
 }

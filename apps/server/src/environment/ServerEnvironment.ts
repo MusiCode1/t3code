@@ -313,6 +313,7 @@ export const make = Effect.gen(function* () {
       ...(realtimeVoice.codex === undefined ? {} : { codexRealtimeVoice: true }),
       ...(Object.keys(realtimeVoice).length === 0 ? {} : { realtimeVoice }),
       phoneControl: true,
+      phoneAssistant: true,
       cloudVoiceSynthesis: true,
       // fork(read-aloud-latency) advertise-checked-stream
       cloudVoiceSynthesisStream: true,

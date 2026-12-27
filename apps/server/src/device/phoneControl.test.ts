@@ -145,3 +145,25 @@ it.effect(
       });
     }),
 );
+
+it.effect("separates screen leases from media and message leases, including legacy phones", () =>
+  Effect.gen(function* () {
+    const broker = makePhoneControl();
+    const phone = Symbol();
+    const threadId = ThreadId.make("thread");
+    const start = { threadId, lease: "legacy", kind: "start" } as const;
+    yield* broker.exchange(phone, start);
+    expect((yield* broker.request(threadId, { action: "messages_read" })).message).toContain("1137");
+    yield* broker.disconnect(phone);
+    const assistant = { ...start, lease: "music", assistant: true };
+    yield* broker.exchange(phone, assistant);
+    expect((yield* broker.request(threadId, { action: "snapshot" })).message).toContain("off");
+    const waiting = yield* Effect.forkChild(broker.exchange(phone, { ...assistant, kind: "next" }), {
+      startImmediately: true,
+    });
+    const result = yield* Effect.forkChild(broker.request(threadId, { action: "media_status" }));
+    expect((yield* Fiber.join(waiting)).request?.action).toBe("media_status");
+    yield* broker.disconnect(phone);
+    expect((yield* Fiber.join(result)).message).toContain("unknown");
+  }),
+);

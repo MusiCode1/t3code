@@ -165,7 +165,18 @@ export interface RecordingServiceLabels {
   readonly stop: string;
 }
 
+export interface PhoneSettings {
+  readonly enabled: boolean;
+  readonly active: boolean;
+  readonly groups: boolean;
+  readonly allowed: string[];
+  readonly apps: string[];
+  readonly rules: { id: string; match: string; text: string }[];
+}
+
 interface AndroidVoiceOverlay {
+  phoneSettings?(command: string, value: string): Promise<PhoneSettings | null>;
+  shareAssistant?(lease: string, title: string, stop: string, phrase: string): Promise<boolean>;
   isAvailable(): boolean;
   assistantRole?(): Promise<"active" | "inactive" | "unavailable">;
   chooseAssistant?(): Promise<boolean>;

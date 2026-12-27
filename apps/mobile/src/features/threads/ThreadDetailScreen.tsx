@@ -2132,6 +2132,9 @@ function ThreadDetailBody(
                   {/* fork(voice-controls) mount-conversation-controls */}
                   {hasReadAloudControls && props.selectedThreadDetailRef ? (
                     <AndroidThreadVoiceControls
+                      phoneAssistant={
+                        props.serverConfig?.environment.capabilities.phoneAssistant === true
+                      }
                       phoneControl={
                         props.serverConfig?.environment.capabilities.phoneControl === true
                       }

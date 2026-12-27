@@ -83,6 +83,12 @@ class T3VoiceOverlayModule : Module() {
     AsyncFunction("chooseAssistant") {
       appContext.currentActivity?.let(VoiceAssistantSettings::choose) ?: false
     }.runOnQueue(Queues.MAIN)
+    AsyncFunction("phoneSettings") { command: String, value: String ->
+      appContext.reactContext?.let { PhoneNotifications.settings(it, command, value) }
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("shareAssistant") { key: String, title: String, stop: String, phrase: String ->
+      runCatching { PhoneNotifications.connected?.begin(key, title, stop, phrase) == true }.getOrDefault(false)
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("startPhoneShare") { lease: String, singleApp: Boolean ->
       SharedPhoneService.startSharing(lease, singleApp)
     }.runOnQueue(Queues.MAIN)
@@ -99,11 +105,14 @@ class T3VoiceOverlayModule : Module() {
       SharedPhoneService.state()
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("phoneShared") { lease: String ->
-      SharedPhoneService.active?.valid(lease) == true
+      PhoneNotifications.connected?.lease == lease || SharedPhoneService.active?.valid(lease) == true
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("phoneAction") { lease: String, args: Map<String, Any?>, promise: Promise ->
       val service = SharedPhoneService.active
-      if (service == null) promise.resolve("Stopped")
+      val assistant = PhoneNotifications.connected
+      if (assistant != null && assistant.lease == lease) {
+        promise.resolve(runCatching { assistant.execute(args) }.getOrDefault("Outcome unknown. Do not retry."))
+      } else if (service == null) promise.resolve("Stopped")
       else service.execute(lease, args) { promise.resolve(it) }
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("previewAssistantScreen") { environment: String, thread: String, title: String, promise: Promise ->

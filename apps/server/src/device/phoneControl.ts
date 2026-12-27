@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 const POLL_LIVENESS_MS = 45_000;
 
 interface Session {
+  readonly assistant: boolean;
   readonly client: symbol;
   readonly lease: string;
   expiresAt: number;
@@ -41,7 +42,12 @@ export function makePhoneControl() {
       const finish = (value: PhoneDelivery) => resume(Effect.succeed(value));
       const session = sessions.get(thread);
       if (input.kind === "start" && !session) {
-        const current: Session = { client, lease: input.lease, expiresAt: now + POLL_LIVENESS_MS };
+        const current: Session = {
+          assistant: input.assistant === true,
+          client,
+          lease: input.lease,
+          expiresAt: now + POLL_LIVENESS_MS,
+        };
         sessions.set(thread, current);
 
         finish({ state: "ready" });
@@ -111,14 +117,27 @@ export function makePhoneControl() {
     return yield* Effect.callback<PhoneResult>((resume) => {
       const session = sessions.get(thread);
       const finish = (message: string) => resume(Effect.succeed({ message }));
+      const assistant = /^(media|messages|reply)_/.test(action.action);
       if (!session || session.expiresAt <= now) {
         if (session) close(thread, session);
-        finish("No phone shared with this thread.");
+        finish(
+          assistant
+            ? "Share Media and messages with this thread on Android 1137 or later."
+            : "No phone shared with this thread.",
+        );
         return;
       }
       if (action.action === "stop") {
         close(thread, session);
         finish("Stopped");
+        return;
+      }
+      if (assistant !== session.assistant) {
+        finish(
+          assistant
+            ? "Update Android to 1137 or later and share Media and messages with this thread."
+            : "Screen access is off. Share the screen separately.",
+        );
         return;
       }
       if (!session.deliver || session.pending) {

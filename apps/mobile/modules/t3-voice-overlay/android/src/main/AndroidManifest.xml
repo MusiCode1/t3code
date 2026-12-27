@@ -10,6 +10,10 @@
     </intent>
   </queries>
   <application>
+    <receiver android:name=".StopPhoneAccess" android:exported="false" />
+    <service android:name=".PhoneNotifications" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="false">
+      <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+    </service>
     <service android:name=".ScreenAssistantService" android:enabled="@bool/t3_screen_assist_enabled" android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="true">
       <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
       <meta-data android:name="android.voice_interaction" android:resource="@xml/t3_assist" />
