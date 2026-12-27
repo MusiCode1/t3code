@@ -89,6 +89,10 @@ class T3VoiceOverlayModule : Module() {
     AsyncFunction("shareAssistant") { key: String, title: String, stop: String, phrase: String, namedPhrase: String, duck: Boolean ->
       runCatching { PhoneNotifications.connected?.begin(key, title, stop, phrase, namedPhrase, duck) == true }.getOrDefault(false)
     }.runOnQueue(Queues.MAIN)
+    AsyncFunction("setAnnouncementDucking") { key: String, duck: Boolean ->
+      if (PhoneNotifications.connected?.lease == key) PhoneAnnouncement.duck = duck
+      Unit
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("startPhoneShare") { lease: String, singleApp: Boolean ->
       SharedPhoneService.startSharing(lease, singleApp)
     }.runOnQueue(Queues.MAIN)

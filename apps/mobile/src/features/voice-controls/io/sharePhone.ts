@@ -156,7 +156,7 @@ function createShareChannel(isAssistant: boolean) {
     if (run !== activeRun) return;
     const lease = uuidv4();
     const preferences = appAtomRegistry.get(mobilePreferencesAtom);
-    const duck =
+    let duck =
       !AsyncResult.isSuccess(preferences) || preferences.value.readAloudMusicMode !== "pause";
     const outcome = assistant
       ? (await native
@@ -221,6 +221,19 @@ function createShareChannel(isAssistant: boolean) {
 
     let accepted = false;
     const valid = () => run === activeRun && activeLease === lease;
+    const unsubscribeMusic = assistant
+      ? appAtomRegistry.subscribe(
+          mobilePreferencesAtom,
+          (next) => {
+            if (!valid() || !AsyncResult.isSuccess(next)) return;
+            const updated = next.value.readAloudMusicMode !== "pause";
+            if (updated === duck) return;
+            duck = updated;
+            void native.setAnnouncementDucking?.(lease, updated).catch(() => undefined);
+          },
+          { immediate: true },
+        )
+      : undefined;
     try {
       while (valid()) {
         const epoch = connectionEpoch;
@@ -302,6 +315,7 @@ function createShareChannel(isAssistant: boolean) {
         }
       }
     } finally {
+      unsubscribeMusic?.();
       if (valid()) {
         activeLease = null;
         publish(IDLE_SNAPSHOT);
