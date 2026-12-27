@@ -20,6 +20,11 @@ final class PhonePolicy {
     void stage(D value) { draft = value; }
     D peek() { return draft; }
 
+    D takeForSend() {
+      handles.clear();
+      return consume();
+    }
+
     D consume() {
       D value = draft;
       draft = null;

@@ -1,4 +1,4 @@
-import { ThreadId } from "@t3tools/contracts";
+import { type PhoneAction, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it } from "@effect/vitest";
 import * as TestClock from "effect/testing/TestClock";
@@ -226,26 +226,33 @@ it.effect("consumes rejected sends and never carries reply approval across conne
     yield* broker.exchange(phone, start);
     const poll = { ...start, kind: "next" } as const;
     let waiting = yield* Effect.forkChild(broker.exchange(phone, poll), { startImmediately: true });
-    for (const invalid of [true, false]) {
-      const prep = yield* Effect.forkChild(
-        broker.request(threadId, { action: "reply_prepare", handle: "sample" }),
-      );
+    const prepare = { action: "reply_prepare", handle: "sample" } as const;
+    const unused = { ...prepare, handle: "unused" };
+    const deliver = Effect.fnUntraced(function* (action: PhoneAction) {
+      const result = yield* Effect.forkChild(broker.request(threadId, action));
       const { request } = yield* Fiber.join(waiting);
       waiting = yield* Effect.forkChild(
         broker.exchange(phone, {
           ...poll,
-          reply: { id: request!.id, message: "prepared" },
+          reply: { id: request!.id, message: "received" },
         }),
         { startImmediately: true },
       );
-      yield* Fiber.join(prep);
-      if (invalid) {
-        expect((yield* broker.request(threadId, { ...send, handle: "extra" })).message).toContain(
-          "token alone",
-        );
-        expect((yield* broker.request(threadId, send)).message).toContain("Expired");
-      }
-    }
+      yield* Fiber.join(result);
+    });
+    yield* deliver({ action: "messages_read" });
+    yield* deliver(prepare);
+    expect((yield* broker.request(threadId, { ...send, handle: "extra" })).message).toContain(
+      "token alone",
+    );
+    expect((yield* broker.request(threadId, unused)).message).toContain("Expired handle");
+    expect((yield* broker.request(threadId, send)).message).toContain("Expired token");
+    yield* deliver({ action: "messages_read" });
+    yield* deliver(prepare);
+    yield* deliver({ ...send, token: "wrong" });
+    expect((yield* broker.request(threadId, unused)).message).toContain("Expired handle");
+    yield* deliver({ action: "messages_read" });
+    yield* deliver(prepare);
     yield* broker.disconnect(phone);
     yield* Fiber.join(waiting);
     const replacement = Symbol();

@@ -14,7 +14,12 @@ public final class PhonePolicyTest {
     assert replies.consume() == null;
     assert replies.prepare("second") == null;
     replies.stage(4);
-    assert replies.consume() == 4;
+    replies.handles.put("unused", 6);
+    assert replies.takeForSend() == 4;
+    assert replies.prepare("unused") == null;
+    replies.handles.put("without-draft", 7);
+    assert replies.takeForSend() == null;
+    assert replies.prepare("without-draft") == null;
     assert replies.consume() == null;
     replies.stage(5);
     assert replies.prepare("expired") == null;

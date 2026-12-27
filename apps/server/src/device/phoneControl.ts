@@ -15,7 +15,7 @@ interface Session {
   readonly client: symbol;
   readonly lease: string;
   expiresAt: number;
-  replyPrepared: boolean;
+  replyState: "needsRead" | "read" | "prepared";
   deliver?: ((delivery: PhoneDelivery) => void) | undefined;
   pending?: { id: string; finish: (result: PhoneResult) => void } | undefined;
 }
@@ -51,7 +51,7 @@ export function makePhoneControl() {
       if (input.kind === "start" && !session && (!other || other.client === client)) {
         const current: Session = {
           assistant: input.assistant === true,
-          replyPrepared: false,
+          replyState: "needsRead",
           client,
           lease: input.lease,
           expiresAt: now + POLL_LIVENESS_MS,
@@ -149,8 +149,14 @@ export function makePhoneControl() {
         finish("Stopped");
         return;
       }
-      const prepared = session.replyPrepared;
-      if (action.action.startsWith("reply_")) session.replyPrepared = false;
+      // A rejected send may never reach Android. Invalidate the whole read here too.
+      const prepared = session.replyState === "prepared";
+      if (action.action === "reply_send") session.replyState = "needsRead";
+      else if (prepared && action.action.startsWith("reply_")) session.replyState = "read";
+      if (action.action === "reply_prepare" && session.replyState === "needsRead") {
+        finish("Expired handle. Read messages again before preparing a reply.");
+        return;
+      }
       if (
         action.action === "reply_send" &&
         (!action.token || Object.keys(action).some((key) => key !== "action" && key !== "token"))
@@ -167,7 +173,8 @@ export function makePhoneControl() {
         return;
       }
       const id = String(++sequence);
-      if (action.action === "reply_prepare") session.replyPrepared = true;
+      if (action.action === "messages_read") session.replyState = "read";
+      if (action.action === "reply_prepare") session.replyState = "prepared";
 
       session.pending = {
         id,

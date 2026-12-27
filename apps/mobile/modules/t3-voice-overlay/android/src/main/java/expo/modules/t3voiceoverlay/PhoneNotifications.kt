@@ -262,7 +262,7 @@ class PhoneNotifications : NotificationListenerService() {
           .put("group", target.item.group).put("text", text).put("token", token)
       }
       "reply_send" -> {
-        val pending = replies.consume() ?: return "Expired token"
+        val pending = replies.takeForSend() ?: return "Expired token"
         if (args["token"] != pending.token || args.keys.any { it !in setOf("action", "id", "token") }) return "Need token alone"
         val reply = resolve(pending.target)?.replyAction() ?: return "No longer available"
         if (reply.actionIntent != pending.action.actionIntent || locked()) return "Recipient changed or locked"

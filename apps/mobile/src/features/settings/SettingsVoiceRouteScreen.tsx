@@ -294,10 +294,6 @@ export function SettingsVoiceRouteScreen() {
 
   return (
     <SettingsScreen title={gt`Voice`}>
-      {/* fork(android-assistant) role selection outside the voice sections */}
-      <AndroidAssistantSettings />
-      {/* fork(voice-controls) primary-button-settings */}
-      <PrimaryButtonSettings />
       {Platform.OS === "android" && (
         <View className="px-5 pt-3">
           <SegmentedControl
@@ -312,7 +308,6 @@ export function SettingsVoiceRouteScreen() {
         </View>
       )}
       <ScrollView
-        key={section}
         keyboardShouldPersistTaps={Platform.OS === "android" ? "handled" : undefined}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -320,6 +315,12 @@ export function SettingsVoiceRouteScreen() {
         contentContainerClassName="gap-3 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
+        {Platform.OS === "android" && (
+          <View className="-mx-5">
+            <AndroidAssistantSettings />
+            <PrimaryButtonSettings />
+          </View>
+        )}
         {section === "reading" ? (
           <AndroidReadAloudSection />
         ) : (
