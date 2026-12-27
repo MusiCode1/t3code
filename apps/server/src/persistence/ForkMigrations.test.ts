@@ -8,6 +8,7 @@ import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import SandboxPermissions from "./ForkMigrations/001_SandboxPermissions.ts";
+import PeerLinkGateway from "./ForkMigrations/002_PeerLinkGateway.ts";
 import {
   BUILD_MIGRATION_HEAD,
   checkDatabaseFile,
@@ -50,6 +51,7 @@ const verifyUpgrade = Effect.gen(function* () {
   );
   assert.deepStrictEqual(yield* sql`SELECT migration_id, name FROM fork_sql_migrations`.values, [
     [1, "SandboxPermissions"],
+    [2, "PeerLinkGateway"],
   ]);
   assert.deepStrictEqual(yield* sql`SELECT * FROM sandbox_permissions`.values, [
     ["existing", state, 1],
@@ -95,6 +97,25 @@ it.effect.each([132, 136, 148, 150])(
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
 );
 
+it.effect("releases the legacy gateway slot and keeps each link's gateway", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedLegacy(150);
+    yield* PeerLinkGateway;
+    yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (151, 'PeerLinkGateway')`;
+    yield* sql`
+      INSERT INTO peer_environment_links (
+        environment_id, secret_name, label, urls_json, access, linked_at, expires_at, gateway
+      ) VALUES ('peer', 'secret', 'Peer', '[]', 'operate', '2026-01-01', '2027-01-01', 'cloudflare-access')
+    `;
+    yield* runMigrations();
+    yield* verifyUpgrade;
+    assert.deepStrictEqual(yield* sql`SELECT gateway FROM peer_environment_links`.values, [
+      ["cloudflare-access"],
+    ]);
+  }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
+
 it.effect("rolls back interrupted repairs and retries without losing later history or grants", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -131,6 +152,7 @@ it.effect("installs the fork on a fresh database and on an already current upstr
       yield* runMigrations();
       assert.deepStrictEqual(yield* sql`SELECT name FROM fork_sql_migrations`.values, [
         ["SandboxPermissions"],
+        ["PeerLinkGateway"],
       ]);
       yield* sql`INSERT INTO fork_sql_migrations (migration_id, name) VALUES (999, 'UnknownFork')`;
       assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
@@ -143,6 +165,7 @@ it.effect("installs the fork on a fresh database and on an already current upstr
       assert.deepStrictEqual(yield* sql`SELECT thread_id FROM sandbox_permissions`, []);
       assert.deepStrictEqual(yield* sql`SELECT name FROM fork_sql_migrations`.values, [
         ["SandboxPermissions"],
+        ["PeerLinkGateway"],
       ]);
     }).pipe(Effect.provide(Sqlite.layerFromPath(filename)));
   }).pipe(Effect.provide(NodeServices.layer)),
