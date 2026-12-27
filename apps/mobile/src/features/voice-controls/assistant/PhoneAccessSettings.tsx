@@ -62,7 +62,8 @@ export function PhoneAccessSettings() {
         value={settings.groups}
         onValueChange={() => update("groups")}
       />
-      <ListActionRow
+      <ListRow
+        expanded={expanded}
         label={gt`Message apps`}
         description={gt`${plural(
           { count },

@@ -12,6 +12,7 @@ export function ListRow(
     readonly tone?: "default" | "danger";
     /** Marks the row as the chosen option while it still navigates. */
     readonly selected?: boolean;
+    readonly expanded?: boolean;
   },
 ) {
   const { direction } = useUiLanguage();
@@ -22,6 +23,7 @@ export function ListRow(
       accessibilityLabel={[props.label, props.description, props.detail].filter(Boolean).join(", ")}
       accessibilityState={{
         disabled: Boolean(props.disabled),
+        ...(props.expanded === undefined ? {} : { expanded: props.expanded }),
         ...(props.selected === undefined ? {} : { checked: props.selected }),
       }}
       disabled={props.disabled}
@@ -54,7 +56,15 @@ export function ListRow(
               </View>
             )}
             <SymbolView
-              name={direction === "rtl" ? "chevron.left" : "chevron.right"}
+              name={
+                props.expanded === undefined
+                  ? direction === "rtl"
+                    ? "chevron.left"
+                    : "chevron.right"
+                  : props.expanded
+                    ? "chevron.up"
+                    : "chevron.down"
+              }
               size={16}
               tintColorClassName="accent-chevron"
               type="monochrome"
