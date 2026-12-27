@@ -138,7 +138,9 @@ function createShareChannel(isAssistant: boolean) {
     ref: ScopedThreadRef,
     singleApp = false,
     assistant?: AssistantLabels,
+    automatic = false,
   ): Promise<void> {
+    if (automatic && activeLease && sameThread(currentState.threadRef, ref)) return;
     ensureNativeSubscription();
     const native = androidVoiceOverlay;
     if (!native?.startPhoneShare || !native.phoneShared || !native.phoneAction) return;
@@ -184,7 +186,7 @@ function createShareChannel(isAssistant: boolean) {
         appPackage: null,
         appLabel: null,
       });
-      await openAccessibilitySettingsInternal();
+      if (!automatic) await openAccessibilitySettingsInternal();
       return;
     }
     if (outcome !== "started") {
@@ -399,6 +401,7 @@ export function usePhoneShare(ref: ScopedThreadRef) {
   return {
     assistant: audio.phase !== "off",
     screen: apps.phase !== "off" && apps.phase !== "needsAccessibility",
+    startAutomatically: () => void screen.start(ref, false, undefined, true),
     stopScreen: () => void screen.stop(ref),
     stopAssistant: () => void media.stop(ref),
     startAssistant: (labels: AssistantLabels) => void media.start(ref, false, labels),

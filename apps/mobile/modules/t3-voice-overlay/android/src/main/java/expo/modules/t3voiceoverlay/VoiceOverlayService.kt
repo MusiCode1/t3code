@@ -79,6 +79,7 @@ class VoiceOverlayService : Service() {
         setVisible(true)
         setExpanded(true)
       }
+      if (expanded) emit?.invoke("assistantActivated", service.sessionId)
       if (!expanded && !service.intentional) service.openChat()
       return !service.intentional
     }

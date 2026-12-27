@@ -7472,6 +7472,8 @@
   "303b419e49515039": "2 seconds",
   "c42db0bf9a7225bc": "3 seconds",
   "bdff1646d1845ec7": "Also finish button recordings after silence",
+  "8e186c9d4460f162": "Automatic app access",
+  "db845946cc9c91b0": "The agent can see your screen and use apps each time the assistant starts, even when another app starts it.",
   "7332f762bdedd7da": "Allow the assistant while locked",
   "267adf636c369ef3": "Anyone nearby can give the agent instructions and hear its replies.",
   "5545e315c61946d3": "T3 Assistant",

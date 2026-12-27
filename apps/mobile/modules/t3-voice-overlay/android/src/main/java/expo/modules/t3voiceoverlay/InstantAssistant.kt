@@ -146,7 +146,7 @@ internal object InstantAssistant {
     val old = request ?: return
     if (pending == null || sending) return
     failedBeforeCapture = false
-    request = old + ("id" to ++sequence)
+    request = old + mapOf("id" to ++sequence, "retry" to true)
     awaiting = true
     changed?.invoke()
   }

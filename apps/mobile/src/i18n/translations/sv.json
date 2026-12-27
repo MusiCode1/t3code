@@ -7724,6 +7724,8 @@
   "303b419e49515039": "2 sekunder",
   "c42db0bf9a7225bc": "3 sekunder",
   "bdff1646d1845ec7": "Avsluta även knappstartade inspelningar efter tystnad",
+  "8e186c9d4460f162": "Automatisk åtkomst till appar",
+  "db845946cc9c91b0": "Agenten kan se din skärm och använda appar varje gång assistenten startar, även när en annan app startar den.",
   "7332f762bdedd7da": "Tillåt assistenten när enheten är låst",
   "267adf636c369ef3": "Alla i närheten kan ge agenten instruktioner och höra svaren.",
   "5545e315c61946d3": "T3-assistent",

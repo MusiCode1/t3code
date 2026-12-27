@@ -696,7 +696,8 @@ export function useThreadVoiceControls(
   };
   const stopOverlay = (preserveShare = false) => {
     if (!options.surface || !disposed.current) overlay.stop(!disposed.current);
-    if (!preserveShare) phoneShare.stop();
+    if (preserveShare) phoneShare.stopScreen();
+    else phoneShare.stop();
     clearOverlayPlaybackTarget(threadRef);
     overlaySession.current = undefined;
     microphoneOverlay.current = false;
@@ -1197,6 +1198,17 @@ export function useThreadVoiceControls(
     }
   };
 
+  const startAssistantAppAccess = () => {
+    if (
+      options.phoneControl &&
+      permitted &&
+      preferences._tag === "Success" &&
+      preferences.value.assistantAppAccess === true
+    ) {
+      phoneShare.startAutomatically();
+    }
+  };
+
   const overlayAction = useEffectEvent((action: string, sessionId?: string) => {
     if (sessionId !== undefined && sessionId !== overlaySession.current) return;
     if (!overlay.active() && !overlay.opening()) return;
@@ -1246,6 +1258,9 @@ export function useThreadVoiceControls(
         return;
       case "toggleAutoRead":
         dispatch({ type: "select", mode: mode === "read" ? "write" : "read" });
+        return;
+      case "assistantActivated":
+        startAssistantAppAccess();
         return;
       case "phoneShareStart":
         phoneShare.start(false);
@@ -1633,6 +1648,7 @@ export function useThreadVoiceControls(
       external?.finish(false);
       return;
     }
+    if (!request.skipAppAccess) startAssistantAppAccess();
     if (external?.surfaceId) routePlayback("stopCurrent");
     if (external) {
       externalStart.current = external;
@@ -1773,7 +1789,8 @@ export function useThreadVoiceControls(
 
   const releaseRoute = useEffectEvent(() => {
     const preserveShare = phoneShare.assistant && !denied;
-    if (!preserveShare) phoneShare.stop();
+    if (preserveShare) phoneShare.stopScreen();
+    else phoneShare.stop();
     if (denied || (!automatic && !messageReading)) {
       leaveCurrent();
       return;

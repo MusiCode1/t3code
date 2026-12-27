@@ -127,7 +127,7 @@ internal object AssistantAudio {
         focus.close()
         main.post {
           current = null
-          if (take.discard) file?.delete()
+          if (take.discard) file?.let(AssistantInbox::discard)
           if (cue) (if (take.discard) MediaButtonTone.REJECTED else MediaButtonTone.OFF).play()
           done(file?.takeUnless { take.discard })
         }

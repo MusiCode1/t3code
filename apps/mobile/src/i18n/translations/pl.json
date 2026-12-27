@@ -8581,6 +8581,8 @@
   "303b419e49515039": "2 sekundy",
   "c42db0bf9a7225bc": "3 sekundy",
   "bdff1646d1845ec7": "Kończ po ciszy również nagrania rozpoczęte przyciskiem",
+  "8e186c9d4460f162": "Automatyczny dostęp do aplikacji",
+  "db845946cc9c91b0": "Przy każdym uruchomieniu asystenta agent może widzieć ekran i obsługiwać aplikacje, nawet gdy asystenta uruchamia inna aplikacja.",
   "7332f762bdedd7da": "Zezwól na asystenta na zablokowanym ekranie",
   "267adf636c369ef3": "Każdy w pobliżu może wydawać agentowi polecenia i słyszeć jego odpowiedzi.",
   "5545e315c61946d3": "Asystent T3",

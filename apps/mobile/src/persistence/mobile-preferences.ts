@@ -181,6 +181,7 @@ export interface Preferences {
   // fork(android-assistant) default-assistant-project
   readonly assistantExternal?: boolean;
   readonly assistantLocked?: boolean;
+  readonly assistantAppAccess?: boolean;
   readonly assistantQuiet?: number;
   readonly assistantButtonSilence?: boolean;
   readonly assistantRepeat?: "recent" | "new" | "caller";
@@ -347,6 +348,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     readModeThread?: typeof ReadModeThread.Type;
     assistantExternal?: boolean;
     assistantLocked?: boolean;
+    assistantAppAccess?: boolean;
     assistantQuiet?: number;
     assistantButtonSilence?: boolean;
     assistantRepeat?: "recent" | "new" | "caller";
@@ -452,6 +454,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (isProjectVoiceSelections(parsed.projectVoiceSelections))
     preferences.projectVoiceSelections = parsed.projectVoiceSelections;
   if (isReadModeThread(parsed.readModeThread)) preferences.readModeThread = parsed.readModeThread;
+  if (typeof parsed.assistantAppAccess === "boolean")
+    preferences.assistantAppAccess = parsed.assistantAppAccess;
   if (typeof parsed.assistantLocked === "boolean")
     preferences.assistantLocked = parsed.assistantLocked;
   if (typeof parsed.assistantButtonSilence === "boolean")

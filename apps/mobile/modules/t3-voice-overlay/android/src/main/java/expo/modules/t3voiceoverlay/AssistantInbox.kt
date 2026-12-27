@@ -23,7 +23,10 @@ internal object AssistantInbox {
     // Publish the WAV last. A process killed during a later move leaves the thread manifest
     // pointing at either the original URI or the new file, as in ordinary saved recordings.
     manifest(staged).writeText(metadata.toString())
-    check(file.renameTo(staged))
+    if (!file.renameTo(staged)) {
+      manifest(staged).delete()
+      error("Could not save recording")
+    }
     held.removeAll { !it.exists() }
     held.add(staged)
     return staged

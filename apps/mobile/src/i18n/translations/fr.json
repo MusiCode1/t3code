@@ -7984,6 +7984,8 @@
   "303b419e49515039": "2 secondes",
   "c42db0bf9a7225bc": "3 secondes",
   "bdff1646d1845ec7": "Arrêter aussi les enregistrements par bouton après un silence",
+  "8e186c9d4460f162": "Accès automatique aux applications",
+  "db845946cc9c91b0": "À chaque démarrage de l’assistant, l’agent peut voir votre écran et utiliser des applications, même si une autre application lance l’assistant.",
   "7332f762bdedd7da": "Autoriser l’assistant sur l’écran verrouillé",
   "267adf636c369ef3": "Toute personne à proximité pourra donner des instructions à l’agent et entendre ses réponses.",
   "5545e315c61946d3": "Assistant T3",

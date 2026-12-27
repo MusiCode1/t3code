@@ -7964,6 +7964,8 @@
   "303b419e49515039": "2 segundos",
   "c42db0bf9a7225bc": "3 segundos",
   "bdff1646d1845ec7": "Finalizar también las grabaciones con botón tras un silencio",
+  "8e186c9d4460f162": "Acceso automático a las aplicaciones",
+  "db845946cc9c91b0": "El agente puede ver tu pantalla y usar aplicaciones cada vez que se inicia el asistente, incluso si lo inicia otra aplicación.",
   "7332f762bdedd7da": "Permitir el asistente con el dispositivo bloqueado",
   "267adf636c369ef3": "Cualquier persona cercana podrá dar instrucciones al agente y escuchar sus respuestas.",
   "5545e315c61946d3": "Asistente de T3",

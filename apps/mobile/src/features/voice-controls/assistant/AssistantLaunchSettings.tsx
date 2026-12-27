@@ -84,6 +84,12 @@ export function AssistantLaunchSettings({ hasProject }: { readonly hasProject: b
         onValueChange={(assistantButtonSilence) => void savePreferences({ assistantButtonSilence })}
       />
       <SettingsSwitchRow
+        label={gt`Automatic app access`}
+        subtitle={gt`The agent can see your screen and use apps each time the assistant starts, even when another app starts it.`}
+        value={model.settings?.assistantAppAccess === true}
+        onValueChange={(assistantAppAccess) => void savePreferences({ assistantAppAccess })}
+      />
+      <SettingsSwitchRow
         label={gt`Allow the assistant while locked`}
         subtitle={gt`Anyone nearby can give the agent instructions and hear its replies.`}
         value={model.settings?.assistantLocked === true}

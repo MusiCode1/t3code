@@ -115,6 +115,7 @@ type OverlayAction =
   | "inputWrite"
   | "inputVoice"
   | "toggleAutoRead"
+  | "assistantActivated"
   | "phoneShareStart"
   | "phoneShareStartSingle"
   | "phoneSharePickApp"
@@ -177,6 +178,7 @@ export interface PhoneSettings {
 }
 
 export interface InstantRequest {
+  readonly retry?: boolean;
   readonly id: number;
   readonly session: string;
   readonly mode: "record" | "live" | "sentence" | "read";

@@ -176,6 +176,8 @@ function Session({
               hasAndroidPcmVoice,
             )
           : undefined,
+      phoneControl: !launch.locked && config?.environment.capabilities.phoneControl === true,
+      phoneAssistant: config?.environment.capabilities.phoneAssistant === true,
       surface: launch.session,
       ...(launch.locked ? {} : { onStartNewThread: onNew }),
     },
@@ -196,6 +198,7 @@ function Session({
     requestAssistantVoice({
       ref: target,
       surface: true,
+      skipAppAccess: launch.locked || launch.retry === true || launch.mode === "read",
       mode: launch.mode === "live" ? "live" : "read",
       external,
     });
