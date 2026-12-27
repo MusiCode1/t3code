@@ -1,6 +1,7 @@
 package expo.modules.t3mediabuttons
 
 import expo.modules.t3voiceoverlay.MediaButtonTone
+import expo.modules.t3voiceoverlay.MediaKeyListener
 import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
@@ -205,7 +206,10 @@ class T3MediaButtonsModule : Module() {
     if (destroyed) return
     val context = appContext.reactContext ?: return
     val listen = claimed.isNotEmpty() && (ready || transitioning || MediaButtonInterceptor.recording)
-    if (listen) main.removeCallbacks(finishPress) else stopAfterUp()
+    if (listen) {
+      MediaKeyListener.releaseEarly()
+      main.removeCallbacks(finishPress)
+    } else stopAfterUp()
     // Remember the fallback assignment even before the accessibility service connects.
     val route = RecordPresses.route(listen, listen && listener.start(context.applicationContext), true)
     MediaButtonInterceptor.systemListener = listener.active

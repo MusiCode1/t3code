@@ -235,6 +235,22 @@ internal class VoiceOverlayWindow(
     }
     bounds = visibleBounds()
     val compactWidth = minOf(dp(258), bounds.width())
+    // Avoid inflating every control before the microphone opens on a cold launch.
+    if (data.kind == "opening" && current == null) {
+      if (root.childCount == 0) {
+        root.addView(android.widget.TextView(context).apply {
+          text = data.text("status")
+          gravity = Gravity.CENTER
+          setTextColor(android.graphics.Color.WHITE)
+          setBackgroundColor(0xe6202020.toInt())
+          setOnClickListener { onAction("end") }
+        }, FrameLayout.LayoutParams(-1, -1))
+      }
+      params.width = compactWidth.coerceAtLeast(1)
+      params.height = dp(52)
+      position(anchor)
+      return
+    }
     val panelWidth = minOf(dp(320), bounds.width())
     var selected: VoiceOverlayPanel? = null
     if (expanded && panelWidth >= dp(252)) {

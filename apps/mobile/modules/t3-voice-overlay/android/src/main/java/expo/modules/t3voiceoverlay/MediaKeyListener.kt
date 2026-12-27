@@ -1,4 +1,4 @@
-package expo.modules.t3mediabuttons
+package expo.modules.t3voiceoverlay
 
 import android.content.Context
 import android.content.pm.PackageManager
@@ -9,10 +9,47 @@ import android.view.KeyEvent
 import java.lang.reflect.Proxy
 
 // System API absent from public SDK stubs. Never change hidden API policy if lookup fails.
-internal class MediaKeyListener(
+class MediaKeyListener(
   private val revoked: () -> Unit,
   private val dispatch: (KeyEvent) -> Boolean,
 ) {
+  companion object {
+    private var early: MediaKeyListener? = null
+    private var earlyAccessible = false
+
+    // A cold process may have neither React nor a bound accessibility service yet.
+    internal fun beforeReact(context: Context, keys: Set<Int>, finish: () -> Unit) {
+      if (keys.isEmpty()) return
+      releaseEarly()
+      val main = Handler(android.os.Looper.getMainLooper())
+      val listener = MediaKeyListener({}) { key ->
+        val assigned = key.keyCode in keys && RecordPresses.fresh(android.os.SystemClock.uptimeMillis(), key.eventTime)
+        val decision = SharedPhoneService.presses.decide(key.deviceId, key.keyCode, key.downTime,
+          key.action == KeyEvent.ACTION_DOWN, key.repeatCount, assigned, accessibility = false)
+        if (decision == RecordPresses.Decision.FIRE) main.post { finish() }
+        decision != RecordPresses.Decision.PASS
+      }
+      if (listener.start(context)) early = listener
+      else {
+        listener.destroy()
+        earlyAccessible = true
+        SharedPhoneService.recordButton(keys) {
+          if (it.action == KeyEvent.ACTION_DOWN) finish()
+          true
+        }
+      }
+    }
+
+    fun releaseEarly() {
+      if (earlyAccessible) {
+        earlyAccessible = false
+        SharedPhoneService.recordButton(emptySet()) { false }
+      }
+      early?.destroy()
+      early = null
+    }
+  }
+
   private val api by lazy {
     runCatching {
       val type = Class.forName("android.media.session.MediaSessionManager\$OnMediaKeyListener")

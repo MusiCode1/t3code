@@ -3,7 +3,6 @@ package expo.modules.t3voiceoverlay
 import android.app.Activity
 import android.content.Context
 import android.net.Uri
-import android.view.KeyEvent
 import com.facebook.react.ReactApplication
 import com.facebook.react.interfaces.fabric.ReactSurface
 import expo.modules.kotlin.Promise
@@ -93,18 +92,11 @@ internal object InstantAssistant {
       val number = ++sequence
       request = mapOf("id" to number, "session" to id, "mode" to mode, "fresh" to fresh,
         "locked" to locked, "project" to settings.optString("project"))
-      VoiceOverlayService.setVisible(!locked, true)
       if (mode == "record") {
-        val keys = settings.optJSONArray("keys")
-        if (keys != null && !reuse) {
-          SharedPhoneService.recordButton((0 until keys.length()).map { keys.getInt(it) }.toSet()) {
-            if (it.action == KeyEvent.ACTION_DOWN && AssistantAudio.active) AssistantAudio.stop()
-            true
-          }
-        }
         show("recording")
         AssistantAudio.start(context, settings.optInt("quiet",2000), true) { file ->
           if (session == id && sequence == number) {
+            MediaKeyListener.releaseEarly()
             pending = file
             when {
               file == null -> { awaiting = false; show("ready") }
@@ -114,7 +106,14 @@ internal object InstantAssistant {
             settle()
           } else file?.delete()
         }
+        val keys = settings.optJSONArray("keys")
+        if (keys != null && !reuse) {
+          MediaKeyListener.beforeReact(context, (0 until keys.length()).map { keys.getInt(it) }.toSet()) {
+            if (session == id && sequence == number && AssistantAudio.active) AssistantAudio.stop()
+          }
+        }
       } else show(if (mode == "live") "connecting" else "sending")
+      VoiceOverlayService.setVisible(!locked, true)
       if (surface == null) {
         val host = (context as ReactApplication).reactHost
         val display = requireNotNull(activity.getSystemService(android.hardware.display.DisplayManager::class.java)).getDisplay(0)
@@ -184,6 +183,7 @@ internal object InstantAssistant {
     waiter = null
     pending?.delete()
     pending = null
+    MediaKeyListener.releaseEarly()
     SharedPhoneService.recordButton(emptySet()) { false }
     lockPanel?.close()
     surface?.stop()
