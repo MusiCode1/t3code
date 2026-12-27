@@ -124,12 +124,10 @@ export interface OpenCode2Api {
 export class OpenCode2Client extends Context.Service<
   OpenCode2Client,
   {
-    readonly connect: (
-      input: { readonly baseUrl: string } & (
-        | { readonly password: string | Redacted.Redacted; readonly fetch?: never }
-        | { readonly password?: never; readonly fetch: typeof globalThis.fetch }
-      ),
-    ) => Effect.Effect<OpenCode2Api, OpenCodeRuntime.OpenCodeRuntimeError>;
+    readonly connect: (input: {
+      readonly baseUrl: string;
+      readonly password: string | Redacted.Redacted;
+    }) => Effect.Effect<OpenCode2Api, OpenCodeRuntime.OpenCodeRuntimeError>;
   }
 >()("@t3tools/provider-opencode/server/v2/OpenCode2ClientService/OpenCode2Client") {}
 

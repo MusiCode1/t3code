@@ -95,8 +95,14 @@ export const CursorDriver: ProviderDriver<
         ),
       ),
   },
-  create: Effect.fn("CursorDriver.create")(function* (createInput) {
-    const { instanceId, displayName, accentColor, environment, enabled, config } = createInput;
+  create: Effect.fn("CursorDriver.create")(function* ({
+    instanceId,
+    displayName,
+    accentColor,
+    environment,
+    enabled,
+    config,
+  }) {
     const host = yield* ProviderHost.ProviderHost;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -115,12 +121,15 @@ export const CursorDriver: ProviderDriver<
       continuationGroupKey: continuationIdentity.continuationKey,
     });
     if ((yield* AgentScope).sandboxActive === true) {
-      return yield* makeCursorSandboxInstance(createInput, {
-        kind: DRIVER_KIND,
-        continuationIdentity,
-        stampIdentity,
-        maintenance: MAINTENANCE_CAPABILITIES,
-      });
+      return yield* makeCursorSandboxInstance(
+        { instanceId, displayName, accentColor, environment, enabled, config },
+        {
+          kind: DRIVER_KIND,
+          continuationIdentity,
+          stampIdentity,
+          maintenance: MAINTENANCE_CAPABILITIES,
+        },
+      );
     }
     const effectiveConfig = { ...config, enabled } satisfies CursorSettings;
     const credentials = yield* CursorCredentialStore.makeCursorCredentialStore(

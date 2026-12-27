@@ -10,7 +10,6 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Sse from "effect/encoding/Sse";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -244,22 +243,16 @@ export const make: Effect.Effect<OpenCode2Client["Service"], never, HttpClient.H
     const httpClient = yield* HttpClient.HttpClient;
     const paths = yield* Path.Path.pipe(Effect.provide(Path.layer));
     return OpenCode2Client.of({
-      connect: Effect.fn("OpenCode2Client.connect")(function* ({ baseUrl, password, fetch }) {
-        const authenticated =
-          fetch === undefined
-            ? HttpClient.mapRequest(
-                httpClient,
-                HttpClientRequest.setHeader("Authorization", basicAuthorization(password)),
-              )
-            : HttpClient.transform(
-                yield* HttpClient.HttpClient.pipe(Effect.provide(FetchHttpClient.layer)),
-                (effect) => effect.pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)),
-              );
-        return yield* OpenCode.make({ baseUrl }).pipe(
+      connect: Effect.fn("OpenCode2Client.connect")(function ({ baseUrl, password }) {
+        const authenticated = HttpClient.mapRequest(
+          httpClient,
+          HttpClientRequest.setHeader("Authorization", basicAuthorization(password)),
+        );
+        return OpenCode.make({ baseUrl }).pipe(
           Effect.provideService(HttpClient.HttpClient, fillCompactionRecents(authenticated)),
           Effect.map((client) => ({
             client,
-            usageLimits: (directory: string | undefined) =>
+            usageLimits: (directory) =>
               readServerUsageLimits(directory).pipe(
                 Effect.provideService(
                   HttpClient.HttpClient,

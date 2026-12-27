@@ -1296,7 +1296,6 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
   return ProviderAdapter.ProviderAdapter.of({
     instanceId: options.instanceId,
     driver: OPENCODE_PROVIDER,
-    sandboxLaunch: OpenCodeRuntime.OPEN_CODE_SANDBOX_UNAVAILABLE,
     checksVersionAtHandshake: true,
     getCapabilities: Effect.fn("OpencodeAdapter.getCapabilities")(function () {
       return Effect.succeed(OpenCodeProviderCapabilities);
@@ -1313,45 +1312,16 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
           ...options.environment,
           ...ProviderAdapter.runtimePolicyEnvironment(input.runtimePolicy),
         };
-        const sandbox = yield* OpenCodeSandbox.Session;
-        if (
-          sandbox !== undefined &&
-          (sandbox.generation !== "v1" || sandbox.threadId !== input.threadId)
-        ) {
-          return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-            driver: OPENCODE_PROVIDER,
-            detail: "The OpenCode 1 sandbox launch does not match this session.",
-          });
-        }
-        const sandboxClient =
-          sandbox === undefined
-            ? undefined
-            : yield* runtime.createOpenCodeSdkClient({
-                baseUrl: sandbox.url,
-                directory: sandbox.cwd,
-                fetch: sandbox.fetch,
-              });
-        const connection: OpenCodeRuntime.OpenCodeServerConnection =
-          sandbox === undefined || sandboxClient === undefined
-            ? yield* runtime.connectToOpenCodeServer({
-                binaryPath: options.settings.binaryPath,
-                directory: cwd,
-                serverUrl: options.settings.serverUrl,
-                ...(settingsSecretLiteral(options.settings.serverPassword)
-                  ? { serverPassword: settingsSecretLiteral(options.settings.serverPassword) }
-                  : {}),
-                // An external server keeps the environment it was started with.
-                environment,
-              })
-            : {
-                url: sandbox.url,
-                version: yield* OpenCodeSandbox.verifyVersion(
-                  sandbox,
-                  OpenCodeRuntime.verifyOpenCodeServerVersion(sandboxClient),
-                ),
-                external: false,
-                exitCode: sandbox.lost.pipe(Effect.as(1)),
-              };
+        const connection = yield* runtime.connectToOpenCodeServer({
+          binaryPath: options.settings.binaryPath,
+          directory: cwd,
+          serverUrl: options.settings.serverUrl,
+          ...(settingsSecretLiteral(options.settings.serverPassword)
+            ? { serverPassword: settingsSecretLiteral(options.settings.serverPassword) }
+            : {}),
+          // An external server keeps the environment it was started with.
+          environment,
+        });
         const broken = brokenVersionDetail({
           name: "OpenCode",
           version: connection.version,
@@ -1364,15 +1334,13 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
             detail: broken,
           });
         }
-        const client =
-          sandboxClient ??
-          (yield* runtime.createOpenCodeSdkClient({
-            baseUrl: connection.url,
-            directory: cwd,
-            ...(connection.serverPassword !== undefined
-              ? { serverPassword: connection.serverPassword }
-              : {}),
-          }));
+        const client = yield* runtime.createOpenCodeSdkClient({
+          baseUrl: connection.url,
+          directory: cwd,
+          ...(connection.serverPassword !== undefined
+            ? { serverPassword: connection.serverPassword }
+            : {}),
+        });
 
         const mcpSession = yield* mcpSessions.read(input.threadId);
         const hasT3Mcp = mcpSession !== undefined && !connection.external;
@@ -1394,11 +1362,12 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
             }),
           );
         }
-        // An external server shares added servers with every client in the directory,
-        // and host definitions can carry host commands and secrets, so external and
-        // isolated servers get none, like T3's own. A failed registration must not stop the session.
+        // A server T3 starts serves this session alone. An external one shares
+        // added servers with every client in the directory, including threads
+        // that switched them off, so it gets none, like T3's own. One that fails
+        // to register must not stop the session.
         yield* Effect.forEach(
-          connection.external || sandbox !== undefined
+          connection.external
             ? []
             : ((yield* McpProviderSession.withCommandsOnFirstUse(mcpSession, {
                 agent: "opencode",
@@ -1455,10 +1424,7 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
           status: "ready",
           cwd,
           model: input.modelSelection.model,
-          capabilities:
-            sandbox === undefined
-              ? OpenCodeProviderCapabilities
-              : OpenCodeSandbox.restrictCapabilities(OpenCodeProviderCapabilities),
+          capabilities: yield* OpenCodeSandbox.sessionCapabilities(OpenCodeProviderCapabilities),
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -3891,10 +3857,7 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
               abortController.signal.aborted
                 ? Effect.void
                 : Effect.gen(function* () {
-                    const detail =
-                      sandbox === undefined
-                        ? `OpenCode server exited unexpectedly (${code}).`
-                        : "The OpenCode sandbox server or forward was lost.";
+                    const detail = `OpenCode server exited unexpectedly (${code}).`;
                     nativeStreamFailure = makeProviderFailure({
                       message: detail,
                       class: "transport_error",
@@ -4902,11 +4865,6 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
           ),
           ensureThread: Effect.fn("OpencodeAdapter.ensureThread")(
             function* (threadInput) {
-              if (sandbox !== undefined && threadInput.threadId !== sandbox.threadId) {
-                return yield* protocolError(
-                  "An OpenCode sandbox session is bound to its launch thread.",
-                );
-              }
               if (threadInput.existingProviderThread?.nativeThreadRef != null) {
                 return yield* runtimeSession.resumeThread({
                   providerThread: threadInput.existingProviderThread,
@@ -4958,14 +4916,6 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
           ),
           resumeThread: Effect.fn("OpencodeAdapter.resumeThread")(
             function* (threadInput) {
-              if (
-                sandbox !== undefined &&
-                threadInput.providerThread.appThreadId !== sandbox.threadId
-              ) {
-                return yield* protocolError(
-                  "An OpenCode sandbox session is bound to its launch thread.",
-                );
-              }
               const sessionId = nativeThreadId(threadInput.providerThread);
               const response = yield* sdkCall("session.get", { sessionID: sessionId }, () =>
                 client.session.get({ sessionID: sessionId }),
@@ -5722,11 +5672,6 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
           ),
           forkThread: Effect.fn("OpencodeAdapter.forkThread")(
             function* (forkInput) {
-              if (sandbox !== undefined) {
-                return yield* protocolError(
-                  "Native OpenCode forks across isolated threads are unavailable.",
-                );
-              }
               const sourceSessionId = nativeThreadId(forkInput.sourceProviderThread);
               const sourceState = threads.get(sourceSessionId);
               if (sourceState?.activeTurn !== null && sourceState?.activeTurn !== undefined) {

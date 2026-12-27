@@ -12,6 +12,11 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 
+import type { OpenCode2Connection } from "./v2/OpenCode2Server.ts";
+
+export const OPEN_CODE_SANDBOX_UNAVAILABLE =
+  "OpenShell requires a dedicated connection to an OpenCode server in this thread's sandbox.";
+
 const failure = (message: string) => new SandboxProviderLaunchError({ message });
 
 export const generationOf = (version: string) => {
@@ -113,6 +118,19 @@ export const Session = Context.Reference<OpenCodeSandboxConnection | undefined>(
   "@t3tools/provider-opencode/server/OpenCodeSandbox/Session",
   { defaultValue: () => undefined },
 );
+
+export const OpenCode2Lease = Context.Reference<OpenCode2Connection | undefined>(
+  "@t3tools/provider-opencode/server/OpenCodeSandbox/OpenCode2Lease",
+  { defaultValue: () => undefined },
+);
+
+/** An adapter reports what its session can do, so it asks here when the session is isolated. */
+export const sessionCapabilities = <C extends OrchestrationV2ProviderCapabilities>(
+  capabilities: C,
+) =>
+  Effect.map(Session, (sandbox) =>
+    sandbox === undefined ? capabilities : restrictCapabilities(capabilities),
+  );
 
 export const verifyVersion = <E>(
   sandbox: OpenCodeSandboxConnection,

@@ -74,6 +74,7 @@ import * as OpenCode2Client from "./OpenCode2Client.ts";
 import * as OpenCode2Server from "./OpenCode2Server.ts";
 import * as PromptImages from "./promptImages.ts";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
+import * as OpenCodeSandbox from "../OpenCodeSandbox.ts";
 import { readableProviderErrorMessage } from "../providerErrorMessage.ts";
 import { isServerFault } from "../requestFailure.ts";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
@@ -131,8 +132,6 @@ import {
   openCodeToolTurnItem,
   stripOpenCodeReturnedSentMessage,
 } from "../toolItems.ts";
-import { brokenVersionDetail } from "@t3tools/provider-core/server/compatibility";
-import * as OpenCodeSandbox from "../OpenCodeSandbox.ts";
 
 const NativeGoal = Schema.NullOr(
   Schema.Struct({
@@ -917,10 +916,7 @@ const stepTokenUsage = (step: Tokens, maxTokens: number | undefined, updatedAt: 
   updatedAt: DateTime.formatIso(updatedAt),
 });
 
-export const make = Effect.fn("OpenCode2Adapter.make")(function* (
-  instanceId: ProviderInstanceId,
-  opencode?: OpenCode2Client.OpenCode2Client["Service"],
-) {
+export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: ProviderInstanceId) {
   const server = yield* OpenCode2Server.OpenCode2Server;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const host = yield* ProviderHost.ProviderHost;
@@ -969,15 +965,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
     initial: {
       readonly connection: OpenCode2Server.OpenCode2Connection;
       readonly scope: Scope.Closeable;
-      readonly sandbox?: OpenCodeSandbox.OpenCodeSandboxConnection;
     },
   ) {
-    const sandbox = initial.sandbox;
     let connection = initial.connection;
-    const capabilities =
-      sandbox === undefined
-        ? OpenCode2ProviderCapabilities
-        : OpenCodeSandbox.restrictCapabilities(OpenCode2ProviderCapabilities);
+    const sandboxed = (yield* OpenCodeSandbox.Session) !== undefined;
     const supportsNativeGoals = () => compareSemverVersions(connection.version, "2.2.5") >= 0;
     nativeGoalSupport = supportsNativeGoals();
     const goalHoldsTurn = (state: ThreadState) =>
@@ -1016,9 +1007,9 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       cwd: input.runtimePolicy.cwd ?? host.paths.cwd,
       model: input.modelSelection.model,
       capabilities: {
-        ...capabilities,
+        ...(yield* OpenCodeSandbox.sessionCapabilities(OpenCode2ProviderCapabilities)),
         turns: {
-          ...capabilities.turns,
+          ...OpenCode2ProviderCapabilities.turns,
           supportsNativeGoals: supportsNativeGoals(),
         },
       },
@@ -3940,7 +3931,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       yield* Effect.gen(function* () {
         if (outcome !== "completed" || previewPath === undefined) return;
         const image = yield* (
-          connection.external || sandbox !== undefined
+          connection.external || sandboxed
             ? connection.readImage(previewPath, state.directory)
             : Effect.gen(function* () {
                 const mime = OpenCode2Client.imagePreviewMime(paths.extname(previewPath));
@@ -5089,11 +5080,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       // Release the borrow on every failure, including reconnect interruption, so spawned servers can idle-stop.
       const scope = yield* Scope.make();
       const { next, stream } = yield* Effect.gen(function* () {
-        // A dropped stream can reattach, but a lost lease must go through a new T3 session.
-        const next =
-          sandbox === undefined
-            ? yield* borrow.pipe(Effect.provideService(Scope.Scope, scope))
-            : initial.connection;
+        const next = yield* borrow.pipe(Effect.provideService(Scope.Scope, scope));
         const events = next.events.pipe(Effect.provideService(Scope.Scope, scope));
         return { next, stream: yield* whileAlive(next.processExit, events) };
       }).pipe(Effect.onError(() => Scope.close(scope, Exit.void)));
@@ -5153,11 +5140,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
         schedule: Schedule.spaced(RECONNECT_DELAY),
         ...(connection.processExit === undefined
           ? {}
-          : {
-              while: (error: unknown) =>
-                !isPermanentRecoveryError(error) &&
-                !(sandbox !== undefined && P.isTagged(error, "OpenCode2ServerExitedError")),
-            }),
+          : { while: (error: unknown) => !sandboxed && !isPermanentRecoveryError(error) }),
       }),
     );
 
@@ -5346,7 +5329,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
         appThreadId === null
           ? undefined
           : (yield* mcpSessions.read(ThreadId.make(appThreadId)))?.tools;
-      const servers = sandbox === undefined ? (tools?.servers ?? []) : [];
+      const servers = tools?.servers ?? [];
       const prefix =
         appThreadId === null || servers.length === 0
           ? undefined
@@ -6011,9 +5994,9 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
               // Longer than OpenCode tries, so that it is not cut short.
               Effect.timeout("1 minute"),
               Effect.catchCause((cause) =>
-                (sandbox === undefined
-                  ? Effect.logWarning("Could not add T3 Code's MCP server to OpenCode.", cause)
-                  : Effect.logWarning("Could not add T3 Code's MCP server to isolated OpenCode.")
+                Effect.logWarning(
+                  "Could not add T3 Code's MCP server to OpenCode.",
+                  !sandboxed && cause,
                 ).pipe(Effect.as(false)),
               ),
               Effect.forkIn(sessionScope, { startImmediately: true }),
@@ -6031,20 +6014,18 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
           }),
         );
       }
-      if (sandbox === undefined) {
-        yield* prepareUserMcp(
-          state,
-          turnInput.threadId,
-          directory,
-          connection.external
-            ? mcpSession
-            : yield* McpProviderSession.withCommandsOnFirstUse(mcpSession, {
-                agent: "opencode",
-                cwd: directory,
-                environment: connection.environment,
-              }),
-        );
-      }
+      yield* prepareUserMcp(
+        state,
+        turnInput.threadId,
+        directory,
+        connection.external
+          ? mcpSession
+          : yield* McpProviderSession.withCommandsOnFirstUse(mcpSession, {
+              agent: "opencode",
+              cwd: directory,
+              environment: connection.environment,
+            }),
+      );
       const runtime = {
         agentFeedback: mcpAvailable ? (turnInput.agentFeedback ?? "off") : "off",
         harness: "OpenCode",
@@ -6568,12 +6549,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
           : undefined,
       ensureThread: Effect.fn("OpenCode2Adapter.ensureThread")(
         function* (threadInput) {
-          if (sandbox !== undefined && threadInput.threadId !== sandbox.threadId) {
-            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-              driver,
-              detail: "An OpenCode sandbox session is bound to its launch thread.",
-            });
-          }
           if (threadInput.existingProviderThread?.nativeThreadRef != null) {
             return yield* runtime.resumeThread({
               providerThread: threadInput.existingProviderThread,
@@ -6652,15 +6627,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       ),
       resumeThread: Effect.fn("OpenCode2Adapter.resumeThread")(
         function* (threadInput) {
-          if (
-            sandbox !== undefined &&
-            threadInput.providerThread.appThreadId !== sandbox.threadId
-          ) {
-            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-              driver,
-              detail: "An OpenCode sandbox session is bound to its launch thread.",
-            });
-          }
           const sessionId = yield* sessionIdOf(threadInput.providerThread);
           if (threadInput.runtimePolicy !== undefined) {
             yield* readModelsOnce(threadInput.runtimePolicy.cwd);
@@ -7460,12 +7426,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       ),
       forkThread: Effect.fn("OpenCode2Adapter.forkThread")(
         function* (forkInput) {
-          if (sandbox !== undefined) {
-            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-              driver,
-              detail: "Native OpenCode forks across isolated threads are unavailable.",
-            });
-          }
           const source = forkInput.sourceProviderThread;
           const sourceId = yield* sessionIdOf(source);
           // Fork only quiet history; OpenCode otherwise copies partially written runs.
@@ -7568,34 +7528,8 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       function* (input) {
         const scope = yield* Scope.make();
         yield* Effect.addFinalizer((exit) => Scope.close(scope, exit));
-        const sandbox = yield* OpenCodeSandbox.Session;
-        if (sandbox === undefined) {
-          const connection = yield* borrow.pipe(Effect.provideService(Scope.Scope, scope));
-          return yield* openSession(input, { connection, scope });
-        }
-        if (
-          opencode === undefined ||
-          sandbox.generation !== "v2" ||
-          sandbox.threadId !== input.threadId
-        ) {
-          return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-            driver,
-            detail: "The OpenCode 2 sandbox launch does not match this session.",
-          });
-        }
-        const connection = yield* OpenCode2Server.connectSandbox(sandbox, opencode);
-        const broken = brokenVersionDetail({
-          name: "OpenCode",
-          version: connection.version,
-          advisory: yield* host.compatibility(driver, connection.version),
-        });
-        if (broken !== undefined) {
-          return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-            driver,
-            detail: broken,
-          });
-        }
-        return yield* openSession(input, { connection, scope, sandbox });
+        const connection = yield* borrow.pipe(Effect.provideService(Scope.Scope, scope));
+        return yield* openSession(input, { connection, scope });
       },
       (effect, input) =>
         effect.pipe(

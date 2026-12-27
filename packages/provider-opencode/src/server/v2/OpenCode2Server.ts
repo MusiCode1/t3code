@@ -1,5 +1,4 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-import { AgentScope } from "@t3tools/shared/AgentScope";
 // One OpenCode 2 process serves all directories; share it across instance threads.
 import type { OpenCodeClient } from "@opencode/client/effect";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
@@ -16,7 +15,6 @@ import * as Stream from "effect/Stream";
 import * as HttpClientError from "effect/http/HttpClientError";
 
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
-import * as OpenCodeSandbox from "../OpenCodeSandbox.ts";
 import * as OpenCodeServerOwner from "../OpenCodeServerOwner.ts";
 import * as OpenCode2Client from "./OpenCode2ClientService.ts";
 
@@ -115,7 +113,7 @@ const describeInfoFailure = (cause: unknown) => {
 };
 
 /** Only server info proves readiness; keep credential-bearing failure details out of client text. */
-const verifyServer = (client: OpenCodeClient, environment?: NodeJS.ProcessEnv) =>
+export const verifyServer = (client: OpenCodeClient, environment?: NodeJS.ProcessEnv) =>
   client.server.info().pipe(
     Effect.timeoutOrElse({
       duration: resolveProviderProbeTimeoutMs("opencode", INFO_TIMEOUT_MS, environment),
@@ -149,23 +147,6 @@ const verifyServer = (client: OpenCodeClient, environment?: NodeJS.ProcessEnv) =
     Effect.map((info) => info.version),
   );
 
-export const connectSandbox = Effect.fn("OpenCode2Server.connectSandbox")(function* (
-  sandbox: OpenCodeSandbox.OpenCodeSandboxConnection,
-  opencode: OpenCode2Client.OpenCode2Client["Service"],
-) {
-  const api = yield* opencode.connect({ baseUrl: sandbox.url, fetch: sandbox.fetch });
-  const version = yield* OpenCodeSandbox.verifyVersion(sandbox, verifyServer(api.client));
-  return {
-    ...api,
-    url: sandbox.url,
-    version,
-    external: false,
-    // The sandbox starts its own server, so nothing of T3's environment reaches it.
-    environment: {},
-    processExit: sandbox.lost,
-  } satisfies OpenCode2Connection;
-});
-
 export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
   readonly binaryPath: string;
   readonly serverUrl: string;
@@ -175,18 +156,11 @@ export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
   readonly disableBackgroundCompaction?: Effect.Effect<boolean>;
 }) {
   const opencode = yield* OpenCode2Client.OpenCode2Client;
-  const agentScope = yield* AgentScope;
   const connectTo = Effect.fn("OpenCode2Server.connectTo")(function* (
     url: string,
     password: Redacted.Redacted,
     external: boolean,
   ) {
-    if (agentScope.sandboxActive === true) {
-      return yield* new OpenCodeRuntime.OpenCodeRuntimeError({
-        operation: "connectToOpenCodeServer",
-        detail: OpenCodeRuntime.OPEN_CODE_SANDBOX_UNAVAILABLE,
-      });
-    }
     const api = yield* opencode.connect({ baseUrl: url, password });
     const version = yield* verifyServer(api.client, input.environment);
     return {
