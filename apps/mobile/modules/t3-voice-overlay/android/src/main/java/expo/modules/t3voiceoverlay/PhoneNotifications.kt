@@ -18,7 +18,8 @@ import org.json.JSONObject
 
 class StopPhoneAccess : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    SharedPhoneService.stopSharing(intent.getStringExtra("lease") ?: return)
+    val key = intent.getStringExtra("lease") ?: return
+    if (PhoneNotifications.connected?.lease == key) SharedPhoneService.stopSharing()
   }
 }
 
@@ -63,6 +64,9 @@ class PhoneNotifications : NotificationListenerService() {
   private var apps = emptySet<String>()
   private var groups = false
   private var announcement = ""
+  private var namedPhrase = ""
+  private val announced = mutableMapOf<String, Long>()
+  private val media = PhoneMedia(this)
   var lease: String? = null
     private set
   private val manager get() = requireNotNull(getSystemService(NotificationManager::class.java))
@@ -79,7 +83,7 @@ class PhoneNotifications : NotificationListenerService() {
     super.onDestroy()
   }
 
-  fun begin(key: String, title: String, stop: String, phrase: String, duck: Boolean): Boolean {
+  fun begin(key: String, title: String, stop: String, phrase: String, template: String, duck: Boolean): Boolean {
     if (locked() || !manager.areNotificationsEnabled()) return false
     end()
     manager.createNotificationChannel(NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW))
@@ -93,6 +97,7 @@ class PhoneNotifications : NotificationListenerService() {
     apps = prefs.getStringSet("allowed", null).orEmpty().toSet()
     groups = prefs.getBoolean("groups", false)
     announcement = phrase
+    namedPhrase = template
     lease = key
     PhoneAnnouncement.duck = duck
     changed()
@@ -105,6 +110,8 @@ class PhoneNotifications : NotificationListenerService() {
     handles.clear()
     draft = null
     rules.clear()
+    announced.clear()
+    media.stop()
     seen.clear()
     apps = emptySet()
     PhoneAnnouncement.clear()
@@ -116,6 +123,7 @@ class PhoneNotifications : NotificationListenerService() {
 
   private fun cancel(key: String) {
     if (key == "all") rules.clear() else rules.remove(key)
+    announced.keys.retainAll(rules.keys)
     PhoneAnnouncement.clear()
     if (rules.isEmpty()) seen.clear()
     changed()
@@ -142,8 +150,20 @@ class PhoneNotifications : NotificationListenerService() {
     if (rules.isEmpty()) return
     runCatching {
       for (item in sbn.incoming(groups)) {
-        if (remember(item) && rules.values.any { it.accepts(item) })
-          PhoneAnnouncement.enqueue(this, sbn.key, announcement)
+        if (!remember(item)) continue
+        val matches = rules.filterValues { it.accepts(item) }
+        val rule = matches.values.minByOrNull {
+          when (it.match) { "person" -> 0; "conversation" -> 1; else -> 2 }
+        } ?: continue
+        val now = SystemClock.elapsedRealtime()
+        if (matches.keys.any { !PhonePolicy.announce(now, announced[it]) }) continue
+        for (id in matches.keys) announced[id] = now
+        val label = when {
+          locked() -> null
+          rule.match == "app" -> phoneAppLabel(rule.text)
+          else -> rule.text
+        }
+        PhoneAnnouncement.enqueue(this, sbn.key, announcement, namedPhrase, label)
       }
     }
   }
@@ -160,7 +180,7 @@ class PhoneNotifications : NotificationListenerService() {
 
   fun execute(args: Map<String, Any?>): String {
     val action = args["action"] as? String ?: return "Missing action"
-    if (action.startsWith("media_")) return media(action, args)
+    if (action.startsWith("media_")) return media.execute(action, args)
     val handle = args["handle"] as? String ?: ""
     val text = args["text"] as? String ?: ""
     if (action == "messages_cancel") {

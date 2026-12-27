@@ -302,7 +302,9 @@ it.effect("registers the device tools and returns the screenshot as image conten
       const phone = yield* server
         .callTool({ name: "phone_control", arguments: { action: "snapshot" } })
         .pipe(callWith(["device"]), Effect.provideService(McpSchema.McpServerClient, client));
-      expect(phone.structuredContent).toEqual({ message: "No phone shared with this thread." });
+      expect(phone.structuredContent).toEqual({
+        message: "Screen access is off. Share app access with this thread.",
+      });
       const deniedPhone = yield* server
         .callTool({ name: "phone_control", arguments: { action: "snapshot" } })
         .pipe(callWith([]), Effect.provideService(McpSchema.McpServerClient, client));

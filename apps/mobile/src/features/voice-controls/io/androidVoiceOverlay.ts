@@ -33,6 +33,7 @@ export type OverlayPhoneShareState =
 
 export interface PhoneShareNativeState {
   readonly accessibilityEnabled: boolean;
+  readonly assistantLease?: string | null;
   readonly sharing: boolean;
   readonly lease: string | null;
   readonly singleApp: boolean;
@@ -181,6 +182,7 @@ interface AndroidVoiceOverlay {
     title: string,
     stop: string,
     phrase: string,
+    namedPhrase: string,
     duck: boolean,
   ): Promise<boolean>;
   isAvailable(): boolean;

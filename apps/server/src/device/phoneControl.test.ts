@@ -141,7 +141,7 @@ it.effect(
       });
       yield* TestClock.adjust("46 seconds");
       expect(yield* broker.request(threadId, { action: "status" })).toEqual({
-        message: "No phone shared with this thread.",
+        message: "Screen access is off. Share app access with this thread.",
       });
     }),
 );
@@ -176,5 +176,42 @@ it.effect("separates screen leases from media and message leases, including lega
     expect((yield* Fiber.join(waiting)).request?.action).toBe("media_status");
     yield* broker.disconnect(phone);
     expect((yield* Fiber.join(result)).message).toContain("unknown");
+  }),
+);
+
+it.effect("shares both permissions with one client and revokes each independently", () =>
+  Effect.gen(function* () {
+    const broker = makePhoneControl();
+    const phone = Symbol();
+    const threadId = ThreadId.make("shared");
+    const screen = { threadId, lease: "screen", kind: "start" } as const;
+    const media = { ...screen, assistant: true, lease: "media" };
+    expect((yield* broker.exchange(phone, screen)).state).toBe("ready");
+    expect((yield* broker.exchange(Symbol(), media)).state).toBe("closed");
+    expect((yield* broker.exchange(phone, media)).state).toBe("ready");
+    const apps = yield* Effect.forkChild(broker.exchange(phone, { ...screen, kind: "next" }), {
+      startImmediately: true,
+    });
+    const music = yield* Effect.forkChild(broker.exchange(phone, { ...media, kind: "next" }), {
+      startImmediately: true,
+    });
+    yield* broker.request(threadId, { action: "stop_screen" });
+    expect((yield* Fiber.join(apps)).state).toBe("closed");
+    expect((yield* broker.request(threadId, { action: "snapshot" })).message).toContain(
+      "Screen access",
+    );
+    const track = yield* Effect.forkChild(broker.request(threadId, { action: "media_next" }));
+    expect((yield* Fiber.join(music)).request?.action).toBe("media_next");
+    yield* broker.request(threadId, { action: "stop_assistant" });
+    expect((yield* Fiber.join(track)).message).toContain("unknown");
+    expect((yield* broker.request(threadId, { action: "media_next" })).message).toContain(
+      "Media and messages",
+    );
+    yield* broker.exchange(phone, screen);
+    yield* broker.exchange(phone, media);
+    yield* broker.request(threadId, { action: "stop" });
+    for (const grant of [screen, media]) {
+      expect((yield* broker.exchange(phone, { ...grant, kind: "next" })).state).toBe("closed");
+    }
   }),
 );

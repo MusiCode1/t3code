@@ -47,6 +47,8 @@ internal object PhoneAnnouncement {
     val key: String? = null,
     val context: android.content.Context? = null,
     val expires: Long = 0,
+    val template: String = "",
+    val label: String? = null,
   )
 
   private val main = Handler(Looper.getMainLooper())
@@ -58,17 +60,20 @@ internal object PhoneAnnouncement {
   var duck = true
   private var release: (() -> Unit)? = null
   private val retry = Runnable { next() }
+  private var named = false
+  private fun locked(context: android.content.Context) =
+    context.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceLocked != false
   private val monitor = object : Runnable {
     override fun run() {
       val id = active ?: return
       val context = jobs[id]?.context ?: return
-      if (context.speechBusyForAlert()) cancel(id) else main.postDelayed(this, 100)
+      if (context.speechBusyForAlert() || (named && locked(context))) cancel(id) else main.postDelayed(this, 100)
     }
   }
 
-  fun enqueue(context: android.content.Context, key: String, text: String) {
+  fun enqueue(context: android.content.Context, key: String, text: String, template: String, label: String?) {
     if (jobs.values.count { it.key != null } >= 20) return
-    submit(context, UUID.randomUUID().toString(), text, Locale.getDefault().toLanguageTag(), "", null, key)
+    submit(context, UUID.randomUUID().toString(), text, Locale.getDefault().toLanguageTag(), "", null, key, template, label)
   }
 
   fun remove(key: String) = jobs.filterValues { it.key == key }.keys.toList().forEach(::cancel)
@@ -87,9 +92,10 @@ internal object PhoneAnnouncement {
   }
 
   fun submit(context: android.content.Context, id: String, text: String, locale: String,
-             voice: String, promise: Promise?, key: String? = null) {
+             voice: String, promise: Promise?, key: String? = null,
+             template: String = "", label: String? = null) {
     jobs[id] = Job(text, locale, voice, File(context.cacheDir, "t3-system-speech-$id.wav"), promise,
-      key, context.applicationContext.takeIf { key != null }, android.os.SystemClock.elapsedRealtime() + 120000)
+      key, context.applicationContext.takeIf { key != null }, android.os.SystemClock.elapsedRealtime() + 120000, template, label)
     if (engine == null) {
       val created = TextToSpeech(context.applicationContext) { status ->
         main.post {
@@ -139,7 +145,11 @@ internal object PhoneAnnouncement {
     active = id
     if (!available || !offlineVoice) return finish(id, false)
     val result = if (job.key == null) tts.synthesizeToFile(job.text, Bundle(), job.file, id)
-      else tts.speak(job.text, TextToSpeech.QUEUE_ADD, Bundle(), id)
+      else {
+        val phrase = PhonePolicy.phrase(job.context == null || locked(job.context), job.text, job.template, job.label)
+        named = phrase != job.text
+        tts.speak(phrase, TextToSpeech.QUEUE_ADD, Bundle(), id)
+      }
     if (result != TextToSpeech.SUCCESS) finish(id, false)
     else if (job.key != null) main.post(monitor)
   }
@@ -149,6 +159,7 @@ internal object PhoneAnnouncement {
     if (active == id) {
       main.removeCallbacks(monitor)
       active = null
+      named = false
       release?.invoke()
       release = null
     }

@@ -27,6 +27,12 @@ jobs:
           cache: true
           run-install: true
 
+      - name: Check phone sharing decisions
+        working-directory: apps/mobile/modules/t3-voice-overlay/android/src
+        run: |
+          javac -d "$RUNNER_TEMP" main/java/expo/modules/t3voiceoverlay/PhonePolicy.java test/java/expo/modules/t3voiceoverlay/PhonePolicyTest.java
+          java -ea -cp "$RUNNER_TEMP" expo.modules.t3voiceoverlay.PhonePolicyTest
+
       - name: Typecheck the merged apps
         run: |
           vp exec effect-tsgo tsrs --noEmit -p apps/server

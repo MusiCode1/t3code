@@ -15,6 +15,8 @@ export const PhoneAction = Schema.Struct({
     "open_app",
     "list_apps",
     "stop",
+    "stop_screen",
+    "stop_assistant",
     "media_status",
     "media_play",
     "media_pause",

@@ -51,13 +51,14 @@ class SharedPhoneService : AccessibilityService() {
     fun state(): Map<String, Any?> {
       val service = active
       val assistant = PhoneNotifications.connected?.lease
-      val sharing = assistant != null || service?.isSharing() == true
+      val sharing = service?.isSharing() == true
       val appPkg = if (sharing) service?.owner else null
       val appLabel = if (appPkg != null) service?.appLabel(appPkg) else null
       return mapOf(
         "accessibilityEnabled" to (service != null),
         "sharing" to sharing,
-        "lease" to (assistant ?: if (sharing) service?.lease else null),
+        "assistantLease" to assistant,
+        "lease" to (if (sharing) service?.lease else null),
         "singleApp" to (sharing && service?.singleApp == true),
         "appPackage" to appPkg,
         "appLabel" to appLabel,

@@ -1239,12 +1239,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     options.canOperate &&
     options.connected,
   );
-  const phoneShareLabel = (() => {
+  const screenLabel = (() => {
     switch (phoneShare.phase) {
       case "reconnecting":
         return gt`Reconnecting device controls...`;
       case "active":
-        if (phoneShare.assistant) return gt`Media and messages`;
         return phoneShare.singleApp && phoneShare.appLabel
           ? gt`Access limited to ${{ app: phoneShare.appLabel }}`
           : gt`Agent has access to your apps`;
@@ -1256,6 +1255,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         return gt`Allow agent access to apps`;
     }
   })();
+  const phoneShareLabel = !phoneShare.assistant
+    ? screenLabel
+    : phoneShare.screen
+      ? `${screenLabel} · ${gt`Media and messages`}`
+      : gt`Media and messages`;
   const phoneShareCompactLabel = phoneShare.assistant
     ? phoneShareLabel
     : phoneShare.singleApp && phoneShare.appLabel
@@ -1620,34 +1624,41 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       label: phoneShareLabel,
       available: phoneControlAvailable || phoneShare.active || phoneShare.reconnecting,
       reconnecting: phoneShare.reconnecting,
-      toggle:
-        phoneShare.active || phoneShare.reconnecting
-          ? phoneShare.stop
-          : () =>
-              Dialog.alert(
-                gt`Share with this thread`,
-                gt`Media and local alerts work while locked. Reading and replying require unlocking. Requested messages go to the server, model and chat history.`,
-                [
-                  { text: gt`Cancel`, style: "cancel" },
-                  { text: gt`Allow agent access to apps`, onPress: () => phoneShare.start(false) },
-                  {
-                    text: gt`Media and messages`,
-                    onPress: () => {
-                      if (!options.phoneAssistant)
-                        return Dialog.alert(gt`Update the server to use media and messages.`);
-                      phoneShare.startAssistant({
-                        title: gt`Media and messages`,
-                        stop: phoneShareStopLabel,
-                        phrase: gt`New message`,
-                        failed: () =>
-                          Dialog.alert(
-                            gt`Enable notifications and notification access in Android settings.`,
-                          ),
-                      });
-                    },
+      stop: phoneShare.stop,
+      toggle: () =>
+        Dialog.alert(
+          gt`Share with this thread`,
+          gt`Media and local alerts work while locked. Reading and replying require unlocking. Requested messages go to the server, model and chat history.`,
+          [
+            phoneShare.screen
+              ? { text: gt`Stop app access`, onPress: phoneShare.stopScreen }
+              : { text: gt`Allow agent access to apps`, onPress: () => phoneShare.start(false) },
+            phoneShare.assistant
+              ? { text: gt`Stop media and messages`, onPress: phoneShare.stopAssistant }
+              : {
+                  text: gt`Media and messages`,
+                  onPress: () => {
+                    if (!options.phoneAssistant)
+                      return Dialog.alert(gt`Update the server to use media and messages.`);
+                    const name = "{rule}";
+                    phoneShare.startAssistant({
+                      title: gt`Media and messages`,
+                      stop: gt`Stop sharing`,
+                      phrase: gt`New message`,
+                      namedPhrase: gt`Message from ${{ name }}`,
+                      failed: () =>
+                        Dialog.alert(
+                          gt`Enable notifications and notification access in Android settings.`,
+                        ),
+                    });
                   },
-                ],
-              ),
+                },
+            ...(phoneShare.screen || phoneShare.assistant
+              ? [{ text: gt`Stop sharing`, onPress: phoneShare.stop }]
+              : []),
+            { text: gt`Cancel`, style: "cancel" },
+          ],
+        ),
     },
   };
 }

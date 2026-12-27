@@ -407,6 +407,7 @@ export function AndroidThreadVoiceControls(
           : voice.phoneShare.label
       }
       onPress={voice.phoneShare.toggle}
+      onLongPress={voice.phoneShare.active ? voice.phoneShare.stop : undefined}
       className="h-10 w-11 shrink-0 items-center justify-center rounded-full active:opacity-70"
       style={voice.phoneShare.active ? { backgroundColor: palette.tones.listen.solid } : undefined}
     >
@@ -421,6 +422,24 @@ export function AndroidThreadVoiceControls(
       )}
     </Pressable>
   ) : null;
+
+  const phoneAccess =
+    voice.phoneShare.active || voice.phoneShare.reconnecting ? (
+      <View className="mt-1 flex-row items-center gap-2">
+        <AppText className="flex-1 text-sm" style={{ color: palette.text }}>
+          {voice.phoneShare.label}
+        </AppText>
+        <Pressable
+          accessibilityRole="button"
+          className="min-h-11 justify-center px-2"
+          onPress={voice.phoneShare.stop}
+        >
+          <AppText className="text-sm font-semibold" style={{ color: palette.text }}>
+            {gt`Stop sharing`}
+          </AppText>
+        </Pressable>
+      </View>
+    ) : null;
 
   const overlayErrorNotice = voice.overlayError ? (
     <View className="mt-2 gap-1">
@@ -501,6 +520,7 @@ export function AndroidThreadVoiceControls(
         {voice.saved ? (
           <SavedRecordingCard key={voice.saved.recording.id} {...voice.saved} />
         ) : null}
+        {phoneAccess}
         {overlayErrorNotice}
       </View>
     );
@@ -844,6 +864,7 @@ export function AndroidThreadVoiceControls(
         </View>
       ) : null}
 
+      {phoneAccess}
       {overlayErrorNotice}
     </View>
   );

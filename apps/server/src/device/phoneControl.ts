@@ -21,8 +21,11 @@ interface Session {
 
 // A command can only go straight to a waiting phone. There is no queue to replay on reconnect.
 export function makePhoneControl() {
-  const sessions = new Map<ThreadId, Session>();
+  const screen = new Map<ThreadId, Session>();
+  const media = new Map<ThreadId, Session>();
+  const channels = [screen, media];
   const close = (thread: ThreadId, session: Session) => {
+    const sessions = session.assistant ? media : screen;
     if (sessions.get(thread) !== session) return;
     sessions.delete(thread);
     session.deliver?.({ state: "closed" });
@@ -36,12 +39,15 @@ export function makePhoneControl() {
     input: PhoneExchange,
   ) {
     const now = yield* Clock.currentTimeMillis;
-    for (const [thread, session] of sessions) if (session.expiresAt <= now) close(thread, session);
+    const sessions = input.assistant ? media : screen;
+    for (const channel of channels)
+      for (const [thread, session] of channel) if (session.expiresAt <= now) close(thread, session);
     return yield* Effect.callback<PhoneDelivery>((resume) => {
       const thread = input.threadId;
       const finish = (value: PhoneDelivery) => resume(Effect.succeed(value));
       const session = sessions.get(thread);
-      if (input.kind === "start" && !session) {
+      const other = (input.assistant ? screen : media).get(thread);
+      if (input.kind === "start" && !session && (!other || other.client === client)) {
         const current: Session = {
           assistant: input.assistant === true,
           client,
@@ -115,29 +121,30 @@ export function makePhoneControl() {
   ) {
     const now = yield* Clock.currentTimeMillis;
     return yield* Effect.callback<PhoneResult>((resume) => {
-      const session = sessions.get(thread);
       const finish = (message: string) => resume(Effect.succeed({ message }));
-      const assistant = /^(media|messages|reply)_/.test(action.action);
+      if (action.action === "stop") {
+        for (const channel of channels) {
+          const session = channel.get(thread);
+          if (session) close(thread, session);
+        }
+        finish("Stopped");
+        return;
+      }
+      const assistant =
+        /^(media|messages|reply)_/.test(action.action) || action.action === "stop_assistant";
+      const session = (assistant ? media : screen).get(thread);
       if (!session || session.expiresAt <= now) {
         if (session) close(thread, session);
         finish(
           assistant
-            ? "Share Media and messages with this thread on Android 1137 or later."
-            : "No phone shared with this thread.",
+            ? "Media and messages access is off. Share it on Android 1137 or later."
+            : "Screen access is off. Share app access with this thread.",
         );
         return;
       }
-      if (action.action === "stop") {
+      if (action.action === "stop_screen" || action.action === "stop_assistant") {
         close(thread, session);
         finish("Stopped");
-        return;
-      }
-      if (assistant !== session.assistant) {
-        finish(
-          assistant
-            ? "Update Android to 1137 or later and share Media and messages with this thread."
-            : "Screen access is off. Share the screen separately.",
-        );
         return;
       }
       if (
@@ -172,9 +179,10 @@ export function makePhoneControl() {
   });
   const disconnect = (client: symbol) =>
     Effect.sync(() => {
-      for (const [thread, session] of sessions) {
-        if (session.client === client) close(thread, session);
-      }
+      for (const channel of channels)
+        for (const [thread, session] of channel) {
+          if (session.client === client) close(thread, session);
+        }
     });
   return { exchange, request, disconnect };
 }
