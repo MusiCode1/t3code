@@ -81,17 +81,7 @@ import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import type {
-  CDPSession,
-  Download,
-  FileChooser,
-  Frame,
-  Page,
-  ConsoleMessage,
-  Dialog,
-  Request,
-  Response,
-} from "playwright-core";
+import type { CDPSession, Download, FileChooser, Frame, Page } from "playwright-core";
 
 import { PENDING_ATTACHMENT_THREAD_SEGMENT } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -117,7 +107,7 @@ import { REMOTE_BROWSER_PROFILE } from "@t3tools/contracts/browserProfile";
 import { PreviewRemoteUnavailableError } from "@t3tools/contracts/preview";
 import type { PreviewAutomationStatusInput } from "@t3tools/contracts/previewAutomation";
 import type { RemotePreviewTab } from "@t3tools/contracts/preview";
-import * as Redacted from "effect/Redacted";
+import { makeRemoteBrowserTabs } from "./RemoteBrowserTabs.ts";
 
 type ServerBrowserContextsLike = Pick<
   ServerBrowserContexts,
@@ -730,14 +720,7 @@ const make = Effect.gen(function* () {
     },
   });
 
-  const remoteOnly = config.remoteBrowserOnly === true;
-  const remote =
-    config.remoteBrowserEndpoint &&
-    contexts.connectRemote(
-      Redacted.value(config.remoteBrowserEndpoint),
-      config.remoteBrowserTabOrigins ?? [],
-    );
-  const externalRefs = new Map<string, string>();
+  const remote = makeRemoteBrowserTabs(config, contexts, tabKey);
 
   // Playwright cannot reload a crashed page, so a fresh page takes over its tab.
   const reopenCrashedTab = async (tab: ServerTab) => {
@@ -1326,29 +1309,13 @@ const make = Effect.gen(function* () {
     }
   };
 
-  const browserUrl = (url: string, remoteTab: boolean) => {
-    if (!remoteTab || !config.remoteBrowserDevHost) return url;
-    const target = URL.parse(url);
-    if (
-      !target ||
-      !["http:", "https:"].includes(target.protocol) ||
-      !["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)
-    )
-      return url;
-    target.hostname = config.remoteBrowserDevHost;
-    return target.href;
-  };
-
   const setUpTab = async (
     snapshot: PreviewSessionSnapshot,
     opened: Array<() => Promise<void>>,
     crashedUrl: string | undefined,
   ): Promise<ServerTab> => {
-    const key = tabKey(snapshot.threadId, snapshot.tabId);
-    const remoteProfile = remoteOnly || snapshot.profileId === REMOTE_BROWSER_PROFILE.id;
-    if (remoteProfile && !remote) throw new Error("Remote Chrome is not configured.");
-    const ref = externalRefs.get(key);
-    externalRefs.delete(key);
+    const remoteProfile = remote.owns(snapshot.profileId);
+    const ref = remote.claim(snapshot);
     const borrowed = ref !== undefined;
     const adopted = adoptedPages.get(tabKey(snapshot.threadId, snapshot.tabId));
     adoptedPages.delete(tabKey(snapshot.threadId, snapshot.tabId));
@@ -1373,10 +1340,10 @@ const make = Effect.gen(function* () {
       ((snapshot.automationOwner !== undefined && snapshot.profileId === undefined) ||
         snapshot.profileId === INCOGNITO_BROWSER_PROFILE_ID);
     const remotePage =
-      remoteProfile && !adopted && remote
-        ? isolatedContext
-          ? await remote.scratchPage()
-          : await remote.acquire(snapshot.threadId, ref)
+      remoteProfile && !adopted
+        ? await (isolatedContext
+            ? remote.browser?.scratchPage()
+            : remote.browser?.acquire(snapshot.threadId, ref))
         : undefined;
     if (remotePage && !borrowed) opened.push(() => remotePage.close());
     const context =
@@ -1392,45 +1359,10 @@ const make = Effect.gen(function* () {
     const page = remotePage ?? adopted?.page ?? desktop?.page ?? (await context.newPage());
     if (!desktop && !remotePage) opened.push(() => page.close());
     if (!desktop && !remoteProfile) await contextsProvider.grantPreviewPermissions(context, page);
-    const cleanups: Array<() => void> = [];
-    let released = false;
-    const releaseRemote = () => {
-      if (released) return;
-      released = true;
-      for (const cleanup of cleanups.splice(0)) cleanup();
-      if (borrowed) remote?.release(page);
-    };
-    if (remoteProfile) {
-      remote?.reserve(page);
-      opened.push(async () => releaseRemote());
-    }
-    type PageEvents = {
-      request: [Request];
-      load: [Page];
-      framenavigated: [Frame];
-      requestfailed: [Request];
-      response: [Response];
-      console: [ConsoleMessage];
-      pageerror: [Error];
-      dialog: [Dialog];
-      download: [Download];
-      popup: [Page];
-      close: [Page];
-      crash: [Page];
-    };
-    type Subscribe = <K extends keyof PageEvents>(
-      name: K,
-      handler: (...args: PageEvents[K]) => void,
-    ) => Page;
-    const listen: Subscribe = (event, handler) => {
-      if (remoteProfile)
-        cleanups.push(() => {
-          (page.off as Subscribe)(event, handler);
-        });
-      return (page.on as Subscribe)(event, handler);
-    };
+    const watched = remoteProfile ? remote.watch(page, borrowed) : undefined;
+    if (watched) opened.push(async () => watched.release());
     const cdp = await context.newCDPSession(page);
-    if (remoteProfile) cleanups.push(() => void cdp.detach().catch(Function.constVoid));
+    watched?.detach(cdp);
     // Tried on Linux only. A page that does not draw again after a stop is lost to everyone.
     const setPainting =
       desktop || remoteProfile || host.platform !== "linux" ? undefined : await pagePainting(page);
@@ -1466,7 +1398,7 @@ const make = Effect.gen(function* () {
           .catch(Function.constVoid);
       },
       borrowed,
-      releaseRemote: remoteProfile ? releaseRemote : undefined,
+      releaseRemote: watched?.release,
       isolatedContext,
       desktop: desktop === null ? null : { close: desktop.close },
       desktopMissed: adopted?.desktopMissed ?? (desktopChannel.available && desktop === null),
@@ -1582,7 +1514,7 @@ const make = Effect.gen(function* () {
       frame(): unknown;
     }) => appLinkUrl(request.url()) === null && isMainFrameNavigation(request);
     const navigationGenerations = new WeakMap<object, number>();
-    listen("request", (request) => {
+    page.on("request", (request) => {
       if (appLinkUrl(request.url()) !== null && isMainFrameNavigation(request)) {
         // A redirect into an app link ends the navigation that led there.
         const redirectedFrom = request.redirectedFrom();
@@ -1619,7 +1551,7 @@ const make = Effect.gen(function* () {
         title: "",
       });
     });
-    listen("load", () => {
+    page.on("load", () => {
       tab.pendingInitialRequestUrl = null;
       tab.loading = false;
       void reportLoaded(tab);
@@ -1628,7 +1560,7 @@ const make = Effect.gen(function* () {
     cdp.on("Page.frameNavigated", ({ frame }) => {
       if (!frame.parentId) for (const viewer of tab.viewers) withdrawSelectMenu(viewer);
     });
-    listen("framenavigated", (frame) => {
+    page.on("framenavigated", (frame) => {
       const open = tab.fileChooser;
       if (open) {
         void isFileChooserCurrent(open.chooser).then((current) => {
@@ -1642,7 +1574,7 @@ const make = Effect.gen(function* () {
     // An adopted popup's frames may have loaded before the tab listened.
     if (adopted && !remoteProfile)
       for (const frame of page.frames()) void recordFrameCopies(tab, frame);
-    listen("requestfailed", (request) => {
+    page.on("requestfailed", (request) => {
       const errorText = request.failure()?.errorText ?? "";
       pushBounded(tab.networkEntries, {
         url: ServerBrowserPage.withoutDataPayload(request.url()),
@@ -1682,7 +1614,7 @@ const make = Effect.gen(function* () {
       tab.loadError = { url, code, description };
       report(tab, { _tag: "LoadFailed", url, title: "", code, description });
     });
-    listen("response", (response) => {
+    page.on("response", (response) => {
       pushBounded(tab.networkEntries, {
         url: ServerBrowserPage.withoutDataPayload(response.url()),
         method: response.request().method(),
@@ -1691,7 +1623,7 @@ const make = Effect.gen(function* () {
         timestamp: new Date().toISOString(),
       });
     });
-    listen("console", (message) => {
+    page.on("console", (message) => {
       pushBounded(tab.consoleEntries, {
         level: message.type(),
         text: ServerBrowserPage.consoleText(message).slice(0, 2_000),
@@ -1699,7 +1631,7 @@ const make = Effect.gen(function* () {
       });
     });
     // Playwright reports what a page throws and never catches here, not as a console message.
-    listen("pageerror", (error) => {
+    page.on("pageerror", (error) => {
       pushBounded(tab.consoleEntries, {
         level: "error",
         text: `Uncaught ${String(error)}`.slice(0, 2_000),
@@ -1707,7 +1639,7 @@ const make = Effect.gen(function* () {
         source: "exception",
       });
     });
-    listen("dialog", (dialog) => {
+    page.on("dialog", (dialog) => {
       // Closing is already decided, so an unsaved-changes guard must not keep the page open.
       if (tab.closing && dialog.type() === "beforeunload") {
         void dialog.accept().catch(Function.constVoid);
@@ -1724,17 +1656,11 @@ const make = Effect.gen(function* () {
       };
       broadcastControl(tab);
     });
-    listen("download", (download) => void saveDownload(tab, download));
+    page.on("download", (download) => void saveDownload(tab, download));
     updateFileChooserInterception(tab);
-    if (remoteProfile)
-      cleanups.push(() => {
-        page.off("filechooser", tab.onFileChooser);
-      });
     // Popups become tabs and keep `window.opener`, so sign-in popups can report back.
-    listen("popup", (popup) => {
-      if (remoteProfile) remote?.reserve(popup);
-      void adoptPopup(tab, popup);
-    });
+    page.on("popup", (popup) => void adoptPopup(tab, popup));
+    const key = tabKey(tab.threadId, tab.tabId);
     if (closedPendingTabs.delete(key)) {
       if (desktop) {
         tab.closing = true;
@@ -1743,8 +1669,9 @@ const make = Effect.gen(function* () {
       await control.close().catch(Function.constVoid);
       throw new ServerBrowserTabNotFoundError({ threadId: tab.threadId, tabId: tab.tabId });
     }
-    listen("close", () => dropTab(tab, true));
-    listen("crash", () => reopenCrashedTab(tab));
+    page.on("close", () => dropTab(tab, true));
+    page.on("crash", () => reopenCrashedTab(tab));
+    watched?.settled(tab.onFileChooser);
     tabs.set(key, tab);
     reportLiveTabs();
     if (borrowed) void reportLoaded(tab);
@@ -1758,7 +1685,7 @@ const make = Effect.gen(function* () {
       ((!adopted && !desktop) || isPdfAssetUrl(snapshot.navStatus.url))
     ) {
       tab.loading = true;
-      const url = browserUrl(snapshot.navStatus.url, remoteProfile);
+      const url = remote.browserUrl(snapshot.navStatus.url, remoteProfile);
       const initialUrl = URL.parse(url);
       if (initialUrl) initialUrl.hash = "";
       tab.pendingInitialRequestUrl = initialUrl?.href ?? null;
@@ -2123,28 +2050,13 @@ const make = Effect.gen(function* () {
     if (existing) return Promise.resolve(existing);
     const opening = createTab(snapshot)
       .catch((cause: unknown) => {
-        if (
-          (remoteOnly || snapshot.profileId === REMOTE_BROWSER_PROFILE.id) &&
-          snapshot.automationOwner === undefined
-        ) {
+        const navStatus = remote.openFailure(snapshot);
+        if (navStatus) {
+          const threadId = ThreadId.make(snapshot.threadId);
+          const { tabId } = snapshot;
+          const page = { serverControlled: true, canGoBack: false, canGoForward: false } as const;
           runFork(
-            manager
-              .reportStatus({
-                threadId: ThreadId.make(snapshot.threadId),
-                tabId: snapshot.tabId,
-                serverControlled: true,
-                navStatus: {
-                  _tag: "LoadFailed",
-                  url: snapshot.navStatus._tag === "Idle" ? "about:blank" : snapshot.navStatus.url,
-                  title: "",
-                  code: -2,
-                  description:
-                    "Could not open Remote Chrome. Check the environment's CDP connection, then reopen the tab.",
-                },
-                canGoBack: false,
-                canGoForward: false,
-              })
-              .pipe(Effect.ignore),
+            manager.reportStatus({ threadId, tabId, navStatus, ...page }).pipe(Effect.ignore),
           );
         }
         runFork(
@@ -2475,59 +2387,20 @@ const make = Effect.gen(function* () {
     ),
   );
 
-  const profileStatus = () => {
-    if (remoteOnly)
-      return {
-        profiles: BUILT_IN_BROWSER_PROFILES.map((profile) => ({
-          id: profile.id,
-          name: profile.name,
-          ...(profile.kind === "incognito" ? { incognito: true } : {}),
-          connection: remote?.status ?? ("unavailable" as const),
-        })),
-        defaultProfileId: DEFAULT_BROWSER_PROFILE_ID,
-      };
-    const localProfiles = (reportedProfiles?.profiles ?? BUILT_IN_BROWSER_PROFILES).filter(
-      (profile) => profile.id !== REMOTE_BROWSER_PROFILE.id,
-    );
-    const profiles = remote ? [...localProfiles, REMOTE_BROWSER_PROFILE] : localProfiles;
+  const profileStatus = remote.withProfileStatus(() => {
+    const profiles = reportedProfiles?.profiles ?? BUILT_IN_BROWSER_PROFILES;
     return {
       profiles: profiles.map((profile) => ({
         id: profile.id,
         name: profile.name,
         ...(profile.kind === "incognito" ? { incognito: true } : {}),
-        ...(remote && profile.id === REMOTE_BROWSER_PROFILE.id
-          ? { connection: remote.status }
-          : {}),
       })),
       ...(reportedProfiles ? { defaultProfileId: reportedProfiles.defaultProfileId } : {}),
     };
-  };
+  });
 
-  const resolveOpenProfile = (requested: string | undefined): string | undefined => {
-    if (remoteOnly) {
-      if (
-        !requested ||
-        requested === REMOTE_BROWSER_PROFILE.id ||
-        requested.toLowerCase() === REMOTE_BROWSER_PROFILE.name.toLowerCase()
-      )
-        return DEFAULT_BROWSER_PROFILE_ID;
-      const builtIn = BUILT_IN_BROWSER_PROFILES.find(
-        (profile) => profile.id === requested.toLowerCase(),
-      );
-      if (builtIn) return builtIn.id;
-      throw new ServerBrowserPage.ServerBrowserOperationError({
-        tag: "PreviewAutomationUnknownProfileError",
-        message: "Choose Default or Incognito on this remote-only environment.",
-      });
-    }
+  const resolveOpenProfile = remote.withOpenProfile((requested) => {
     if (requested === undefined) return reportedProfiles?.defaultProfileId;
-    if (
-      requested === REMOTE_BROWSER_PROFILE.id ||
-      requested.toLowerCase() === REMOTE_BROWSER_PROFILE.name.toLowerCase()
-    ) {
-      if (!remote) throw new Error("Remote Chrome is not configured.");
-      return REMOTE_BROWSER_PROFILE.id;
-    }
     const profiles = reportedProfiles?.profiles ?? BUILT_IN_BROWSER_PROFILES;
     const wanted = requested.toLowerCase();
     const match =
@@ -2540,7 +2413,7 @@ const make = Effect.gen(function* () {
         .map((profile) => `${profile.name} (id ${profile.id})`)
         .join(", ")}.`,
     });
-  };
+  });
 
   const loadErrorOf = (tab: ServerTab): PreviewAutomationLoadError | undefined => {
     if (tab.crash) return tab.crash;
@@ -2679,11 +2552,7 @@ const make = Effect.gen(function* () {
     if (target.kind === "url") return normalizePreviewUrl(target.url);
 
     const path = target.path ?? "";
-    const host = tab.releaseRemote ? config.remoteBrowserDevHost : "localhost";
-    if (!host)
-      throw new Error(
-        "Remote Chrome needs a browser-reachable dev server URL or T3CODE_CDP_DEV_HOST.",
-      );
+    const host = remote.devHost(!!tab.releaseRemote);
     return `${target.protocol ?? "http"}://${host}:${target.port}${path.startsWith("/") || path === "" ? path : `/${path}`}`;
   };
 
@@ -2710,7 +2579,7 @@ const make = Effect.gen(function* () {
         reason: "dialogPending",
       });
     const navigation = settleOnAuth(tab, () =>
-      tab.page.goto(browserUrl(url, !!tab.releaseRemote), {
+      tab.page.goto(remote.browserUrl(url, !!tab.releaseRemote), {
         timeout: remaining(),
         waitUntil: "commit",
       }),
@@ -2792,9 +2661,7 @@ const make = Effect.gen(function* () {
         throw recorderCrashed("during the recording");
       }
       if (tab.recording) return tab.recording;
-      const encoder = await (tab.releaseRemote && remote
-        ? remote.scratchPage()
-        : contexts.scratchPage());
+      const encoder = await ((tab.releaseRemote && remote.browser) || contexts).scratchPage();
       let session: CDPSession | null = null;
       let encoderCrashed = false;
       let recording: Recording | null = null;
@@ -3222,7 +3089,7 @@ const make = Effect.gen(function* () {
         );
         if (!(input as typeof PreviewAutomationStatusInput.Type | undefined)?.discoverRemoteTabs)
           return status;
-        const remoteTabs = remote ? await remote.list(request.threadId) : [];
+        const remoteTabs = (await remote.browser?.list(request.threadId)) ?? [];
         return { ...status, ...profileStatus(), remoteTabs };
       }
       case "open": {
@@ -3240,11 +3107,7 @@ const make = Effect.gen(function* () {
           throw new Error("Attach to a remote tab without a URL, profileId or tabId.");
         }
         const requestedProfile =
-          ref === undefined
-            ? resolveOpenProfile(open.profileId)
-            : remoteOnly
-              ? DEFAULT_BROWSER_PROFILE_ID
-              : REMOTE_BROWSER_PROFILE.id;
+          ref === undefined ? resolveOpenProfile(open.profileId) : remote.profileId;
         const reuse = !ref && (open.reuseExistingTab ?? true);
         if (
           reuse &&
@@ -3312,7 +3175,7 @@ const make = Effect.gen(function* () {
                   ? {}
                   : {
                       beforePublish: (snapshot: PreviewSessionSnapshot) => {
-                        externalRefs.set(tabKey(snapshot.threadId, snapshot.tabId), ref);
+                        remote.expect(snapshot, ref);
                       },
                     }),
               },
@@ -4019,7 +3882,7 @@ const make = Effect.gen(function* () {
           await leaveBusyPage(tab, session);
           tab.control.trackUntilHandoff(
             settleOnAuth(tab, () =>
-              tab.page.goto(browserUrl(url, !!tab.releaseRemote), VIEWER_NAVIGATION_OPTIONS),
+              tab.page.goto(remote.browserUrl(url, !!tab.releaseRemote), VIEWER_NAVIGATION_OPTIONS),
             ),
           );
         }
@@ -4595,7 +4458,7 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
   if (
-    !remoteOnly &&
+    !remote.only &&
     !PreviewBrowserHost.sandboxDisabled(yield* HostProcess.Environment) &&
     (yield* PreviewBrowserHost.sandboxBlocked)
   ) {
@@ -4676,54 +4539,20 @@ const make = Effect.gen(function* () {
           dropTab(tab, false);
           if (!tab.borrowed) await tab.page.close().catch(Function.constVoid);
         }
-      await remote?.close();
+      await remote.browser?.close();
       await contexts.close();
     }),
   );
 
   const clearProfile = (profileId: string) =>
     Effect.tryPromise({
-      try: async () => {
-        if (remoteOnly || profileId === REMOTE_BROWSER_PROFILE.id)
-          throw new Error("Remote Chrome manages this profile.");
-        await contexts.clearProfile(profileId);
-      },
+      try: () => remote.clearProfile(profileId, (id) => contexts.clearProfile(id)),
       catch: (cause) => new PreviewClearProfileError({ profileId, cause }),
     });
 
-  const remoteTabs = Effect.fn("ServerBrowser.remoteTabs")(function* (threadId: ThreadId) {
-    if (!remote) return yield* new PreviewRemoteUnavailableError();
-    return yield* Effect.tryPromise({
-      try: () => remote.list(threadId),
-      catch: () => new PreviewRemoteUnavailableError(),
-    });
-  });
-  const attachRemoteTab = Effect.fn("ServerBrowser.attachRemoteTab")(function* (
-    input: PreviewOpenInput,
-    ref: string,
-  ) {
-    if (!remote || input.url !== undefined || input.profileId !== undefined)
-      return yield* new PreviewRemoteUnavailableError();
-    let opened: PreviewSessionSnapshot | undefined;
-    yield* openTab({
-      ...input,
-      profileId: remoteOnly ? DEFAULT_BROWSER_PROFILE_ID : REMOTE_BROWSER_PROFILE.id,
-      runtime: "server",
-      beforePublish: (snapshot) => {
-        opened = snapshot;
-        externalRefs.set(tabKey(snapshot.threadId, snapshot.tabId), ref);
-      },
-    }).pipe(
-      Effect.tapError((cause) => Effect.logDebug("Remote tab attachment failed", cause._tag)),
-      Effect.mapError(() => new PreviewRemoteUnavailableError()),
-    );
-    if (!opened) return yield* new PreviewRemoteUnavailableError();
-    return opened;
-  });
-
   return ServerBrowser.of({
-    remoteTabs,
-    attachRemoteTab,
+    remoteTabs: remote.list,
+    attachRemoteTab: remote.attach(openTab),
     attachViewer,
     clearProfile,
     profileReporter,
