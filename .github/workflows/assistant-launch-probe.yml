@@ -1,0 +1,271 @@
+name: Assistant launch checks
+on:
+  push:
+    branches: [task/assistant-external-launch]
+    paths: ['.github/workflows/assistant-launch-probe.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: assistant-launch-probe
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["36", "37.0"]
+        suite: ["record", "live", "guard"]
+    env:
+      SUITE: ${{ matrix.suite }}
+    timeout-minutes: 17
+    steps:
+      - run: echo "Re-run this probe once the APK is ready"
+      - if: github.run_attempt != '1'
+        uses: actions/checkout@v5
+        with:
+          ref: task/assistant-external-launch
+          persist-credentials: false
+      - if: github.run_attempt != '1'
+        name: Find the x86 build of the branch head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        id: apk
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          if [[ $GITHUB_RUN_ATTEMPT == 2 ]]; then sha=340202ef690a743b32e341c42ed45b363ac9cd16; fi
+          for run in $(gh run list -w fork-android-test.yml -s success -L 16 --json databaseId -q '.[].databaseId'); do
+            job=$(gh run view "$run" --json jobs -q '.jobs[]|select(.name|contains("x86_64"))|.databaseId')
+            [[ -n $job ]] || continue
+            if curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "$RUNNER_TEMP/build.log" && grep -Fq "Z $sha" "$RUNNER_TEMP/build.log"; then
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              echo "Testing $sha from run $run"
+              exit 0
+            fi
+          done
+          echo "No matching APK yet. Re-run after the x86 build."
+          exit 1
+      - if: github.run_attempt != '1'
+        uses: actions/checkout@v5
+        with:
+          ref: bd74f55b7ecf013deef9128b600c36eb405b2f42
+          sparse-checkout: .github/hid
+          path: probe
+          persist-credentials: false
+      - if: github.run_attempt != '1'
+        run: |
+          cp -r probe/.github/hid .github/
+          cat > scenarios.py <<'SCENARIOS'
+          import sqlite3
+          suite=os.environ['SUITE']
+          db=sqlite3.connect("file:"+str(base/"userdata/statev2.sqlite")+"?mode=ro",uri=True)
+          def summary(label):
+              mark(label)
+              print("Activity",shell("logcat -d -s ActivityTaskManager:I |grep -E 'VoiceAssistantActivity|com.ttv20.t3code.rtl/.MainActivity'|grep -E 'START u|Displayed|Finishing|Removing'|tail -5|cut -c1-170"))
+              print("Life", shell("logcat -b events -d | grep VoiceAssistantActivity | grep -E 'wm_(on_|finish|destroy|new_intent|create|resume|pause)' |tail -10|cut -c1-170"))
+              print("Probe",label,shell("dumpsys window | grep mCurrentFocus | cut -c1-105 | head -1"),"mic",mic(),"rows",db.execute("select substr(thread_id,1,6),title,json_extract(payload_json,'$.modelSelection.model'),(select count(*) from orchestration_v2_projection_messages m where m.thread_id=t.thread_id and m.role='user') from orchestration_v2_projection_threads t order by created_at").fetchall())
+          def mic():
+              return "running" in shell("cmd appops get "+pkg+" RECORD_AUDIO")
+          def labels():
+              return [(n["text"] or n["content-desc"])[:64] for n in screen() if n["text"] or n["content-desc"]][:35]
+          def seek(pattern,limit=4):
+              for i in range(limit+1):
+                  for n in reversed(screen()):
+                      if any(re.search(pattern,n[k],re.I) for k in ("text","content-desc")):
+                          print("Choose",pattern,n["bounds"],n.get("checked"))
+                          tap(n);time.sleep(2);return True
+                  if i<limit:
+                      shell("input swipe 450 1630 450 820 400");time.sleep(.6)
+              print("Missing",pattern,labels());return False
+          def reset():
+              shell("input swipe 450 550 450 1800 120");time.sleep(1)
+          def player():
+              shell("am start -W -n lab.music/.Music");time.sleep(1)
+          def start(mode="",fresh=False,foreign=False):
+              extras=(" --es mode "+mode if mode else "")+(" --ez new_thread true" if fresh else "")
+              if foreign:
+                  shell("am broadcast -a lab.music.STATE -p lab.music --ez invoke true"+extras)
+              else:
+                  print(shell("am start -W -a android.intent.action.ASSIST -n "+pkg+"/expo.modules.t3voiceoverlay.VoiceAssistantActivity"+extras+" | grep -E 'Status|Activity:'"))
+          def observe(label,secs=13):
+              for _ in range(secs):
+                  time.sleep(1)
+                  if mic():break
+              time.sleep(2)
+              summary(label)
+              print("Visible",labels())
+          def send(label):
+              if mic():
+                  press(164);time.sleep(7);summary(label+"-sent")
+          def cold():
+              shell("am force-stop "+pkg);time.sleep(1)
+          route("settings/voice")
+          shell("am force-stop lab.music")
+          print("Initial",labels())
+          if seek("Primary button"):
+              press(164);time.sleep(2)
+          reset()
+          if seek("^Dictation$",1) and seek("127[.]0[.]0[.]1|localhost|3773|ProbeLab",6):
+              click("Use environment|שימוש בסביבה")
+          reset()
+          print("Setup",labels())
+          if not seek("Assistant project",1):route("settings/voice");reset();seek("Assistant project")
+          seek("demo",1)
+          print("Project",labels())
+          if suite=="guard":
+              player();start("record",False,True);time.sleep(6);summary("disabled")
+              cold();route("settings/voice");reset()
+          if seek("Allow external microphone activation",2):print("Enabled",labels())
+          if seek("^Assistant model$",1):
+              print("Models",labels())
+              if not seek("^Showcase$",2):
+                  reset();seek("Replay",1)
+                  if not seek("^Showcase$",3):shell("input keyevent BACK")
+              time.sleep(2)
+          if "Find a model" in labels():shell("input keyevent BACK");time.sleep(2)
+          print("Selected",labels())
+          player()
+          if suite=="record":
+              start("record",False,True);start("record",True,True)
+              observe("warm-existing-duplicate")
+              start("live",True)
+              time.sleep(2);summary("during")
+              send("warm-existing")
+              cold();player();start("default",True)
+              observe("cold-new",23);send("cold-new")
+              cold();player();start("record",False)
+              observe("cold-existing",23);send("cold-existing")
+              player();start("record",True,True)
+              observe("warm-new");send("warm-new")
+              cold();player();start("record",True,True);start("record",True,True)
+              observe("cold-duplicate",25);send("cold-duplicate")
+              cold();player();shell("locksettings set-disabled true");shell("input keyevent SLEEP");time.sleep(4)
+              start("record");observe("screen-off",20);send("screen-off")
+          elif suite=="live":
+              start("record",True);observe("seed",20);send("seed")
+              for label,fresh,foreign in [("warm-existing",False,False),("cold-new",True,True),("cold-existing",False,False),("warm-new",True,True)]:
+                  if label.startswith("cold"): cold()
+                  else: route("settings/voice")
+                  player();start("live",fresh,foreign);observe(label,19)
+                  start("record",True);time.sleep(2);summary("repeat-"+label)
+                  cold()
+          elif suite=="guard":
+              start();time.sleep(5);summary("plain")
+              cold();player();start("bogus",True);time.sleep(7);summary("unknown")
+              cold();player();start("live");observe("unsupported",6)
+              cold();player()
+              shell("locksettings set-pin 8426");shell("settings put secure lock_screen_lock_after_timeout 0")
+              shell("input keyevent SLEEP");time.sleep(7);shell("input keyevent WAKEUP");time.sleep(2)
+              start("record");time.sleep(4);summary("locked")
+              shell("input keyevent BACK");time.sleep(2);summary("cancelled")
+              start("record");time.sleep(3)
+              print("PIN",labels())
+              if "Enter PIN" not in labels():shell("input swipe 450 1700 450 420 300");time.sleep(1)
+              shell("input text 8426");shell("input keyevent ENTER")
+              observe("unlocked",18);send("pin")
+              cold();player()
+              shell("input keyevent SLEEP");time.sleep(6);shell("input keyevent WAKEUP");time.sleep(2)
+              start("record");time.sleep(3);summary("second-locked")
+              shell("input text 8426");shell("input keyevent ENTER")
+              observe("direct-pin",17);send("direct-pin")
+              cold();player();shell("pm revoke "+pkg+" android.permission.RECORD_AUDIO")
+              start("record");observe("no-permission",8)
+              cold();shell("pm grant "+pkg+" android.permission.RECORD_AUDIO");player()
+              sp.run(["adb","reverse","--remove","tcp:3773"])
+              start("record");observe("offline",32)
+              sp.run(["adb","reverse","tcp:3773","tcp:3774"]);time.sleep(9);summary("reconnected")
+          SCENARIOS
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import os,textwrap
+          p=Path('.github/hid/Music.java')
+          s=p.read_text().replace('if(i.hasExtra("play"))', '''if(i.getBooleanExtra("invoke",false)) {
+                              Intent launch=new Intent(Intent.ACTION_ASSIST);
+                              launch.setClassName("com.ttv20.t3code.rtl","expo.modules.t3voiceoverlay.VoiceAssistantActivity");
+                              if(i.hasExtra("mode"))launch.putExtra("mode", i.getStringExtra("mode"));
+                              launch.putExtra("new_thread",i.getBooleanExtra("new_thread",false));
+                              Music.this.startActivity(launch);
+                              Log.i("LabMusic","sent assist");
+                          }
+                          if(i.hasExtra("play"))''')
+          p.write_text(s)
+          if os.environ['SUITE']=='live':
+              # Only the disposable replay fixture advertises a PCM call. The APK is unmodified.
+              p=Path('apps/server/src/environment/ServerEnvironment.ts')
+              p.write_text(p.read_text().replace('const realtimeVoice = yield* readVoiceTransports;', 'const realtimeVoice = {acpRegistry:"pcm"};'))
+              p=Path('apps/server/src/ws.ts')
+              p.write_text(p.read_text().replace('[WS_METHODS.voiceStart]: voice.start,','[WS_METHODS.voiceStart]: ({callId})=>Effect.succeed({callId}),').replace('[WS_METHODS.voiceStop]: voice.stop,','[WS_METHODS.voiceStop]: ()=>Effect.void,').replace('[WS_METHODS.voiceSubscribe]: voice.subscribe,','[WS_METHODS.voiceSubscribe]: ()=>Stream.concat(Stream.make({status:"started"}),Stream.never),'))
+              p=Path('.github/hid/speech.mjs')
+              p.write_text('import {createHash} from "node:crypto";\n'+p.read_text().replace('  const upstream =',r'''  if(req.url.startsWith("/ws/voice-call?")) {
+              const accept=createHash("sha1").update(req.headers["sec-websocket-key"]+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+              client.on("error",()=>client.destroy());
+              client.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+accept+"\r\n\r\n");
+              const ready=Buffer.from(JSON.stringify({type:"ready"}));
+              client.write(Buffer.concat([Buffer.from([129,ready.length]),ready]));
+              console.log("PCM ready", new URL(req.url,"http://localhost").searchParams.get("threadId").slice(0,6));
+              let bytes=0;
+              client.on("data",chunk=>{bytes+=chunk.length;if(bytes>32000&&bytes-chunk.length<=32000)console.log("PCM streaming");});
+              return;
+            }
+            const upstream ='''))
+          p=Path('.github/hid/drive.py')
+          s=p.read_text()
+          p.write_text(s[:s.index('        route("settings/voice")')]+textwrap.indent(Path('scenarios.py').read_text(),'        ')+s[s.index('remote.stdin.close()'):])
+          PYTHON
+      - if: github.run_attempt != '1'
+        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --list | grep -E 'system-images;android-3[67].*;x86_64' || true
+      - if: github.run_attempt != '1'
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: true
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - if: github.run_attempt != '1'
+        uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52059804419
+          name: android-x86_64-debug-apk
+          path: old
+      - if: github.run_attempt != '1'
+        uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.apk.outputs.run }}
+          name: android-x86_64-debug-apk
+          path: new
+      - if: github.run_attempt != '1'
+        run: |
+          sudo chmod 666 /dev/kvm
+          sudo apt-get install -y -qq lame python3-pil
+          echo "IMAGE_DIR=$ANDROID_HOME/system-images/android-${{ matrix.api }}/google_apis/x86_64" >> "$GITHUB_ENV"
+      - if: github.run_attempt != '1'
+        run: rm -rf probe
+      - if: github.run_attempt != '1'
+        run: timeout 120 bash .github/hid/server.sh
+        continue-on-error: true
+      - if: github.run_attempt != '1'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.IMAGE_DIR }}
+          key: android-${{ matrix.api }}-google-apis-x86_64-v1
+      - if: github.run_attempt != '1'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          system-image-api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 360
+          script: timeout 650 bash .github/hid/probe.sh
+      - if: always() && github.run_attempt != '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hid-${{ matrix.api }}-${{ matrix.suite }}
+          path: evidence/
+          retention-days: 5
