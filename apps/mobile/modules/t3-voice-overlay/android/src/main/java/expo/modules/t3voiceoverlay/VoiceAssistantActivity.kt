@@ -127,14 +127,30 @@ class VoiceAssistantActivity : Activity() {
         @Suppress("DEPRECATION")
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
       }
-      keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-        override fun onDismissSucceeded() { openAssistant() }
-        override fun onDismissCancelled() { cancel() }
-        override fun onDismissError() { cancel() }
-      })
+      window.decorView.post {
+        if (isFinishing || isDestroyed) return@post
+        keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+          override fun onDismissSucceeded() { afterDismiss(keyguard, 20) }
+          override fun onDismissCancelled() { cancel() }
+          override fun onDismissError() { cancel() }
+        })
+      }
+    } else if (mode != null) {
+      // Keep this singleTop activity above the caller for a burst. Otherwise a second
+      // launch can bring the caller's task back over MainActivity during startup.
+      window.decorView.postDelayed({
+        if (!isFinishing && !isDestroyed && hasWindowFocus()) openAssistant() else cancel()
+      }, 250L)
     } else {
       openAssistant()
     }
+  }
+
+  private fun afterDismiss(keyguard: KeyguardManager, remaining: Int) {
+    if (isFinishing || isDestroyed) return
+    if (!keyguard.isDeviceLocked && !keyguard.isKeyguardLocked) openAssistant()
+    else if (remaining > 0) window.decorView.postDelayed({ afterDismiss(keyguard, remaining - 1) }, 100L)
+    else cancel()
   }
 
   private fun cancel() {
