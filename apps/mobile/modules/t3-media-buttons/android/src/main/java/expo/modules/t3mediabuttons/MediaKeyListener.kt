@@ -24,6 +24,7 @@ internal class MediaKeyListener(
   private var thread: HandlerThread? = null
   @Volatile private var current: Any? = null
   private var failed = false
+  val active get() = current != null
 
   fun available(context: Context) = !failed && granted(context) && api != null
 
@@ -43,7 +44,12 @@ internal class MediaKeyListener(
         when (call.name) {
           "onMediaKey" -> when {
             current !== proxy -> false
-            !granted(context) -> { revoked(); false }
+            !granted(context) -> {
+              // Revocation also removes permission to unregister. Disable the proxy immediately.
+              current = null
+              revoked()
+              false
+            }
             else -> dispatch(args!![0] as KeyEvent)
           }
           "equals" -> proxy === args?.firstOrNull()
@@ -66,10 +72,11 @@ internal class MediaKeyListener(
   }
 
   fun stop() {
-    if (current == null) return
+    if (manager == null) return
     current = null
     runCatching {
       api?.invoke(manager, null, null)
+      manager = null
     }
   }
 

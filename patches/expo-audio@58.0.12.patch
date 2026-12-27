@@ -890,10 +890,10 @@ index 0000000000000000000000000000000000000000..fd8439606eed0049d0e584ed163ee997
 +}
 diff --git a/android/src/main/java/expo/modules/audio/ReadAloudFocus.kt b/android/src/main/java/expo/modules/audio/ReadAloudFocus.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..346fce9505735157d3c399b2b626c8e798e30267
+index 0000000000000000000000000000000000000000..ea898ea0b188ff97d85fe8de469a645ef1217982
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/ReadAloudFocus.kt
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,169 @@
 +package expo.modules.audio
 +
 +/** One request per audible burst. A callback only owns the request that installed it. */
@@ -1016,7 +1016,6 @@ index 0000000000000000000000000000000000000000..346fce9505735157d3c399b2b626c8e7
 +class RecordingRequest(val handsFree: Boolean = false, acquire: (() -> Unit) -> (() -> Unit)?) {
 +  private var release: (() -> Unit)? = null
 +  private var closed = false
-+  private var deactivate: (() -> Unit)? = null
 +  val held get() = synchronized(this) { release != null }
 +
 +  init {
@@ -1024,16 +1023,12 @@ index 0000000000000000000000000000000000000000..346fce9505735157d3c399b2b626c8e7
 +    synchronized(this) { if (closed) acquired?.invoke() else release = acquired }
 +  }
 +
-+  @Synchronized fun activate(start: () -> (() -> Unit)) {
-+    if (held) deactivate = start()
-+  }
-+
 +  @Synchronized fun close() {
 +    if (closed) return
 +    closed = true
 +    val previous = release
 +    release = null
-+    try { deactivate?.invoke() } finally { previous?.invoke() }
++    previous?.invoke()
 +  }
 +}
 +
@@ -1041,6 +1036,8 @@ index 0000000000000000000000000000000000000000..346fce9505735157d3c399b2b626c8e7
 +  private val acquire: () -> RecordingRequest,
 +  private val activate: () -> (() -> Unit)
 +) {
++  // The recorder keeps running if another player takes audio focus.
++  private var deactivate: (() -> Unit)? = null
 +  private var request: RecordingRequest? = null
 +  val held get() = synchronized(this) { request?.held == true }
 +  val handsFree get() = synchronized(this) { request?.handsFree == true }
@@ -1051,7 +1048,7 @@ index 0000000000000000000000000000000000000000..346fce9505735157d3c399b2b626c8e7
 +    request = current
 +    try {
 +      record()
-+      if (request === current) current.activate(activate)
++      if (request === current) deactivate = activate()
 +    } catch (error: Throwable) {
 +      close()
 +      throw error
@@ -1061,7 +1058,9 @@ index 0000000000000000000000000000000000000000..346fce9505735157d3c399b2b626c8e7
 +  @Synchronized fun close() {
 +    val previous = request
 +    request = null
-+    previous?.close()
++    val stop = deactivate
++    deactivate = null
++    try { stop?.invoke() } finally { previous?.close() }
 +  }
 +}
 diff --git a/android/src/main/java/expo/modules/audio/ReadAloudSpool.kt b/android/src/main/java/expo/modules/audio/ReadAloudSpool.kt
@@ -1670,10 +1669,10 @@ diff --git a/android/src/main/java/expo/modules/audio/service/AudioRecordingServ
    }
 diff --git a/android/src/test/java/expo/modules/audio/ReadAloudFocusTest.kt b/android/src/test/java/expo/modules/audio/ReadAloudFocusTest.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..ded0f3548c523733fb14d2fa6742c7e652a3630b
+index 0000000000000000000000000000000000000000..9a7300ee5d0bfe404152e1e5e4e07aa9a130f6ff
 --- /dev/null
 +++ b/android/src/test/java/expo/modules/audio/ReadAloudFocusTest.kt
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,116 @@
 +package expo.modules.audio
 +
 +import org.junit.Assert.*
@@ -1769,10 +1768,12 @@ index 0000000000000000000000000000000000000000..ded0f3548c523733fb14d2fa6742c7e6
 +    handoff.cancel("speech")
 +    loss()
 +    loss()
++    assertFalse(recording.held)
++    assertFalse(events.contains("inactive"))
 +    recording.close()
 +    recording.close()
 +    events.add("transcribe")
-+    assertEquals(listOf("focus", "release", "focus", "speech stopped", "record", "inactive", "release", "transcribe"), events)
++    assertEquals(listOf("focus", "release", "focus", "speech stopped", "record", "release", "inactive", "transcribe"), events)
 +    recording.start { events.add("ordinary dictation") }
 +    recording.close()
 +    recording.close()
@@ -1781,9 +1782,11 @@ index 0000000000000000000000000000000000000000..ded0f3548c523733fb14d2fa6742c7e6
 +    handoff.cancel("cancel")
 +    handoff.cancel("cancel")
 +    assertEquals(listOf("focus", "release"), events.takeLast(2))
-+    val refused = VoiceMessageFocus({ RecordingRequest { null } }, { error("denied") })
++    val refused = VoiceMessageFocus({ RecordingRequest { null } }, { { events.add("inactive") } })
 +    refused.start { events.add("still recorded") }
 +    assertEquals("still recorded", events.last())
++    refused.close()
++    assertEquals("inactive", events.last())
 +  }
 +}
 diff --git a/android/src/test/java/expo/modules/audio/ReadAloudSpoolTest.kt b/android/src/test/java/expo/modules/audio/ReadAloudSpoolTest.kt

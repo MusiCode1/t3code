@@ -22,6 +22,7 @@ export function usePrimaryButton(input: {
   const ready =
     (state.recording || state.mode === "read") &&
     decidePrimaryPress(state, active || input.canBackground()).kind === "run";
+  const transitioning = state.mode === "read" && !state.recording && state.recordingBusy;
   const claim = useRef<ReturnType<typeof claimMediaButtons> | null>(null);
   const awaitingRecording = useRef(false);
 
@@ -51,8 +52,8 @@ export function usePrimaryButton(input: {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- update the Android filter without releasing the media session between presses
   useEffect(() => {
-    if (listening && button) claim.current?.setRecordingReady(ready);
-  }, [listening, button, ready]);
+    if (listening && button) claim.current?.setRecordingReady(ready, transitioning);
+  }, [listening, button, ready, transitioning]);
 
   const { recording, recordingBusy } = state;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the start sound must follow the microphone actually opening
