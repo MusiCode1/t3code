@@ -12,6 +12,7 @@ import * as Path from "effect/Path";
 
 import * as CursorAgentSdk from "./CursorAgentSdk.ts";
 import * as CursorAgentSdkProcessRunner from "./CursorAgentSdkProcessRunner.ts";
+import { makeCursorSandboxRunner } from "./CursorSandboxRunner.ts";
 import {
   deserializeRunResult,
   deserializeWorkerError,
@@ -281,10 +282,10 @@ describe("CursorAgentSdkProcessRunner", () => {
         const hostEnvironment = yield* HostProcess.Environment;
         const pinnedCommand = "/provider-runtime/cursor-worker";
         const stoppedThreads: Array<string> = [];
-        const runner = yield* CursorAgentSdkProcessRunner.makeCursorAgentSdkProcessRunner({
-          resolveLaunch: Effect.die("Sandbox sessions must never resolve the host worker"),
-          protocolLoggerFor: () => undefined,
-        }).pipe(
+        const runner = yield* makeCursorSandboxRunner(
+          CursorAgentSdkProcessRunner.makeCursorAgentSdkProcessRunner,
+          { protocolLoggerFor: () => undefined },
+        ).pipe(
           Effect.provideService(AgentScope, {
             ...defaultScope,
             sandboxActive: true,
