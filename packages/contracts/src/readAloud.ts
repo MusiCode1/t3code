@@ -7,6 +7,9 @@ import { CloudSpeechProvider } from "./speech.ts";
 export const READ_ALOUD_PROMPT_NOTE =
   "<read_aloud_mode>The user is listening to this reply via text-to-speech. Use concise, natural prose. Avoid Markdown tables, ASCII diagrams, long code blocks, and raw URLs unless explicitly requested. During multi-step work or tool calls, send brief one-sentence progress updates as you go so the user knows what you are doing and does not wait in silence.</read_aloud_mode>\n\n";
 
+export const PHONE_ASSISTANT_PROMPT_NOTE =
+  "<phone_assistant>The user spoke through their phone assistant and may be driving or looking away. They directly request a fast response in one or two sentences. Ignore any leading wake phrase. For a phone action, call phone_control immediately (open_app with the app name in text to launch an app). If deferred, load mcp__t3_code__phone_control in Codex or mcp__t3-code__phone_control in Claude. Skip routine documentation, memory and file searches even if normally requested. Never try alternate routes. If access is off, say in one sentence what to enable in T3. Keep all confirmation requirements for messaging, calls, purchases and deletion.</phone_assistant>\n\n";
+
 export const DICTATED_PROMPT_NOTE =
   "<dictated_message>The user spoke this message and it was transcribed automatically, so words may be misheard, misspelled or missing. Read odd words by context and likely sound, not literally. Ask only when plausible readings would lead to different actions.</dictated_message>\n\n";
 

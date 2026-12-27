@@ -69,7 +69,11 @@ export async function sendVoiceTranscript(
         message: {
           messageId: recording.messageId,
           role: "user",
-          context: { ...(readAloud ? readAloudContext : emptyContext), dictated: true },
+          context: {
+            ...(readAloud ? readAloudContext : emptyContext),
+            dictated: true,
+            ...(recording.assistant ? { assistant: recording.assistant } : {}),
+          },
           text,
           attachments: image ? [image] : [],
         },
@@ -97,6 +101,7 @@ export async function sendOverlayText(
   text: string,
   readAloud?: boolean,
   dispatchMode: "start" | "steer" | "queue" = "start",
+  assistant?: OrchestrationMessageContext["assistant"],
 ): Promise<boolean> {
   const trimmed = text.trim();
   if (!trimmed) return false;
@@ -118,7 +123,14 @@ export async function sendOverlayText(
         message: {
           messageId: MessageId.make(uuidv4()),
           role: "user",
-          ...(readAloud ? { context: readAloudContext } : {}),
+          ...(readAloud || assistant
+            ? {
+                context: {
+                  ...(readAloud ? readAloudContext : emptyContext),
+                  ...(assistant ? { assistant } : {}),
+                },
+              }
+            : {}),
           text: trimmed,
           attachments: [],
         },

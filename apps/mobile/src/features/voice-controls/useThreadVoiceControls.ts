@@ -5,6 +5,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type ScopedThreadRef,
   type VoiceTransport,
+  type PhoneAssistantContext,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-list";
@@ -305,6 +306,7 @@ export function useThreadVoiceControls(
         (sessionId && androidVoiceOverlay?.stop(sessionId, cancelReturn)) || Promise.resolve(),
     }),
   );
+  const assistantOrigin = useRef<PhoneAssistantContext | undefined>(undefined);
   const disposed = useRef(false);
   const [recording] = useState(createVoiceRecording);
   const timelineItems = useTimelineVisibleTurnItems(options.feed === undefined ? threadRef : null);
@@ -368,7 +370,7 @@ export function useThreadVoiceControls(
     const retain = () =>
       void native.instantFiles().then((files) => {
         for (const uri of files) {
-          const id = savedRecordings.begin(threadRef, uri);
+          const id = savedRecordings.begin(threadRef, uri, {});
           savedRecordings.finish(id, uri);
         }
       });
@@ -549,6 +551,8 @@ export function useThreadVoiceControls(
     captureVoiceInput({
       session,
       recordings: savedRecordings,
+      assistant:
+        external || options.surface || overlay.active() ? assistantOrigin.current : undefined,
       owner,
       target: threadRef,
       signal,
@@ -591,6 +595,8 @@ export function useThreadVoiceControls(
       voiceInputBlocksSubmission(session.getSnapshot().state)
     )
       return;
+    const origin =
+      external || options.surface || overlay.active() ? assistantOrigin.current : undefined;
     const surfaceId = external?.surfaceId;
     const useNative = !!surfaceId || (!external && buttonQuiet > 0 && !!androidVoiceOverlay);
     setLockedRecording(true);
@@ -653,7 +659,7 @@ export function useThreadVoiceControls(
                 setNativeCapture(false);
               });
             if (!uri) return null;
-            const id = savedRecordings.begin(threadRef, uri);
+            const id = savedRecordings.begin(threadRef, uri, origin);
             savedRecordings.finish(id, uri);
             return { id, interrupted: signal.aborted || holdNative.current };
           }
@@ -695,6 +701,7 @@ export function useThreadVoiceControls(
     rememberReadMode(threadRef, next === "read");
   };
   const stopOverlay = (preserveShare = false) => {
+    assistantOrigin.current = undefined;
     if (!options.surface || !disposed.current) overlay.stop(!disposed.current);
     if (preserveShare) phoneShare.stopScreen();
     else phoneShare.stop();
@@ -1260,6 +1267,7 @@ export function useThreadVoiceControls(
         dispatch({ type: "select", mode: mode === "read" ? "write" : "read" });
         return;
       case "assistantActivated":
+        assistantOrigin.current = {};
         startAssistantAppAccess();
         return;
       case "phoneShareStart":
@@ -1291,7 +1299,13 @@ export function useThreadVoiceControls(
     setSentAtMs(liveClockNow());
     const current = latestRoute.current;
     const dispatchMode = resolveVoiceDispatchMode(current);
-    void sendOverlayText(current.thread, trimmed, mode === "read", dispatchMode).finally(() => {
+    void sendOverlayText(
+      current.thread,
+      trimmed,
+      mode === "read",
+      dispatchMode,
+      assistantOrigin.current,
+    ).finally(() => {
       if (!disposed.current) setSendingText(false);
     });
   });
@@ -1648,6 +1662,7 @@ export function useThreadVoiceControls(
       external?.finish(false);
       return;
     }
+    assistantOrigin.current = request.wakeWord ? { wakeWord: request.wakeWord } : {};
     if (!request.skipAppAccess) startAssistantAppAccess();
     if (external?.surfaceId) routePlayback("stopCurrent");
     if (external) {

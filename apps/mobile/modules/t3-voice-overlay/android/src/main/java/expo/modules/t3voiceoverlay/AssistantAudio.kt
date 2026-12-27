@@ -33,7 +33,7 @@ internal object AssistantAudio {
     putShort(2).putShort(16).put("data".toByteArray()).putInt(bytes)
   }.array()
 
-  fun copy(context: Context, uri: Uri, project: String): File? {
+  fun copy(context: Context, uri: Uri, project: String, wakeWord: String): File? {
     if (uri.scheme != "content" || uri.authority.isNullOrBlank()) return null
     val file = File.createTempFile("sentence-", ".wav", context.filesDir)
     try {
@@ -55,7 +55,7 @@ internal object AssistantAudio {
       val actual = ByteArray(44)
       RandomAccessFile(file, "r").use { it.readFully(actual) }
       require(header(file.length().toInt() - 44).contentEquals(actual))
-      return AssistantInbox.stage(context, project, file)
+      return AssistantInbox.stage(context, project, file, wakeWord)
     } catch (_: Exception) {
       file.delete()
       return null
@@ -66,7 +66,7 @@ internal object AssistantAudio {
     current?.let { it.discard = discard || it.discard; it.stop = true }
   }
 
-  fun start(context: Context, quiet: Int, cue: Boolean, project: String? = null, done: (File?) -> Unit) {
+  fun start(context: Context, quiet: Int, cue: Boolean, project: String? = null, wakeWord: String = "", done: (File?) -> Unit) {
     if (active) return done(null)
     val take = Take()
     current = take
@@ -119,7 +119,7 @@ internal object AssistantAudio {
           output.seek(0)
           output.write(header(output.length().toInt() - 44))
         }
-        if (!take.discard && project != null) file = AssistantInbox.stage(context, project, destination)
+        if (!take.discard && project != null) file = AssistantInbox.stage(context, project, destination, wakeWord)
       } catch (_: Exception) {
         take.discard = true
       } finally {

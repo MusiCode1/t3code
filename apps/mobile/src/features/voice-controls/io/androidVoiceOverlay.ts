@@ -178,6 +178,7 @@ export interface PhoneSettings {
 }
 
 export interface InstantRequest {
+  readonly wakeWord?: string;
   readonly retry?: boolean;
   readonly id: number;
   readonly session: string;

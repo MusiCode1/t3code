@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { PhoneAssistantContext, ScopedThreadRef } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 
 import {
@@ -14,6 +14,7 @@ export async function captureVoiceInput(options: {
   readonly recordings: SavedRecordings;
   readonly owner: string;
   readonly target: ScopedThreadRef;
+  readonly assistant?: PhoneAssistantContext | undefined;
   readonly signal: AbortSignal;
   readonly allowBackground: () => boolean;
   readonly onRecordingCreated?: (id: string) => void;
@@ -32,7 +33,7 @@ export async function captureVoiceInput(options: {
     allowBackground: options.allowBackground,
     savesRecording: true,
     async recordingHandler(uri, { interrupted }) {
-      id ??= recordings.begin(target, uri);
+      id ??= recordings.begin(target, uri, options.assistant);
       recordings.finish(id, uri);
       captured = { id, interrupted: interrupted === true };
       return "cancelled";
@@ -44,7 +45,7 @@ export async function captureVoiceInput(options: {
   };
   const uri = session.recordingUri;
   if (active() && uri && !signal.aborted) {
-    id ??= recordings.begin(target, uri);
+    id ??= recordings.begin(target, uri, options.assistant);
     options.onRecordingCreated?.(id);
     options.onStarted();
   }

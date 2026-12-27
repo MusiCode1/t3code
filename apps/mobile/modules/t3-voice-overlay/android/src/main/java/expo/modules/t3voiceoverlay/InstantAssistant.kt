@@ -62,7 +62,7 @@ internal object InstantAssistant {
     VoiceOverlayService.update(snapshot(kind))
   }
 
-  fun launch(activity: Activity, mode: String, fresh: Boolean, locked: Boolean, sentence: File?, source: String?, ready: (Boolean) -> Unit) {
+  fun launch(activity: Activity, mode: String, fresh: Boolean, locked: Boolean, sentence: File?, source: String?, wakeWord: String, ready: (Boolean) -> Unit) {
     if (sentence != null) {
       if (source == null || !recentSentences.add(source)) { AssistantInbox.discard(sentence); ready(false); return }
       if (recentSentences.size > 32) recentSentences.remove(recentSentences.first())
@@ -94,7 +94,7 @@ internal object InstantAssistant {
       pending = sentence
       val number = ++sequence
       request = mapOf("id" to number, "session" to id, "mode" to mode, "fresh" to fresh,
-        "locked" to locked, "project" to settings.optString("project"))
+        "locked" to locked, "wakeWord" to wakeWord, "project" to settings.optString("project"))
       if (mode != "live") {
         android.os.Handler(activity.mainLooper).postDelayed({
           if (session == id && sequence == number && pending != null && !failedBeforeCapture) show("saved")
@@ -102,7 +102,7 @@ internal object InstantAssistant {
       }
       if (mode == "record") {
         show("recording")
-        AssistantAudio.start(context, settings.optInt("quiet",2000), true, settings.optString("project")) { file ->
+        AssistantAudio.start(context, settings.optInt("quiet",2000), true, settings.optString("project"), wakeWord) { file ->
           if (session == id && sequence == number) {
             MediaKeyListener.releaseEarly()
             pending = file

@@ -7,6 +7,7 @@ const byAge = (left: SavedRecording, right: SavedRecording) => left.startedAt - 
 const decode = Schema.decodeUnknownSync(Schema.fromJsonString(SavedRecording));
 
 export interface RecordingFiles {
+  readonly inboxAssistant?: (uri: string) => SavedRecording["assistant"];
   readonly manifests: () => ReadonlyArray<{ readonly id: string; readonly json: string }>;
   readonly writeManifest: (id: string, json: string) => void;
   readonly deleteManifest: (id: string) => void;
@@ -83,10 +84,12 @@ export function createSavedRecordings(
         listeners.delete(listener);
       };
     },
-    begin(target: ScopedThreadRef, uri: string) {
+    begin(target: ScopedThreadRef, uri: string, origin?: SavedRecording["assistant"]) {
+      const assistant = files.inboxAssistant?.(uri) ?? origin;
       const id = ports.newId();
       put({
         id,
+        ...(assistant ? { assistant } : {}),
         environmentId: target.environmentId,
         threadId: target.threadId,
         uri,

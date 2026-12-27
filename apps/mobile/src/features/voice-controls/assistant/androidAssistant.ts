@@ -12,6 +12,7 @@ export type AssistantRequest = {
   readonly ref: ScopedThreadRef;
   readonly mode: AssistantMode;
   readonly surface?: boolean;
+  readonly wakeWord?: string | undefined;
   readonly skipAppAccess?: boolean;
   readonly external?: ExternalLaunch | undefined;
 };

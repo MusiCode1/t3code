@@ -12,13 +12,13 @@ internal object AssistantInbox {
   private fun prefix(project: String) = "inbox-" + UUID.nameUUIDFromBytes(project.toByteArray()) + "-"
   private fun manifest(file: File) = File(file.parentFile, file.nameWithoutExtension + ".json")
 
-  @Synchronized fun stage(context: Context, project: String, file: File): File {
+  @Synchronized fun stage(context: Context, project: String, file: File, wakeWord: String): File {
     require(project.isNotEmpty())
     val directory = File(context.filesDir, "voice-recordings")
     directory.mkdirs()
     val staged = File(directory, prefix(project) + UUID.randomUUID() + ".wav")
     val metadata = JSONObject().put("state", "unassigned").put("project", project)
-      .put("uri", Uri.fromFile(staged).toString()).put("startedAt", file.lastModified())
+      .put("wakeWord", wakeWord).put("uri", Uri.fromFile(staged).toString()).put("startedAt", file.lastModified())
       .put("durationMs", (file.length() - 44L) / 32L)
     // Publish the WAV last. A process killed during a later move leaves the thread manifest
     // pointing at either the original URI or the new file, as in ordinary saved recordings.

@@ -327,6 +327,11 @@ export const GuestMessageAttribution = Schema.Struct({
 });
 export type GuestMessageAttribution = typeof GuestMessageAttribution.Type;
 
+export const PhoneAssistantContext = Schema.Struct({
+  wakeWord: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(48))),
+});
+export type PhoneAssistantContext = typeof PhoneAssistantContext.Type;
+
 /** Structured context riding on a user message. Undecodable records are dropped, not fatal. */
 export const OrchestrationMessageContext = Schema.Struct({
   version: Schema.Literal(1),
@@ -334,6 +339,7 @@ export const OrchestrationMessageContext = Schema.Struct({
   // fork(read-aloud)
   readAloud: Schema.optional(Schema.Boolean),
   dictated: Schema.optional(Schema.Boolean),
+  assistant: Schema.optional(PhoneAssistantContext),
   records: Schema.Array(Schema.Unknown)
     .check(
       Schema.isMaxLength(COMPOSER_CONTEXT_MAX_RECORDS),

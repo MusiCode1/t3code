@@ -103,7 +103,7 @@ async function recoverAssistantAudio(project: AssistantProjectRef) {
     if (!target) return;
     for (const uri of files) {
       if (savedRecordings.owns(uri)) continue;
-      const id = savedRecordings.begin(target, uri);
+      const id = savedRecordings.begin(target, uri, {});
       savedRecordings.finish(id, uri);
     }
   } catch {

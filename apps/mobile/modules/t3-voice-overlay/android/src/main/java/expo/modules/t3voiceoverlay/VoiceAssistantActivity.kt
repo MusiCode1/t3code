@@ -124,8 +124,9 @@ class VoiceAssistantActivity : Activity() {
     source = uri.toString()
     mode = "sentence"
     newThread = intent.getBooleanExtra("new_thread", false)
+    val word = wakeWord(intent)
     kotlin.concurrent.thread(name = "Copy assistant sentence") {
-      val copied = runCatching { AssistantAudio.copy(applicationContext, uri, preferences.optString("project")) }.getOrNull()
+      val copied = runCatching { AssistantAudio.copy(applicationContext, uri, preferences.optString("project"), word) }.getOrNull()
       runOnUiThread {
         if (isFinishing || isDestroyed) AssistantInbox.release(copied)
         else if (copied == null) { MediaButtonTone.REJECTED.play(); finish() }
@@ -133,6 +134,9 @@ class VoiceAssistantActivity : Activity() {
       }
     }
   }
+
+  private fun wakeWord(from: Intent) = runCatching { from.getStringExtra("wake_word") }.getOrNull()
+    ?.takeIf { it.length in 1..48 && it.none { c -> c.isISOControl() } }?.trim().orEmpty()
 
   private fun instant(locked: Boolean): Boolean {
     val selected = mode ?: return false
@@ -148,7 +152,7 @@ class VoiceAssistantActivity : Activity() {
     val actual = if (selected == "default") preferences.optString("default","record") else selected
     val file = sentence
     sentence = null
-    InstantAssistant.launch(this, actual, newThread, locked, file, source) { started ->
+    InstantAssistant.launch(this, actual, newThread, locked, file, source, wakeWord(intent)) { started ->
       if (started && locked && !isDestroyed) {
         panel = LockedAssistant(this)
         InstantAssistant.lockPanel = panel
@@ -236,11 +240,12 @@ class VoiceAssistantActivity : Activity() {
     val uri = next.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM) ?: return
     if (checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
         Intent.FLAG_GRANT_READ_URI_PERMISSION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+    val word = wakeWord(next)
     kotlin.concurrent.thread(name = "Copy additional sentence") {
-      val file = runCatching { AssistantAudio.copy(applicationContext, uri, preferences.optString("project")) }.getOrNull() ?: return@thread
+      val file = runCatching { AssistantAudio.copy(applicationContext, uri, preferences.optString("project"), word) }.getOrNull() ?: return@thread
       runOnUiThread {
         if (isFinishing || isDestroyed) AssistantInbox.release(file)
-        else InstantAssistant.launch(this, "sentence", true, true, file, uri.toString()) {}
+        else InstantAssistant.launch(this, "sentence", true, true, file, uri.toString(), word) {}
       }
     }
   }

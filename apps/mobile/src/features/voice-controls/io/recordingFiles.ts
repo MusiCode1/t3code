@@ -14,6 +14,27 @@ function remove(file: File) {
 }
 
 export const recordingFiles: RecordingFiles = {
+  inboxAssistant(uri) {
+    if (!uri.includes("/inbox-")) return undefined;
+    try {
+      const file = new File(uri);
+      if (file.parentDirectory.uri !== directory().uri || !file.name.startsWith("inbox-"))
+        return undefined;
+      const data: unknown = JSON.parse(manifest(file.name.slice(0, -4)).textSync());
+      if (
+        data &&
+        typeof data === "object" &&
+        "wakeWord" in data &&
+        typeof data.wakeWord === "string" &&
+        data.wakeWord.length > 0 &&
+        data.wakeWord.length <= 48
+      )
+        return { wakeWord: data.wakeWord };
+    } catch {
+      // Older recordings can lack a readable inbox manifest.
+    }
+    return {};
+  },
   manifests() {
     if (Platform.OS !== "android" || !directory().exists) return [];
     return directory()

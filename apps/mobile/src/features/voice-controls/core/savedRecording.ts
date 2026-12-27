@@ -1,4 +1,10 @@
-import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import {
+  PhoneAssistantContext,
+  CommandId,
+  EnvironmentId,
+  MessageId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
 import type { VoiceTarget } from "./voiceControls";
@@ -12,6 +18,7 @@ export const SavedRecording = Schema.Struct({
   durationMs: Schema.Number,
   /** "recording" survives only when the app died before the recording ended. */
   state: Schema.Literals(["recording", "saved"]),
+  assistant: Schema.optionalKey(PhoneAssistantContext),
   transcript: Schema.optionalKey(Schema.String),
   // Reused by every attempt, so a message whose reply was lost is not posted twice.
   commandId: CommandId,

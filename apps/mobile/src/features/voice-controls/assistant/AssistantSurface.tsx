@@ -198,6 +198,7 @@ function Session({
     requestAssistantVoice({
       ref: target,
       surface: true,
+      wakeWord: launch.wakeWord,
       skipAppAccess: launch.locked || launch.retry === true || launch.mode === "read",
       mode: launch.mode === "live" ? "live" : "read",
       external,
