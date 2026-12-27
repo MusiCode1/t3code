@@ -67,6 +67,17 @@ class T3MediaButtonsModule : Module() {
     val arrow = key.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || key.keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS
     val recording = MediaButtonInterceptor.recording
     if (!assigned && arrow && recording) return true
+    val navigate = MediaButtonInterceptor.speechNavigation
+    if (system && !assigned && arrow && navigate != null) {
+      if (down && key.repeatCount == 0) {
+        val copy = KeyEvent(key)
+        main.post {
+          if (navigate === MediaButtonInterceptor.speechNavigation &&
+            RecordPresses.fresh(SystemClock.uptimeMillis(), copy.eventTime)) navigate(copy)
+        }
+      }
+      return true
+    }
     if (!system && !ready && !transitioning && !recording) {
       // Button learning and live mute are session-only.
       if (assigned && down && key.repeatCount == 0) emit(key)
@@ -198,7 +209,6 @@ class T3MediaButtonsModule : Module() {
     val route = RecordPresses.route(listen, listen && listener.start(context.applicationContext), true)
     MediaButtonInterceptor.systemListener = listener.active
     if (route == "full") releaseIdleSession()
-    else if (listen && session == null) openSession(context)
     SharedPhoneService.recordButton(if (route == "screen") claimed else emptySet(), emit)
   }
 
