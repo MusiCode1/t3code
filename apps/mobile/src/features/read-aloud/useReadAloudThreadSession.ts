@@ -1,4 +1,3 @@
-import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useLocale } from "gt-react-native";
 import { useEffectEvent, useLayoutEffect, useSyncExternalStore } from "react";
@@ -17,11 +16,11 @@ export function useReadAloudThreadSession(
   ref: ScopedThreadRef,
   threadTitle: string,
   projectTitle: string | undefined,
+  focused: boolean,
+  navigation: { isFocused(): boolean },
 ) {
   const gt = useGT();
   const locale = useLocale();
-  const focused = useIsFocused();
-  const navigation = useNavigation();
   const { environmentId, threadId } = ref;
   const denied = useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
   const controls = useSyncExternalStore(

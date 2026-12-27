@@ -53,6 +53,7 @@ import { playButtonCue } from "../io/androidMediaButtons";
 import { microphoneGranted } from "../io/androidVoiceOverlay";
 import { createEmptyAssistantThread, matchesAssistantModel } from "./createAssistantThread";
 
+import { primaryButtonKeyCodes } from "../core/primaryButton";
 import { assistantDestinationsAtom } from "./assistantDestinations";
 import "../io/assistantPanelRefresh";
 
@@ -93,7 +94,36 @@ export function AndroidAssistantHost() {
       gt`Could not start voice. Check the assistant project, connection, microphone and floating window permissions, and Live support.`,
     );
   });
-  const hydrated = useAtomValue(mobilePreferencesAtom)._tag !== "Initial";
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const hydrated = preferences._tag !== "Initial";
+  const settings = preferences._tag === "Success" ? preferences.value : null;
+  const configuration = JSON.stringify({
+    enabled: settings?.assistantExternal === true,
+    locked: settings?.assistantLocked === true,
+    default: settings?.assistantDefault ?? "record",
+    quiet: settings?.assistantQuiet ?? 2000,
+    project: settings?.assistantProject
+      ? JSON.stringify([
+          settings.assistantProject.environmentId,
+          settings.assistantProject.projectId,
+        ])
+      : "",
+    keys: settings?.primaryVoiceButton ? primaryButtonKeyCodes(settings.primaryVoiceButton) : [],
+    title: gt`T3 Assistant`,
+    opening: gt`Opening…`,
+    connecting: gt`Connecting…`,
+    recording: gt`Recording`,
+    sending: gt`Sending…`,
+    ready: gt`Ready`,
+    cancel: gt`Cancel`,
+    send: gt`Send recording`,
+    retry: gt`Try again`,
+    failed: gt`Assistant unavailable`,
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Android must know the opt-in before React starts.
+  useEffect(() => {
+    if (hydrated) androidVoiceOverlay?.configureAssistant?.(configuration);
+  }, [hydrated, configuration]);
   const nativePanel = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consume cold and warm Android assistant invocations once
   useEffect(() => {

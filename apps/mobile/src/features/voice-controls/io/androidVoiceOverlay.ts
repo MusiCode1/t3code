@@ -176,8 +176,22 @@ export interface PhoneSettings {
   readonly rules: { id: string; match: string; text: string }[];
 }
 
+export interface InstantRequest {
+  readonly id: number;
+  readonly session: string;
+  readonly mode: "record" | "live" | "sentence" | "read";
+  readonly locked: boolean;
+  readonly project: string;
+  readonly fresh: boolean;
+}
 interface AndroidVoiceOverlay {
-  probeStage(stage: string): number;
+  configureAssistant(configuration: string): void;
+  instantRequest(): Promise<InstantRequest | null>;
+  instantFiles(): Promise<string[]>;
+  instantAudio(id: number): Promise<string | null>;
+  instantDone(id: number, failed: boolean): Promise<void>;
+  stopInstantAudio(discard: boolean): Promise<void>;
+  buttonAudio(quiet: number): Promise<string | null>;
   phoneSettings?(command: string, value: string): Promise<PhoneSettings | null>;
   setAnnouncementDucking?(lease: string, duck: boolean): Promise<void>;
   shareAssistant?(
@@ -261,7 +275,11 @@ type NativeVoiceOverlay = AndroidVoiceOverlay & {
     listener: (event: { reason: "stop" | "lost" }) => void,
   ): { remove(): void };
   addListener(
-    event: "onAssistantLaunch" | "onAssistantPanelDismissed" | "onOverlayReturnRequested",
+    event:
+      | "onInstantAssistant"
+      | "onAssistantLaunch"
+      | "onAssistantPanelDismissed"
+      | "onOverlayReturnRequested",
     listener: () => void,
   ): { remove(): void };
 };

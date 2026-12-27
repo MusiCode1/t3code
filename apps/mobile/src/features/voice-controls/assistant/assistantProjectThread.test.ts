@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   ASSISTANT_RECENT_WINDOW_MS,
+  assistantStartsFresh,
   externalMode,
   pickAssistantProjectThread,
   type AssistantProjectThreadCandidate,
@@ -181,4 +182,14 @@ it("requires explicit opt-in and a recognized mode", () => {
   expect(externalMode("default", true, "live")).toBe("live");
   expect(externalMode("record", true, "live")).toBe("record");
   expect(externalMode("live", true)).toBe("live");
+});
+
+it("continues by default and isolates every locked launch", () => {
+  expect(assistantStartsFresh(undefined, true, false)).toBe(false);
+  expect(assistantStartsFresh("recent", true, false)).toBe(false);
+  expect(assistantStartsFresh("new", false, false)).toBe(true);
+  for (const requested of [false, true]) {
+    expect(assistantStartsFresh("caller", requested, false)).toBe(requested);
+    expect(assistantStartsFresh("recent", requested, true)).toBe(true);
+  }
 });

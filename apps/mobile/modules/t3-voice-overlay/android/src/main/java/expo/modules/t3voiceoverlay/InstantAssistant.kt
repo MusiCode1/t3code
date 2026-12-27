@@ -1,0 +1,173 @@
+package expo.modules.t3voiceoverlay
+
+import android.app.Activity
+import android.content.Context
+import android.net.Uri
+import android.view.KeyEvent
+import com.facebook.react.ReactApplication
+import com.facebook.react.interfaces.fabric.ReactSurface
+import expo.modules.kotlin.Promise
+import java.io.File
+import java.util.UUID
+import org.json.JSONObject
+
+/** Owns the pre-React part of a launch. All transitions run on Android's main thread. */
+internal object InstantAssistant {
+  private var surface: ReactSurface? = null
+  var changed: (() -> Unit)? = null
+  var lockPanel: LockedAssistant? = null
+  private var waiter: Promise? = null
+  private var pending: File? = null
+  private var sending = false
+  private var awaiting = false
+  private var settings = JSONObject()
+  private var sequence = 0
+  private var request: Map<String, Any>? = null
+  private val extras = mutableListOf<File>()
+  private var lastSentence: String? = null
+  var session: String? = null
+    private set
+  val busy get() = AssistantAudio.active || sending || awaiting
+  fun settings(context: Context) = context.getSharedPreferences("assistant", Context.MODE_PRIVATE)
+  fun config(context: Context) = JSONObject(settings(context).getString("configuration", "{}") ?: "{}")
+  fun label(key: String) = settings.optString(key, key)
+  fun current() = request
+  fun files(): List<String> = extras.map { Uri.fromFile(it).toString() }.also { extras.clear() }
+  fun levels(values: FloatArray) {
+    lockPanel?.wave?.setLiveLevels(values)
+    VoiceOverlayService.updateAudioLevels(values)
+  }
+
+  private fun snapshot(kind: String): Map<String, Any> {
+    fun button(action: String, icon: String, key: String) =
+      mapOf("slot" to "red", "action" to action, "icon" to icon, "label" to label(key), "enabled" to true)
+    val red = if (kind == "retry") button("sendSaved","send","retry")
+      else if (kind == "recording") button("record","send","send")
+      else button("end","close","cancel")
+    return mapOf("sessionId" to requireNotNull(session), "microphoneService" to true,
+      "panelTitle" to label("title"), "endLabel" to label("cancel"), "kind" to kind,
+      "status" to label(kind), "compactRed" to red, "slots" to listOf(red))
+  }
+  fun show(kind: String) {
+    if (session == null) return
+    lockPanel?.status?.text = label(kind)
+    VoiceOverlayService.update(snapshot(kind))
+  }
+
+  fun launch(activity: Activity, mode: String, fresh: Boolean, locked: Boolean, sentence: File?, source: String?, ready: (Boolean) -> Unit) {
+    if (sentence != null) {
+      if (source == lastSentence) { sentence.delete(); ready(false); return }
+      lastSentence = source
+      if (busy || VoiceAssistantLaunch.busy) {
+        extras.add(sentence)
+        changed?.invoke()
+        ready(false)
+        return
+      }
+    } else if (busy || VoiceAssistantLaunch.busy) { ready(false); return }
+    settings = config(activity)
+    val id = session ?: UUID.randomUUID().toString()
+    val reuse = session != null
+    session = id
+    val context = activity.applicationContext
+    fun begin(ok: Boolean) {
+      if (!ok) {
+        session = null
+        sentence?.delete()
+        MediaButtonTone.REJECTED.play()
+        ready(false)
+        return
+      }
+      awaiting = true
+      pending = sentence
+      val number = ++sequence
+      request = mapOf("id" to number, "session" to id, "mode" to mode, "fresh" to fresh,
+        "locked" to locked, "project" to settings.optString("project"))
+      VoiceOverlayService.setVisible(!locked, true)
+      if (mode == "record") {
+        val keys = settings.optJSONArray("keys")
+        if (keys != null && !reuse) {
+          SharedPhoneService.recordButton((0 until keys.length()).map { keys.getInt(it) }.toSet()) {
+            if (it.action == KeyEvent.ACTION_DOWN && AssistantAudio.active) AssistantAudio.stop()
+            true
+          }
+        }
+        show("recording")
+        AssistantAudio.start(context, settings.optInt("quiet",2000), true) { file ->
+          if (session == id && sequence == number) {
+            pending = file
+            if (file == null) { awaiting = false; show("ready") } else show("sending")
+            settle()
+          } else file?.delete()
+        }
+      } else show(if (mode == "live") "connecting" else "sending")
+      if (surface == null) {
+        val host = (context as ReactApplication).reactHost
+        val display = requireNotNull(activity.getSystemService(android.hardware.display.DisplayManager::class.java)).getDisplay(0)
+        surface = host?.createSurface(context.createDisplayContext(display), "AssistantVoice", null)
+        surface?.start()
+      } else changed?.invoke()
+      ready(true)
+    }
+    if (reuse) begin(true) else VoiceOverlayService.start(activity, snapshot("opening"), ::begin)
+  }
+
+  fun action(action: String): Boolean {
+    if (action == "sendSaved" && pending != null) { retry(); return true }
+    if (AssistantAudio.active && (action == "record" || action == "cancelRecording")) {
+      AssistantAudio.stop(action == "cancelRecording")
+      return true
+    }
+    return false
+  }
+
+  private fun retry() {
+    val old = request ?: return
+    if (pending == null || sending) return
+    request = old + ("id" to ++sequence)
+    awaiting = true
+    changed?.invoke()
+  }
+
+  fun awaitFile(id: Int, promise: Promise) {
+    if (id != sequence || waiter != null) { promise.resolve(null); return }
+    waiter = promise
+    settle()
+  }
+
+  private fun settle() {
+    if (AssistantAudio.active) return
+    val promise = waiter ?: return
+    waiter = null
+    val file = pending
+    pending = null
+    awaiting = false
+    sending = file != null
+    promise.resolve(file?.let { Uri.fromFile(it).toString() })
+  }
+
+  fun complete(id: Int, failed: Boolean) {
+    if (id != sequence) return
+    sending = false
+    if (failed && pending != null) {
+      show("retry")
+    } else if (!AssistantAudio.active) awaiting = false
+  }
+
+  fun closed(id: String?) {
+    if (id == null || id != session) return
+    session = null
+    request = null
+    awaiting = false
+    sending = false
+    AssistantAudio.stop(true)
+    waiter?.resolve(null)
+    waiter = null
+    pending?.delete()
+    pending = null
+    SharedPhoneService.recordButton(emptySet()) { false }
+    lockPanel?.close()
+    surface?.stop()
+    surface = null
+  }
+}

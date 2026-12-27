@@ -490,13 +490,18 @@ function AppContent() {
   );
 }
 
-import { NavigationContext } from "@react-navigation/native";
-const probeNavigation = {isFocused:()=>true,addListener:()=>()=>{}};
-export function VoiceProbe(){
-  const Probe = require("./features/voice-controls/Probe").Probe;
-  return <RegistryContext.Provider value={appAtomRegistry}>
-    <AppearancePreferencesProvider><UiLanguageProvider><I18nProvider>
-      <NavigationContext.Provider value={probeNavigation as never}><Probe /></NavigationContext.Provider>
-    </I18nProvider></UiLanguageProvider></AppearancePreferencesProvider>
-  </RegistryContext.Provider>
+export function AssistantVoice() {
+  const { AssistantSurface } =
+    require("./features/voice-controls/assistant/AssistantSurface") as typeof import("./features/voice-controls/assistant/AssistantSurface");
+  return (
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <AppearancePreferencesProvider>
+        <UiLanguageProvider>
+          <I18nProvider>
+            <AssistantSurface />
+          </I18nProvider>
+        </UiLanguageProvider>
+      </AppearancePreferencesProvider>
+    </RegistryContext.Provider>
+  );
 }

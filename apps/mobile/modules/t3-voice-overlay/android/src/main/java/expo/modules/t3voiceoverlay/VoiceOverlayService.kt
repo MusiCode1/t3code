@@ -305,6 +305,15 @@ class VoiceOverlayService : Service() {
 
   private fun applySnapshot(value: Map<String, Any?>) {
     if (snapshot == value || intentional || value["sessionId"] != sessionId) return
+    if (sessionId == InstantAssistant.session) {
+      VoiceOverlayReturnTarget.from(value)?.let { returnTarget = it }
+      val state = value["kind"] as? String
+      InstantAssistant.lockPanel?.status?.text = InstantAssistant.label(when {
+        AssistantAudio.active -> "recording"
+        state == "transcribing" || state == "sending" -> "sending"
+        else -> "ready"
+      })
+    }
     val previousTitle = label("panelTitle")
     val previousEnd = label("endLabel")
     val previousStatus = notificationStatus()
@@ -328,6 +337,7 @@ class VoiceOverlayService : Service() {
 
   private fun handleAction(action: String) {
     if (intentional || locked()) return
+    if (sessionId == InstantAssistant.session && InstantAssistant.action(action)) return
     when (action) {
       "expand" -> {
         val shown = withWindow(false) { setExpanded(true) }
@@ -358,6 +368,7 @@ class VoiceOverlayService : Service() {
       // Keep navigation available while Android replaces the activity and React mounts its root.
       returnRequests.request(target, SystemClock.elapsedRealtime())
       startActivity(intent)
+      if (sessionId == InstantAssistant.session) { intentional = true; stopSelf() }
       runCatching { onReturnRequested?.invoke() }
     } catch (_: RuntimeException) {
       end("lost")
@@ -384,6 +395,7 @@ class VoiceOverlayService : Service() {
     handler.removeCallbacksAndMessages(null)
     if (screenReceiverRegistered) unregisterReceiver(screenReceiver)
     if (instance === this) {
+      InstantAssistant.closed(sessionId)
       instance = null
       VoiceOverlayRecordingLease.mediaPlayback = false
       VoiceRecordingLease.set(LEASE, false)

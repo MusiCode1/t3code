@@ -39,6 +39,18 @@ module.exports = function withAndroidVoiceAssistant(config) {
       }
       if (!existing) assistant["intent-filter"].push(filter);
     }
+    if (
+      !assistant["intent-filter"].some((filter) =>
+        filter.action?.some((entry) => entry.$["android:name"] === "android.intent.action.SEND"),
+      )
+    ) {
+      assistant["intent-filter"].push({
+        $: { "android:label": "@string/t3_assistant_target" },
+        action: [{ $: { "android:name": "android.intent.action.SEND" } }],
+        category: [{ $: { "android:name": "android.intent.category.DEFAULT" } }],
+        data: [{ $: { "android:mimeType": "audio/wav" } }],
+      });
+    }
     const panelName = "expo.modules.t3voiceoverlay.VoiceAssistantPanelActivity";
     if (!application.activity.some((activity) => activity.$["android:name"] === panelName)) {
       application.activity.push({

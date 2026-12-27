@@ -1,0 +1,2 @@
+microWakeWord vad.tflite, ESPHome micro-wake-word-models, Apache-2.0
+https://github.com/esphome/micro-wake-word-models/blob/40ff33f57f8fc6ad71a75ef085abbf742495b225/models/v2/vad.tflite

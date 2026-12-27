@@ -22,24 +22,34 @@ export class ExternalLaunch {
   abort?: () => void;
   readonly mode: "record" | "live";
   private readonly report: () => void;
-  constructor(mode: "record" | "live", deadline: number, report: () => void, readonly probe=false) {
+  constructor(
+    mode: "record" | "live",
+    deadline: number,
+    report: () => void,
+    readonly surfaceId?: number,
+  ) {
     this.mode = mode;
     this.report = report;
     this.until = deadline;
     this.listener = AppState.addEventListener("change", (state) => {
-      if (state === "background") this.finish(false);
+      if (!this.surfaceId && state === "background") this.finish(false);
     });
     this.timer = setTimeout(() => this.finish(false), Math.max(0, deadline - liveClockNow()));
   }
   valid() {
-    return !this.closed && liveClockNow() < this.until && (this.probe || AppState.currentState === "active");
+    return (
+      !this.closed &&
+      liveClockNow() < this.until &&
+      (!!this.surfaceId || AppState.currentState === "active")
+    );
   }
   finish(success: boolean, silent = false) {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.timer);
     this.listener.remove();
-    void androidVoiceOverlay?.finishExternal?.(this.until);
+    if (this.surfaceId) void androidVoiceOverlay?.instantDone(this.surfaceId, !success);
+    else void androidVoiceOverlay?.finishExternal?.(this.until);
     if (!success) {
       this.abort?.();
       if (!silent) this.report();
@@ -115,7 +125,7 @@ export function takeAssistantVoice(request: AssistantRequest, ref: ScopedThreadR
   if (
     appAtomRegistry.get(assistantRequestAtom) !== request ||
     !sameAssistantTarget(request.ref, ref) ||
-    (!request.external?.probe && AppState.currentState !== "active")
+    (!request.external?.surfaceId && AppState.currentState !== "active")
   ) {
     return false;
   }

@@ -1,3 +1,4 @@
+import { useIsFocused, useNavigation } from "@react-navigation/native";
 import IconAlertTriangleFilled from "@tabler/icons-react-native/IconAlertTriangleFilled";
 import IconArrowUp from "@tabler/icons-react-native/IconArrowUp";
 import IconBulbFilled from "@tabler/icons-react-native/IconBulbFilled";
@@ -332,7 +333,9 @@ export function AndroidThreadVoiceControls(
   const gt = useGT();
   const { width, fontScale } = useWindowDimensions();
   const { themeAppearance } = useAppearancePreferences();
-  const voice = useThreadVoiceControls(props);
+  const focused = useIsFocused();
+  const navigation = useNavigation();
+  const voice = useThreadVoiceControls(props, focused, navigation);
   const [confirmingDeleteKind, setConfirmingDeleteKind] = useState<string | null>(null);
   const [whyState, setWhyState] = useState<{ readonly kind: string; readonly text: string } | null>(
     null,

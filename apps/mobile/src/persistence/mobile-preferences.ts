@@ -180,6 +180,10 @@ export interface Preferences {
   readonly readModeThread?: typeof ReadModeThread.Type | null;
   // fork(android-assistant) default-assistant-project
   readonly assistantExternal?: boolean;
+  readonly assistantLocked?: boolean;
+  readonly assistantQuiet?: number;
+  readonly assistantButtonSilence?: boolean;
+  readonly assistantRepeat?: "recent" | "new" | "caller";
   readonly assistantDefault?: "record" | "live";
   readonly assistantModels?: typeof AssistantModels.Type;
   readonly assistantProject?: typeof ThreadProject.Type | null;
@@ -342,6 +346,10 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     projectVoiceSelections?: ProjectVoiceSelections;
     readModeThread?: typeof ReadModeThread.Type;
     assistantExternal?: boolean;
+    assistantLocked?: boolean;
+    assistantQuiet?: number;
+    assistantButtonSilence?: boolean;
+    assistantRepeat?: "recent" | "new" | "caller";
     assistantDefault?: "record" | "live";
     assistantModels?: typeof AssistantModels.Type;
     assistantProject?: typeof ThreadProject.Type | null;
@@ -444,6 +452,21 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (isProjectVoiceSelections(parsed.projectVoiceSelections))
     preferences.projectVoiceSelections = parsed.projectVoiceSelections;
   if (isReadModeThread(parsed.readModeThread)) preferences.readModeThread = parsed.readModeThread;
+  if (typeof parsed.assistantLocked === "boolean")
+    preferences.assistantLocked = parsed.assistantLocked;
+  if (typeof parsed.assistantButtonSilence === "boolean")
+    preferences.assistantButtonSilence = parsed.assistantButtonSilence;
+  if (
+    typeof parsed.assistantQuiet === "number" &&
+    [0, 1500, 2000, 3000].includes(parsed.assistantQuiet)
+  )
+    preferences.assistantQuiet = parsed.assistantQuiet;
+  if (
+    parsed.assistantRepeat === "recent" ||
+    parsed.assistantRepeat === "new" ||
+    parsed.assistantRepeat === "caller"
+  )
+    preferences.assistantRepeat = parsed.assistantRepeat;
   if (typeof parsed.assistantExternal === "boolean")
     preferences.assistantExternal = parsed.assistantExternal;
   if (parsed.assistantDefault === "live" || parsed.assistantDefault === "record")

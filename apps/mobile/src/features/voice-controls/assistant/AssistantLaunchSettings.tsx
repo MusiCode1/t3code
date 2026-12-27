@@ -20,6 +20,8 @@ export function AssistantLaunchSettings({ hasProject }: { readonly hasProject: b
   const model = useAssistantModel();
   const navigation = useNavigation();
   const savePreferences = useAtomCommand(saveMobilePreferences);
+  const quiet = model.settings?.assistantQuiet ?? 2000;
+  const repeat = model.settings?.assistantRepeat ?? "recent";
   return (
     <SettingsSection
       separated
@@ -43,6 +45,49 @@ export function AssistantLaunchSettings({ hasProject }: { readonly hasProject: b
             assistantDefault: model.settings?.assistantDefault === "live" ? "record" : "live",
           })
         }
+      />
+      <ListActionRow
+        label={gt`Repeat activation`}
+        description={
+          repeat === "new"
+            ? gt`Always start a new conversation`
+            : repeat === "caller"
+              ? gt`Follow the calling app`
+              : gt`Continue the last conversation`
+        }
+        onPress={() =>
+          void savePreferences({
+            assistantRepeat: repeat === "recent" ? "new" : repeat === "new" ? "caller" : "recent",
+          })
+        }
+      />
+      <ListActionRow
+        label={gt`Finish after silence`}
+        description={
+          quiet === 0
+            ? gt`Off`
+            : quiet === 1500
+              ? gt`1.5 seconds`
+              : quiet === 2000
+                ? gt`2 seconds`
+                : gt`3 seconds`
+        }
+        onPress={() =>
+          void savePreferences({
+            assistantQuiet: quiet === 0 ? 1500 : quiet === 1500 ? 2000 : quiet === 2000 ? 3000 : 0,
+          })
+        }
+      />
+      <SettingsSwitchRow
+        label={gt`Also finish button recordings after silence`}
+        value={model.settings?.assistantButtonSilence === true}
+        onValueChange={(assistantButtonSilence) => void savePreferences({ assistantButtonSilence })}
+      />
+      <SettingsSwitchRow
+        label={gt`Allow the assistant while locked`}
+        subtitle={gt`Anyone nearby can give the agent instructions and hear its replies.`}
+        value={model.settings?.assistantLocked === true}
+        onValueChange={(assistantLocked) => void savePreferences({ assistantLocked })}
       />
       {hasProject ? (
         <ListRow

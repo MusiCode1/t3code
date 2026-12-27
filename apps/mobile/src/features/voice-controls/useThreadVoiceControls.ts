@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { setAudioModeAsync } from "expo-audio";
 import {
   READ_ALOUD_SPEEDS,
@@ -27,7 +26,7 @@ import { useUiLanguage } from "../../i18n";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useEnvironmentPresentation } from "../../state/presentation";
-import { saveMobilePreferences } from "../../state/preferences";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { environmentProjects } from "../../state/projects";
 import { environmentThreadDetails } from "../../state/threads";
 import { useTimelineVisibleTurnItems } from "../../state/use-thread-detail";
@@ -114,7 +113,7 @@ import {
 import { phoneDisconnected, usePhoneShare } from "./io/sharePhone";
 
 export interface ThreadVoiceControlsOptions extends VoiceDispatchContext {
-  readonly probe?: boolean;
+  readonly surface?: string;
   readonly phoneControl?: boolean;
   readonly phoneAssistant?: boolean;
   readonly thread: EnvironmentThreadShell;
@@ -228,7 +227,11 @@ function isoToElapsedRealtimeMs(iso: string | null | undefined): number | undefi
   return Math.max(0, liveClockNow() - elapsed);
 }
 
-export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
+export function useThreadVoiceControls(
+  options: ThreadVoiceControlsOptions,
+  focused: boolean,
+  navigation: { isFocused(): boolean },
+) {
   const { threadRef } = options;
   const gt = useGT();
   const formattingLocale = useFormattingLocale();
@@ -246,7 +249,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     controls,
     snapshot: read,
     denied,
-  } = useReadAloudThreadSession(threadRef, displayTitle, projectTitle);
+  } = useReadAloudThreadSession(threadRef, displayTitle, projectTitle, focused, navigation);
   const automatic = read !== null && readAloudEnabled(read.state);
   const readAloudVoice = useThreadReadAloudSettings(threadRef.environmentId, threadRef.threadId);
   const savePreferences = useAtomCommand(saveMobilePreferences);
@@ -262,8 +265,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const [heldDelivery, setHeldDelivery] = useState<"transcribing" | "sending" | null>(null);
   const heldDeliveryUntilRef = useRef(0);
   const cancelHeldDeliveryDelay = useRef<(() => void) | null>(null);
-  const navigation = useNavigation();
-  const focused = useIsFocused();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- open speech settings on the most recently focused conversation's server
   useEffect(() => {
     if (focused) rememberReadingEnvironment(threadRef.environmentId);
@@ -295,8 +296,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const [liveStartedAtMs, setLiveStartedAtMs] = useState<number>();
   const [overlay] = useState(() =>
     createVoiceOverlayLease({
-      prepare: options.probe ? async () => "ready" as const : prepareAndroidVoiceOverlay,
-      start: (snapshot) => options.probe ? Promise.resolve(true) : androidVoiceOverlay?.start(snapshot) ?? Promise.resolve(false),
+      prepare: options.surface ? async () => "ready" as const : prepareAndroidVoiceOverlay,
+      start: (snapshot) =>
+        options.surface
+          ? Promise.resolve(true)
+          : (androidVoiceOverlay?.start(snapshot) ?? Promise.resolve(false)),
       stop: (sessionId, cancelReturn) =>
         (sessionId && androidVoiceOverlay?.stop(sessionId, cancelReturn)) || Promise.resolve(),
     }),
@@ -337,10 +341,20 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   const dictation = useGlobalVoiceInput();
   const { session } = dictation;
   const owner = JSON.stringify(["voice-controls", threadRef.environmentId, threadRef.threadId]);
-  const recordingPhase = dictation.ownerKey === owner ? dictation.state.phase : "idle";
-  const recordingBusy = dictation.ownerKey === owner && dictation.isBusy;
+  const [nativeCapture, setNativeCapture] = useState(false);
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const buttonQuiet =
+    preferences._tag === "Success" && preferences.value.assistantButtonSilence
+      ? (preferences.value.assistantQuiet ?? 2000)
+      : 0;
+  const recordingPhase = nativeCapture
+    ? "recording"
+    : dictation.ownerKey === owner
+      ? dictation.state.phase
+      : "idle";
+  const recordingBusy = nativeCapture || (dictation.ownerKey === owner && dictation.isBusy);
   const liveBusy = live.phase !== "idle" && live.phase !== "error";
-  const voiceBusy = dictation.isBusy || delivery !== null || liveBusy;
+  const voiceBusy = nativeCapture || dictation.isBusy || delivery !== null || liveBusy;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ignore external launches before Android brings an active call or recording to the foreground
   useEffect(() => {
     if (!focused) return;
@@ -530,7 +544,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           .catch(() => undefined);
       },
       onStarted() {
-        if(options.probe) androidVoiceOverlay?.probeStage("recording");
         if (external) {
           if (!external.valid() || !latestRoute.current.connected || !navigation.isFocused()) {
             external.finish(false);
@@ -540,7 +553,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           external.finish(true);
           setAssistantGoal(null);
           playButtonCue("on");
-          void androidVoiceOverlay?.returnToPreviousApp?.();
+          if (!options.surface) void androidVoiceOverlay?.returnToPreviousApp?.();
         }
         setDelivery(null);
         setRecordingStartedAtMs(liveClockNow());
@@ -563,11 +576,13 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       voiceInputBlocksSubmission(session.getSnapshot().state)
     )
       return;
+    const surfaceId = external?.surfaceId;
+    const useNative = !!surfaceId || (!external && canBackground() && buttonQuiet > 0);
     setLockedRecording(true);
     void recording
       .start({
         ...deliveryPorts(),
-        reserveFocus: () => reserveRecordingFocus(handsFree),
+        reserveFocus: () => (useNative ? () => {} : reserveRecordingFocus(handsFree)),
         playbackRequested: Boolean(
           message ||
           savedPlaying ||
@@ -580,17 +595,43 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           else currentRead?.invoke("stopCurrent");
         },
         async suspend() {
-          if (!options.probe) await requestRecordingNotification();
+          if (!options.surface) await requestRecordingNotification();
           if (message || !currentRead || !automatic) return true;
           return currentRead.suspendForRecording();
         },
-        capture: (signal) =>
-          external &&
-          (!external.valid() || !latestRoute.current.connected || !navigation.isFocused())
+        capture: async (signal) => {
+          if (useNative && androidVoiceOverlay) {
+            externalStart.current = null;
+            external?.finish(true);
+            setAssistantGoal(null);
+            setNativeCapture(true);
+            setDelivery(null);
+            setRecordingStartedAtMs(liveClockNow());
+            const abort = () => void androidVoiceOverlay?.stopInstantAudio(true);
+            signal.addEventListener("abort", abort, { once: true });
+            try {
+              const uri = await (surfaceId
+                ? androidVoiceOverlay.instantAudio(surfaceId)
+                : androidVoiceOverlay.buttonAudio(buttonQuiet));
+              if (!uri) return null;
+              const id = savedRecordings.begin(threadRef, uri);
+              savedRecordings.finish(id, uri);
+              return { id, interrupted: signal.aborted };
+            } finally {
+              signal.removeEventListener("abort", abort);
+              setNativeCapture(false);
+            }
+          }
+          return external &&
+            (!external.valid() || !latestRoute.current.connected || !navigation.isFocused())
             ? Promise.resolve(null)
-            : captureRecording(signal, external),
+            : captureRecording(signal, external);
+        },
       })
-      .finally(() => external?.finish(false));
+      .finally(() => {
+        external?.finish(false);
+        if (surfaceId) void androidVoiceOverlay?.instantDone(surfaceId, false);
+      });
   };
   const canSendFollowUp =
     permitted && !options.blocked && !dictation.isBusy && delivery === null && !sendingText;
@@ -606,7 +647,8 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   };
   const saveRecording = () => {
     const phase = recording.phase();
-    if (phase === "capturing") void saveVoiceInput(session, owner);
+    if (nativeCapture) void androidVoiceOverlay?.stopInstantAudio(false);
+    else if (phase === "capturing") void saveVoiceInput(session, owner);
     else if (phase === "delivering") recording.cancel();
   };
   const changeMode = (next: VoiceMode, keepAssistant = false) => {
@@ -615,7 +657,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     rememberReadMode(threadRef, next === "read");
   };
   const stopOverlay = (preserveShare = false) => {
-    overlay.stop(!disposed.current);
+    if (!options.surface || !disposed.current) overlay.stop(!disposed.current);
     if (!preserveShare) phoneShare.stop();
     clearOverlayPlaybackTarget(threadRef);
     overlaySession.current = undefined;
@@ -696,7 +738,10 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     stopLive: () => void live.stop(),
     toggleMute: live.toggleMute,
     startRecording,
-    finishRecording: () => void session.controller.stop(),
+    finishRecording: () =>
+      nativeCapture
+        ? void androidVoiceOverlay?.stopInstantAudio(false)
+        : void session.controller.stop(),
     saveRecording,
     cancelAndResumeRecording: () => {
       const currentRead = controls.getSnapshot();
@@ -856,7 +901,12 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   // Push live audio levels to the floating overlay only while recording
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stream microphone metering to the native floating waveform only while recording
   useEffect(() => {
-    if (!floating || recordingPhase !== "recording" || !androidVoiceOverlay?.updateAudioLevels) {
+    if (
+      nativeCapture ||
+      !floating ||
+      recordingPhase !== "recording" ||
+      !androidVoiceOverlay?.updateAudioLevels
+    ) {
       return;
     }
     void androidVoiceOverlay.updateAudioLevels([]);
@@ -870,7 +920,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     if (ticks) return () => ticks.remove();
     const timer = setInterval(publish, 100);
     return () => clearInterval(timer);
-  }, [floating, recordingPhase, dictation.audioLevels, session]);
+  }, [nativeCapture, floating, recordingPhase, dictation.audioLevels, session]);
 
   const failureText = () => {
     if (!failure) return undefined;
@@ -1424,7 +1474,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       });
     if (!canOpen()) return;
     const requested = goal ?? assistantGoal;
-    const sessionId = options.probe ? "probe" : uuidv4();
+    const sessionId = options.surface ?? uuidv4();
     // Android only grants a service the microphone while the app is visible, so take it before any recording.
     const microphoneService =
       (mode !== "write" && overlayNeedsMicrophone(mode, recordingBusy || primaryButton)) ||
@@ -1489,7 +1539,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         if (requested) void androidVoiceOverlay?.setOverlayVisible?.(true, true);
         if (!externalStart.current && (requested === "read" || requested === "resume")) {
           setAssistantGoal(null);
-          void androidVoiceOverlay?.returnToPreviousApp?.();
+          if (!options.surface) void androidVoiceOverlay?.returnToPreviousApp?.();
         }
         dispatchVoiceEvent(
           {
@@ -1503,7 +1553,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         );
       },
       changed(status) {
-        if(options.probe) androidVoiceOverlay?.probeStage("overlay "+status);
         setOverlayPending(status === "opening");
         setFloating(status === "active");
         if (status === "opening" || status === "active") {
@@ -1545,6 +1594,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       external?.finish(false);
       return;
     }
+    if (external?.surfaceId) routePlayback("stopCurrent");
     if (external) {
       externalStart.current = external;
       external.abort = () => {
@@ -1562,7 +1612,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       if (overlay.active()) void androidVoiceOverlay?.setOverlayVisible?.(true, true);
     }
     if (!external && overlay.active()) {
-      void androidVoiceOverlay?.returnToPreviousApp?.();
+      if (!options.surface) void androidVoiceOverlay?.returnToPreviousApp?.();
       return;
     }
     assistantLiveStarted.current = false;
@@ -1576,7 +1626,12 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consume the local assistant request after the scoped thread and its permissions are ready
   useEffect(() => {
-    if (!assistantRequest || !permitted) return;
+    if (
+      !assistantRequest ||
+      !permitted ||
+      Boolean(assistantRequest.external?.surfaceId) !== Boolean(options.surface)
+    )
+      return;
     let cancelled = false;
     queueMicrotask(() => {
       if (!cancelled) launchAssistant(assistantRequest);
@@ -1584,7 +1639,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     return () => {
       cancelled = true;
     };
-  }, [assistantRequest, permitted]);
+  }, [assistantRequest, permitted, options.surface]);
   const syncAssistantOverlay = useEffectEvent(
     (
       goal: AssistantMode,
@@ -1594,7 +1649,6 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       busy: boolean,
     ) => {
       const external = externalStart.current;
-      if(options.probe) androidVoiceOverlay?.probeStage("sync "+mode+" "+goal+" floating="+floating+" ready="+readyForMessage+" automatic="+automatic+" read="+readReady+" available="+dictation.isAvailable);
       if (external && (!external.valid() || !permitted || !navigation.isFocused()))
         return external.finish(false);
       if (goal !== assistantGoal || !permitted || mode === "write") return;
@@ -1614,7 +1668,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         if (
           !assistantLiveStarted.current &&
           phase === "idle" &&
-          AppState.currentState === "active" &&
+          (options.surface || AppState.currentState === "active") &&
           canStart
         ) {
           assistantLiveStarted.current = true;
@@ -1625,7 +1679,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
           external?.finish(true);
           if (external) playButtonCue("on");
           setAssistantGoal(null);
-          void androidVoiceOverlay?.returnToPreviousApp?.();
+          if (!options.surface) void androidVoiceOverlay?.returnToPreviousApp?.();
         }
         if (phase === "error") {
           external?.finish(false);
@@ -1633,7 +1687,11 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
         }
         return;
       }
-      if (!overlay.active() && !overlay.opening() && (options.probe || AppState.currentState === "active")) {
+      if (
+        !overlay.active() &&
+        !overlay.opening() &&
+        (options.surface || AppState.currentState === "active")
+      ) {
         void beginOverlay(goal);
       }
     },
@@ -1688,6 +1746,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   useEffect(() => {
     disposed.current = false;
     const subscription = AppState.addEventListener("change", (state) => {
+      if (options.surface) return;
       if (state === "background") {
         externalStart.current?.finish(false);
         closeOnBackground();
@@ -1701,7 +1760,7 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       subscription.remove();
       releaseRoute();
     };
-  }, [cancelHeldDeliveryDelay]);
+  }, [cancelHeldDeliveryDelay, options.surface]);
 
   return {
     mode,

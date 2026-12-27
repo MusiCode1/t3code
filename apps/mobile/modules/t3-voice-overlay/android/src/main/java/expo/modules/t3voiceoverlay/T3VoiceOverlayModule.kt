@@ -23,7 +23,7 @@ class T3VoiceOverlayModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("T3VoiceOverlay")
     Events(
-      "onAction",
+      "onAction", "onInstantAssistant",
       "onSubmitText",
       "onPhoneShareChanged",
       "onRecordingEnded",
@@ -33,11 +33,24 @@ class T3VoiceOverlayModule : Module() {
       "onOverlayReturnRequested"
     )
     Constant("supportsRecordingTicks") { true }
-    Function("probeStage") { stage: String -> android.util.Log.i("VoiceProbe", stage) }
+    Function("configureAssistant") { configuration: String ->
+      appContext.reactContext?.let { InstantAssistant.settings(it).edit().putString("configuration", configuration).apply() }
+    }
+    AsyncFunction("instantRequest") { InstantAssistant.current() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("instantFiles") { InstantAssistant.files() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("instantAudio") { id: Int, promise: Promise -> InstantAssistant.awaitFile(id, promise) }.runOnQueue(Queues.MAIN)
+    AsyncFunction("instantDone") { id: Int, failed: Boolean -> InstantAssistant.complete(id, failed) }.runOnQueue(Queues.MAIN)
+    AsyncFunction("stopInstantAudio") { discard: Boolean -> AssistantAudio.stop(discard) }.runOnQueue(Queues.MAIN)
+    AsyncFunction("buttonAudio") { quiet: Int, promise: Promise ->
+      val context = appContext.reactContext
+      if (context == null || !expo.modules.audio.VoiceOverlayRecordingLease.active) promise.resolve(null)
+      else AssistantAudio.start(context, quiet, false) { promise.resolve(it?.let { file -> Uri.fromFile(file).toString() }) }
+    }.runOnQueue(Queues.MAIN)
     Function("elapsedRealtime") { SystemClock.elapsedRealtime().toDouble() }
     OnCreate {
       VoiceOverlayService.onReturnRequested = returnRequested
       VoiceAssistantPanel.onDismiss = { sendEvent("onAssistantPanelDismissed", emptyMap<String, Any>()) }
+      InstantAssistant.changed = { sendEvent("onInstantAssistant", emptyMap<String, Any>()) }
       VoiceAssistantLaunch.notify = { sendEvent("onAssistantLaunch", emptyMap<String, Any>()) }
       VoiceRecordingService.emit = { reason -> sendEvent("onRecordingEnded", mapOf("reason" to reason)) }
       VoiceOverlayService.emit = { action, sessionId ->
@@ -56,6 +69,7 @@ class T3VoiceOverlayModule : Module() {
     OnDestroy {
       if (VoiceOverlayService.onReturnRequested === returnRequested) VoiceOverlayService.onReturnRequested = null
       VoiceAssistantPanel.onDismiss = null
+      InstantAssistant.changed = null
       VoiceAssistantLaunch.notify = null
       VoiceOverlayService.emit = null
       VoiceOverlayService.onRecordingTick = null

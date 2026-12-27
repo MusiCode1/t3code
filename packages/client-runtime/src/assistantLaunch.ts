@@ -6,6 +6,14 @@ export function externalMode(mode: unknown, enabled: boolean, preferred: Externa
   return mode === "record" || mode === "live" ? mode : null;
 }
 
+export function assistantStartsFresh(
+  preference: "recent" | "new" | "caller" | undefined,
+  requested: boolean,
+  locked: boolean,
+) {
+  return locked || preference === "new" || (preference === "caller" && requested);
+}
+
 export const ASSISTANT_RECENT_WINDOW_MS = 30 * 60 * 1000;
 export const EMPTY_ASSISTANT_THREAD_TITLE = "New thread";
 

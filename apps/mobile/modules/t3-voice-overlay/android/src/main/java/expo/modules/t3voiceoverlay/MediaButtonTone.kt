@@ -1,4 +1,4 @@
-package expo.modules.t3mediabuttons
+package expo.modules.t3voiceoverlay
 
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -10,7 +10,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /** Each note lasts [NOTE_MS]; zero is silence. */
-internal enum class MediaButtonTone(private vararg val notes: Int) {
+enum class MediaButtonTone(private vararg val notes: Int) {
   SILENCE(0, 0),
   ON(660, 990),
   OFF(990, 0, 660, 0, 440),

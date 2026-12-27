@@ -92,10 +92,69 @@ class VoiceAssistantActivity : Activity() {
   private var command = false
   private var mode: String? = null
   private var newThread = false
+  private var sentence: java.io.File? = null
+  private var source: String? = null
+  private var panel: LockedAssistant? = null
+  private val preferences by lazy { InstantAssistant.config(this) }
+
+  @Suppress("DEPRECATION")
+  private fun receiveSentence() {
+    val uri = runCatching { intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM) }.getOrNull()
+    if (uri == null || uri.scheme != "content") { finish(); return }
+    if (intent.type != "audio/wav" || intent.getStringExtra("mode") != "sentence" ||
+      !preferences.optBoolean("enabled") || preferences.optString("project").isEmpty()) {
+      VoiceAssistantLaunch.appIntent(this)?.let { target ->
+        target.action = Intent.ACTION_SEND
+        target.type = intent.type
+        target.putExtra(Intent.EXTRA_STREAM, uri)
+        target.clipData = android.content.ClipData.newRawUri("audio", uri)
+        target.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { startActivity(target) }
+      }
+      finish()
+      return
+    }
+    source = uri.toString()
+    mode = "sentence"
+    newThread = intent.getBooleanExtra("new_thread", false)
+    kotlin.concurrent.thread(name = "Copy assistant sentence") {
+      val copied = runCatching { AssistantAudio.copy(applicationContext, uri) }.getOrNull()
+      runOnUiThread {
+        if (isFinishing || isDestroyed) copied?.delete()
+        else if (copied == null) { MediaButtonTone.REJECTED.play(); finish() }
+        else { sentence = copied; unlock() }
+      }
+    }
+  }
+
+  private fun instant(locked: Boolean): Boolean {
+    val selected = mode ?: return false
+    if (!preferences.optBoolean("enabled") || preferences.optString("project").isEmpty()) return false
+    if (!android.provider.Settings.canDrawOverlays(this) ||
+      checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED ||
+      getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled() != true) {
+      MediaButtonTone.REJECTED.play()
+      android.widget.Toast.makeText(this, preferences.optString("failed"), android.widget.Toast.LENGTH_LONG).show()
+      finish()
+      return true
+    }
+    val actual = if (selected == "default") preferences.optString("default","record") else selected
+    val file = sentence
+    sentence = null
+    InstantAssistant.launch(this, actual, newThread, locked, file, source) { started ->
+      if (started && locked && !isDestroyed) {
+        panel = LockedAssistant(this)
+        InstantAssistant.lockPanel = panel
+        panel?.status?.text = InstantAssistant.label(if (actual == "record") "recording" else "connecting")
+      } else finish()
+    }
+    return true
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    if (intent.action == Intent.ACTION_SEND) { if(savedInstanceState==null) receiveSentence() else finish(); return }
     command = intent.action == Intent.ACTION_VOICE_COMMAND
     if (Build.VERSION.SDK_INT < 26 || savedInstanceState != null ||
       (intent.action != Intent.ACTION_ASSIST && !command) ||
@@ -121,7 +180,18 @@ class VoiceAssistantActivity : Activity() {
       }
     }
     AssistantScreen.clear()
+    unlock()
+  }
+
+  private fun unlock() {
     val keyguard = getSystemService(KeyguardManager::class.java)
+    if (mode != null && preferences.optBoolean("locked") && keyguard?.isDeviceLocked == true &&
+      preferences.optBoolean("enabled") && preferences.optString("project").isNotEmpty()) {
+      if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+      else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+      window.decorView.post { if (!isFinishing && !isDestroyed) instant(true) }
+      return
+    }
     if (keyguard != null && (keyguard.isDeviceLocked || (mode != null && keyguard.isKeyguardLocked))) {
       // Occluding a secure keyguard while its PIN prompt is opening can cancel
       // the dismissal. Keep the system prompt on top until the callback succeeds.
@@ -134,6 +204,8 @@ class VoiceAssistantActivity : Activity() {
         override fun onDismissCancelled() { cancel() }
         override fun onDismissError() { cancel() }
       })
+    } else if (mode != null && preferences.optBoolean("enabled") && preferences.optString("project").isNotEmpty()) {
+      window.decorView.post { if (!isFinishing && !isDestroyed) openAssistant() }
     } else if (mode != null) {
       // Keep this singleTop activity above the caller for a burst. Otherwise a second
       // launch can bring the caller's task back over MainActivity during startup.
@@ -158,6 +230,11 @@ class VoiceAssistantActivity : Activity() {
   override fun onDestroy() {
     // Back can destroy the activity before Android delivers onDismissCancelled.
     if (!handedOff && deadline != 0L) VoiceAssistantLaunch.finishExternal(deadline)
+    sentence?.delete()
+    if (panel != null && InstantAssistant.lockPanel === panel) {
+      InstantAssistant.lockPanel = null
+      VoiceOverlayService.stop(this, InstantAssistant.session)
+    }
     super.onDestroy()
   }
 
@@ -174,27 +251,13 @@ class VoiceAssistantActivity : Activity() {
   }
 
   private fun openAssistant() {
-    if (isFinishing || isDestroyed || (mode != null && deadline != VoiceAssistantLaunch.externalUntil) ||
+    if (isFinishing || isDestroyed || (deadline != 0L && deadline != VoiceAssistantLaunch.externalUntil) ||
       getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true
     ) {
       finish()
       return
     }
-    if (mode == "record" && intent.getBooleanExtra("surface_probe", false) &&
-      applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
-      val start = SystemClock.elapsedRealtime()
-      VoiceOverlayService.start(this, mapOf("sessionId" to "probe", "panelTitle" to "Voice", "status" to "Opening", "microphoneService" to true)) { ready ->
-        android.util.Log.i("VoiceProbe", "overlay=$ready elapsed=" + (SystemClock.elapsedRealtime() - start))
-        if (ready) {
-          handedOff = true
-          val host = (application as com.facebook.react.ReactApplication).reactHost
-          val display = getSystemService(android.hardware.display.DisplayManager::class.java)!!.getDisplay(0)
-          host?.createSurface(applicationContext.createDisplayContext(display), "VoiceProbe", null)?.start()
-        }
-        finish()
-      }
-      return
-    }
+    if (instant(false)) return
     if (command || mode != null || newThread || (!VoiceOverlayService.showForAssistant() && !VoiceAssistantPanel.isShowing())) {
       val launch = VoiceAssistantLaunch.appIntent(this)
       if (launch != null) {
