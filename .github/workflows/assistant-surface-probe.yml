@@ -1,0 +1,213 @@
+name: Assistant surface experiment
+on:
+  push:
+    branches: [task/instant-assistant]
+    paths: ['.github/workflows/assistant-surface-probe.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: assistant-surface-probe
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["36", "37.0"]
+        suite: ["warm", "cold"]
+    env:
+      SUITE: ${{ matrix.suite }}
+    timeout-minutes: 17
+    steps:
+      - run: echo "Re-run this probe once the APK is ready"
+      - if: github.run_attempt != '1'
+        uses: actions/checkout@v5
+        with:
+          ref: task/instant-assistant
+          persist-credentials: false
+      - if: github.run_attempt != '1'
+        name: Find the x86 build of the branch head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        id: apk
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          if [[ $GITHUB_RUN_ATTEMPT == 2 ]]; then sha=50290fdf074d137b3266e738e23c0d40d8e337d7; fi
+          for run in $(gh run list -w fork-android-test.yml -s success -L 16 --json databaseId -q '.[].databaseId'); do
+            job=$(gh run view "$run" --json jobs -q '.jobs[]|select(.name|contains("x86_64"))|.databaseId')
+            [[ -n $job ]] || continue
+            if curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "$RUNNER_TEMP/build.log" && grep -Fq "Z $sha" "$RUNNER_TEMP/build.log"; then
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              echo "Testing $sha from run $run"
+              exit 0
+            fi
+          done
+          echo "No matching APK yet. Re-run after the x86 build."
+          exit 1
+      - if: github.run_attempt != '1'
+        uses: actions/checkout@v5
+        with:
+          ref: bd74f55b7ecf013deef9128b600c36eb405b2f42
+          sparse-checkout: .github/hid
+          path: probe
+          persist-credentials: false
+      - if: github.run_attempt != '1'
+        run: |
+          cp -r probe/.github/hid .github/
+          cat > scenarios.py <<'SCENARIOS'
+          import sqlite3
+          suite=os.environ['SUITE']
+          db=sqlite3.connect("file:"+str(base/"userdata/statev2.sqlite")+"?mode=ro",uri=True)
+          def summary(label):
+              mark(label)
+              print("Activity",shell("logcat -d -s ActivityTaskManager:I |grep -E 'VoiceAssistantActivity|com.ttv20.t3code.rtl/.MainActivity'|grep -E 'START u|Displayed|Finishing|Removing'|tail -5|cut -c1-170"))
+              print("Life", shell("logcat -b events -d | grep VoiceAssistantActivity | grep -E 'wm_(on_|finish|destroy|new_intent|create|resume|pause)' |tail -10|cut -c1-170"))
+              print("Probe",label,shell("dumpsys window | grep mCurrentFocus | cut -c1-105 | head -1"),"mic",mic(),"rows",db.execute("select substr(thread_id,1,6),title,json_extract(payload_json,'$.modelSelection.model'),(select count(*) from orchestration_v2_projection_messages m where m.thread_id=t.thread_id and m.role='user') from orchestration_v2_projection_threads t order by created_at").fetchall())
+          def mic():
+              return "running" in shell("cmd appops get "+pkg+" RECORD_AUDIO")
+          def labels():
+              return [(n["text"] or n["content-desc"])[:64] for n in screen() if n["text"] or n["content-desc"]][:35]
+          def seek(pattern,limit=4):
+              for i in range(limit+1):
+                  for n in reversed(screen()):
+                      if any(re.search(pattern,n[k],re.I) for k in ("text","content-desc")):
+                          print("Choose",pattern,n["bounds"],n.get("checked"))
+                          tap(n);time.sleep(2);return True
+                  if i<limit:
+                      shell("input swipe 450 1630 450 820 400");time.sleep(.6)
+              print("Missing",pattern,labels());return False
+          def reset():
+              shell("input swipe 450 550 450 1800 120");time.sleep(1)
+          def player():
+              shell("am start -W -n lab.music/.Music");time.sleep(1)
+          def start(mode="",fresh=False,foreign=False):
+              extras=(" --es mode "+mode if mode else "")+(" --ez new_thread true" if fresh else "")
+              if foreign:
+                  shell("am broadcast -a lab.music.STATE -p lab.music --ez invoke true"+extras)
+              else:
+                  print(shell("am start -W -a android.intent.action.ASSIST -n "+pkg+"/expo.modules.t3voiceoverlay.VoiceAssistantActivity"+extras+" | grep -E 'Status|Activity:'"))
+          def observe(label,secs=13):
+              for _ in range(secs):
+                  time.sleep(1)
+                  if mic():break
+              time.sleep(2)
+              summary(label)
+              print("Visible",labels())
+          def send(label):
+              if mic():
+                  press(164);time.sleep(7);summary(label+"-sent")
+          def cold():
+              shell("am force-stop "+pkg);time.sleep(1)
+          route("settings/voice")
+          shell("am force-stop lab.music")
+          print("Initial",labels())
+          seek("^Dictation$",1)
+          if seek("127[.]0[.]0[.]1|localhost|3773|ProbeLab",6):
+              click("Use environment|שימוש בסביבה")
+          reset()
+          seek("^Assistant$",1)
+          print("Setup",labels())
+          seek("Assistant project",2)
+          seek("demo",1)
+          seek("Allow external microphone activation",2)
+          print("Enabled",labels())
+          if seek("Primary button",6):
+              press(164);time.sleep(2)
+          print("Button",labels())
+          player()
+          if suite=="cold": cold()
+          time.sleep(2)
+          shell("logcat -b all -c")
+          begin=time.monotonic()
+          def elapsed():return round(time.monotonic()-begin,3)
+          def stats(label):
+              print("Elapsed",elapsed(),label)
+              print(shell("logcat -d -s VoiceProbe:I ReactNativeJS:E AndroidRuntime:E | grep -E 'VoiceProbe|Error|Exception|FATAL|Caused by' |grep -viE 'pairing|token|credential'|cut -c1-220|tail -26"))
+              print("Resume",shell("logcat -b events -d |grep wm_on_resume_called|grep -E 'VoiceAssistantActivity|MainActivity'|cut -c1-144"))
+              summary(label)
+          def waitmic():
+              for _ in range(90):
+                  if mic():
+                      print("Mic",elapsed());return True
+                  time.sleep(.35)
+              return False
+          def sendprobe(label):
+              time.sleep(2)
+              stats(label+"-recording")
+              press(164)
+              for i in range(20):
+                  time.sleep(.6)
+                  if i%3==0:print("Playback",elapsed(),shell("dumpsys audio |grep -E 'state:started|state:started|pack:com.ttv20' |cut -c1-125|tail -3"))
+              stats(label+"-sent")
+          shell("am start -a android.intent.action.ASSIST -n "+pkg+"/expo.modules.t3voiceoverlay.VoiceAssistantActivity --es mode record --ez new_thread true --ez surface_probe true")
+          if waitmic():
+              sendprobe("first")
+          press(164)
+          if waitmic():sendprobe("second")
+          stats("end")
+          SCENARIOS
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import os,textwrap
+          p=Path('.github/hid/drive.py')
+          s=p.read_text().replace("&& cat /sdcard/window.xml","&& cat /sdcard/window.xml || true")
+          p.write_text(s[:s.index('        route("settings/voice")')]+textwrap.indent(Path('scenarios.py').read_text(),'        ')+s[s.index('remote.stdin.close()'):])
+          PYTHON
+      - if: github.run_attempt != '1'
+        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --list | grep -E 'system-images;android-3[67].*;x86_64' || true
+      - if: github.run_attempt != '1'
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: true
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - if: github.run_attempt != '1'
+        uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52090001621
+          name: android-x86_64-debug-apk
+          path: old
+      - if: github.run_attempt != '1'
+        uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.apk.outputs.run }}
+          name: android-x86_64-debug-apk
+          path: new
+      - if: github.run_attempt != '1'
+        run: |
+          sudo chmod 666 /dev/kvm
+          sudo apt-get install -y -qq lame python3-pil
+          echo "IMAGE_DIR=$ANDROID_HOME/system-images/android-${{ matrix.api }}/google_apis/x86_64" >> "$GITHUB_ENV"
+      - if: github.run_attempt != '1'
+        run: rm -rf probe
+      - if: github.run_attempt != '1'
+        run: timeout 120 bash .github/hid/server.sh
+        continue-on-error: true
+      - if: github.run_attempt != '1'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.IMAGE_DIR }}
+          key: android-${{ matrix.api }}-google-apis-x86_64-v1
+      - if: github.run_attempt != '1'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          system-image-api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 360
+          script: timeout 650 bash .github/hid/probe.sh
+      - if: always() && github.run_attempt != '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hid-${{ matrix.api }}-${{ matrix.suite }}
+          path: evidence/
+          retention-days: 5
