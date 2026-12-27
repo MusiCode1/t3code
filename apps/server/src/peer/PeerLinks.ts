@@ -48,10 +48,8 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as PeerNameLookup from "./PeerNameLookup.ts";
 import { PeerLinkGateway } from "@t3tools/contracts/peerLink";
-import * as Result from "effect/Result";
 // fork(peer-link-gateway): resolve origin-bound server authorization before peer I/O.
-import { GatewayFetch } from "./PeerLinkGateway.ts";
-import { makeGatewayTransport } from "./PeerLinkGateway.ts";
+import * as Gateway from "./PeerLinkGateway.ts";
 
 const PeerHttpApi = HttpApi.make(EnvironmentHttpApi.identifier)
   .add(EnvironmentHttpApi.groups.metadata)
@@ -344,7 +342,7 @@ const make = Effect.gen(function* () {
     Effect.sync(() => PeerNameLookup.makeFetch(peerNames.lookup)),
     (made) => Effect.promise(() => made.close()),
   );
-  const fetch = (yield* GatewayFetch) ?? peerFetch.fetch;
+  const fetch = (yield* Gateway.GatewayFetch) ?? peerFetch.fetch;
   const peerHttpClient = HttpClient.transform(httpClient, (response) =>
     response.pipe(
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
@@ -352,21 +350,17 @@ const make = Effect.gen(function* () {
     ),
   );
 
-  const gatewayTransport = yield* makeGatewayTransport(httpClient, fetch);
+  const gateway = yield* Gateway.make(httpClient, fetch);
 
-  const clientFor = (origin: string, gatewayClient?: HttpClient.HttpClient) =>
+  const clientFor = (origin: string) =>
     HttpApiClient.make(PeerHttpApi, { baseUrl: origin }).pipe(
-      Effect.provideService(HttpClient.HttpClient, gatewayClient ?? peerHttpClient),
+      Effect.provideService(HttpClient.HttpClient, gateway.route(peerHttpClient)),
     );
 
   /** The environment answering at `origin`, or why nothing there answers as T3 Code. */
-  const probe = (
-    origin: string,
-    gatewayClient?: HttpClient.HttpClient,
-    retryDelay = Duration.seconds(1),
-  ) => {
+  const probe = (origin: string, retryDelay = Duration.seconds(1)) => {
     const timeout = probeTimeout(origin);
-    return clientFor(origin, gatewayClient).pipe(
+    return clientFor(origin).pipe(
       Effect.flatMap((client) => client.metadata.descriptor()),
       // A brief network drop must not list a live peer as down; the timeout still bounds both tries.
       Effect.retry({
@@ -376,15 +370,7 @@ const make = Effect.gen(function* () {
       }),
       Effect.timeout(timeout),
       // No cause: a decode error can carry the response body to the client.
-      Effect.mapError((error) => {
-        const failure = probeFailure(origin, error, timeout);
-        return gatewayClient !== undefined && failure.reason === "not_a_t3_environment"
-          ? new PeerLinkError({
-              reason: "gateway_auth_unavailable",
-              message: `${origin} did not return a T3 descriptor through the configured gateway. Ask the administrator to check the service credential and the target address.`,
-            })
-          : failure;
-      }),
+      Effect.mapError((error) => probeFailure(origin, error, timeout)),
     );
   };
 
@@ -392,17 +378,16 @@ const make = Effect.gen(function* () {
   const answersAs = Effect.fn("PeerLinks.answersAs")(function* (
     url: string,
     environmentId: EnvironmentId,
-    gatewayClient?: HttpClient.HttpClient,
     retryDelay?: Duration.Duration,
   ) {
-    const found = yield* probe(url, gatewayClient, retryDelay).pipe(Effect.option);
+    const found = yield* probe(url, retryDelay).pipe(Effect.option);
     return Option.filter(found, (peer) => peer.environmentId === environmentId);
   });
 
   const toLink = Effect.fn("PeerLinks.toLink")(function* (row: PeerLinkRow) {
-    const gateway = yield* decodeGateway(row.gateway);
+    const storedGateway = yield* decodeGateway(row.gateway);
     return {
-      ...(gateway === "direct" ? {} : { gateway }),
+      ...(storedGateway === "direct" ? {} : { gateway: storedGateway }),
       environmentId: EnvironmentId.make(row.environment_id),
       label: row.label,
       urls: yield* decodeUrls(row.urls_json),
@@ -431,13 +416,8 @@ const make = Effect.gen(function* () {
 
   /** Signs in to the peer's `/mcp` with a pairing code: register, decide, exchange. */
   const signIn = Effect.fn("PeerLinks.signIn")(
-    function* (
-      origin: string,
-      input: PeerLinkCreateInput,
-      clientName: string,
-      gatewayClient?: HttpClient.HttpClient,
-    ) {
-      const client = yield* clientFor(origin, gatewayClient);
+    function* (origin: string, input: PeerLinkCreateInput, clientName: string) {
+      const client = yield* clientFor(origin);
       // Only the peer's own refusals are rejections. A dropped connection or
       // an answer this version cannot read is classified below.
       const registered = yield* client.mcpOAuth
@@ -454,10 +434,7 @@ const make = Effect.gen(function* () {
             Effect.fail(
               new PeerLinkError({
                 reason: "pairing_rejected",
-                message:
-                  gatewayClient === undefined
-                    ? `The peer refused to register this environment: ${error.message}`
-                    : "The peer refused to register this environment.",
+                message: `The peer refused to register this environment: ${error.message}`,
               }),
             ),
           ),
@@ -488,13 +465,7 @@ const make = Effect.gen(function* () {
           Effect.catchTags({
             AuthMcpApprovalError: (error) =>
               Effect.fail(
-                new PeerLinkError({
-                  reason: "pairing_rejected",
-                  message:
-                    gatewayClient === undefined
-                      ? error.message
-                      : "The peer refused the link pairing code. Check its access level and request a new code if needed.",
-                }),
+                new PeerLinkError({ reason: "pairing_rejected", message: error.message }),
               ),
           }),
         );
@@ -514,7 +485,7 @@ const make = Effect.gen(function* () {
         return yield* new PeerLinkError({
           reason: "pairing_rejected",
           message:
-            (gatewayClient === undefined ? redirect.searchParams.get("error_description") : null) ??
+            redirect.searchParams.get("error_description") ??
             "The peer did not approve the link. Check the pairing code and try again.",
         });
       }
@@ -534,10 +505,7 @@ const make = Effect.gen(function* () {
             Effect.fail(
               new PeerLinkError({
                 reason: "pairing_rejected",
-                message:
-                  gatewayClient === undefined
-                    ? `The peer refused the sign-in: ${error.message}`
-                    : "The peer refused the OAuth exchange. Try again with a new link pairing code.",
+                message: `The peer refused the sign-in: ${error.message}`,
               }),
             ),
           ),
@@ -548,22 +516,25 @@ const make = Effect.gen(function* () {
         // Endpoint errors are mapped above; what is left is the transport or an
         // answer this version cannot decode.
         Effect.catchTags({
-          SchemaError: () =>
+          SchemaError: (cause) =>
             Effect.fail(
               new PeerLinkError({
                 reason: "incompatible",
                 message: `${origin} answered in a shape this version does not understand. Update both environments.`,
+                cause,
               }),
             ),
-          HttpClientError: () =>
+          HttpClientError: (cause) =>
             Effect.fail(
               new PeerLinkError({
                 reason: "unreachable",
                 message: `${origin} stopped answering while linking.`,
+                cause,
               }),
             ),
         }),
       ),
+    Gateway.hidePeerText,
   );
 
   /**
@@ -576,7 +547,6 @@ const make = Effect.gen(function* () {
     urls: ReadonlyArray<string>,
     environmentId: EnvironmentId,
     name: string,
-    gatewayClient?: HttpClient.HttpClient,
   ) {
     const [valid, invalid] = Arr.separate(
       yield* Effect.forEach(urls, (url) =>
@@ -601,7 +571,7 @@ const make = Effect.gen(function* () {
       candidates,
       (origin) =>
         Effect.gen(function* () {
-          const descriptor = yield* probe(origin, gatewayClient);
+          const descriptor = yield* probe(origin);
           if (descriptor.environmentId !== environmentId) {
             return yield* new PeerLinkError({
               reason: "unreachable",
@@ -640,10 +610,7 @@ const make = Effect.gen(function* () {
   });
 
   /** The peer at `url`, with every address checked for credentials first. */
-  const answeringAt = Effect.fn("PeerLinks.answeringAt")(function* (
-    urls: ReadonlyArray<string>,
-    gatewayClient?: HttpClient.HttpClient,
-  ) {
+  const answeringAt = Effect.fn("PeerLinks.answeringAt")(function* (urls: ReadonlyArray<string>) {
     const offered = [...new Set(yield* Effect.forEach(urls, peerOrigin))];
     const typed = offered[0]!;
     // Loopback names this machine, so it is no encrypted route to one at a LAN address.
@@ -656,7 +623,7 @@ const make = Effect.gen(function* () {
     const candidates = origins.includes(typed) ? [typed] : origins;
     return yield* Effect.firstSuccessOf(
       candidates.map((primary) =>
-        probe(primary, gatewayClient).pipe(Effect.map((peer) => ({ primary, peer, origins }))),
+        probe(primary).pipe(Effect.map((peer) => ({ primary, peer, origins }))),
       ),
     );
   });
@@ -669,17 +636,15 @@ const make = Effect.gen(function* () {
       return yield* new PeerLinkError({ reason: "disabled", message: disabled });
     }
     const urls = [input.url, ...(input.alternateUrls ?? [])];
-    const gatewayClient = yield* gatewayTransport(input.gateway, urls);
     // The user picked a machine: link through the addresses that answer as
     // it, so one that now answers as another never receives the pairing code.
     const { primary, peer, origins } =
       input.expectedEnvironmentId === undefined
-        ? yield* answeringAt(urls, gatewayClient)
+        ? yield* answeringAt(urls)
         : yield* answeringAs(
             urls,
             input.expectedEnvironmentId,
             input.expectedLabel ?? input.expectedEnvironmentId,
-            gatewayClient,
           );
     const row = yield* readRow(peer.environmentId);
     const stored = Option.isSome(row) ? yield* toLink(row.value) : undefined;
@@ -687,16 +652,8 @@ const make = Effect.gen(function* () {
       stored !== undefined && DateTime.isGreaterThan(stored.expiresAt, yield* DateTime.now)
         ? stored
         : undefined;
-    if (keepLinked && current !== undefined) {
-      if ((current.gateway ?? "direct") !== (input.gateway ?? "direct")) {
-        return yield* new PeerLinkError({
-          reason: "pairing_rejected",
-          message:
-            "That environment is already linked using another connection method. Link it individually to change the method.",
-        });
-      }
-      return { link: current, alreadyLinked: true };
-    }
+    if (keepLinked && current !== undefined) yield* Gateway.checkSame(current, input);
+    if (keepLinked && current !== undefined) return { link: current, alreadyLinked: true };
     // Never downgrade a stored encrypted link (active or expired) to plain http,
     // even when picked by environmentId: the user must forget it first.
     if (
@@ -734,18 +691,8 @@ const make = Effect.gen(function* () {
         message: `${peer.label} runs a T3 Code version that cannot keep a linked agent's limits. Update it, then link again.`,
       });
     }
-    if (gatewayClient !== undefined && peer.capabilities.peerLinkPairingCodes !== true) {
-      return yield* new PeerLinkError({
-        reason: "incompatible",
-        message: `${peer.label} does not advertise dedicated peer-link pairing codes. Update it before linking through a gateway.`,
-      });
-    }
-    const issued = yield* signIn(
-      primary,
-      input,
-      `${LINK_CLIENT_NAME_PREFIX}${self.label}`,
-      gatewayClient,
-    );
+    yield* Gateway.checkPairingCodes(peer);
+    const issued = yield* signIn(primary, input, `${LINK_CLIENT_NAME_PREFIX}${self.label}`);
     const now = yield* DateTime.now;
     const linked: PeerLink = {
       ...(input.gateway === "cloudflare-access" ? { gateway: input.gateway } : {}),
@@ -807,11 +754,8 @@ const make = Effect.gen(function* () {
         .pipe(Effect.catchTags({ SqlError: failStorage }));
       if (Option.isSome(landed)) {
         // It may be encrypted, and this link's other addresses never saw the token.
-        yield* revokeAtPeer(
-          peer.environmentId,
-          landed.value.urls_json,
-          issued.access_token,
-          landed.value.gateway,
+        yield* revokeAtPeer(peer.environmentId, landed.value.urls_json, issued.access_token).pipe(
+          gateway.viaStored(landed.value),
         );
         return yield* new PeerLinkError({
           reason: "pairing_rejected",
@@ -833,12 +777,11 @@ const make = Effect.gen(function* () {
           peer.environmentId,
           yield* encodeUrls([primary]).pipe(Effect.catch(failStorage)),
           new TextDecoder().decode(token.value),
-          input.gateway ?? "direct",
         );
       }
     }
     return { link: linked, alreadyLinked: false };
-  });
+  }, gateway.linking);
 
   const link: PeerLinks["Service"]["link"] = (input) =>
     linkWith(input, false).pipe(Effect.map((result) => result.link));
@@ -861,30 +804,16 @@ const make = Effect.gen(function* () {
     if (DateTime.isLessThanOrEqualTo(link.expiresAt, now)) return { ...link, status: "expired" };
     // A race over no addresses never settles.
     if (link.urls.length === 0) return { ...link, status: "unreachable" };
-    const route = yield* gatewayTransport(link.gateway, link.urls).pipe(Effect.result);
-    if (Result.isFailure(route))
-      return { ...link, status: "unreachable", lastError: route.failure.message };
     const answered = yield* Effect.raceAll(
       link.urls.map((url) =>
-        answersAs(url, link.environmentId, route.success, LIST_PROBE_RETRY_DELAY).pipe(
+        answersAs(url, link.environmentId, LIST_PROBE_RETRY_DELAY).pipe(
           Effect.flatMap(Effect.fromOption),
         ),
       ),
     ).pipe(Effect.timeoutOption(LIST_PROBE_TIMEOUT), Effect.orElseSucceed(Option.none));
-    if (Option.isNone(answered)) {
-      return {
-        ...link,
-        status: "unreachable",
-        ...(route.success === undefined
-          ? {}
-          : {
-              lastError:
-                "The peer did not answer through the configured gateway. Check the target and service authorization.",
-            }),
-      };
-    }
+    if (Option.isNone(answered)) return { ...link, status: "unreachable" };
     return { ...(yield* withLabel(link, answered.value.label)), status: "reachable" };
-  });
+  }, gateway.reporting);
 
   const list: PeerLinks["Service"]["list"] = Effect.gen(function* () {
     const links = yield* Effect.forEach(yield* readRows, toLink);
@@ -923,23 +852,16 @@ const make = Effect.gen(function* () {
 
   /** Best effort: a peer that is gone or too old to revoke lets its session expire instead. */
   const revokeAtPeer = Effect.fn("PeerLinks.revokeAtPeer")(
-    function* (
-      environmentId: EnvironmentId,
-      urlsJson: string,
-      token: string,
-      storedGateway: string,
-    ) {
+    function* (environmentId: EnvironmentId, urlsJson: string, token: string) {
       const urls = yield* decodeUrls(urlsJson);
-      const gateway = yield* decodeGateway(storedGateway);
-      const gatewayClient = yield* gatewayTransport(gateway, urls);
       // A race over no addresses never settles.
       if (urls.length === 0) return false;
       yield* Effect.raceAll(
         urls.map((url) =>
           // An address can change hands after linking; only the linked peer may see the token.
-          answersAs(url, environmentId, gatewayClient).pipe(
+          answersAs(url, environmentId).pipe(
             Effect.flatMap(Effect.fromOption),
-            Effect.andThen(clientFor(url, gatewayClient)),
+            Effect.andThen(clientFor(url)),
             Effect.flatMap((client) =>
               client.mcpOAuth
                 .revoke({ payload: { token: Redacted.make(token) } })
@@ -950,8 +872,10 @@ const make = Effect.gen(function* () {
       );
       return true;
     },
-    Effect.catchCause(() =>
-      Effect.logDebug("The unlinked peer did not revoke the link's session").pipe(Effect.as(false)),
+    Effect.catchCause((cause) =>
+      Effect.logDebug("The unlinked peer did not revoke the link's session", { cause }).pipe(
+        Effect.as(false),
+      ),
     ),
   );
 
@@ -979,8 +903,7 @@ const make = Effect.gen(function* () {
             environmentId,
             row.urls_json,
             new TextDecoder().decode(token.value),
-            row.gateway,
-          );
+          ).pipe(gateway.viaStored(row));
         }
       }
       return { removed: deleted.length > 0, endedThere };
@@ -1029,7 +952,7 @@ const make = Effect.gen(function* () {
           message: `The link to ${link.label} lost its credential. Link it again.`,
         });
       }
-      const gatewayClient = yield* gatewayTransport(link.gateway, link.urls);
+      const gatewayClient = yield* gateway.clientFor(link.gateway, link.urls);
       // The token goes only to an address that still answers as this peer,
       // so one that now answers as another machine never receives it. The
       // addresses race, so a silent one never delays one that answers.
@@ -1038,21 +961,15 @@ const make = Effect.gen(function* () {
           ? Option.none()
           : yield* Effect.raceAll(
               link.urls.map((url) =>
-                answersAs(url, environmentId, gatewayClient).pipe(
+                answersAs(url, environmentId).pipe(
                   Effect.flatMap(Effect.fromOption),
                   Effect.map((peer) => ({ url, peer })),
                 ),
               ),
-            ).pipe(Effect.option);
+            ).pipe(Effect.provideService(Gateway.Client, gatewayClient), Effect.option);
       if (Option.isNone(answered)) {
-        return yield* gatewayClient === undefined
-          ? LinkedPeerSilent.at(link)
-          : new LinkedPeerSilent({
-              reason: "unreachable",
-              message: `${link.label} did not answer through the configured gateway. Check the target and service authorization.`,
-              label: link.label,
-              urls: link.urls,
-            });
+        if (gatewayClient) return yield* new LinkedPeerSilent(Gateway.silent(link));
+        return yield* LinkedPeerSilent.at(link);
       }
       const { url, peer } = answered.value;
       // A link made before the peer had to fence linked work, or a peer moved
@@ -1067,7 +984,7 @@ const make = Effect.gen(function* () {
         link: yield* withLabel(link, peer.label),
         url,
         token: new TextDecoder().decode(stored.value),
-        ...(gatewayClient === undefined ? {} : { gatewayClient }),
+        ...(gatewayClient && { gatewayClient }),
         capabilities: peer.capabilities,
       };
     },
