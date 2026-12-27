@@ -9,7 +9,7 @@ import legacyMockSoupAllowlist from "./oxlint-plugin-t3code/legacy-mock-soup-all
 
 const TEST_EXCLUDE = [
   // GitHub Actions exercises these with Node's built-in test runner.
-  "**/.github/scripts/*.test.cjs",
+  "**/.github/scripts/*.test.{cjs,mjs}",
   "**/.repos/**",
   "**/.t3/**",
   "**/node_modules/**",

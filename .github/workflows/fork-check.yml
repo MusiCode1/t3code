@@ -97,6 +97,5 @@ jobs:
       - name: Install libsecret
         run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
 
-      # Tests under .github/scripts run on Node's own runner.
       - name: Run one shard of every test
-        run: vp test run --shard=${{ matrix.shard }}/8 --exclude '.github/scripts/**'
+        run: vp test run --shard=${{ matrix.shard }}/8
