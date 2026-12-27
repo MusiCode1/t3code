@@ -56,7 +56,7 @@ import { useCodexRealtimeVoice } from "../threads/useCodexRealtimeVoice";
 import { activeVoiceTransport } from "./core/voiceCall";
 import { usePcmRealtimeVoice } from "./usePcmRealtimeVoice";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
-import { messagePlaybackId } from "./core/messagePlayback";
+import { messageInThread, messagePlaybackId } from "./core/messagePlayback";
 import {
   canOpenVoiceOverlay,
   canSelectMode,
@@ -611,11 +611,24 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       void setAudioModeAsync({ shouldPlayInBackground: true }).catch(() => undefined);
     }
     readAloudVoice.withVoice((voice) => {
+      // Acquiring playback without suspending the automatic reader cancels its session.
+      const reader =
+        Platform.OS === "android" && readReady && !messageReading ? controls.getSnapshot() : null;
+      const held = reader?.suspendForRecording();
       void readAloudController
         .toggle(id, latest.text, voice, {
           windowsDrivePaths: latestRoute.current.windowsDrivePaths,
         })
-        .then(() => alertReadAloudError(id, gt`Could not read aloud`));
+        .then(() => alertReadAloudError(id, gt`Could not read aloud`))
+        .finally(async () => {
+          if (
+            (await held) &&
+            !messageInThread(threadRef, readAloudController.getSnapshot()) &&
+            !voiceInputBlocksSubmission(session.getSnapshot().state)
+          ) {
+            await reader?.resumeAfterRecording();
+          }
+        });
     });
   };
   const cycleSpeed = () => {

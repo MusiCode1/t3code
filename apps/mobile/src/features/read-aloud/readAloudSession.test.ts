@@ -1257,6 +1257,18 @@ describe("read-aloud session causal path", () => {
     h.close();
   });
 
+  it("keeps the reader active when manual replay takes audio during a handoff", async () => {
+    const h = fixture();
+    await h.begin();
+    const held = h.session.suspendForRecording();
+    h.revoke();
+    expect(await held).toBe(true);
+    expect(h.session.getSnapshot().controller.kind).toBe("active");
+    expect(h.session.getSnapshot().failure).toBeNull();
+    h.close();
+    await flush();
+  });
+
   it("recording preemption aborts the generation without old cleanup changing the new owner", async () => {
     const h = fixture();
     await h.begin();

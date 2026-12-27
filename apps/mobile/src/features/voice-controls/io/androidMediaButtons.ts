@@ -9,7 +9,10 @@ import {
   type PrimaryButton,
 } from "../core/primaryButton";
 
+type ButtonRoute = "basic" | "screen" | "full";
+
 interface NativeMediaButtons {
+  buttonRoute(): Promise<ButtonRoute>;
   reserveRecording(id: string, handsFree: boolean): void;
   cancelReservation(id: string): void;
   listen(keyCodes: readonly number[], recordingReady: boolean): Promise<boolean>;
@@ -25,6 +28,10 @@ const native =
   Platform.OS === "android"
     ? requireOptionalNativeModule<NativeMediaButtons>("T3MediaButtons")
     : null;
+
+export async function buttonRoute(): Promise<ButtonRoute> {
+  return native?.buttonRoute?.().catch(() => "basic" as const) ?? "basic";
+}
 
 let reservation = 0;
 
