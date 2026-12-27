@@ -33,13 +33,14 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "./PeerLinks.ts";
+import { peerLinkGatewayOrigin } from "./PeerLinkGateway.ts";
 
 type LinkRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "link_request" }>;
 
 /** The request as it was asked, which every update of its card repeats. */
 type LinkRequestAsk = Pick<
   LinkRequestItem,
-  "id" | "threadId" | "url" | "reason" | "environmentId" | "hint" | "requestedAccess"
+  "id" | "threadId" | "url" | "reason" | "environmentId" | "hint" | "requestedAccess" | "gateway"
 > & { readonly runId: RunId; readonly nodeId: NodeId };
 
 /** The notification that tells the agent how its card ended. */
@@ -131,6 +132,7 @@ const make = Effect.gen(function* () {
       reason: card.reason,
       ...(card.environmentId === undefined ? {} : { environmentId: card.environmentId }),
       ...(card.hint === undefined ? {} : { hint: card.hint }),
+      ...(card.gateway === undefined ? {} : { gateway: card.gateway }),
       ...(card.requestedAccess === undefined ? {} : { requestedAccess: card.requestedAccess }),
       ...outcome,
       ...(wake === undefined ? {} : { wake }),
@@ -167,6 +169,7 @@ const make = Effect.gen(function* () {
           if (
             card === undefined ||
             card.linkStatus !== "pending" ||
+            card.gateway === "cloudflare-access" ||
             card.runId === null ||
             card.nodeId === null
           ) {
@@ -209,8 +212,19 @@ const make = Effect.gen(function* () {
             "Pass either environmentId or url, not both. Pass neither to let the user pick the machine.",
         });
       }
+      const requestedUrl =
+        input.gateway === "cloudflare-access" && input.url !== undefined
+          ? peerLinkGatewayOrigin(input.url)
+          : input.url;
+      if (requestedUrl === null) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "Give a single HTTPS address without credentials, query, or fragment for Cloudflare Access.",
+        });
+      }
       // A machine already linked needs no card: the agent can use it now.
-      if (input.environmentId !== undefined) {
+      if (input.environmentId !== undefined && input.gateway !== "cloudflare-access") {
         const linked = yield* usableLink(input.environmentId).pipe(
           Effect.mapError(
             (error) =>
@@ -246,7 +260,15 @@ const make = Effect.gen(function* () {
       const turnItemId = cardId(threadId, scope.requestNamespace, key);
       if (input.clientRequestId !== undefined) {
         const existing = yield* readCard(threadId, turnItemId).pipe(Effect.mapError(unreadable));
-        if (existing !== undefined) return resultOf(existing);
+        if (existing !== undefined) {
+          if ((existing.gateway ?? "direct") !== (input.gateway ?? "direct")) {
+            return yield* new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: "Use a new clientRequestId to ask for a different gateway.",
+            });
+          }
+          return resultOf(existing);
+        }
       }
       const parent = yield* threadManagement
         .getThreadRecords(threadId, ["runs"], { messageRoles: [] })
@@ -271,10 +293,11 @@ const make = Effect.gen(function* () {
           threadId,
           runId: run.id,
           nodeId: run.rootNodeId,
-          ...(input.url === undefined ? {} : { url: input.url }),
+          ...(requestedUrl === undefined ? {} : { url: requestedUrl }),
           reason: input.reason ?? "",
           ...(input.environmentId === undefined ? {} : { environmentId: input.environmentId }),
           ...(input.hint === undefined ? {} : { hint: input.hint }),
+          ...(input.gateway === undefined ? {} : { gateway: input.gateway }),
           ...(input.requestedAccess === undefined
             ? {}
             : { requestedAccess: input.requestedAccess }),
@@ -300,7 +323,7 @@ const make = Effect.gen(function* () {
   /** Links the machine the user picked, or finds the link they chose to keep. */
   const answerOutcome = (
     answer: PeerLinkRequestAnswerInput["answer"],
-  ): Effect.Effect<LinkRequestOutcome> => {
+  ): Effect.Effect<LinkRequestOutcome, PeerLinkRequestError> => {
     switch (answer.type) {
       case "decline":
         return Effect.succeed({ linkStatus: "declined" });
@@ -330,6 +353,7 @@ const make = Effect.gen(function* () {
             url,
             ...(alternateUrls.length === 0 ? {} : { alternateUrls }),
             pairingCode: answer.pairingCode,
+            ...(answer.gateway === undefined ? {} : { gateway: answer.gateway }),
             access: answer.access,
             ...(answer.environmentId === undefined
               ? {}
@@ -338,8 +362,15 @@ const make = Effect.gen(function* () {
           })
           .pipe(
             Effect.map(linkedOutcome),
-            Effect.catch((error) =>
-              Effect.succeed<LinkRequestOutcome>({ linkStatus: "failed", failure: error.message }),
+            Effect.catch((error): Effect.Effect<LinkRequestOutcome, PeerLinkRequestError> =>
+              answer.gateway === "cloudflare-access"
+                ? Effect.fail(
+                    new PeerLinkRequestError({
+                      reason: "gateway_link_failed",
+                      detail: error.message,
+                    }),
+                  )
+                : Effect.succeed({ linkStatus: "failed", failure: error.message }),
             ),
           );
       }
@@ -369,6 +400,13 @@ const make = Effect.gen(function* () {
           return { ...card, runId: card.runId, nodeId: card.nodeId };
         }),
       );
+      if (
+        card.gateway === "cloudflare-access" &&
+        (input.answer.type === "use-existing" ||
+          (input.answer.type === "link" && input.answer.gateway !== card.gateway))
+      ) {
+        return yield* new PeerLinkRequestError({ reason: "gateway_confirmation_required" });
+      }
       // An id beside an address is what answered there, recorded by an older
       // server. Linking that machine could send its pairing code to the address.
       const outcome: LinkRequestOutcome =

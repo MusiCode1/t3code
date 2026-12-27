@@ -161,8 +161,12 @@ const make = Effect.gen(function* () {
   // sessions in memory, so a restart there answers 404 and we start a new one.
   const sessions = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
 
-  const post = (url: string, token: string, body: unknown, headers: Record<string, string>) =>
-    httpClient.execute(
+  const post = (
+    { url, token, gatewayClient }: PeerLinks.ResolvedPeerLink,
+    body: unknown,
+    headers: Record<string, string>,
+  ) =>
+    (gatewayClient ?? httpClient).execute(
       HttpClientRequest.post(`${url}/mcp`).pipe(
         HttpClientRequest.setHeaders({
           accept: "application/json, text/event-stream",
@@ -193,13 +197,9 @@ const make = Effect.gen(function* () {
     );
 
   const openSession = Effect.fn("PeerMcpClient.openSession")(
-    function* (
-      { link, url, token }: PeerLinks.ResolvedPeerLink,
-      limitHeader: Record<string, string>,
-    ) {
+    function* (resolved: PeerLinks.ResolvedPeerLink, limitHeader: Record<string, string>) {
       const initialized = yield* post(
-        url,
-        token,
+        resolved,
         {
           jsonrpc: "2.0",
           id: 0,
@@ -226,10 +226,9 @@ const make = Effect.gen(function* () {
               : `The linked environment refused to start an MCP session (HTTP ${initialized.status}).`,
         });
       }
-      yield* recordLinkExpiry(link, initialized.headers);
+      yield* recordLinkExpiry(resolved.link, initialized.headers);
       const notified = yield* post(
-        url,
-        token,
+        resolved,
         { jsonrpc: "2.0", method: "notifications/initialized" },
         { ...limitHeader, "mcp-session-id": sessionId, "mcp-protocol-version": PROTOCOL_VERSION },
       );
@@ -275,11 +274,10 @@ const make = Effect.gen(function* () {
           `${PeerLinks.LINK_CLIENT_NAME_PREFIX}${(yield* environment.getDescriptor).label}`.toWellFormed(),
         ),
       };
-      const sessionKey = `${input.environmentId} ${resolved.url}`;
+      const sessionKey = `${input.environmentId} ${resolved.url} ${resolved.link.gateway ?? "direct"}`;
       const callOnce = (sessionId: string) =>
         post(
-          resolved.url,
-          resolved.token,
+          resolved,
           {
             jsonrpc: "2.0",
             id: 1,

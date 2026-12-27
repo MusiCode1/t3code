@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./server/service-auth": {
+      "types": "./src/server/ServiceAuth.ts",
+      "import": "./src/server/ServiceAuth.ts"
+    },
     "./shared/definition": {
       "types": "./src/shared/definition.ts",
       "import": "./src/shared/definition.ts"

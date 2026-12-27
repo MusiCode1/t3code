@@ -720,7 +720,7 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   // restart then resumes after the last finished migration instead of rolling all of them back.
   const executedMigrations: Array<readonly [id: number, name: string]> = [...previewMigrations];
   // fork(migrations) run-fork-migrations
-  if (forkMigration) executedMigrations.push(...(yield* forkMigration));
+  if (forkMigration) executedMigrations.push(...(yield* forkMigration.repair));
   yield* Effect.gen(function* () {
     const prefetch =
       latestRecordedId > 0 && pending.some(([id]) => id === 139 || id === 149 || id === 153)
@@ -750,6 +750,8 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
     Effect.scoped,
     Effect.ensuring(Option.isSome(progress) ? Ref.set(progress.value.current, null) : Effect.void),
   );
+  // fork(migrations) run-fork-migrations
+  if (forkMigration) yield* forkMigration.migrate;
   const migrations = executedMigrations.map(([id, name]) => `${id}_${name}`);
   yield* migrations.length === 0
     ? Effect.logDebug("Database schema is current")

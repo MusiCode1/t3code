@@ -41,7 +41,35 @@ const serveMachine = (descriptor: ExecutionEnvironmentDescriptor) =>
     ),
   );
 
-it.effect("links a file of environments, reports each line, and fails when one did not link", () =>
+it.effect("accepts an explicit gateway without falling back to direct linking", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-environment-cli-" });
+      const failed = yield* runCli([
+        "environment",
+        "link",
+        "https://unconfigured.example",
+        "--gateway",
+        "cloudflare-access",
+        "--yes",
+        "--pairing-code",
+        "synthetic",
+        "--base-dir",
+        baseDir,
+      ]).pipe(Effect.flip);
+      expect(String(failed)).toContain("no usable Cloudflare Access service credential");
+      const approval = (yield* TestConsole.logLines).find(
+        (line) => typeof line === "string" && line.startsWith("Grant "),
+      );
+      expect(approval).toMatch(
+        /^Grant .+ \(.+\) approval-required access via Cloudflare Access to https:\/\/unconfigured\.example\.$/,
+      );
+    }),
+  ).pipe(Effect.provide(Layer.mergeAll(layerCliRuntime, TestConsole.layer))),
+);
+
+it.live("links a file of environments, reports each line, and fails when one did not link", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -125,18 +153,20 @@ it.effect("links a file of environments, reports each line, and fails when one d
           search: "?token=s3cret",
         }).href;
       const secrets = NodePath.join(baseDir, "secrets.txt");
+      const port = yield* (yield* NetService.NetService).reserveLoopbackPort();
+      const unreachable = `http://127.0.0.1:${port}`;
       yield* fs.writeFileString(
         secrets,
         [
           `${withSecrets(one.url)} ${firstCode}`,
-          `${withSecrets("http://192.168.1.20:3773")} some-code`,
+          `${withSecrets(unreachable)} some-code`,
           `ftp://alice:hunter2@files.example/?token=s3cret some-code`,
         ].join("\n"),
       );
       yield* link(secrets).pipe(Effect.flip);
       const redacted = (yield* reports).at(-1) ?? "";
       expect(redacted).toContain(`${new URL(one.url).origin}: already linked as VM 1`);
-      expect(redacted).toContain("http://192.168.1.20:3773: unreachable: ");
+      expect(redacted).toContain(`${unreachable}: unreachable: `);
       expect(redacted).toContain("line 3: unreachable: ");
       expect(redacted).not.toMatch(/alice|hunter2|s3cret/);
     }),
