@@ -141,8 +141,8 @@ export function AndroidAssistantHost() {
           settings?.assistantExternal === true,
           settings?.assistantDefault,
         );
-        const external = mode ? new ExternalLaunch(mode, launch.remaining, () => reject()) : null;
-        if (launch.mode && !external) void native.finishExternal?.();
+        const external = mode ? new ExternalLaunch(mode, launch.deadline, () => reject()) : null;
+        if (launch.mode && !external) void native.finishExternal?.(launch.deadline);
         const active = readForegroundVoice();
         if (!external && !launch.newThread && active) {
           setDirectProject(null);
@@ -179,7 +179,7 @@ export function AndroidAssistantHost() {
       }
       if (state === "background" && !nativePanel.current) {
         setOpen(false);
-        setDirectProject((current) => (current?.external ? current : null));
+        setDirectProject(null);
       }
     });
     const request = addAssistantLaunchListener(consume);

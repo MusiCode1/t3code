@@ -4,7 +4,7 @@ import { Atom } from "effect/reactivity";
 
 import { AppState } from "react-native";
 import { appAtomRegistry } from "../../../state/atom-registry";
-import { androidVoiceOverlay } from "../io/androidVoiceOverlay";
+import { androidVoiceOverlay, liveClockNow } from "../io/androidVoiceOverlay";
 import { sameAssistantTarget } from "./assistantTarget";
 
 export type AssistantMode = "live" | "read" | "resume";
@@ -16,25 +16,30 @@ export type AssistantRequest = {
 
 export class ExternalLaunch {
   private readonly until: number;
+  private readonly listener: { remove(): void };
   private readonly timer: ReturnType<typeof setTimeout>;
   private closed = false;
   abort?: () => void;
   readonly mode: "record" | "live";
   private readonly report: () => void;
-  constructor(mode: "record" | "live", remaining: number, report: () => void) {
+  constructor(mode: "record" | "live", deadline: number, report: () => void) {
     this.mode = mode;
     this.report = report;
-    this.until = performance.now() + remaining;
-    this.timer = setTimeout(() => this.finish(false), remaining);
+    this.until = deadline;
+    this.listener = AppState.addEventListener("change", (state) => {
+      if (state === "background") this.finish(false);
+    });
+    this.timer = setTimeout(() => this.finish(false), Math.max(0, deadline - liveClockNow()));
   }
   valid() {
-    return !this.closed && performance.now() < this.until && AppState.currentState === "active";
+    return !this.closed && liveClockNow() < this.until && AppState.currentState === "active";
   }
   finish(success: boolean, silent = false) {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.timer);
-    void androidVoiceOverlay?.finishExternal?.();
+    this.listener.remove();
+    void androidVoiceOverlay?.finishExternal?.(this.until);
     if (!success) {
       this.abort?.();
       if (!silent) this.report();

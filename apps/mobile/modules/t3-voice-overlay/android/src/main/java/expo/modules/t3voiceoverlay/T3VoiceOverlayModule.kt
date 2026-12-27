@@ -142,7 +142,7 @@ class T3VoiceOverlayModule : Module() {
       }
     }.runOnQueue(Queues.MAIN)
     Function("assistantBusy") { busy: Boolean -> VoiceAssistantLaunch.busy = busy }
-    AsyncFunction("finishExternal") { VoiceAssistantLaunch.finishExternal() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("finishExternal") { deadline: Double -> VoiceAssistantLaunch.finishExternal(deadline.toLong()) }.runOnQueue(Queues.MAIN)
     AsyncFunction("takeAssistantLaunch") {
       val activity = appContext.currentActivity
       if (activity == null || activity.isFinishing ||

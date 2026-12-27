@@ -23,7 +23,9 @@ export interface AssistantProjectThreadCandidate {
   readonly latestUserAuthoredMessageAt?: string | null;
   readonly archivedAt?: string | null;
   readonly deletedAt?: string | null;
-  readonly latestRunId?: string | null;
+  readonly latestRun?: unknown;
+  readonly itemCount?: number;
+  readonly runtime?: unknown;
   readonly delegatedFrom?: unknown;
 }
 
@@ -39,7 +41,9 @@ function parseTime(iso: string | null | undefined): number | null {
 
 export function isUnusedAssistantThread(thread: AssistantProjectThreadCandidate): boolean {
   return (
-    !thread.latestRunId &&
+    !thread.latestRun &&
+    !thread.runtime &&
+    !thread.itemCount &&
     thread.title === EMPTY_ASSISTANT_THREAD_TITLE &&
     parseTime(thread.latestUserAuthoredMessageAt) === null
   );

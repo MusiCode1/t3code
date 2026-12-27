@@ -154,7 +154,8 @@ it("skips recent conversations and never repurposes an incompatible or previousl
   const threads = [
     makeThread({ id: "recent", latestUserAuthoredMessageAt: new Date(nowMs).toISOString() }),
     makeThread({ id: "wrong", title: "New thread" }),
-    makeThread({ id: "used", title: "New thread", latestRunId: "run" }),
+    makeThread({ id: "with-items", title: "New thread", itemCount: 1 }),
+    makeThread({ id: "used", title: "New thread", latestRun: { runId: "run" } }),
   ];
   const input = {
     project,

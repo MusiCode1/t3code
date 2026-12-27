@@ -14,17 +14,20 @@ internal object VoiceAssistantLaunch {
   private var pendingUntil = 0L
   private var mode: String? = null
   private var freshThread = false
-  private var externalUntil = 0L
+  var externalUntil = 0L
+    private set
   @Volatile var busy = false
-  fun reserve(): Boolean {
+  private var nextExternalAt = 0L
+  fun reserve(): Long {
     val now = SystemClock.elapsedRealtime()
-    if (busy || now < externalUntil || now < nextCommandAt || pendingUntil > now) return false
+    if (busy || now < externalUntil || now < nextExternalAt || pendingUntil > now) return 0L
     externalUntil = now + REQUEST_TIMEOUT_MS
-    return true
+    return externalUntil
   }
-  fun finishExternal() {
+  fun finishExternal(deadline: Long) {
+    if (deadline != externalUntil) return
     externalUntil = 0L
-    nextCommandAt = SystemClock.elapsedRealtime() + 1500L
+    nextExternalAt = SystemClock.elapsedRealtime() + 1500L
   }
   private var voiceCommand = false
   private var nextCommandAt = 0L
@@ -55,7 +58,7 @@ internal object VoiceAssistantLaunch {
     if (!valid && mode == null) return null
     if (voiceCommand) nextCommandAt = SystemClock.elapsedRealtime() + 1500L
     return mapOf("command" to voiceCommand, "mode" to (mode ?: ""), "newThread" to freshThread,
-      "remaining" to (externalUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L).toDouble())
+      "deadline" to externalUntil.toDouble())
   }
 
   fun select(environmentId: String, threadId: String, mode: String) {
@@ -83,6 +86,7 @@ internal object VoiceAssistantLaunch {
 }
 
 class VoiceAssistantActivity : Activity() {
+  private var deadline = 0L
   private var command = false
   private var mode: String? = null
   private var newThread = false
@@ -104,7 +108,8 @@ class VoiceAssistantActivity : Activity() {
         it == "record" || it == "live" || it == "default"
       }
       newThread = runCatching { intent.getBooleanExtra("new_thread", false) }.getOrDefault(false)
-      if (mode != null && !VoiceAssistantLaunch.reserve()) {
+      if (mode != null) deadline = VoiceAssistantLaunch.reserve()
+      if (mode != null && deadline == 0L) {
         finish()
         return
       }
@@ -133,12 +138,12 @@ class VoiceAssistantActivity : Activity() {
   }
 
   private fun cancel() {
-    if (mode != null) VoiceAssistantLaunch.finishExternal()
+    if (mode != null) VoiceAssistantLaunch.finishExternal(deadline)
     finish()
   }
 
   private fun openAssistant() {
-    if (isFinishing || isDestroyed ||
+    if (isFinishing || isDestroyed || (mode != null && deadline != VoiceAssistantLaunch.externalUntil) ||
       getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true
     ) {
       finish()

@@ -208,12 +208,12 @@ interface AndroidVoiceOverlay {
   phoneShared?(lease: string): Promise<boolean>;
   phoneAction?(lease: string, action: PhoneAction): Promise<string | PhoneResult>;
   assistantBusy?(busy: boolean): void;
-  finishExternal?(): Promise<void>;
+  finishExternal?(deadline: number): Promise<void>;
   takeAssistantLaunch?(): Promise<{
     command: boolean;
     mode: string;
     newThread: boolean;
-    remaining: number;
+    deadline: number;
   } | null>;
   showAssistantPanel?(model: AssistantPanelModel): Promise<boolean>;
   awaitAssistantPanelDismissal?(panelId: string): Promise<void>;
