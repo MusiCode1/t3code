@@ -2,12 +2,17 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { rootNavigationRef, whenRootNavigationReady } from "../../../lib/rootNavigation";
 import { selectWorkspaceDetail } from "../../layout/workspace/workspace-detail-selection";
-import { requestAssistantVoice, type AssistantMode } from "./androidAssistant";
+import { requestAssistantVoice, type AssistantMode, type ExternalLaunch } from "./androidAssistant";
 import { sameAssistantTarget } from "./assistantTarget";
 
-export function openAssistantThread(ref: ScopedThreadRef, mode?: AssistantMode) {
+export function openAssistantThread(
+  ref: ScopedThreadRef,
+  mode?: AssistantMode,
+  external?: ExternalLaunch,
+) {
   whenRootNavigationReady(() => {
-    if (mode) requestAssistantVoice({ ref, mode });
+    if (external && !external.valid()) return external.finish(false);
+    if (mode) requestAssistantVoice({ ref, mode, external });
     const current = rootNavigationRef.getCurrentRoute();
     if (
       current?.name === "Thread" &&

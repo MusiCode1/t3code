@@ -7704,5 +7704,15 @@
   "311c7b5195f1128c": "Musikspelaren ombeds sänka volymen eller pausa under uppläsningen. Det beror på spelaren om musiken återupptas.",
   "3694145d37c45dc9": "Sänk volymen",
   "788ebbbaf19c6b89": "Pausa musiken",
-  "38a4c2e334bac716": "Det gick inte att pausa musiken under inspelningen."
+  "38a4c2e334bac716": "Det gick inte att pausa musiken under inspelningen.",
+  "215138c235e6793d": "Tillåt andra appar att aktivera mikrofonen",
+  "b4b7423062c08d04": "När detta är aktiverat kan alla appar på telefonen starta inspelning eller Live via T3.",
+  "3ba1997f7de9c694": "Förvalt startläge",
+  "b596f5413b4c7b87": "Assistentmodell",
+  "d7711b4bfa372a69": "Modellen är inte tillgänglig. Projektets standard används.",
+  "ae4ea6adee0a9045": "Projektets standard",
+  "a1e943c01fdfb217": "Använd projektets standard",
+  "273c66414b591fc4": "Gäller nya konversationer. Live kan använda en separat röstmodell.",
+  "ec97e8f78c60b750": "Appar kan aktivera mikrofonen i det här projektet.",
+  "9fc08455d689098b": "Det gick inte att starta röstläget. Kontrollera assistentprojekt, anslutning, behörigheter för mikrofon och flytande fönster samt stöd för Live."
 }

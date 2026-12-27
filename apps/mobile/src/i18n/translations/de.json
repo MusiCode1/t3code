@@ -8104,5 +8104,15 @@
   "311c7b5195f1128c": "Der Musikplayer wird gebeten, beim Vorlesen die Lautstärke zu senken oder zu pausieren. Ob die Musik weiterläuft, hängt vom Player ab.",
   "3694145d37c45dc9": "Lautstärke senken",
   "788ebbbaf19c6b89": "Musik pausieren",
-  "38a4c2e334bac716": "Die Musik konnte während der Aufnahme nicht pausiert werden."
+  "38a4c2e334bac716": "Die Musik konnte während der Aufnahme nicht pausiert werden.",
+  "215138c235e6793d": "Mikrofonstart durch andere Apps erlauben",
+  "b4b7423062c08d04": "Wenn aktiviert, kann jede App auf diesem Telefon über T3 eine Aufnahme oder Live starten.",
+  "3ba1997f7de9c694": "Standardstartmodus",
+  "b596f5413b4c7b87": "Assistentenmodell",
+  "d7711b4bfa372a69": "Modell nicht verfügbar. Der Projektstandard wird verwendet.",
+  "ae4ea6adee0a9045": "Projektstandard",
+  "a1e943c01fdfb217": "Projektstandard verwenden",
+  "273c66414b591fc4": "Gilt für neue Unterhaltungen. Live kann ein eigenes Sprachmodell verwenden.",
+  "ec97e8f78c60b750": "Apps können in diesem Projekt das Mikrofon aktivieren.",
+  "9fc08455d689098b": "Sprachstart fehlgeschlagen. Prüfe Assistentenprojekt, Verbindung, Mikrofon- und Overlayberechtigungen sowie Live-Unterstützung."
 }

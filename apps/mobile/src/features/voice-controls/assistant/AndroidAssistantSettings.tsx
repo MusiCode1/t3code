@@ -1,3 +1,4 @@
+import { AssistantLaunchSettings } from "./AssistantLaunchSettings";
 import { useAtomValue } from "@effect/atom-react";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { useGT } from "gt-react-native";
@@ -82,7 +83,9 @@ export function AndroidAssistantSettings() {
         separated
         footer={
           assistantProject
-            ? gt`Opening the assistant shows the floating window in this project. The microphone stays off until you tap.`
+            ? preferencesResult._tag === "Success" && preferencesResult.value.assistantExternal
+              ? gt`Apps can start the microphone in this project.`
+              : gt`Opening the assistant shows the floating window in this project. The microphone stays off until you tap.`
             : gt`Opening the assistant shows the conversation list.`
         }
       >
@@ -115,6 +118,7 @@ export function AndroidAssistantSettings() {
           onPress={() => setPickerOpen(true)}
         />
       </SettingsSection>
+      <AssistantLaunchSettings hasProject={Boolean(selectedProject)} />
       <PhoneAccessSettings />
       <Modal
         visible={pickerOpen}
