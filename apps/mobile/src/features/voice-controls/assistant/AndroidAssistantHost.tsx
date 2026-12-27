@@ -170,7 +170,7 @@ export function AndroidAssistantHost() {
         openVoiceSettings={() => {
           setDirectProject(null);
           whenRootNavigationReady(() => {
-            rootNavigationRef.navigate("SettingsVoice" as never);
+            rootNavigationRef.navigate("SettingsVoice", { section: "assistant" });
           });
         }}
         activate={(ref) => {

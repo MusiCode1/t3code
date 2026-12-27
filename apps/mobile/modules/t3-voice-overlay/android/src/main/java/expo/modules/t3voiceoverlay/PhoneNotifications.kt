@@ -51,8 +51,10 @@ class PhoneNotifications : NotificationListenerService() {
       val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
       val apps = context.packageManager.queryIntentActivities(launcher, 0)
         .map { it.activityInfo.packageName }.filter { it != context.packageName }
+      val packages = (apps + allowed).distinct()
+      val labels = packages.associateWith { context.phoneAppLabel(it) }
       return mapOf("enabled" to (service != null), "active" to (service?.lease != null),
-        "groups" to groups, "allowed" to allowed.toList(), "apps" to (apps + allowed).distinct().sorted(),
+        "groups" to groups, "allowed" to allowed.toList(), "apps" to packages.sortedBy { labels[it] }, "labels" to labels,
         "rules" to service?.rules?.map { (id, rule) -> mapOf("id" to id, "match" to rule.match, "text" to rule.text) }.orEmpty())
     }
   }

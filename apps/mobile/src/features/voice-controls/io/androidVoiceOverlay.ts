@@ -172,6 +172,7 @@ export interface PhoneSettings {
   readonly groups: boolean;
   readonly allowed: string[];
   readonly apps: string[];
+  readonly labels?: Record<string, string>;
   readonly rules: { id: string; match: string; text: string }[];
 }
 

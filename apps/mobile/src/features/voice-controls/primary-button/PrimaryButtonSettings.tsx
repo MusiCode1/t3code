@@ -3,6 +3,7 @@ import { msg, useGT, useMessages } from "gt-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { ListActionRow } from "../../../components/ui/ListActionRow";
+import { ListRow } from "../../../components/ui/ListRow";
 import { ListSection } from "../../../components/ui/ListSection";
 import { saveMobilePreferences } from "../../../state/preferences";
 import { useAtomCommand } from "../../../state/use-atom-command";
@@ -86,7 +87,7 @@ export function PrimaryButtonSettings() {
         />
       )}
       {button && !listening ? (
-        <ListActionRow
+        <ListRow
           label={gt`Recording button during music`}
           description={
             route === "full"

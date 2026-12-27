@@ -295,7 +295,7 @@ export function ComposerDictationButton(props: {
   if (!props.isAvailable) {
     if (phase !== "error" || props.state.errorCode === "no-speech") return null;
     const closeInspectorSheet = use(InspectorSheetContext);
-    const openVoice = () => navigation.navigate("SettingsVoice");
+    const openVoice = () => navigation.navigate("SettingsVoice", { section: "dictation" });
     return (
       <VoiceActionButton
         size={props.size}

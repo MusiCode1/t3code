@@ -629,7 +629,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           text: gt`Voice settings`,
           onPress: () => {
             dismiss();
-            const openVoice = () => navigation.navigate("SettingsVoice");
+            const openVoice = () => navigation.navigate("SettingsVoice", { section: "dictation" });
             if (closeInspectorSheet) closeInspectorSheet(openVoice);
             else openVoice();
           },

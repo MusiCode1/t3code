@@ -6,8 +6,8 @@ import { Modal, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText } from "../../../components/ui/AppText";
-import { ListSection } from "../../../components/ui/ListSection";
-import { ListActionRow } from "../../../components/ui/ListActionRow";
+import { SettingsSection } from "../../settings/components/SettingsSection";
+import { ListRow } from "../../../components/ui/ListRow";
 import { useControlTheme } from "../../../components/ui/useControlTheme";
 import { useUiLanguage } from "../../../i18n";
 import { makePermissionStatusAtom } from "../../../lib/permissionStatusAtom";
@@ -77,7 +77,7 @@ export function AndroidAssistantSettings() {
 
   return (
     <>
-      <ListSection
+      <SettingsSection
         title={gt`Assistant`}
         separated
         footer={
@@ -86,7 +86,7 @@ export function AndroidAssistantSettings() {
             : gt`Opening the assistant shows the conversation list.`
         }
       >
-        <ListActionRow
+        <ListRow
           label={gt`Default assistant`}
           description={
             failed || role === "unavailable"
@@ -103,7 +103,7 @@ export function AndroidAssistantSettings() {
               .catch(() => setFailed(true));
           }}
         />
-        <ListActionRow
+        <ListRow
           label={gt`Assistant project`}
           description={
             selectedProject
@@ -114,7 +114,7 @@ export function AndroidAssistantSettings() {
           }
           onPress={() => setPickerOpen(true)}
         />
-      </ListSection>
+      </SettingsSection>
       <PhoneAccessSettings />
       <Modal
         visible={pickerOpen}

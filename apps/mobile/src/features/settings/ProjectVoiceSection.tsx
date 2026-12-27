@@ -46,7 +46,7 @@ function ProjectVoiceRow(props: {
       detail={projectSelection ? gt`Project voice` : gt`Same as environment`}
       onPress={() => {
         rememberReadingEnvironment(member.environmentId, member.id);
-        navigation.navigate("SettingsVoice");
+        navigation.navigate("SettingsVoice", { section: "reading" });
       }}
     />
   );

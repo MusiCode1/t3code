@@ -1,8 +1,10 @@
-import { useGT } from "gt-react-native";
+import { part, plural, useGT } from "gt-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 
-import { ListSection } from "../../../components/ui/ListSection";
+import { ListRow } from "../../../components/ui/ListRow";
+import { SettingsSection } from "../../settings/components/SettingsSection";
+import { SettingsSwitchRow } from "../../settings/components/SettingsSwitchRow";
 import { ListActionRow } from "../../../components/ui/ListActionRow";
 import {
   addPhoneShareChangedListener,
@@ -33,13 +35,14 @@ export function PhoneAccessSettings() {
     };
   }, [update]);
   if (!settings) return null;
+  const count = settings.allowed.length;
   return (
-    <ListSection
+    <SettingsSection
       separated
       title={gt`Media and messages`}
-      footer={gt`Android grants access to all notifications. Select apps below, then share from a thread. Alerts require a voice or chat request. Changing access stops sharing.`}
+      footer={gt`Android grants access to all notifications. Sharing from a thread includes only selected apps. Spoken alerts are by request only. Changing access stops sharing.`}
     >
-      <ListActionRow
+      <ListRow
         label={gt`Notification access`}
         description={settings.enabled ? gt`Enabled` : gt`Disabled`}
         onPress={() => update("open")}
@@ -48,31 +51,37 @@ export function PhoneAccessSettings() {
       {settings.rules.map((rule) => (
         <ListActionRow
           key={rule.id}
-          label={rule.text}
+          label={rule.match === "app" ? (settings.labels?.[rule.text] ?? rule.text) : rule.text}
           description={gt`Cancel alert`}
-          detail={rule.match === "app" ? gt`App` : rule.match === "person" ? gt`Name` : gt`Chat`}
+          detail={rule.match === "app" ? gt`App` : rule.match === "person" ? gt`Sender` : gt`Chat`}
           onPress={() => update("cancel", rule.id)}
         />
       ))}
-      <ListActionRow
+      <SettingsSwitchRow
         label={gt`Group chats and plain text notifications`}
-        description={settings.groups ? gt`Enabled` : gt`Disabled`}
-        onPress={() => update("groups")}
+        value={settings.groups}
+        onValueChange={() => update("groups")}
       />
       <ListActionRow
         label={gt`Message apps`}
-        description={String(settings.allowed.length)}
+        description={gt`${plural(
+          { count },
+          {
+            one: part`${{ count }} selected`,
+            other: part`${{ count }} selected`,
+          },
+        )}`}
         onPress={() => setExpanded(!expanded)}
       />
       {expanded &&
         settings.apps.map((app) => (
-          <ListActionRow
+          <SettingsSwitchRow
             key={app}
-            label={app}
-            description={settings.allowed.includes(app) ? gt`Enabled` : gt`Disabled`}
-            onPress={() => update("app", app)}
+            label={settings.labels?.[app] ?? app}
+            value={settings.allowed.includes(app)}
+            onValueChange={() => update("app", app)}
           />
         ))}
-    </ListSection>
+    </SettingsSection>
   );
 }

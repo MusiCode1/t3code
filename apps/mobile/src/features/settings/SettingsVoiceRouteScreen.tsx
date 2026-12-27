@@ -4,15 +4,9 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
-import { useNavigation } from "@react-navigation/native";
-import { useRef, useState } from "react";
-import {
-  Linking,
-  Platform,
-  type ScrollView as NativeScrollView,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { type StaticScreenProps, useNavigation, useRoute } from "@react-navigation/native";
+import { useState } from "react";
+import { Linking, Platform, useWindowDimensions, View } from "react-native";
 import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -255,11 +249,22 @@ function useGrantEnvironment() {
   return { grant, environments, isReady, grantEnvironment };
 }
 
-export function SettingsVoiceRouteScreen() {
-  // fork(voice-catalog) keep speech output and microphone settings on separate tabs
-  const [section, setSection] = useState<"reading" | "dictation">(
-    Platform.OS === "android" ? "reading" : "dictation",
-  );
+type VoiceSection = "reading" | "dictation" | "assistant";
+
+export function SettingsVoiceRouteScreen({
+  route,
+}: StaticScreenProps<{ readonly section?: VoiceSection } | undefined>) {
+  // fork(voice-catalog) Keep the old microphone link on dictation.
+  const path = useRoute().path;
+  const requested = route.params?.section;
+  const section =
+    Platform.OS !== "android" || requested === "dictation"
+      ? "dictation"
+      : requested === "assistant"
+        ? "assistant"
+        : !requested && path?.split("?")[0]?.endsWith("settings/microphone")
+          ? "dictation"
+          : "reading";
   const gt = useGT();
   const m = useMessages();
   const navigation = useNavigation();
@@ -276,7 +281,6 @@ export function SettingsVoiceRouteScreen() {
       environment.serverConfig?.environment.capabilities.cloudVoiceTranscription === true,
   );
   const insets = useSafeAreaInsets();
-  const scroll = useRef<NativeScrollView>(null);
   const workspace = useWorkspaceTabControls();
   const { permission, request: requestPermission } = useMicrophonePermission();
   const destination = grant?.destination;
@@ -305,29 +309,26 @@ export function SettingsVoiceRouteScreen() {
     <SettingsScreen title={gt`Voice`}>
       {Platform.OS === "android" && (
         <View className="px-5 py-3">
-          <SegmentedControl<"reading" | "dictation">
+          <SegmentedControl<VoiceSection>
             role="tab"
             options={[
               { value: "reading", label: gt`Read aloud` },
               { value: "dictation", label: gt`Dictation` },
+              { value: "assistant", label: gt`Assistant` },
             ]}
             selected={section}
-            onSelect={(next) => {
-              if (next === section) return;
-              scroll.current?.scrollTo({ y: 0, animated: false });
-              setSection(next);
-            }}
+            onSelect={(next) => navigation.setParams({ section: next })}
           />
         </View>
       )}
       <ScrollView
-        ref={scroll}
+        key={section}
         keyboardShouldPersistTaps={Platform.OS === "android" ? "handled" : undefined}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
         contentContainerClassName={
-          Platform.OS === "android" ? "gap-3 px-5 pt-1" : "gap-3 px-5 pt-4"
+          Platform.OS === "android" ? "gap-3 px-5 pt-3" : "gap-3 px-5 pt-4"
         }
         contentContainerStyle={{
           paddingBottom: Math.max(
@@ -338,6 +339,11 @@ export function SettingsVoiceRouteScreen() {
       >
         {section === "reading" ? (
           <AndroidReadAloudSection />
+        ) : section === "assistant" ? (
+          <>
+            <AndroidAssistantSettings />
+            <PrimaryButtonSettings />
+          </>
         ) : (
           <>
             <SettingsSection>
@@ -447,12 +453,6 @@ export function SettingsVoiceRouteScreen() {
                 onPress={() => navigation.navigate("SettingsVoiceAdvanced")}
               />
             </SettingsSection>
-          </>
-        )}
-        {Platform.OS === "android" && (
-          <>
-            <AndroidAssistantSettings />
-            <PrimaryButtonSettings />
           </>
         )}
       </ScrollView>
