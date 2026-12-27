@@ -75,10 +75,12 @@ internal object InstantAssistant {
     val id = session ?: UUID.randomUUID().toString()
     val reuse = session != null
     session = id
+    awaiting = true
     val context = activity.applicationContext
     fun begin(ok: Boolean) {
       if (!ok) {
         session = null
+        awaiting = false
         if (source != null) recentSentences.remove(source)
         sentence?.delete()
         MediaButtonTone.REJECTED.play()
@@ -86,7 +88,6 @@ internal object InstantAssistant {
         return
       }
       mark(context, if (reuse) "reuse" else "attached")
-      awaiting = true
       failedBeforeCapture = false
       pending = sentence
       val number = ++sequence

@@ -641,19 +641,21 @@ export function useThreadVoiceControls(
             setRecordingStartedAtMs(liveClockNow());
             const abort = () => void androidVoiceOverlay?.stopInstantAudio(true);
             signal.addEventListener("abort", abort, { once: true });
-            try {
-              const uri = await (surfaceId
+            const uri = await (
+              surfaceId
                 ? androidVoiceOverlay.instantAudio(surfaceId)
-                : androidVoiceOverlay.buttonAudio(buttonQuiet));
-              if (!uri) return null;
-              const id = savedRecordings.begin(threadRef, uri);
-              savedRecordings.finish(id, uri);
-              return { id, interrupted: signal.aborted || holdNative.current };
-            } finally {
-              signal.removeEventListener("abort", abort);
-              if (standalone) recordingService.stop();
-              setNativeCapture(false);
-            }
+                : androidVoiceOverlay.buttonAudio(buttonQuiet)
+            )
+              .catch(() => null)
+              .finally(() => {
+                signal.removeEventListener("abort", abort);
+                if (standalone) recordingService.stop();
+                setNativeCapture(false);
+              });
+            if (!uri) return null;
+            const id = savedRecordings.begin(threadRef, uri);
+            savedRecordings.finish(id, uri);
+            return { id, interrupted: signal.aborted || holdNative.current };
           }
           return external &&
             (!external.valid() || !latestRoute.current.connected || !navigation.isFocused())

@@ -1,9 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigation } from "@react-navigation/native";
+import { NavigationContext } from "@react-navigation/native";
 import { DEFAULT_READ_ALOUD_SETTINGS, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { Platform } from "react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -28,7 +28,7 @@ export function useThreadReadAloudSettings(
   const config = serverEnvironment.configValueAtom(environmentId);
   const server = useAtomValue(config);
   const gt = useGT();
-  const navigation = useNavigation();
+  const navigation = useContext(NavigationContext);
   const {
     selection: environmentSelection,
     projectSelection,
@@ -59,6 +59,7 @@ export function useThreadReadAloudSettings(
     const conflict =
       Platform.OS === "android" && messageVoiceConflict(legacy, selection, serverVoice);
     if (!conflict) return start(settings);
+    if (!navigation) return;
     const apply = async (choice: VoiceCatalogSelection) => {
       if (
         !navigation.isFocused() ||
