@@ -5,12 +5,9 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
   runAtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  WS_METHODS,
-  type EnvironmentId,
-  type ThreadId,
-  type VoiceOperationError,
-} from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { VoiceOperationError } from "@t3tools/contracts/voice";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { MediaStream, RTCPeerConnection } from "react-native-webrtc";

@@ -1,9 +1,6 @@
-import {
-  repositoryGroupingKeyOf,
-  type EnvironmentId,
-  type ScopedProjectRef,
-  type SidebarProjectGroupingMode,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { SidebarProjectGroupingMode } from "@t3tools/contracts/settings";
 import {
   buildProjectGroups,
   derivePhysicalProjectKey,
@@ -18,6 +15,7 @@ import { msg, mSource, type Msg } from "gt-react";
 
 import type { MessageResolver } from "./i18n/messages";
 import type { Project } from "./types";
+import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 
 export const PROJECT_GROUPING_MODE_LABELS: Record<SidebarProjectGroupingMode, string | Msg> = {
   repository: msg({ context: "sidebar project grouping mode" })`Group by repository`,

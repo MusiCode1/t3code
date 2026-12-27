@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { SortableContext } from "@dnd-kit/sortable";
 import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/thread-list";
 import { part, plural, useGT } from "gt-react";

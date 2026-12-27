@@ -5,12 +5,11 @@ import {
 } from "@t3tools/client-runtime/state/threads";
 import type {
   ExecutionEnvironmentDescriptor,
-  OrchestrationV2Run,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ScopedThreadRef,
-  ServerConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environment";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import type { SpeakableLabels } from "@t3tools/voice-kit/speakable";
 
 import type { ReadAloudCapture } from "./readAloudDiagnostic";

@@ -1,16 +1,17 @@
 import {
   CLOUD_TTS_TIMEOUT_MS,
-  CloudSpeechApiKey,
   CloudTtsError,
   CloudTtsInputError,
   CloudTtsUnavailableError,
-  SettingsSecretValue,
-  isSecretReference,
-  type CloudTtsCatalogConfigurationUpdate,
-  type CloudTtsCatalogQuery,
-  type CloudTtsCatalogSynthesisRequest,
-  type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/cloudTts";
+import { CloudSpeechApiKey } from "@t3tools/contracts/speech";
+import { SettingsSecretValue, isSecretReference } from "@t3tools/contracts/settingsSecretValue";
+import type {
+  CloudTtsCatalogConfigurationUpdate,
+  CloudTtsCatalogQuery,
+  CloudTtsCatalogSynthesisRequest,
+} from "@t3tools/contracts/cloudTtsCatalog";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

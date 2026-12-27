@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useDroppable } from "@dnd-kit/core";
 import type { EnvironmentGroupingEnvironment } from "@t3tools/client-runtime/state/environment-grouping";
 import { useGT } from "gt-react";

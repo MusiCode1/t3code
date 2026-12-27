@@ -1,19 +1,4 @@
 // fork(mcp-app-load): Bind each saved card to a scoped, replaceable load attempt.
-import {
-  mcpAppAssetOutcome,
-  mcpAppLoadScopeKey,
-  mcpAppLoadServiceName,
-  newMcpAppLoadAttempt,
-  replaceMcpAppLoadAttempt,
-  updateMcpAppLoadAttempt,
-  type McpAppLoadFailure,
-} from "@t3tools/client-runtime/mcp-app-load/core";
-import { bindNativeMcpAppLoad } from "@t3tools/client-runtime/mcp-app-load/native";
-import {
-  mcpAppReplayRevision,
-  rememberMcpAppReplay,
-} from "@t3tools/client-runtime/mcp-app-load/replay";
-import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
 import { useAtomValue } from "@effect/atom-react";
 import {
   makeMcpAppHost,
@@ -27,7 +12,7 @@ import {
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
-import { type EnvironmentId, ThreadId, type TurnItemId } from "@t3tools/contracts";
+import { type EnvironmentId, type TurnItemId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   clampMcpAppHeight,
   mcpAppAllowAttribute,
@@ -38,8 +23,8 @@ import {
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import { msg } from "gt-i18n";
-import { AsyncResult, Atom } from "effect/reactivity";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useMemo } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { type EdgeInsets, Text, View } from "nitro-ui-renderer";
 
@@ -55,17 +40,33 @@ import { environmentThreadShells, sendMessage } from "../../state/threads.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { confirmAlert, shareFile } from "../../ui/uikit.ts";
-import { type PostToPage, WebView } from "../../ui/WebView.tsx";
+import { type PostToPage, type RunScript, WebView } from "../../ui/WebView.tsx";
 import { loopbackUrlForDevice } from "../browser/browserTabs.ts";
 import { openLocalPreview } from "../browser/openLocalPreview.ts";
 import { useScreenSize, useTimelineEmbedWidth } from "./embedWidth.ts";
 import { useHtmlRenderTheme } from "./htmlRenderTheme.ts";
-import { McpAppLoadNotice } from "./McpAppLoadNotice.tsx";
 import { mcpAppRelayDocument } from "./mcpAppRelayDocument.ts";
 import { openThreadLink } from "./MessageMarkdown.tsx";
 import { useThreadInspectorPreviewOpener } from "./threadInspectorContext.ts";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
+import {
+  mcpAppAssetOutcome,
+  mcpAppLoadScopeKey,
+  mcpAppLoadServiceName,
+  newMcpAppLoadAttempt,
+  replaceMcpAppLoadAttempt,
+  updateMcpAppLoadAttempt,
+} from "@t3tools/client-runtime/mcp-app-load/core";
+import type { McpAppLoadFailure } from "@t3tools/client-runtime/mcp-app-load/core";
+import { bindNativeMcpAppLoad } from "@t3tools/client-runtime/mcp-app-load/native";
+import {
+  mcpAppReplayRevision,
+  rememberMcpAppReplay,
+} from "@t3tools/client-runtime/mcp-app-load/replay";
+import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
+import { Atom } from "effect/reactivity";
+import { McpAppLoadNotice } from "./McpAppLoadNotice.tsx";
 
 const ROW_BOTTOM_MARGIN = 8;
 const INLINE_MAX_HEIGHT = 420;
@@ -291,7 +292,7 @@ function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) 
   };
 
   // Each keyed WebView owns its document host; per-render values are read through `latest`.
-  const attach = (post: PostToPage) => {
+  const attach = (_post: PostToPage, runScript: RunScript) => {
     const requireCurrentDocument = () => {
       if (currentHost.current?.host !== documentHost) {
         throw new McpAppHostRefusal({ message: "The app document was closed." });
@@ -341,7 +342,11 @@ function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) 
     const documentHost: McpAppHost = makeMcpAppHost({
       app,
       hostVersion: hostVersion(),
-      post: (message) => post({ message }),
+      // Android's postToPage event has no source; the relay only trusts its own window.
+      post: (message) =>
+        runScript(
+          `window.postMessage(JSON.parse(${JSON.stringify(JSON.stringify({ message }))}),"*");`,
+        ),
       hostContext,
       callTool: async ({ name, arguments: args }) => {
         const { environmentId, input } = scope();

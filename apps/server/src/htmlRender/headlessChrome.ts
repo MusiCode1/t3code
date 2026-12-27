@@ -1,4 +1,5 @@
 import { graphemePrefix } from "@t3tools/shared/graphemes";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { HTML_RENDER_COLUMN_WIDTH } from "@t3tools/shared/htmlRender";
 import type { ThemeAppearance } from "@t3tools/shared/themePalettes";
 import * as Deferred from "effect/Deferred";
@@ -166,7 +167,8 @@ const consoleMessageFromEvent = (method: string, params: unknown): ConsoleMessag
       event.type === "dir"
         ? event.args.map(remoteObjectText).join(" ")
         : consoleArgsText(event.args);
-    return { level, text };
+    // Chrome sends only the message; its own console adds this prefix.
+    return { level, text: event.type === "assert" ? `Assertion failed: ${text}` : text };
   }
   if (method === "Runtime.exceptionThrown") {
     const details = Option.getOrUndefined(decodeExceptionThrown(params))?.exceptionDetails;
@@ -344,6 +346,7 @@ const launchBrowser = Effect.fnUntraced(function* (input: BrowserTarget) {
   const directory = yield* scratchDirectory;
   // CDP pipe uses fd 3 in, fd 4 out and NUL-delimited JSON.
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const platform = yield* HostProcess.Platform;
   const proxy = yield* publicProxy.pipe(
     Effect.mapError(
       (cause) => new HtmlRenderBrowserError({ reason: "the preview proxy could not start", cause }),
@@ -368,6 +371,8 @@ const launchBrowser = Effect.fnUntraced(function* (input: BrowserTarget) {
           "--proxy-bypass-list=<-loopback>",
           // WebRTC would otherwise send UDP, which no proxy carries.
           "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+          // The Linux headless shell dies on any WebAssembly trap unless V8 checks bounds itself.
+          ...(platform === "linux" ? ["--disable-features=WebAssemblyTrapHandler"] : []),
           ...(input.noSandbox ? ["--no-sandbox"] : []),
           `--user-data-dir=${path.join(directory, "profile")}`,
           "about:blank",

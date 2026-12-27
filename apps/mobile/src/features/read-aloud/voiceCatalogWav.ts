@@ -1,4 +1,4 @@
-import { CLOUD_TTS_MP3_MAX_BYTES } from "@t3tools/contracts";
+import { CLOUD_TTS_MP3_MAX_BYTES } from "@t3tools/contracts/cloudTts";
 import { ReadAloudFailure } from "./readAloudFailure";
 
 export function validateReadAloudWav(bytes: Uint8Array) {

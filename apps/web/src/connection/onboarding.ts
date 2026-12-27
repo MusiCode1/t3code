@@ -1,16 +1,17 @@
-import { ConnectionBlockedError, ConnectionOnboarding } from "@t3tools/client-runtime/connection";
+import { ConnectionOnboarding, ConnectionBlockedError } from "@t3tools/client-runtime/connection";
 import {
   createAtomCommandScheduler,
   createRuntimeCommand,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
+import * as Effect from "effect/Effect";
+
+import { connectionAtomRuntime } from "./runtime";
 // fork(gateway-auth): Redeem an Access handoff through normal T3 pairing.
 import { pairThroughGateway } from "@t3tools/gateway-auth-electron/renderer/pairing";
-import type { DesktopSshEnvironmentTarget, EnvironmentId } from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";
-
 import { gatewayAccess } from "./gatewayAccess";
-import { connectionAtomRuntime } from "./runtime";
 
 const onboardingScheduler = createAtomCommandScheduler();
 

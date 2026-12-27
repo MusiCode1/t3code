@@ -1,21 +1,21 @@
 import {
   CLOUD_TTS_MP3_MAX_BYTES,
   CLOUD_TTS_TIMEOUT_MS,
-  CloudSpeechApiKey,
   CloudTtsError,
   CloudTtsInputError,
   CloudTtsRateLimitError,
   CloudTtsText,
   CloudTtsTimeoutError,
   CloudTtsUnavailableError,
-  SettingsSecretValue,
-  isSecretReference,
-  type CloudTtsConfiguration,
-  type CloudTtsConfigurationUpdate,
-  type CloudTtsStreamRequest,
-  type ServerSettings,
-  type ServerSettingsError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/cloudTts";
+import { CloudSpeechApiKey } from "@t3tools/contracts/speech";
+import { SettingsSecretValue, isSecretReference } from "@t3tools/contracts/settingsSecretValue";
+import type {
+  CloudTtsConfiguration,
+  CloudTtsConfigurationUpdate,
+  CloudTtsStreamRequest,
+} from "@t3tools/contracts/cloudTts";
+import type { ServerSettings, ServerSettingsError } from "@t3tools/contracts/settings";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

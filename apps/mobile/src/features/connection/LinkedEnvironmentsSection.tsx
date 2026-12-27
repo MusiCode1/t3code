@@ -1,11 +1,13 @@
-import { useGT, useMessages, plural, part } from "gt-react-native";
+import { useGT, plural, part, useMessages } from "gt-react-native";
 import { RegistryContext } from "@effect/atom-react";
 import {
   offersLinkedEnvironments,
   peerLinkGatewayLabels,
 } from "@t3tools/client-runtime/link-request";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
-import { AuthAccessReadScope, type EnvironmentId } from "@t3tools/contracts";
+import { useFocusEffect } from "@react-navigation/native";
+import { AuthAccessReadScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import { useCallback, useContext, useState } from "react";
 import { AppState, View } from "react-native";
@@ -16,7 +18,6 @@ import { peerLinkEnvironment } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { SettingsSection } from "../settings/components/SettingsSection";
-import { useFocusEffect } from "@react-navigation/native";
 // fork(peer-link-gateway): the mobile peer list can revoke a protected link.
 import { GatewayPeerLinkActions } from "./GatewayPeerLinkActions";
 

@@ -2,7 +2,7 @@
 import { usesGatewayCookie } from "@t3tools/gateway-auth-web";
 import { withDeviceHubQuery } from "@t3tools/client-runtime/state/deviceHubAccess";
 import type { DeviceHubAccess } from "@t3tools/client-runtime/state/deviceHubAccess";
-import type { DevicePlatform } from "@t3tools/contracts";
+import type { DevicePlatform } from "@t3tools/contracts/device";
 
 export interface DeviceAxElement {
   readonly id: string;

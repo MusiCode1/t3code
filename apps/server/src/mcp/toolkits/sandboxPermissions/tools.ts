@@ -1,8 +1,8 @@
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
-  OrchestratorMcpFailure,
   SandboxPermissionRequestInput,
   SandboxPermissionResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sandboxPermissions";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 import * as Threads from "../../../orchestration-v2/ThreadManagementService.ts";
 import { SandboxPermissions } from "../../../sandboxPermissions/SandboxPermissions.ts";

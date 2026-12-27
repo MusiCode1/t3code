@@ -18,7 +18,8 @@ import {
 } from "@t3tools/client-runtime/state/thread-list";
 import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ThreadGroup } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import * as Schema from "effect/Schema";
 import { useState, useSyncExternalStore } from "react";
 import { ENVIRONMENT_PROJECT_SCOPE_PREFIX } from "../../hooks/useSidebarProjectGroups";

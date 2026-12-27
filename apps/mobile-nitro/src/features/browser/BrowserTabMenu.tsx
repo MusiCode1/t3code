@@ -1,26 +1,26 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   DEFAULT_PREVIEW_ZOOM_FACTOR,
-  REMOTE_BROWSER_PROFILE,
-  type EnvironmentId,
   FILL_PREVIEW_VIEWPORT,
   PREVIEW_ZOOM_LEVELS,
   type PreviewAdjustInput,
   type PreviewSessionSnapshot,
   type PreviewViewportSetting,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/preview";
 import { PREVIEW_VIEWPORT_PRESETS } from "@t3tools/shared/previewViewport";
 import { msg } from "gt-i18n";
 
 import { m as resolveNow, useMessages } from "../../i18n/messages.ts";
-import { serverEnvironment } from "../../state/server.ts";
 import { previewEnvironment, useEnvironmentPreviewTunnelOff } from "../../state/preview.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { MenuOverlay, type MenuItem } from "../../ui/MenuButton.tsx";
 import { alert, chooseOption } from "../../ui/uikit.ts";
 import { RoundButton } from "./BrowserChrome.tsx";
 import { browserTabUrl, loopbackUrlForDevice } from "./browserTabs.ts";
+import { REMOTE_BROWSER_PROFILE } from "@t3tools/contracts/browserProfile";
+import { serverEnvironment } from "../../state/server.ts";
 
 const APPEARANCES = [
   {

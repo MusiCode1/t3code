@@ -2,7 +2,7 @@ import {
   CloudTtsError,
   CloudTtsRateLimitError,
   CloudTtsUnavailableError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/cloudTts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";

@@ -20,8 +20,9 @@ import {
   type NavigationAction,
   type NavigationState,
 } from "@react-navigation/native";
+import * as Function from "effect/Function";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
-import { pipe } from "effect/Function";
+
 import { installLocalCompletionNotifications } from "./features/agent-awareness/localCompletionRuntime";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
 import { useUiLanguage } from "./i18n";
@@ -59,7 +60,6 @@ import {
   installAppearanceRuntime,
   useAppearancePreferences,
 } from "./features/settings/appearance/AppearancePreferencesProvider";
-import { installScreenWakeLock } from "./features/read-aloud/screenWakeLock";
 import { installAgentThreadRowLayout } from "./features/threads/agentThreadRowLayout";
 import { RootStack, rootPathnameFromState, workspaceLocationFromState } from "./Stack";
 import { appAtomRegistry } from "./state/atom-registry";
@@ -86,7 +86,6 @@ import {
 } from "./lib/appLinking";
 import { consumeAndroidLaunchIntent } from "./native/androidLaunchIntent";
 import { hasCloudPublicConfig } from "./features/cloud/publicConfig";
-import { resolvePairingLinkPath } from "./features/connection/pairing";
 import { WelcomeAfterSignOut } from "./features/connection/WelcomeRouteScreen";
 import { takeScheduledTaskNewLink } from "./features/settings/scheduled-task-editor-state";
 import {
@@ -119,9 +118,6 @@ import {
 import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
 import { installAppUpdateChecks } from "./features/updates/app-updates";
-// fork(android-assistant) mount the Android assistant request host
-import { AndroidAssistantHost } from "./features/voice-controls/assistant/AndroidAssistantHost";
-import { installOverlayReturnNavigation } from "./features/voice-controls/assistant/installOverlayReturnNavigation";
 import { GlobalVoiceInputControl } from "./features/voice-input/GlobalVoiceInputControl";
 import {
   disposeOnFoundationReplace,
@@ -153,10 +149,18 @@ import {
   rootNavigationRef,
   whenRootNavigationReady,
 } from "./lib/rootNavigation";
+
+import { installStoreUpdateChecks } from "./features/app-store/storeUpdate";
 import { markLaunchSettled } from "./lib/launchSettled";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 
 import "../global.css";
+import { pipe } from "effect/Function";
+import { installScreenWakeLock } from "./features/read-aloud/screenWakeLock";
+import { resolvePairingLinkPath } from "./features/connection/pairing";
+// fork(android-assistant) mount the Android assistant request host
+import { AndroidAssistantHost } from "./features/voice-controls/assistant/AndroidAssistantHost";
+import { installOverlayReturnNavigation } from "./features/voice-controls/assistant/installOverlayReturnNavigation";
 
 if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
   prepareNativeShowcaseCapture();
@@ -170,7 +174,7 @@ const linkingConfig = {
 } as const;
 
 function getAppStateFromPath(path: string, options: Parameters<typeof getStateFromPath>[1]) {
-  return pipe(
+  return Function.pipe(
     getStateFromPath(resolvePairingLinkPath(path), options),
     (state) => restoreDraftLinkState(state, path),
     (state) => restoreSettingsLinkState(state, settingsLinkPage()),
@@ -312,6 +316,7 @@ const appServiceDisposers = [
   installLocalCompletionNotifications(),
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
+  installStoreUpdateChecks(),
   installShowcaseCapture(rootPathnameFromState),
 ];
 disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
@@ -394,10 +399,8 @@ function SplashScreenCoordinator({
     settleLaunchSplashHomeRows();
     void SplashScreen.hide();
     markLaunchSplashHidden();
-    if (Platform.OS === "android") {
-      // hide() lets Android draw. Give the first frame a chance to paint before starting speech.
-      requestAnimationFrame(() => requestAnimationFrame(markLaunchSettled));
-    }
+    // hide() lets Android draw. Give the first frame a chance to paint before other startup work.
+    requestAnimationFrame(() => requestAnimationFrame(markLaunchSettled));
   }, [isReady, shellCachesRead, homeRowsPending, waitEnded, welcomeHeld, welcomePending]);
 
   return null;

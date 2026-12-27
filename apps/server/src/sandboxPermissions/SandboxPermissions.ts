@@ -2,15 +2,17 @@ import {
   SandboxPermissionError,
   SandboxPermissionGrant,
   SandboxPermissionResult,
-  ThreadId,
-  type RunId,
-  type SandboxPermissionAnswerInput,
-  type SandboxPermissionItemResult,
-  type SandboxPermissionRequest,
-  type SandboxPermissionRequestInput,
-  type SandboxPermissionRevokeInput,
-  type SandboxPermissionState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sandboxPermissions";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type {
+  SandboxPermissionAnswerInput,
+  SandboxPermissionItemResult,
+  SandboxPermissionRequest,
+  SandboxPermissionRequestInput,
+  SandboxPermissionRevokeInput,
+  SandboxPermissionState,
+} from "@t3tools/contracts/sandboxPermissions";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

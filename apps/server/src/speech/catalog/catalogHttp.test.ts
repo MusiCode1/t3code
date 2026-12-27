@@ -1,13 +1,12 @@
 import { it } from "@effect/vitest";
+import { AuthOrchestrationOperateScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationOperateScope,
-  AuthSettingsWriteScope,
   EnvironmentAuthenticatedAuth,
   EnvironmentAuthenticatedPrincipal,
   EnvironmentCloudTtsCatalogHttpApi,
-  SecretProviderId,
-  AuthSessionId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environmentHttp";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

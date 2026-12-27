@@ -6,12 +6,9 @@ import {
   synthesizeCloudTts,
   updateCloudTtsCatalogKey,
 } from "@t3tools/client-runtime/voice-input";
-import {
-  AuthOrchestrationOperateScope,
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type CloudTtsConfiguration,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { CloudTtsConfiguration } from "@t3tools/contracts/cloudTts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { uuidv4 } from "../../lib/uuid";

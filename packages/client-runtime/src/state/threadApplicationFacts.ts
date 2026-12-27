@@ -5,7 +5,7 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 
 export type ThreadApplicationFact =
   | { readonly type: "run.created" | "run.updated"; readonly run: OrchestrationV2Run }

@@ -3,6 +3,7 @@ import { MCP_APP_LOAD_TIMEOUT_MS } from "./core.ts";
 
 // The top frame alone can enable actions. Each pending probe retains the gate value
 // from when the relay received the app's message, even if its answer arrives later.
+// The frame is fixed because heights in flow, `vh` included, are zero in Nitro's Android view.
 export function makeMcpAppRelayDocument(
   src: string,
   allow: string,
@@ -14,7 +15,7 @@ export function makeMcpAppRelayDocument(
   const scriptValue = (value: string) => JSON.stringify(value).replace(/</g, "\\u003c");
   // oxlint-disable-next-line t3code/no-untranslated-copy -- The relay contains only HTML and JavaScript.
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
-<style>html,body{margin:0;height:100%;background:transparent}iframe{border:0;display:block;width:100%;height:100%}</style></head>
+<style>html,body{margin:0;height:100%;background:transparent}iframe{border:0;position:fixed;width:100%;height:100%}</style></head>
 <body><script>(function(){
 var frame=document.createElement("iframe"),secret=${scriptValue(secret)},proof=${scriptValue(proof)};
 var port,live=true,loaded=false,actions=${!readOnly},timeout,unconfirmed=new Map(),probe=0;

@@ -1,20 +1,5 @@
 // fork(mcp-app-load): Bind each saved card to a scoped, replaceable load attempt.
-import {
-  mcpAppAssetOutcome,
-  mcpAppLoadScopeKey,
-  mcpAppLoadServiceName,
-  newMcpAppLoadAttempt,
-  replaceMcpAppLoadAttempt,
-  updateMcpAppLoadAttempt,
-  type McpAppLoadFailure,
-} from "@t3tools/client-runtime/mcp-app-load/core";
-import {
-  mcpAppReplayRevision,
-  rememberMcpAppReplay,
-} from "@t3tools/client-runtime/mcp-app-load/replay";
-import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
-import { watchMcpAppInitialization } from "@t3tools/client-runtime/mcp-app-load/watch";
-import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
   makeMcpAppHost,
   McpAppHostRefusal,
@@ -61,10 +46,25 @@ import { useTurnItemDetail } from "~/state/queries";
 import { mcpAppEnvironment } from "~/state/mcpApps";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { observeResize } from "~/lib/observeResize";
-import { McpAppLoadNotice } from "./McpAppLoadNotice";
 import { attachMcpAppDocumentLink } from "./mcpAppDocumentLink";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 import { buildThreadRouteParams } from "~/threadRoutes";
+import {
+  mcpAppAssetOutcome,
+  mcpAppLoadScopeKey,
+  mcpAppLoadServiceName,
+  newMcpAppLoadAttempt,
+  replaceMcpAppLoadAttempt,
+  updateMcpAppLoadAttempt,
+} from "@t3tools/client-runtime/mcp-app-load/core";
+import type { McpAppLoadFailure } from "@t3tools/client-runtime/mcp-app-load/core";
+import {
+  mcpAppReplayRevision,
+  rememberMcpAppReplay,
+} from "@t3tools/client-runtime/mcp-app-load/replay";
+import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
+import { watchMcpAppInitialization } from "@t3tools/client-runtime/mcp-app-load/watch";
+import { McpAppLoadNotice } from "./McpAppLoadNotice";
 
 const commandFailure = (result: {
   readonly cause: Parameters<typeof squashAtomCommandFailure>[0]["cause"];

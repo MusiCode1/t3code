@@ -1,11 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { mobilePreferencesAtom } from "../../state/preferences";
 import { Platform } from "react-native";
 import { useMemo } from "react";
 // fork(voice-controls) import-voice-catalog-selection
 import { playbackOptions } from "./voiceCatalogSelection";
-import { mobilePreferencesAtom } from "../../state/preferences";
 
 /** The saved read-aloud settings, or the defaults until preferences load. */
 export function useReadAloudSettings() {

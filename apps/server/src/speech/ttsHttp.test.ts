@@ -9,9 +9,9 @@ import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
-  EnvironmentCloudTtsHttpApi,
-  type AuthEnvironmentScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { EnvironmentCloudTtsHttpApi } from "@t3tools/contracts/environmentHttp";
+import type { AuthEnvironmentScope } from "@t3tools/contracts/auth";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

@@ -1,4 +1,5 @@
-import { CommandId, MessageId, type ScopedThreadRef } from "@t3tools/contracts";
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
 
 import { recoverRecording, SavedRecording, type RecordingAudio } from "../core/savedRecording";

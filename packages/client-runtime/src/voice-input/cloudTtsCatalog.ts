@@ -7,8 +7,8 @@ import {
   CloudTtsRateLimitError,
   CloudTtsTimeoutError,
   CloudTtsUnavailableError,
-  EnvironmentHttpCommonError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/cloudTts";
+import { EnvironmentHttpCommonError } from "@t3tools/contracts/environmentHttp";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";

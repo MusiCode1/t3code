@@ -1,5 +1,5 @@
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 

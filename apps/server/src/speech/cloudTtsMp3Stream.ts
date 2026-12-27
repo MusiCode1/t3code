@@ -2,7 +2,7 @@ import {
   CLOUD_TTS_MP3_MAX_BYTES,
   CloudTtsTimeoutError,
   CloudTtsUnavailableError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/cloudTts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";

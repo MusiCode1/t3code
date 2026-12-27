@@ -1,10 +1,8 @@
 import { overlayPlaybackAllowed } from "../voice-controls/io/voiceOverlayPlayback";
-import {
-  AuthOrchestrationOperateScope,
-  DEFAULT_READ_ALOUD_SETTINGS,
-  type ProjectId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { getCloudTtsConfiguration } from "@t3tools/client-runtime/voice-input";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import { ThreadSnapshotLoader } from "@t3tools/client-runtime/state/threads";

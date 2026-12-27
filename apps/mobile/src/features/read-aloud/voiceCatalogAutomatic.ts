@@ -1,10 +1,8 @@
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import { startSpeechSynthesis } from "@t3tools/client-runtime/voice-input";
-import {
-  CLOUD_TTS_MP3_MAX_BYTES,
-  type CloudTtsConfiguration,
-  type ReadAloudSettings,
-} from "@t3tools/contracts";
+import { CLOUD_TTS_MP3_MAX_BYTES } from "@t3tools/contracts/cloudTts";
+import type { CloudTtsConfiguration } from "@t3tools/contracts/cloudTts";
+import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import { File, Paths } from "expo-file-system";
 import { requireOptionalNativeModule } from "expo";
 import { gatewayFetch } from "../../lib/gateway";

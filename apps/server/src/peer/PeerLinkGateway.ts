@@ -1,4 +1,5 @@
-import { PeerLinkError, type PeerLinkGateway } from "@t3tools/contracts";
+import { PeerLinkError } from "@t3tools/contracts/peerLink";
+import type { PeerLinkGateway } from "@t3tools/contracts/peerLink";
 // fork(gateway-auth): compose the outbound provider for server-to-server peer links.
 import { serviceAuthFromConfig } from "@t3tools/gateway-auth-cloudflare/server/service-auth";
 import { secureOrigin } from "@t3tools/gateway-auth-core/core";

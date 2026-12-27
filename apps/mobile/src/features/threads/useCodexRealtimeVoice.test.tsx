@@ -1,5 +1,5 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- The existing hook test supplies React Native, WebRTC and its transport in a DOM runtime.
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { act, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";

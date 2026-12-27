@@ -2,14 +2,13 @@ import {
   CommandId,
   EnvironmentId,
   MessageId,
-  ProviderInstanceId,
-  ProviderDriverKind,
   RunId,
   ThreadId,
   TurnItemId,
-  type OrchestrationV2Run,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type {
   ThreadApplicationFact,
   ThreadApplicationSource,

@@ -9,14 +9,14 @@ import {
   type OlderSettledScope,
   type OlderSettledShelfEnvironment,
 } from "@t3tools/client-runtime/state/threads";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { useEffect, useState } from "react";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { olderSettledThreads, threadFamilies } from "./threads";
+import { Atom } from "effect/reactivity";
 import { environmentSummaries } from "./presentation";
 import { environmentShell } from "./shell";
-import { olderSettledThreads, threadFamilies } from "./threads";
 
 const NO_PAGES: ReadonlyMap<EnvironmentId, number> = new Map();
 

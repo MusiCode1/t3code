@@ -1,11 +1,11 @@
-import {
-  SandboxPermissionError,
-  type SandboxPermissionItemResult,
-  type SandboxPermissionResult,
-  type SandboxPermissionRequest,
-  type SandboxPermissionState,
-  type SandboxPermissionSpec,
-} from "@t3tools/contracts";
+import { SandboxPermissionError } from "@t3tools/contracts/sandboxPermissions";
+import type {
+  SandboxPermissionItemResult,
+  SandboxPermissionResult,
+  SandboxPermissionRequest,
+  SandboxPermissionState,
+  SandboxPermissionSpec,
+} from "@t3tools/contracts/sandboxPermissions";
 import * as Schema from "effect/Schema";
 import { mSource, msg, type M } from "gt-i18n";
 

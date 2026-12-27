@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 
 import {

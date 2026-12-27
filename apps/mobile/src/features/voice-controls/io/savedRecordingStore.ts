@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useCallback, useSyncExternalStore } from "react";
 
 import { uuidv4 } from "../../../lib/uuid";

@@ -1,6 +1,6 @@
 // fork(gateway-auth): Resolve the HTTPS address error from the gateway catalog.
 import { invalidGatewayAddress } from "@t3tools/gateway-auth-react-native/messages";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Haptics from "expo-haptics";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";

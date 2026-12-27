@@ -1,4 +1,4 @@
-import { SPEECH_MAX_OPTIONS_BYTES } from "@t3tools/contracts";
+import { SPEECH_MAX_OPTIONS_BYTES } from "@t3tools/contracts/speech";
 
 const MAX_SPEECH_BYTES = 16_000 * Float32Array.BYTES_PER_ELEMENT * 5 * 60;
 

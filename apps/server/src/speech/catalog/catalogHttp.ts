@@ -1,12 +1,11 @@
+import { AuthOrchestrationOperateScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationOperateScope,
-  AuthSettingsWriteScope,
   CloudTtsCatalog as CatalogSchema,
   CloudTtsCatalogConfiguration,
   CloudTtsCatalogConfigurationUpdate,
   CloudTtsCatalogSynthesisRequest,
-  EnvironmentHttpApi,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/cloudTtsCatalog";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";

@@ -1,8 +1,5 @@
-import {
-  CloudTtsUnavailableError,
-  CloudTtsVoiceId,
-  type CloudTtsCatalogVoice,
-} from "@t3tools/contracts";
+import { CloudTtsUnavailableError, CloudTtsVoiceId } from "@t3tools/contracts/cloudTts";
+import type { CloudTtsCatalogVoice } from "@t3tools/contracts/cloudTtsCatalog";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

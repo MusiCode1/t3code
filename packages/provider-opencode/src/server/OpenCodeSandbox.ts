@@ -2,7 +2,7 @@
 import * as NodeHttp from "node:http";
 import * as NodeStream from "node:stream";
 
-import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
 import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 import { parseSemver } from "@t3tools/shared/semver";
 import * as Context from "effect/Context";

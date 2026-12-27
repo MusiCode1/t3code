@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { McpAppLoadAttempt } from "@t3tools/client-runtime/mcp-app-load/core";
 
 import { useAccessWebViewCookie } from "../../connection/useAccessWebViewCookie";
