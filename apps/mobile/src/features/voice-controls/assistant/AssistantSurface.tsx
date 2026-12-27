@@ -63,6 +63,7 @@ export function AssistantSurface() {
       return;
     }
     if (status !== "ready") {
+      if (request.mode !== "live") return;
       const timer = setTimeout(() => {
         if (started.current !== id) {
           started.current = id;

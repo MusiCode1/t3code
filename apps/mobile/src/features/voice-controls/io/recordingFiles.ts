@@ -19,7 +19,7 @@ export const recordingFiles: RecordingFiles = {
     return directory()
       .list()
       .flatMap((entry) =>
-        entry instanceof File && entry.name.endsWith(".json")
+        entry instanceof File && !entry.name.startsWith("inbox-") && entry.name.endsWith(".json")
           ? [{ id: entry.name.slice(0, -".json".length), json: entry.textSync() }]
           : [],
       );
@@ -40,7 +40,9 @@ export const recordingFiles: RecordingFiles = {
     directory().create({ intermediates: true, idempotent: true });
     const source = new File(uri);
     const kept = keptFile(id, uri);
+    const pending = source.name.startsWith("inbox-") ? manifest(source.name.slice(0, -4)) : null;
     if (kept.uri !== source.uri) source.moveSync(kept, { overwrite: true });
+    if (pending) remove(pending);
     return kept.uri;
   },
   deleteAudio: (uri) => remove(new File(uri)),

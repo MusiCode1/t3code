@@ -160,6 +160,7 @@ export function AndroidAssistantHost() {
     opening: gt`Opening…`,
     connecting: gt`Connecting…`,
     recording: gt`Recording`,
+    saved: gt`Recording saved`,
     sending: gt`Sending…`,
     ready: gt`Ready`,
     cancel: gt`Cancel`,

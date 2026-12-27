@@ -64,7 +64,7 @@ internal object InstantAssistant {
 
   fun launch(activity: Activity, mode: String, fresh: Boolean, locked: Boolean, sentence: File?, source: String?, ready: (Boolean) -> Unit) {
     if (sentence != null) {
-      if (source == null || !recentSentences.add(source)) { sentence.delete(); ready(false); return }
+      if (source == null || !recentSentences.add(source)) { AssistantInbox.discard(sentence); ready(false); return }
       if (recentSentences.size > 32) recentSentences.remove(recentSentences.first())
       if (busy || VoiceAssistantLaunch.busy) {
         extras.add(sentence)
@@ -95,6 +95,11 @@ internal object InstantAssistant {
       val number = ++sequence
       request = mapOf("id" to number, "session" to id, "mode" to mode, "fresh" to fresh,
         "locked" to locked, "project" to settings.optString("project"))
+      if (mode != "live") {
+        android.os.Handler(activity.mainLooper).postDelayed({
+          if (session == id && sequence == number && pending != null && !failedBeforeCapture) show("saved")
+        }, 10000)
+      }
       if (mode == "record") {
         show("recording")
         AssistantAudio.start(context, settings.optInt("quiet",2000), true, settings.optString("project")) { file ->
@@ -104,10 +109,10 @@ internal object InstantAssistant {
             when {
               file == null -> { awaiting = false; show("ready") }
               failedBeforeCapture -> show("retry")
-              else -> show("sending")
+              else -> show(if (waiter == null) "saved" else "sending")
             }
             settle()
-          } else file?.delete()
+          } else if (file != null) AssistantInbox.discard(file)
         }
         val keys = settings.optJSONArray("keys")
         if (keys != null && !reuse) {
@@ -168,6 +173,7 @@ internal object InstantAssistant {
     sending = false
     if (failed && AssistantAudio.active) failedBeforeCapture = true
     if (failed && pending != null) {
+      failedBeforeCapture = true
       show("retry")
     } else if (!AssistantAudio.active) {
       awaiting = false
