@@ -91,7 +91,6 @@ import { allowLongUpload } from "./httpResponseErrorGuard.ts";
 import { requestUrl } from "./requestUrl.ts";
 // fork(gateway-auth): Let configured web origins send their gateway cookie.
 import { makeWebCors } from "@t3tools/gateway-auth-core/server/web-origins";
-import { cast, pipe } from "effect/Function";
 
 const OTLP_TRACES_PROXY_PATH = "/api/observability/v1/traces";
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "::1", "localhost"]);

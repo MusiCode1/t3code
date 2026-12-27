@@ -9,7 +9,9 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { subscribeDynamicWithSession } from "../rpc/client.ts";

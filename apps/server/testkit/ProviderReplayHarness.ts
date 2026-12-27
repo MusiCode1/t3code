@@ -63,7 +63,6 @@ import {
   makeProviderReplayGate,
   type ProviderReplayGate,
 } from "@t3tools/provider-testing/replayGate";
-import type { MigrationError } from "effect/sql/Migrator";
 import type * as RealtimeVoice from "../src/orchestration-v2/RealtimeVoice.ts";
 
 export function makeReplayServerConfig(

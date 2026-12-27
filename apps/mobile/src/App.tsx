@@ -155,7 +155,6 @@ import { markLaunchSettled } from "./lib/launchSettled";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 
 import "../global.css";
-import { pipe } from "effect/Function";
 import { installScreenWakeLock } from "./features/read-aloud/screenWakeLock";
 import { resolvePairingLinkPath } from "./features/connection/pairing";
 // fork(android-assistant) mount the Android assistant request host

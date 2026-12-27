@@ -6,7 +6,7 @@ import {
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import type { HttpClientResponse } from "effect/http";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 export const cloudTtsMp3Stream = Effect.fn("CloudTts.mp3Stream")(function* (
   response: HttpClientResponse.HttpClientResponse,

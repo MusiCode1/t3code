@@ -20,14 +20,15 @@ import {
 } from "@t3tools/client-runtime/state/thread-list";
 import { isSimpleActiveInsertion } from "./thread-list-scroll-anchor";
 import { useThreadList, useThreadListSnoozePresets } from "./useThreadList";
-import * as Option from "effect/Option";
 
 vi.mock("../../state/threads", () => ({
   olderSettledThreads: { shelfAtom: vi.fn(), retryPages: vi.fn() },
   threadFamilies: { mountRows: vi.fn(() => () => {}) },
 }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: undefined }));
-vi.mock("../../state/shell", () => {
+vi.mock("../../state/shell", async () => {
+  const Atom = await import("effect/reactivity/Atom");
+  const Option = await import("effect/Option");
   const state = Atom.make({ snapshot: Option.none(), generation: 1 });
   return { environmentShell: { stateValueAtom: () => state } };
 });

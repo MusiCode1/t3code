@@ -117,7 +117,6 @@ import { REMOTE_BROWSER_PROFILE } from "@t3tools/contracts/browserProfile";
 import { PreviewRemoteUnavailableError } from "@t3tools/contracts/preview";
 import type { PreviewAutomationStatusInput } from "@t3tools/contracts/previewAutomation";
 import type { RemotePreviewTab } from "@t3tools/contracts/preview";
-import { constVoid } from "effect/Function";
 import * as Redacted from "effect/Redacted";
 
 type ServerBrowserContextsLike = Pick<
@@ -1431,7 +1430,7 @@ const make = Effect.gen(function* () {
       return (page.on as Subscribe)(event, handler);
     };
     const cdp = await context.newCDPSession(page);
-    if (remoteProfile) cleanups.push(() => void cdp.detach().catch(constVoid));
+    if (remoteProfile) cleanups.push(() => void cdp.detach().catch(Function.constVoid));
     // Tried on Linux only. A page that does not draw again after a stop is lost to everyone.
     const setPainting =
       desktop || remoteProfile || host.platform !== "linux" ? undefined : await pagePainting(page);
@@ -4675,7 +4674,7 @@ const make = Effect.gen(function* () {
       for (const tab of tabs.values())
         if (tab.releaseRemote) {
           dropTab(tab, false);
-          if (!tab.borrowed) await tab.page.close().catch(constVoid);
+          if (!tab.borrowed) await tab.page.close().catch(Function.constVoid);
         }
       await remote?.close();
       await contexts.close();

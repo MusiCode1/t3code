@@ -6,6 +6,10 @@ are enabled. The archives and built-in updater use this fork's GitHub releases.
 
 Each release also attaches `t3-<version>-linux-x64.tgz` for direct npm or Bun installation from its GitHub asset URL. It contains the same executable, web UI, and bundled native dependencies as the standalone archive.
 
+## Upstream sync
+
+`scripts/fork-sync.sh`, called by a timer on a host, merges ttv20's `patched` once a day into `sync/auto`, runs **Check changes** with the full test suite on it, and fast-forwards `patched` when it passes. `scripts/fork-merge.py` resolves conflicts in catalogs, imports and measured budgets. A conflict it cannot resolve, or a failed check, starts one agent thread with the details.
+
 ## Release notes
 
 The fork's Hebrew highlights live in `.github/fork-release-notes.personal.md`. Set

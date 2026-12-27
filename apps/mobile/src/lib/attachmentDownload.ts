@@ -6,7 +6,7 @@ import { type M, getMessages, msg } from "gt-react-native";
 
 import { beginForegroundHandoff } from "./foreground-handoff";
 import { uuidv4 } from "./uuid";
-import { downloadEnvironmentFile } from "./gateway";
+import { downloadEnvironmentFile, gatewayFetch } from "./gateway";
 
 const ATTACHMENT_DOWNLOAD_DIRECTORY = "t3-attachment-downloads";
 const DOWNLOAD_RETENTION_MS = 24 * 60 * 60_000;
@@ -217,9 +217,8 @@ export function isFileResponseMismatch(cause: unknown): boolean {
 
 /** Saves the file a web link names, unless the server answers with an error or a web page. */
 async function downloadWebLink(uri: string, file: ExpoFile, signal: AbortSignal): Promise<void> {
-  // expo/fetch, not File.downloadFileAsync: that one does not return the Content-Type.
-  const { fetch } = await import("expo/fetch");
-  const response = await fetch(uri, { signal });
+  // Not File.downloadFileAsync: that one does not return the Content-Type.
+  const response = await gatewayFetch(uri, { signal });
   const mimeType = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
   if (!response.ok) {
     await response.body?.cancel();

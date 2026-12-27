@@ -31,7 +31,6 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { PREVIEW_TUNNEL_ACCESS_REQUEST_CHANNEL } from "../ipc/channels.ts";
 // fork(gateway-auth): Authenticate the native socket to the saved environment.
 import { accessWebSocketOptions } from "@t3tools/gateway-auth-electron/access";
-import type { NonEmptyReadonlyArray } from "effect/Array";
 
 const ACCESS_TIMEOUT = "15 seconds";
 const PROBE_TIMEOUT = "3 seconds";

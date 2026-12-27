@@ -12,7 +12,8 @@ import * as Jwks from "effect/jose/Jwks";
 import * as Jwt from "effect/jose/Jwt";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { HttpClient, type HttpServerRequest } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type { Provider, VerifiedIdentity } from "@t3tools/gateway-auth-core/server/identity";
 import { cloudflareAccessId as id } from "../shared/definition.ts";
 

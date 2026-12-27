@@ -53,7 +53,6 @@ import { Input } from "../ui/input";
 import { Radio, RadioGroup } from "../ui/radio-group";
 import { WizardFooter, WizardHeader, WizardPanel, WizardPopup, WizardSteps } from "../ui/wizard";
 import { WorkLogRow } from "./WorkLog";
-import { pipe } from "effect/Function";
 import type { PeerLinkGateway } from "@t3tools/contracts/peerLink";
 import { PeerLinkGatewayPicker } from "../settings/PeerLinkGatewayPicker";
 import { useServerConfigs } from "../../state/entities";

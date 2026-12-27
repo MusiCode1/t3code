@@ -57,6 +57,12 @@ const audio = vi.hoisted(() => ({
   navigate: vi.fn(),
   query: vi.fn(),
 }));
+vi.mock("../features/read-aloud/useReadAloudThreadSession", () => ({
+  enqueueReadAloudSelection: vi.fn(),
+}));
+vi.mock("../features/read-aloud/useThreadReadAloudSettings", () => ({
+  useThreadReadAloudSettings: () => ({ settings: { provider: "off" } }),
+}));
 vi.mock("../features/read-aloud/ReadAloudButton", () => ({
   ReadAloudButton: () => null,
   useReadAloudHighlight: () => null,

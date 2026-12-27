@@ -82,6 +82,14 @@ def merge_catalog(base, ours, theirs):
     return "{\n" + ",\n".join(lines) + "\n}\n"
 
 
+def merge_budget(base, ours, theirs):
+    """Measured sizes: both sides' changes add up. The budget test catches the rare exception."""
+    b, o, t = (json.loads(text, object_pairs_hook=unique) for text in (base, ours, theirs))
+    if not b.keys() == o.keys() == t.keys():
+        raise Manual("budgets measure different things")
+    return json.dumps({key: o[key] + t[key] - b[key] for key in b}, indent=2) + "\n"
+
+
 # Imports: merged by local name, in the incoming side's layout.
 
 STATEMENT = re.compile(r"^import\b(?!\s*[(.])[^;]*?;[^\S\n]*\n", re.M)
@@ -285,7 +293,8 @@ def merge_code(base, ours, theirs, modules):
     )
     code = re.sub(r"//[^\n]*", "", text)
     used = lambda local: local.startswith("side effect") or bool(
-        re.search(rf"(?<![\w$]){re.escape(local)}(?![\w$])", code)
+        # Not a property such as Function.pipe, but still a spread.
+        re.search(rf"(?<![\w$])(?<!(?<!\.)\.){re.escape(local)}(?![\w$])", code)
     )
     final = {}
     for local in dict.fromkeys([*t, *o]):
@@ -355,24 +364,33 @@ def merge_code(base, ours, theirs, modules):
 
 
 def move_modules():
-    """Rewrites imports of names their entry point does not export, outside the conflicted files."""
+    """Rewrites imports of names their entry point does not export, outside the conflicted files.
+
+    `import { X } from "effect/pkg"` becomes `import * as X from "effect/pkg/X"`, the form the
+    linter asks for, where another file already imports that module.
+    """
     modules = Modules("", strict=True)
+    effect = set(re.findall(r"effect/[\w/]+", git("grep", "--cached", "-hoE", "from \"effect/[A-Za-z0-9_/]+\"").decode()))
     unmerged = {line.split("\t")[1] for line in git("ls-files", "-u").decode().splitlines()}
     changed = []
-    for path in git("diff", "--cached", "--name-only", "--diff-filter=d", "MERGE_HEAD").decode().split():
+    for path in git("diff", "--cached", "--name-only", "--diff-filter=d", os.environ.get("FORK_MERGE_INCOMING", "MERGE_HEAD")).decode().split():
         if path in unmerged or not CODE.search(path):
             continue
         with open(path, encoding="utf-8", newline="") as file:
             text = file.read()
 
         def replace(match):
-            if "@t3tools/" not in match[0]:
+            if "@t3tools/" not in match[0] and '"effect' not in match[0]:
                 return match[0]
             try:
                 found = parse(match[0], modules)
                 module = SHAPE.fullmatch(match[0])[4]
             except Manual:
                 return match[0]
+            for local, value in found.items():
+                target = f"{value[0]}/{local}"
+                if re.match(r"effect(/|$)", value[0]) and value[1] == local and target in effect:
+                    found[local] = (target, "*", *value[2:])
             if all(value[0] == module for value in found.values()):
                 return match[0]
             groups = {}
@@ -404,6 +422,8 @@ def main():
             texts = [git("cat-file", "blob", blobs[stage]).decode("utf-8") for stage in "123"]
             if CATALOG.fullmatch(path):
                 result, conflicts = merge_catalog(*texts), 0
+            elif path.endswith("/agentContextBudget.json"):
+                result, conflicts = merge_budget(*texts), 0
             elif CODE.search(path):
                 result, conflicts = merge_code(*texts, modules)
             else:

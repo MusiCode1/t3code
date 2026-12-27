@@ -93,5 +93,10 @@ jobs:
       - name: Install Chromium
         run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
 
+      # The desktop tests compile the browser secret helper.
+      - name: Install libsecret
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
+
+      # Tests under .github/scripts run on Node's own runner.
       - name: Run one shard of every test
-        run: vp test run --shard=${{ matrix.shard }}/8
+        run: vp test run --shard=${{ matrix.shard }}/8 --exclude '.github/scripts/**'

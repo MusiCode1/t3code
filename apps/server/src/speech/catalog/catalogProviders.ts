@@ -4,7 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClientRequest, type HttpClientResponse } from "effect/http";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { executeTtsProviderRequest, type ScopedTtsHttpClient } from "../cloudTtsProviderHttp.ts";
 import { GEMINI_MAX_PCM_BYTES, GEMINI_SAMPLE_RATE, geminiPcmToWav } from "./geminiAudio.ts";
 

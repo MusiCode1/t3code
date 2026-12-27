@@ -9,7 +9,6 @@ import * as Atom from "effect/reactivity/Atom";
 import { stickyWorkingShelfAtom } from "../../state/sticky-working-shelf";
 import { StickyWorkingShelf } from "./StickyWorkingShelf";
 import { useAndroidFloatingTabs } from "../settings/appearance/AppearancePreferencesProvider";
-import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import {
   createListedThreadGroupsCache,
   createThreadGroupDestinationsCache,
@@ -138,7 +137,6 @@ import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
   homeProjectDisplayNamesByKey,
   homeProjectIconFallbacksByKey,
-  findHomeProjectScope,
   type buildHomeProjectFilterModel,
 } from "./homeThreadList";
 import { createSwipeRowActivation } from "./swipe-row-activation";
@@ -434,8 +432,8 @@ export function HomeScreen(props: HomeScreenProps) {
   const projectScopeKey = props.selectedProjectKey;
   const scopedProjectGroup = props.projectFilter.selected;
   const projectDisplayNameByKey = useMemo(
-    () => homeProjectDisplayNamesByKey(projects, projectScopes),
-    [projects, projectScopes],
+    () => homeProjectDisplayNamesByKey(props.projects, projectScopes),
+    [props.projects, projectScopes],
   );
   const environmentLabelsById = useSavedEnvironmentLabels();
   const {

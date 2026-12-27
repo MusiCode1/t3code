@@ -9,7 +9,6 @@ import type { Browser, BrowserContext, BrowserType, CDPSession, Page } from "pla
 
 import { rawAsset } from "../rawAsset.ts";
 import { sandboxDisabled } from "./PreviewBrowserHost.ts";
-import { constVoid } from "effect/Function";
 import { RemoteBrowser } from "./RemoteBrowser.ts";
 
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.

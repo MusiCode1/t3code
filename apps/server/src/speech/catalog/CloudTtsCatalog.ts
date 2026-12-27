@@ -21,7 +21,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { withCloudTtsDeadline } from "../CloudTts.ts";
 import { cloudTtsMp3Stream } from "../cloudTtsMp3Stream.ts";

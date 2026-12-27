@@ -10,7 +10,7 @@ import { AuthOrchestrationOperateScope, AuthSettingsWriteScope } from "@t3tools/
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { CloudTtsConfiguration } from "@t3tools/contracts/cloudTts";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentSession, readEnvironmentScope } from "../../state/session";

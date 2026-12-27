@@ -65,7 +65,7 @@ import {
   rememberMcpAppReplay,
 } from "@t3tools/client-runtime/mcp-app-load/replay";
 import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { McpAppLoadNotice } from "./McpAppLoadNotice.tsx";
 
 const ROW_BOTTOM_MARGIN = 8;
@@ -293,6 +293,9 @@ function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) 
 
   // Each keyed WebView owns its document host; per-render values are read through `latest`.
   const attach = (_post: PostToPage, runScript: RunScript) => {
+    // Android's postToPage event has no source; the relay only trusts its own window.
+    const post = (message: object) =>
+      runScript(`window.postMessage(JSON.parse(${JSON.stringify(JSON.stringify(message))}),"*");`);
     const requireCurrentDocument = () => {
       if (currentHost.current?.host !== documentHost) {
         throw new McpAppHostRefusal({ message: "The app document was closed." });
@@ -342,11 +345,7 @@ function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) 
     const documentHost: McpAppHost = makeMcpAppHost({
       app,
       hostVersion: hostVersion(),
-      // Android's postToPage event has no source; the relay only trusts its own window.
-      post: (message) =>
-        runScript(
-          `window.postMessage(JSON.parse(${JSON.stringify(JSON.stringify({ message }))}),"*");`,
-        ),
+      post: (message) => post({ message }),
       hostContext,
       callTool: async ({ name, arguments: args }) => {
         const { environmentId, input } = scope();

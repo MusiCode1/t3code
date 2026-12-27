@@ -244,7 +244,6 @@ import {
 } from "./CodexAdapterSupport.ts";
 import { isCodexVoiceEnabled } from "../../voice-controls/codexVoice.ts";
 import * as Equal from "effect/Equal";
-import { pipe } from "effect/Function";
 import * as CodexRealtimeVoice from "./CodexRealtimeVoice.ts";
 import { parseCodexVoiceHandoff } from "./CodexVoiceHandoff.ts";
 import { VoiceOperationError } from "@t3tools/contracts/voice";

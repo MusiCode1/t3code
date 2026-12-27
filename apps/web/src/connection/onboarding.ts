@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import { connectionAtomRuntime } from "./runtime";
 // fork(gateway-auth): Redeem an Access handoff through normal T3 pairing.
 import { pairThroughGateway } from "@t3tools/gateway-auth-electron/renderer/pairing";
-import { FetchHttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { gatewayAccess } from "./gatewayAccess";
 
 const onboardingScheduler = createAtomCommandScheduler();

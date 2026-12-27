@@ -15,7 +15,7 @@ import { useEffect, useMemo, useState, useId } from "react";
 import { appAtomRegistry } from "./atom-registry";
 import { olderSettledThreads, threadFamilies } from "./threads";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { environmentShell } from "./shell";
 
 const NO_PAGES: ReadonlyMap<EnvironmentId, number> = new Map();

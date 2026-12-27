@@ -1,7 +1,7 @@
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../../../connection/catalog";
 import { environmentPresentations } from "../../../state/presentation";

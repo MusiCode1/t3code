@@ -26,7 +26,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as Scope from "effect/Scope";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 
