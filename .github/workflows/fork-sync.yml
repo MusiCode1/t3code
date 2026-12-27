@@ -1,5 +1,7 @@
 name: Sync patched from ttv20
 
+# mirror: points upstream/main at the official main, with none of our or ttv20's commits. It only
+# fast-forwards, so it cannot conflict. Never commit to that branch.
 # Merges ttv20/t3code patched into this fork's patched once a day, then starts the fork build.
 # A conflict or a rejected push opens an issue and leaves patched unchanged.
 # Pushing merges that change .github/workflows needs a token with the workflow scope in the
@@ -9,6 +11,11 @@ on:
   schedule:
     - cron: "23 3 * * *"
   workflow_dispatch:
+    inputs:
+      mirror_only:
+        description: Update upstream/main without merging ttv20 into patched
+        default: false
+        type: boolean
 
 permissions:
   actions: write
@@ -20,8 +27,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  mirror:
+    if: github.repository == 'MusiCode1/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fast-forward upstream/main to the official main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Forks share objects with the official repository, so moving the ref needs no checkout.
+        run: |
+          sha=$(gh api repos/pingdotgg/t3code/commits/main --jq .sha)
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/upstream/main" -f sha="$sha" -F force=false --jq .object.sha
+
   sync:
-    if: github.repository != 'ttv20/t3code'
+    if: github.repository != 'ttv20/t3code' && !inputs.mirror_only
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
