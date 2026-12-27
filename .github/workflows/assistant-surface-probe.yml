@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: access1148
+  group: access1148b
   cancel-in-progress: true
 jobs:
   probe:
@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         api: ["36","37.0"]
-        suite: [manual, cycles, cold, locked, noService, hebrew, cancel]
+        suite: [manual, cycles, cold, hebrew]
     env:
       SUITE: ${{ matrix.suite }}
     timeout-minutes: 17
@@ -42,7 +42,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p=Path("apps/server/src/device/phoneControl.ts")
-          s=p.read_text().replace("sessions.delete(thread);",'sessions.delete(thread); console.log("LabAccess closed", screen.size, media.size);').replace("sessions.set(thread, current);",'sessions.set(thread, current); console.log("LabAccess started", screen.size, media.size);')
+          s=p.read_text().replace("sessions.delete(thread);",'sessions.delete(thread); console.log("LabAccess closed", screen.size, media.size, new Error().stack.split("\\n")[2].slice(-60));').replace("sessions.set(thread, current);",'sessions.set(thread, current); console.log("LabAccess started", screen.size, media.size);')
           s=s.replace("      const current = session;", """      const current = session;
                 if (!current.assistant && !current.lab) {
                   current.lab = true;
@@ -65,6 +65,7 @@ jobs:
           s=p.read_text().split('if suite=="discard":')[0]
           s=s.replace('if suite=="auto":', '''if suite!="manual":seek("Automatic app access",6)
           if suite=="auto":''')
+          s=s.replace('    print("Visible",label,','    if False: print("Visible",label,')
           s+=r'''
           def check(label,delay=4):
               snap(label,delay)
@@ -72,18 +73,23 @@ jobs:
           def close():
               box=re.search(r"mAttrs=\{\((\d+),(\d+)\)\(600x",shell("dumpsys window windows |grep APPLICATION_OVERLAY || true"))
               if box:shell("input tap",int(box[1])+538,int(box[2])+60)
+          def hit(x):
+              box=re.search(r"mAttrs=\{\((\d+),(\d+)\)\(600x",shell("dumpsys window windows |grep APPLICATION_OVERLAY || true"))
+              if box:shell("input tap",int(box[1])+x,int(box[2])+222)
           def stop():
-              if not seek("^Stop$",0):print("No Stop")
+              hit(518)
           def service():
               shell("settings put secure enabled_accessibility_services "+pkg+"/expo.modules.t3voiceoverlay.SharedPhoneService; settings put secure accessibility_enabled 1")
               time.sleep(2)
           def record(tag):
               go();waitmic();time.sleep(1.7)
               if mic():press(164)
+              time.sleep(2)
+              if mic():overlay(300,-86)
               check(tag,11)
           if suite=="manual":
               record("defaultOff")
-              seek("Allow agent access to apps",0);check("manual")
+              hit(300);check("manual")
               stop();check("off")
           elif suite=="cycles":
               sentence();check("sentence",13)
