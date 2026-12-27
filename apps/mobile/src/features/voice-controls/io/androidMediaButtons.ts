@@ -15,7 +15,8 @@ interface NativeMediaButtons {
   buttonRoute(): Promise<ButtonRoute>;
   reserveRecording(id: string, handsFree: boolean): void;
   cancelReservation(id: string): void;
-  listen(keyCodes: readonly number[], recordingReady: boolean): Promise<boolean>;
+  freshPress(at: number): boolean;
+  listen(keyCodes: readonly number[], recordingReady: boolean, busy: boolean): Promise<boolean>;
   stop(): Promise<void>;
   playCue(name: "on" | "off" | "rejected"): Promise<void>;
   addListener(
@@ -45,6 +46,7 @@ export const mediaButtonsAvailable = native !== null;
 
 interface Claim {
   recordingReady: boolean;
+  transitioning: boolean;
   readonly keyCodes: readonly number[];
   readonly onPress: (button: PrimaryButton) => void;
 }
@@ -65,19 +67,20 @@ function applyLatestClaim() {
   }
   subscription ??= native.addListener("onButton", ({ keyCode, at }) => {
     const button = primaryButtonForKeyCode(keyCode);
-    if (!button) return;
+    if (!button || !native.freshPress(at)) return;
     const press = { button, at };
     const repeated = continuesPress(lastPress, press);
     lastPress = press;
     if (!repeated) claims.at(-1)?.onPress(button);
   });
-  void native.listen(claim.keyCodes, claim.recordingReady).catch(() => {});
+  void native.listen(claim.keyCodes, claim.recordingReady, claim.transitioning).catch(() => {});
 }
 
 /** The latest claim receives the buttons; releasing it returns them to the one before. */
 export function claimMediaButtons(buttons: readonly PrimaryButton[], onPress: Claim["onPress"]) {
   const claim = {
     recordingReady: false,
+    transitioning: false,
     keyCodes: buttons.flatMap(primaryButtonKeyCodes),
     onPress,
   };
@@ -91,8 +94,9 @@ export function claimMediaButtons(buttons: readonly PrimaryButton[], onPress: Cl
   };
   return {
     release,
-    setRecordingReady(ready: boolean) {
-      if (claim.recordingReady === ready) return;
+    setRecordingReady(ready: boolean, transitioning = false) {
+      if (claim.recordingReady === ready && claim.transitioning === transitioning) return;
+      claim.transitioning = transitioning;
       claim.recordingReady = ready;
       if (claims.at(-1) === claim) applyLatestClaim();
     },

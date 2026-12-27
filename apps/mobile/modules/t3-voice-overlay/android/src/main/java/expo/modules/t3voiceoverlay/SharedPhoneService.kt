@@ -132,7 +132,8 @@ class SharedPhoneService : AccessibilityService() {
   override fun onKeyEvent(event: KeyEvent): Boolean {
     if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
     val result = presses.decide(event.deviceId, event.keyCode, event.downTime,
-      event.action == KeyEvent.ACTION_DOWN, event.repeatCount, event.keyCode in assigned)
+      event.action == KeyEvent.ACTION_DOWN, event.repeatCount, event.keyCode in assigned &&
+        RecordPresses.fresh(SystemClock.uptimeMillis(), event.eventTime))
     if (result == RecordPresses.Decision.FIRE) handle?.invoke(event)
     if (result == RecordPresses.Decision.CONSUME && !presses.pending && assigned.isEmpty()) {
       updateFilter()
