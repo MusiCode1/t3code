@@ -1,0 +1,173 @@
+name: Assistant surface experiment
+on:
+  push:
+    branches: [task/instant-assistant]
+    paths: [".github/instant/**", ".github/workflows/assistant-surface-probe.yml"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: access1148
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["36","37.0"]
+        suite: [manual, cycles, cold, locked, noService, hebrew, cancel]
+    env:
+      SUITE: ${{ matrix.suite }}
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 562ebcd2a1d191e78c6ec0932687c6ce9b43777d
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 0e62d1606c900c1275393f073e19bd1352e6b921
+          path: controls
+          sparse-checkout: .github/instant
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: bd74f55b7ecf013deef9128b600c36eb405b2f42
+          sparse-checkout: .github/hid
+          path: probe
+          persist-credentials: false
+      - run: |
+          cp -r probe/.github/hid .github/
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("apps/server/src/device/phoneControl.ts")
+          s=p.read_text().replace("sessions.delete(thread);",'sessions.delete(thread); console.log("LabAccess closed", screen.size, media.size);').replace("sessions.set(thread, current);",'sessions.set(thread, current); console.log("LabAccess started", screen.size, media.size);')
+          s=s.replace("      const current = session;", """      const current = session;
+                if (!current.assistant && !current.lab) {
+                  current.lab = true;
+                  setTimeout(async () => {
+                    for (let i=0;i<3 && screen.get(thread)===current;i++) {
+                      const result=await Effect.runPromise(request(thread,{action:"screenshot"}));
+                      const pic=result.screenshot;
+                      if(pic) {
+                        const buf=Buffer.from(pic.data,"base64");
+                        console.log("LabAccess JPEG",pic.width,pic.height,buf.length,buf[0],buf[1],buf.at(-2),buf.at(-1));
+                        break;
+                      }
+                      console.log("LabAccess missing",result.message);
+                      await new Promise(resolve=>setTimeout(resolve,1300));
+                    }
+                  }, 600);
+                }""")
+          p.write_text(s)
+          p=Path("controls/.github/instant/cases.py")
+          s=p.read_text().split('if suite=="discard":')[0]
+          s=s.replace('if suite=="auto":', '''if suite!="manual":seek("Automatic app access",6)
+          if suite=="auto":''')
+          s+=r'''
+          def check(label,delay=4):
+              snap(label,delay)
+              print("Access",label,[l[-95:] for l in (base/"server.log").read_text().splitlines() if "LabAccess" in l][-16:])
+          def close():
+              box=re.search(r"mAttrs=\{\((\d+),(\d+)\)\(600x",shell("dumpsys window windows |grep APPLICATION_OVERLAY || true"))
+              if box:shell("input tap",int(box[1])+538,int(box[2])+60)
+          def stop():
+              if not seek("^Stop$",0):print("No Stop")
+          def service():
+              shell("settings put secure enabled_accessibility_services "+pkg+"/expo.modules.t3voiceoverlay.SharedPhoneService; settings put secure accessibility_enabled 1")
+              time.sleep(2)
+          def record(tag):
+              go();waitmic();time.sleep(1.7)
+              if mic():press(164)
+              check(tag,11)
+          if suite=="manual":
+              record("defaultOff")
+              seek("Allow agent access to apps",0);check("manual")
+              stop();check("off")
+          elif suite=="cycles":
+              sentence();check("sentence",13)
+              stop();check("stopped",8)
+              start("record");waitmic();time.sleep(1.5)
+              if mic():press(164)
+              check("again",12)
+              start();check("assist")
+              close();check("closed")
+          elif suite=="cold":
+              cold();service();record("cold")
+              close();check("closed")
+              player();record("warm")
+              shell("input keyevent SLEEP");time.sleep(6);shell("input keyevent WAKEUP");check("wake")
+          elif suite=="locked":
+              lock();go();waitmic()
+              if mic():press(164)
+              check("locked",10);unlock();check("unlocked",9)
+          elif suite=="noService":
+              shell("settings put secure enabled_accessibility_services null");time.sleep(3)
+              record("disabled")
+          elif suite=="hebrew":
+              route("settings/language");seek("עברית|Hebrew",6);time.sleep(5)
+              route("settings/voice");seek("^עוזר$|^Assistant$",2)
+              for i in range(5):
+                  if any("גישה אוטומטית" in n["text"]+n["content-desc"] for n in screen()):break
+                  shell("input swipe 450 1640 450 1050 420");time.sleep(.6)
+              snap("setting");player();record("overlay")
+          elif suite=="cancel":
+              for i in range(3):
+                  go();waitmic();time.sleep(.35);close();check("cancel"+str(i),5)
+          '''
+          p.write_text(s)
+          PY
+          python3 controls/.github/instant/setup.py
+      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --list | grep -E 'system-images;android-3[67].*;x86_64' || true
+      - uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: true
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52093875121
+          name: android-x86_64-debug-apk
+          path: old
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52154858609
+          name: android-x86_64-debug-apk
+          path: new
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak sox python3-numpy
+          python3 -m pip install -q grpcio-tools
+          espeak -s 150 -w word.wav "Bravo"
+          sox word.wav -r 16000 -b 16 -c 1 speech.wav trim 0 0.6
+          sudo chmod 666 /dev/kvm
+          sudo apt-get install -y -qq lame python3-pil
+          echo "IMAGE_DIR=$ANDROID_HOME/system-images/android-${{ matrix.api }}/google_apis/x86_64" >> "$GITHUB_ENV"
+      - run: rm -rf probe
+      - run: timeout 120 bash .github/hid/server.sh
+        continue-on-error: true
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.IMAGE_DIR }}
+          key: android-${{ matrix.api }}-google-apis-x86_64-v1
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          emulator-options: -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back none -grpc 8554
+          api-level: 36
+          system-image-api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 360
+          script: timeout 650 bash .github/hid/probe.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hid-${{ matrix.api }}-${{ matrix.suite }}
+          path: evidence/
+          retention-days: 5
