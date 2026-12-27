@@ -253,6 +253,7 @@ const McpToolUseExpect = Schema.Struct({
   anyOf: Schema.optional(Schema.Array(McpToolUseAlternative)),
   /** No call may match any entry. */
   callsMustNot: Schema.optional(Schema.Array(McpToolUseCallWithAlternatives)),
+  onlyTools: Schema.optional(Schema.Array(Schema.String)),
   notCalls: Schema.optional(Schema.Array(Schema.String)),
   /** First calls of these tools happen in this order. */
   order: Schema.optional(Schema.Array(Schema.String)),
@@ -434,6 +435,7 @@ export const McpToolUseCase = Schema.Struct({
   }),
   /** Empty to resume a top-level thread without side-chat context after its last tool result. */
   prompt: Schema.String,
+  voiceContext: Schema.optional(Contracts.OrchestrationMessageContext),
   /** Records for the context chips `prompt` links, projected as T3 sends them. */
   promptContext: Schema.optional(Schema.Struct({ records: Schema.Array(ComposerContextRecord) })),
   expect: McpToolUseExpect,
@@ -1352,7 +1354,7 @@ export const buildMessages = (sample: Sample) => {
   const scheduled = testCase.setup.precedingScheduledResponse;
   const prompt = withInlineContext(
     sideChatContext ?? (scheduled === undefined ? "" : scheduledResponseContext(scheduled)),
-    userText,
+    Contracts.withVoicePromptNotes({ context: testCase.voiceContext }, userText),
   );
   const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });
   if (testCase.prompt !== "")
@@ -2918,6 +2920,12 @@ export const gradeSample = (
     add(`minCalls ${t} >= ${n}`, count(t) >= n);
   for (const [t, n] of Object.entries(expect.maxCalls ?? {}))
     add(`maxCalls ${t} <= ${n}`, (t === "*" ? attempted.length : count(t)) <= n);
+  const allowed = expect.onlyTools;
+  if (allowed)
+    add(
+      "onlyTools",
+      attempted.every((call) => allowed.includes(call.tool)),
+    );
   if (expect.newThreads !== undefined) {
     const requests = newThreadRequests(calls);
     add(

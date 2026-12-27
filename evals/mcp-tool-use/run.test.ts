@@ -30,6 +30,15 @@ import {
 import { briefRoute, gradeDevice } from "./device-grading.ts";
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
 
+it("allows deferred phone tool discovery but rejects even a failed detour", () => {
+  const expect = { onlyTools: ["ToolSearch", "phone_control"] };
+  const calls = expect.onlyTools.map((tool, step) => ({ tool, step, input: {} }));
+  const run = { calls, text: "", stopReason: "end_turn" };
+  assert.deepEqual(failed(expect, run), []);
+  const detour = { step: 0, tool: "Bash", input: { command: "ask Waze" }, failed: true };
+  assert.deepEqual(failed(expect, { ...run, calls: [detour, ...calls] }), ["onlyTools"]);
+});
+
 it("grades Codex shell and subagent calls with the shared rules", () => {
   const calls = [
     { name: "exec_command", input: { cmd: "sleep 60" } },
