@@ -215,3 +215,42 @@ it.effect("shares both permissions with one client and revokes each independentl
     }
   }),
 );
+
+it.effect("consumes rejected sends and never carries reply approval across connections", () =>
+  Effect.gen(function* () {
+    const broker = makePhoneControl();
+    const threadId = ThreadId.make("approval");
+    const start = { threadId, assistant: true, lease: "media", kind: "start" } as const;
+    const send = { action: "reply_send", token: "once" } as const;
+    const phone = Symbol();
+    yield* broker.exchange(phone, start);
+    const poll = { ...start, kind: "next" } as const;
+    let waiting = yield* Effect.forkChild(broker.exchange(phone, poll), { startImmediately: true });
+    for (const invalid of [true, false]) {
+      const prep = yield* Effect.forkChild(
+        broker.request(threadId, { action: "reply_prepare", handle: "sample" }),
+      );
+      const { request } = yield* Fiber.join(waiting);
+      waiting = yield* Effect.forkChild(
+        broker.exchange(phone, {
+          ...poll,
+          reply: { id: request!.id, message: "prepared" },
+        }),
+        { startImmediately: true },
+      );
+      yield* Fiber.join(prep);
+      if (invalid) {
+        expect((yield* broker.request(threadId, { ...send, handle: "extra" })).message).toContain(
+          "token alone",
+        );
+        expect((yield* broker.request(threadId, send)).message).toContain("Expired");
+      }
+    }
+    yield* broker.disconnect(phone);
+    yield* Fiber.join(waiting);
+    const replacement = Symbol();
+    yield* broker.exchange(replacement, start);
+    expect((yield* broker.request(threadId, send)).message).toContain("Expired");
+    yield* broker.disconnect(replacement);
+  }),
+);

@@ -3,6 +3,30 @@ package expo.modules.t3voiceoverlay;
 final class PhonePolicy {
   private PhonePolicy() {}
 
+  static final class Replies<H, D> {
+    final java.util.Map<String, H> handles = new java.util.HashMap<>();
+    private D draft;
+
+    void reset() {
+      handles.clear();
+      draft = null;
+    }
+
+    H prepare(String handle) {
+      draft = null;
+      return handles.remove(handle);
+    }
+
+    void stage(D value) { draft = value; }
+    D peek() { return draft; }
+
+    D consume() {
+      D value = draft;
+      draft = null;
+      return value;
+    }
+  }
+
   enum Playback { SEND, WAIT, DROP }
 
   static Playback playback(long age, boolean blocked, boolean speaking) {

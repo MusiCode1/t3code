@@ -15,6 +15,7 @@ interface Session {
   readonly client: symbol;
   readonly lease: string;
   expiresAt: number;
+  replyPrepared: boolean;
   deliver?: ((delivery: PhoneDelivery) => void) | undefined;
   pending?: { id: string; finish: (result: PhoneResult) => void } | undefined;
 }
@@ -50,6 +51,7 @@ export function makePhoneControl() {
       if (input.kind === "start" && !session && (!other || other.client === client)) {
         const current: Session = {
           assistant: input.assistant === true,
+          replyPrepared: false,
           client,
           lease: input.lease,
           expiresAt: now + POLL_LIVENESS_MS,
@@ -147,6 +149,8 @@ export function makePhoneControl() {
         finish("Stopped");
         return;
       }
+      const prepared = session.replyPrepared;
+      if (action.action.startsWith("reply_")) session.replyPrepared = false;
       if (
         action.action === "reply_send" &&
         (!action.token || Object.keys(action).some((key) => key !== "action" && key !== "token"))
@@ -154,11 +158,16 @@ export function makePhoneControl() {
         finish("Send requires the confirmation token alone.");
         return;
       }
+      if (action.action === "reply_send" && !prepared) {
+        finish("Expired token. Prepare the reply again and obtain fresh confirmation.");
+        return;
+      }
       if (!session.deliver || session.pending) {
         finish("Phone busy or offline. No action sent.");
         return;
       }
       const id = String(++sequence);
+      if (action.action === "reply_prepare") session.replyPrepared = true;
 
       session.pending = {
         id,

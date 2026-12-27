@@ -4,6 +4,21 @@ import static expo.modules.t3voiceoverlay.PhonePolicy.Playback.*;
 
 public final class PhonePolicyTest {
   public static void main(String[] args) {
+    PhonePolicy.Replies<Integer, Integer> replies = new PhonePolicy.Replies<>();
+    replies.handles.put("first", 1);
+    replies.handles.put("second", 2);
+    assert replies.prepare("first") == 1;
+    assert replies.prepare("first") == null;
+    replies.stage(3);
+    replies.reset();
+    assert replies.consume() == null;
+    assert replies.prepare("second") == null;
+    replies.stage(4);
+    assert replies.consume() == 4;
+    assert replies.consume() == null;
+    replies.stage(5);
+    assert replies.prepare("expired") == null;
+    assert replies.consume() == null;
     assert PhonePolicy.playback(0, false, false) == SEND;
     assert PhonePolicy.playback(14999, false, true) == WAIT;
     assert PhonePolicy.playback(14999, false, false) == SEND;

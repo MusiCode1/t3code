@@ -92,6 +92,9 @@ class T3VoiceOverlayModule : Module() {
     AsyncFunction("startPhoneShare") { lease: String, singleApp: Boolean ->
       SharedPhoneService.startSharing(lease, singleApp)
     }.runOnQueue(Queues.MAIN)
+    AsyncFunction("invalidateReplies") { lease: String ->
+      PhoneNotifications.connected?.invalidateReplies(lease)
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("stopPhoneShare") { lease: String? ->
       SharedPhoneService.stopSharing(lease)
     }.runOnQueue(Queues.MAIN)

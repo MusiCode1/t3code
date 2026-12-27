@@ -585,9 +585,9 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
     if (!disposed.current) setChosenMode(next);
     rememberReadMode(threadRef, next === "read");
   };
-  const stopOverlay = () => {
+  const stopOverlay = (preserveShare = false) => {
     overlay.stop(!disposed.current);
-    phoneShare.stop();
+    if (!preserveShare) phoneShare.stop();
     clearOverlayPlaybackTarget(threadRef);
     overlaySession.current = undefined;
     microphoneOverlay.current = false;
@@ -674,10 +674,13 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
       event,
       phoneShare.assistant &&
         !denied &&
-        !overlay.active() &&
-        !overlay.opening() &&
-        (event.type === "background" || event.type === "leave")
-        ? { ...adapters, stopOverlay: () => undefined, write: () => changeMode("write", true) }
+        (event.type === "leave" ||
+          (event.type === "background" && !overlay.active() && !overlay.opening()))
+        ? {
+            ...adapters,
+            stopOverlay: () => stopOverlay(true),
+            write: () => changeMode("write", true),
+          }
         : adapters,
     );
   const handleVoiceCommand = useEffectEvent(() => {
@@ -1553,13 +1556,14 @@ export function useThreadVoiceControls(options: ThreadVoiceControlsOptions) {
   }, [assistantGoal, mode, permitted, floating, live.phase, canStartLiveNow]);
 
   const releaseRoute = useEffectEvent(() => {
-    phoneShare.stop();
+    const preserveShare = phoneShare.assistant && !denied;
+    if (!preserveShare) phoneShare.stop();
     if (denied || (!automatic && !messageReading)) {
       leaveCurrent();
       return;
     }
     saveRecording();
-    if (overlay.active() || overlay.opening()) stopOverlay();
+    if (overlay.active() || overlay.opening()) stopOverlay(preserveShare);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- route and native lifecycle own active audio
   useEffect(() => {

@@ -199,6 +199,7 @@ interface AndroidVoiceOverlay {
     lease: string,
     singleApp: boolean,
   ): Promise<"started" | "needs_accessibility" | "unavailable">;
+  invalidateReplies?(lease: string): Promise<void>;
   stopPhoneShare?(lease?: string | null): Promise<void>;
   pickPhoneShareApp?(lease: string): Promise<boolean>;
   openAccessibilitySettings?(): Promise<boolean>;

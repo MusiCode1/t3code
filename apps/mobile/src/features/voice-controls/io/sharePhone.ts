@@ -237,6 +237,17 @@ function createShareChannel(isAssistant: boolean) {
           );
         };
         if (online()) {
+          if (assistant && accepted) {
+            if (!native.invalidateReplies) return;
+            if (
+              !(await native.invalidateReplies(lease).then(
+                () => true,
+                () => false,
+              ))
+            )
+              return;
+            if (!valid()) return;
+          }
           let result = await exchange("start");
           while (valid() && result._tag === "Success") {
             if (result.value.state === "closed") return;
@@ -268,6 +279,8 @@ function createShareChannel(isAssistant: boolean) {
           }
         }
         if (!valid() || !accepted) return;
+        if (assistant) await native.invalidateReplies?.(lease).catch(() => undefined);
+        if (!valid()) return;
         publish({ ...currentState, phase: "reconnecting" });
         // Keep the native lease (including any single-app restriction), never replay a pending action.
         for (;;) {
@@ -301,6 +314,8 @@ function createShareChannel(isAssistant: boolean) {
   function disconnected(ref: ScopedThreadRef) {
     if (!activeLease || !sameThread(currentState.threadRef, ref)) return;
     connectionEpoch++;
+    if (isAssistant)
+      void androidVoiceOverlay?.invalidateReplies?.(activeLease).catch(() => undefined);
     publish({ ...currentState, phase: "reconnecting" });
   }
 

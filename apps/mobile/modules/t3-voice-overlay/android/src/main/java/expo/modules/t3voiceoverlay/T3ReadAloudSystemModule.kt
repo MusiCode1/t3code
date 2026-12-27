@@ -49,6 +49,7 @@ internal object PhoneAnnouncement {
     val expires: Long = 0,
     val template: String = "",
     val label: String? = null,
+    val rule: String? = null,
   )
 
   private val main = Handler(Looper.getMainLooper())
@@ -62,7 +63,8 @@ internal object PhoneAnnouncement {
   private val retry = Runnable { next() }
   private var named = false
   private fun locked(context: android.content.Context) =
-    context.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceLocked != false
+    context.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceLocked != false ||
+      context.getSystemService(android.os.PowerManager::class.java)?.isInteractive != true
   private val monitor = object : Runnable {
     override fun run() {
       val id = active ?: return
@@ -71,11 +73,12 @@ internal object PhoneAnnouncement {
     }
   }
 
-  fun enqueue(context: android.content.Context, key: String, text: String, template: String, label: String?) {
+  fun enqueue(context: android.content.Context, key: String, text: String, template: String, label: String?, rule: String) {
     if (jobs.values.count { it.key != null } >= 20) return
-    submit(context, UUID.randomUUID().toString(), text, Locale.getDefault().toLanguageTag(), "", null, key, template, label)
+    submit(context, UUID.randomUUID().toString(), text, Locale.getDefault().toLanguageTag(), "", null, key, template, label, rule)
   }
 
+  fun removeRule(rule: String) = jobs.filterValues { it.rule == rule }.keys.toList().forEach(::cancel)
   fun remove(key: String) = jobs.filterValues { it.key == key }.keys.toList().forEach(::cancel)
   fun clear() = jobs.filterValues { it.key != null }.keys.toList().forEach(::cancel)
   fun cancel(id: String) {
@@ -93,9 +96,9 @@ internal object PhoneAnnouncement {
 
   fun submit(context: android.content.Context, id: String, text: String, locale: String,
              voice: String, promise: Promise?, key: String? = null,
-             template: String = "", label: String? = null) {
+             template: String = "", label: String? = null, rule: String? = null) {
     jobs[id] = Job(text, locale, voice, File(context.cacheDir, "t3-system-speech-$id.wav"), promise,
-      key, context.applicationContext.takeIf { key != null }, android.os.SystemClock.elapsedRealtime() + 120000, template, label)
+      key, context.applicationContext.takeIf { key != null }, android.os.SystemClock.elapsedRealtime() + 120000, template, label, rule)
     if (engine == null) {
       val created = TextToSpeech(context.applicationContext) { status ->
         main.post {

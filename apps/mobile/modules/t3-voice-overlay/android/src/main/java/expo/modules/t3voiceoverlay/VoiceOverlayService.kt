@@ -387,8 +387,10 @@ class VoiceOverlayService : Service() {
       instance = null
       VoiceOverlayRecordingLease.mediaPlayback = false
       VoiceRecordingLease.set(LEASE, false)
-      SharedPhoneService.stopSharing()
-      if (!intentional) emit?.invoke("lost", sessionId)
+      if (!intentional) {
+        SharedPhoneService.stopSharing()
+        emit?.invoke("lost", sessionId)
+      }
     }
     try {
       overlayWindow?.dispose()

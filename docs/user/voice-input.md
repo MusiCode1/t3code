@@ -78,7 +78,7 @@ In the desired thread’s voice controls, tap the phone and choose **Media and m
 
 Ask what is playing, change music volume or request playback. Search depends on the active player. Ask what is playing to check the player name. While speech is playing, the latest playback request waits up to 15 seconds. Recording, a call or stopping media access cancels it. Media and local alerts can continue when locked. Ask to be notified for an exact sender, conversation or app package. While unlocked, the alert names the person or conversation you specified, or the app for an app rule. While locked you hear only “New message”. Messages matching the same rule within five seconds share one alert. Alerts use the phone’s offline system voice and last for the sharing session. Cancel by voice or tap the rule in Voice settings.
 
-Unlock to ask about current notifications or reply. Requested messages go to the server and model and can remain in chat history. Only notifications offering quick reply can receive a response. Check the recipient and wording before confirming. If delivery is uncertain, check the messaging app before taking further action.
+Unlock to ask about current notifications or reply. Requested messages go to the server and model and can remain in chat history. Only notifications offering quick reply can receive a response. Check the recipient and wording before confirming. Turning off the screen, locking, disconnecting or restarting the server clears pending replies. Read the notification again and confirm a fresh draft. A failed send also uses up the confirmation. If delivery is uncertain, check the messaging app before taking further action.
 
 ## Hear what the agent is doing
 
