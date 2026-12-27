@@ -37,6 +37,9 @@ internal object InstantAssistant {
   fun config(context: Context) = JSONObject(settings(context).getString("configuration", "{}") ?: "{}")
   fun label(key: String) = settings.optString(key, key)
   fun current() = request
+  fun recover(context: Context, project: String): List<String> =
+    AssistantInbox.recover(context, project)
+
   fun files(): List<String> = extras.map { Uri.fromFile(it).toString() }.also { extras.clear() }
   fun levels(values: FloatArray) {
     lockPanel?.wave?.setLiveLevels(values)
@@ -81,7 +84,7 @@ internal object InstantAssistant {
         session = null
         awaiting = false
         if (source != null) recentSentences.remove(source)
-        sentence?.delete()
+        AssistantInbox.release(sentence)
         MediaButtonTone.REJECTED.play()
         ready(false)
         return
@@ -94,7 +97,7 @@ internal object InstantAssistant {
         "locked" to locked, "project" to settings.optString("project"))
       if (mode == "record") {
         show("recording")
-        AssistantAudio.start(context, settings.optInt("quiet",2000), true) { file ->
+        AssistantAudio.start(context, settings.optInt("quiet",2000), true, settings.optString("project")) { file ->
           if (session == id && sequence == number) {
             MediaKeyListener.releaseEarly()
             pending = file
@@ -181,7 +184,7 @@ internal object InstantAssistant {
     AssistantAudio.stop(true)
     waiter?.resolve(null)
     waiter = null
-    pending?.delete()
+    AssistantInbox.release(pending)
     pending = null
     MediaKeyListener.releaseEarly()
     SharedPhoneService.recordButton(emptySet()) { false }

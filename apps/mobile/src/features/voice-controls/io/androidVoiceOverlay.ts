@@ -187,6 +187,7 @@ export interface InstantRequest {
 interface AndroidVoiceOverlay {
   configureAssistant(configuration: string): void;
   instantRequest(): Promise<InstantRequest | null>;
+  recoverAssistantAudio(project: string): Promise<string[]>;
   instantFiles(): Promise<string[]>;
   instantAudio(id: number): Promise<string | null>;
   instantDone(id: number, failed: boolean): Promise<void>;

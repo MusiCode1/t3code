@@ -37,6 +37,9 @@ class T3VoiceOverlayModule : Module() {
       appContext.reactContext?.let { InstantAssistant.settings(it).edit().putString("configuration", configuration).apply() }
     }
     AsyncFunction("instantRequest") { InstantAssistant.current() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("recoverAssistantAudio") { project: String ->
+      appContext.reactContext?.let { InstantAssistant.recover(it, project) } ?: emptyList<String>()
+    }
     AsyncFunction("instantFiles") { InstantAssistant.files() }.runOnQueue(Queues.MAIN)
     AsyncFunction("instantAudio") { id: Int, promise: Promise -> InstantAssistant.awaitFile(id, promise) }.runOnQueue(Queues.MAIN)
     AsyncFunction("instantDone") { id: Int, failed: Boolean -> InstantAssistant.complete(id, failed) }.runOnQueue(Queues.MAIN)

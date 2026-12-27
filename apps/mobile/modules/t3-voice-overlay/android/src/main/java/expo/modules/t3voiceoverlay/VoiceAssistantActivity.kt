@@ -92,6 +92,7 @@ class VoiceAssistantActivity : Activity() {
   private var command = false
   private var mode: String? = null
   private var newThread = false
+  private var waitingForUnlock = false
   private var sentence: java.io.File? = null
   private var source: String? = null
   private var panel: LockedAssistant? = null
@@ -124,9 +125,9 @@ class VoiceAssistantActivity : Activity() {
     mode = "sentence"
     newThread = intent.getBooleanExtra("new_thread", false)
     kotlin.concurrent.thread(name = "Copy assistant sentence") {
-      val copied = runCatching { AssistantAudio.copy(applicationContext, uri) }.getOrNull()
+      val copied = runCatching { AssistantAudio.copy(applicationContext, uri, preferences.optString("project")) }.getOrNull()
       runOnUiThread {
-        if (isFinishing || isDestroyed) copied?.delete()
+        if (isFinishing || isDestroyed) AssistantInbox.release(copied)
         else if (copied == null) { MediaButtonTone.REJECTED.play(); finish() }
         else { sentence = copied; unlock() }
       }
@@ -205,11 +206,13 @@ class VoiceAssistantActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
       }
+      waitingForUnlock = sentence != null
       keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
         override fun onDismissSucceeded() { afterDismiss(keyguard, 20) }
         override fun onDismissCancelled() { cancel() }
         override fun onDismissError() { cancel() }
       })
+      if (waitingForUnlock) window.decorView.post { resumeSentence() }
     } else if (mode != null && preferences.optBoolean("enabled") && preferences.optString("project").isNotEmpty()) {
       window.decorView.post { if (!isFinishing && !isDestroyed) openAssistant() }
     } else if (mode != null) {
@@ -234,9 +237,9 @@ class VoiceAssistantActivity : Activity() {
     if (checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
         Intent.FLAG_GRANT_READ_URI_PERMISSION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
     kotlin.concurrent.thread(name = "Copy additional sentence") {
-      val file = runCatching { AssistantAudio.copy(applicationContext, uri) }.getOrNull() ?: return@thread
+      val file = runCatching { AssistantAudio.copy(applicationContext, uri, preferences.optString("project")) }.getOrNull() ?: return@thread
       runOnUiThread {
-        if (isFinishing || isDestroyed) file.delete()
+        if (isFinishing || isDestroyed) AssistantInbox.release(file)
         else InstantAssistant.launch(this, "sentence", true, true, file, uri.toString()) {}
       }
     }
@@ -245,6 +248,21 @@ class VoiceAssistantActivity : Activity() {
   override fun onResume() {
     super.onResume()
     resumed = true
+    resumeSentence()
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) resumeSentence()
+  }
+
+  // With the sender behind keyguard Android can resume us without a dismissal callback.
+  private fun resumeSentence(remaining: Int = 20) {
+    if (!resumed || !waitingForUnlock || sentence == null || !hasWindowFocus()) return
+    val guard = getSystemService(KeyguardManager::class.java) ?: return
+    if (isFinishing || isDestroyed) return
+    if (!guard.isDeviceLocked && !guard.isKeyguardLocked) openAssistant()
+    else if (remaining > 0) window.decorView.postDelayed({ resumeSentence(remaining - 1) }, 100L)
   }
 
   override fun onPause() {
@@ -255,7 +273,7 @@ class VoiceAssistantActivity : Activity() {
   override fun onDestroy() {
     // Back can destroy the activity before Android delivers onDismissCancelled.
     if (!handedOff && deadline != 0L) VoiceAssistantLaunch.finishExternal(deadline)
-    sentence?.delete()
+    AssistantInbox.release(sentence)
     if (panel != null && InstantAssistant.lockPanel === panel) {
       InstantAssistant.lockPanel = null
       VoiceOverlayService.stop(this, InstantAssistant.session)
@@ -271,11 +289,17 @@ class VoiceAssistantActivity : Activity() {
   }
 
   private fun cancel() {
+    if (mode == "sentence" && sentence == null) return
+    waitingForUnlock = false
     if (mode != null) VoiceAssistantLaunch.finishExternal(deadline)
     finish()
   }
 
   private fun openAssistant() {
+    if (mode == "sentence") {
+      if (sentence == null) return
+      waitingForUnlock = false
+    }
     if (isFinishing || isDestroyed || (deadline != 0L && deadline != VoiceAssistantLaunch.externalUntil) ||
       getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true
     ) {
