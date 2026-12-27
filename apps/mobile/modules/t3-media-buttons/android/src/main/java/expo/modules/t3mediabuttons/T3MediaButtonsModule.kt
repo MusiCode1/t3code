@@ -83,17 +83,10 @@ class T3MediaButtonsModule : Module() {
 
   private val claim: (KeyEvent) -> Boolean = { handlePress(it, false) }
   private val listener = MediaKeyListener({ main.post { refreshRoute() } }) { handlePress(it, true) }
-  private val refreshTarget: () -> Unit = {
-    // Removing Android 17's media-button target leaves it null until a playback change.
-    main.post {
-      if (!destroyed && android.os.Build.VERSION.SDK_INT >= 37 && listener.active &&
-        session == null && !MediaButtonInterceptor.recording) MediaButtonTone.SILENCE.play()
-    }
-  }
   private val finishPress = Runnable {
     SharedPhoneService.presses.clearListener()
     listener.stop()
-    if (MediaButtonInterceptor.onSessionReleased === refreshTarget) MediaButtonInterceptor.onSessionReleased = null
+    MediaButtonInterceptor.systemListener = false
   }
 
   override fun definition() = ModuleDefinition {
@@ -203,7 +196,7 @@ class T3MediaButtonsModule : Module() {
     if (listen) main.removeCallbacks(finishPress) else stopAfterUp()
     // Remember the fallback assignment even before the accessibility service connects.
     val route = RecordPresses.route(listen, listen && listener.start(context.applicationContext), true)
-    MediaButtonInterceptor.onSessionReleased = refreshTarget.takeIf { listener.active }
+    MediaButtonInterceptor.systemListener = listener.active
     if (route == "full") releaseIdleSession()
     else if (listen && session == null) openSession(context)
     SharedPhoneService.recordButton(if (route == "screen") claimed else emptySet(), emit)
@@ -265,10 +258,8 @@ class T3MediaButtonsModule : Module() {
 
   private fun releaseIdleSession() {
     if (speechOwner != null || (!listener.active && (recording || claimed.isNotEmpty()))) return
-    val previous = session ?: return
+    session?.release()
     session = null
-    previous.release()
-    if (listener.active) refreshTarget()
   }
 
   private fun release() {
