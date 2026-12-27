@@ -137,12 +137,11 @@ const connectOpenCode2 = Effect.fn("OpenCodeSandbox.connectOpenCode2")(function*
 
 /** Lends the session's own sandbox. A lost one is never replaced under the same session. */
 const sandboxServer: OpenCode2Server.OpenCode2Server["Service"] = {
-  withConnection: (use) =>
-    Effect.gen(function* () {
-      const connection = yield* OpenCodeSandbox.OpenCode2Lease;
-      if (connection === undefined) return yield* unavailable("connectToOpenCodeServer");
-      return yield* use(connection);
-    }),
+  withConnection: Effect.fn("OpenCodeSandbox.withConnection")(function* (use) {
+    const connection = yield* OpenCodeSandbox.OpenCode2Lease;
+    if (connection === undefined) return yield* unavailable("connectToOpenCodeServer");
+    return yield* use(connection);
+  }),
   forget: Effect.void,
   closeIdle: Effect.void,
   isRunning: Effect.succeed(false),

@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- a real loopback server proves what the private transport sends
 import * as NodeHttp from "node:http";
-import type { AddressInfo } from "node:net";
+import type * as NodeNet from "node:net";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -85,7 +85,7 @@ const sandboxServer = (respond: (pathname: string) => unknown) =>
             }),
         ),
     );
-    return { state, port: (server.address() as AddressInfo).port };
+    return { state, port: (server.address() as NodeNet.AddressInfo).port };
   });
 
 const generations = [

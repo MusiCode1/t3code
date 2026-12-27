@@ -127,10 +127,12 @@ export const makeCursorSandboxRunner = Effect.fn("makeCursorSandboxRunner")(func
         }),
       );
     }),
-    textGenerate: () =>
-      Effect.fail(
-        sandboxError("textGenerate", "Cursor SDK cannot generate text outside an isolated thread."),
-      ),
+    textGenerate: Effect.fn("CursorSandboxRunner.textGenerate")(function* () {
+      return yield* sandboxError(
+        "textGenerate",
+        "Cursor SDK cannot generate text outside an isolated thread.",
+      );
+    }),
     assertComplete: Effect.void,
   });
 });
