@@ -210,6 +210,13 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
            playlist.onPlayRequest = { playWithAudioFocus(playlist) }
            playlists[playlist.id] = playlist
            playlist
+@@ -1096,5 +1156,5 @@ class AudioModule : Module() {
+       Function("setActiveForLockScreen") { ref: AudioPlaylist, active: Boolean, metadata: Metadata?, options: AudioLockScreenOptions? ->
+         runOnMain {
+-          ref.setActiveForLockScreen(active, metadata, options)
++          ref.configureLockScreen(active, metadata, options)
+         }
+       }
 @@ -1111,6 +1171,60 @@ class AudioModule : Module() {
          }
        }
@@ -285,7 +292,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355
  import androidx.media3.common.AudioAttributes
  import androidx.media3.common.MediaItem
  import androidx.media3.common.PlaybackException
-@@ -37,16 +40,242 @@ class AudioPlaylist(
+@@ -37,16 +40,257 @@ class AudioPlaylist(
  ),
    LockScreenPlayable {
    private var sources: MutableList<AudioSource> = initialSources.toMutableList()
@@ -321,29 +328,38 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355
 +
 +  private var restoreLockScreen: Boolean? = null
 +
++  fun configureLockScreen(active: Boolean, metadata: Metadata?, options: AudioLockScreenOptions?) {
++    if (active && MediaButtonInterceptor.keepMusicTarget) {
++      this.metadata = metadata
++      lockScreenOptions = options
++      restoreLockScreen = true
++    } else {
++      restoreLockScreen = null
++      setActiveForLockScreen(active, metadata, options)
++    }
++  }
++
 +  private fun updateSpeechSession(state: String) {
 +    if (state == "released" && MediaButtonInterceptor.speechNavigation === navigation) {
 +      MediaButtonInterceptor.speechNavigation = null
 +    }
 +    if (state == "granted") {
-+      val lockScreen = restoreLockScreen ?: return
-+      // Android 17 can leave the media target null after removing our session.
-+      // Keep playing music in charge and use the listener for spoken segment keys.
-+      if (android.os.Build.VERSION.SDK_INT >= 37 && MediaButtonInterceptor.systemListener &&
-+        manager.isMusicActive) {
-+        MediaButtonInterceptor.speechNavigation = navigation
++      if (MediaButtonInterceptor.keepMusicTarget) {
++        if (MediaButtonInterceptor.systemListener) MediaButtonInterceptor.speechNavigation = navigation
 +        return
 +      }
++      val lockScreen = restoreLockScreen ?: return
 +      restoreLockScreen = null
 +      if (lockScreen) setActiveForLockScreen(true, metadata, lockScreenOptions)
 +      else assignBasicMediaSession()
-+    } else if (state == "released" && MediaButtonInterceptor.systemListener &&
++    } else if (state == "released" && (MediaButtonInterceptor.systemListener || MediaButtonInterceptor.keepMusicTarget) &&
 +      restoreLockScreen == null && (readAloudRequested || !selected || !controlsEnabled)) {
 +      // An idle Media3 session can still receive the music player's skip buttons.
 +      restoreLockScreen = isActiveForLockScreen
 +      serviceConnection.playbackServiceBinder?.service?.unregisterReadAloud(this)
 +      isActiveForLockScreen = false
-+      mediaSession.release()
++      session?.release()
++      session = null
 +    }
 +  }
 +
@@ -522,7 +538,13 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355
    override var metadata: Metadata? = null
    override var lockScreenOptions: AudioLockScreenOptions? = null
 -  override var mediaSession: MediaSession = buildBasicMediaSession(context, ref) { requestPlay() }
-+  override var mediaSession: MediaSession = buildBasicMediaSession(context, readAloudSessionPlayer(ref)) { requestReadAloudPlay() }
++  // On Android 17 even creating then releasing a session can leave the music target null.
++  private val sessionContext = context
++  private fun basicSession() = buildBasicMediaSession(sessionContext, readAloudSessionPlayer(ref)) { requestReadAloudPlay() }
++  private var session = if (MediaButtonInterceptor.keepMusicTarget) null else basicSession()
++  override var mediaSession: MediaSession
++    get() = session ?: basicSession().also { session = it }
++    set(value) { session = value }
    override val serviceConnection = AudioPlaybackServiceConnection(WeakReference(this), appContext)
 -  override val supportsNextTrack = true
 -  override val supportsPreviousTrack = true
@@ -531,7 +553,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355
  
    val currentTrackIndex get() = ref.currentMediaItemIndex
    val trackCount get() = ref.mediaItemCount
-@@ -55,6 +284,7 @@ class AudioPlaylist(
+@@ -55,6 +299,7 @@ class AudioPlaylist(
  
    init {
      installPlayerListeners()
@@ -539,7 +561,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355
      startUpdating()
    }
  
-@@ -118,6 +348,7 @@ class AudioPlaylist(
+@@ -118,6 +363,7 @@ class AudioPlaylist(
    }
  
    fun next() {
@@ -547,7 +569,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355
      if (ref.hasNextMediaItem()) {
        ref.seekToNextMediaItem()
      } else if (loopMode == LoopMode.ALL && trackCount > 0) {
-@@ -126,6 +357,7 @@ class AudioPlaylist(
+@@ -126,6 +372,7 @@ class AudioPlaylist(
    }
  
    fun previous() {
@@ -555,16 +577,17 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355
      if (ref.hasPreviousMediaItem()) {
        ref.seekToPreviousMediaItem()
      } else if (loopMode == LoopMode.ALL && trackCount > 0) {
-@@ -198,7 +430,7 @@ class AudioPlaylist(
+@@ -198,7 +445,7 @@ class AudioPlaylist(
  
    override fun assignBasicMediaSession() {
-     mediaSession.release()
+-    mediaSession.release()
 -    mediaSession = buildBasicMediaSession(appContext?.reactContext ?: return, ref) { requestPlay() }
-+    mediaSession = buildBasicMediaSession(appContext?.reactContext ?: return, readAloudSessionPlayer(ref)) { requestReadAloudPlay() }
++    session?.release()
++    session = if (MediaButtonInterceptor.keepMusicTarget) null else basicSession()
    }
  
    override fun currentStatus(): Map<String, Any?> {
-@@ -248,6 +480,9 @@ class AudioPlaylist(
+@@ -248,6 +495,9 @@ class AudioPlaylist(
    }
  
    override fun releasePlayer() {
@@ -572,7 +595,8 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355
 +    if (MediaButtonInterceptor.navigation === navigation) MediaButtonInterceptor.navigation = null
 +    ref.removeListener(readAloudListener)
      serviceConnection.release()
-     mediaSession.release()
+-    mediaSession.release()
++    session?.release()
      if (isActiveForLockScreen) {
 diff --git a/android/src/main/java/expo/modules/audio/AudioRecorder.kt b/android/src/main/java/expo/modules/audio/AudioRecorder.kt
 index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378aa5b5738 100644
@@ -898,7 +922,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..aa1c47e9088805e43c787915e2dc40ac973f04e1
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/MediaButtonInterceptor.kt
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,25 @@
 +package expo.modules.audio
 +
 +import android.content.Intent
@@ -908,6 +932,7 @@ index 0000000000000000000000000000000000000000..aa1c47e9088805e43c787915e2dc40ac
 +/** Lets one app feature claim headset and remote keys before any player session handles them. */
 +object MediaButtonInterceptor {
 +  @Volatile var systemListener = false
++  @Volatile var keepMusicTarget = false
 +  @Volatile var speechNavigation: ((KeyEvent) -> Boolean)? = null
 +  @Volatile var handler: ((KeyEvent) -> Boolean)? = null
 +

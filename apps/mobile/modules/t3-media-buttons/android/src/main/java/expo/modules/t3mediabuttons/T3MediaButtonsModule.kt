@@ -33,7 +33,7 @@ class T3MediaButtonsModule : Module() {
     if (recording == active) return
     recording = active
     if (claimed.isNotEmpty()) refreshRoute()
-    if (active && !listener.active) {
+    if (active && !listener.active && !MediaButtonInterceptor.keepMusicTarget) {
       val context = appContext.reactContext ?: return
       openSession(context)
       session?.setPlaybackState(PlaybackState.Builder()
@@ -182,7 +182,7 @@ class T3MediaButtonsModule : Module() {
       transitioning = busy
       ready = recordingReady
       refreshRoute()
-      if (session == null && !listener.active) {
+      if (session == null && !listener.active && !MediaButtonInterceptor.keepMusicTarget) {
         openSession(context)
         if (keyCodes.size > 4 || !(context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager).isMusicActive) MediaButtonTone.SILENCE.play()
       }
@@ -208,7 +208,11 @@ class T3MediaButtonsModule : Module() {
     // Remember the fallback assignment even before the accessibility service connects.
     val route = RecordPresses.route(listen, listen && listener.start(context.applicationContext), true)
     MediaButtonInterceptor.systemListener = listener.active
-    if (route == "full") releaseIdleSession()
+    // A recorder temporarily pauses music. Keep the route until the assignment ends.
+    MediaButtonInterceptor.keepMusicTarget = android.os.Build.VERSION.SDK_INT >= 37 && listen &&
+      (listener.active || (SharedPhoneService.connected() && (MediaButtonInterceptor.keepMusicTarget ||
+        (context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager).isMusicActive)))
+    if (listener.active || MediaButtonInterceptor.keepMusicTarget) releaseIdleSession()
     SharedPhoneService.recordButton(if (route == "screen") claimed else emptySet(), emit)
   }
 
@@ -267,7 +271,7 @@ class T3MediaButtonsModule : Module() {
   }
 
   private fun releaseIdleSession() {
-    if (speechOwner != null || (!listener.active && (recording || claimed.isNotEmpty()))) return
+    if (speechOwner != null || (!listener.active && !MediaButtonInterceptor.keepMusicTarget && (recording || claimed.isNotEmpty()))) return
     session?.release()
     session = null
   }
@@ -280,6 +284,7 @@ class T3MediaButtonsModule : Module() {
       MediaButtonInterceptor.handler = null
       SharedPhoneService.recordButton(emptySet(), emit)
     }
+    MediaButtonInterceptor.keepMusicTarget = false
     claimed = emptySet()
     releaseIdleSession()
   }
