@@ -1,1 +1,3 @@
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.SET_MEDIA_KEY_LISTENER" />
+</manifest>

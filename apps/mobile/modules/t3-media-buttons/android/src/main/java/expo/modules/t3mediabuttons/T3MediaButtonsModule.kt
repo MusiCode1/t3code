@@ -3,6 +3,7 @@ package expo.modules.t3mediabuttons
 import android.os.Handler
 import android.os.Looper
 import expo.modules.audio.RecordingAudio
+import expo.modules.t3voiceoverlay.RecordPresses
 import expo.modules.t3voiceoverlay.SharedPhoneService
 import android.content.Intent
 import android.media.AudioManager
@@ -45,21 +46,45 @@ class T3MediaButtonsModule : Module() {
   }
 
   private var session: MediaSession? = null
-  private var claimed = emptySet<Int>()
-  private val claim: (KeyEvent) -> Boolean = { key ->
-    val matches = key.keyCode in claimed
-    if (matches && key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
-      sendEvent("onButton", mapOf("keyCode" to key.keyCode, "at" to key.eventTime.toDouble()))
+  @Volatile private var claimed = emptySet<Int>()
+  @Volatile private var ready = false
+  private val emit: (KeyEvent) -> Boolean = { key ->
+    val code = key.keyCode
+    val at = key.eventTime.toDouble()
+    main.post {
+      if (!destroyed && code in claimed) sendEvent("onButton", mapOf("keyCode" to code, "at" to at))
     }
-    matches
+    true
+  }
+  private val claim: (KeyEvent) -> Boolean = { key ->
+    val down = key.action == KeyEvent.ACTION_DOWN
+    if ((!down && key.action != KeyEvent.ACTION_UP) || key.keyCode !in claimed) false
+    else if (!ready) {
+      // Button learning and live mute are session-only.
+      if (down && key.repeatCount == 0) emit(key)
+      true
+    } else {
+      when (SharedPhoneService.presses.decide(key.deviceId, key.keyCode, key.downTime,
+        down, key.repeatCount, assigned = true, accessibility = false)) {
+        RecordPresses.Decision.FIRE -> emit(key)
+        RecordPresses.Decision.CONSUME -> true
+        RecordPresses.Decision.PASS -> false
+      }
+    }
+  }
+  private val listener = MediaKeyListener({ main.post { refreshRoute() } }) { key ->
+    ready && !destroyed && (claim(key) || (MediaButtonInterceptor.recording &&
+      (key.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || key.keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS)))
   }
 
   override fun definition() = ModuleDefinition {
     Name("T3MediaButtons")
     Events("onButton", "onSpeechCommand")
     OnCreate { RecordingAudio.onActive = recordingChanged }
+    OnActivityEntersForeground { main.post { if (ready) refreshRoute() } }
     OnDestroy {
       destroyed = true
+      listener.destroy()
       reservations.forEach { RecordingAudio.cancel(it) }
       reservations.clear()
       if (RecordingAudio.onActive === recordingChanged) RecordingAudio.onActive = null
@@ -117,11 +142,17 @@ class T3MediaButtonsModule : Module() {
       if (speechOwner == owner) closeSpeech()
     }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("buttonRoute") {
+      val context = appContext.reactContext ?: return@AsyncFunction "basic"
+      RecordPresses.route(true, listener.available(context), SharedPhoneService.connected())
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("listen") { keyCodes: List<Int>, recordingReady: Boolean ->
       val context = appContext.reactContext ?: return@AsyncFunction false
       claimed = keyCodes.toSet()
       MediaButtonInterceptor.handler = claim
-      SharedPhoneService.recordButton(if (recordingReady) claimed else emptySet(), claim)
+      ready = recordingReady
+      refreshRoute()
       if (session == null) {
         openSession(context)
         if (keyCodes.size > 4 || !(context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager).isMusicActive) MediaButtonTone.SILENCE.play()
@@ -138,6 +169,15 @@ class T3MediaButtonsModule : Module() {
         else -> MediaButtonTone.REJECTED
       }.play()
     }.runOnQueue(Queues.MAIN)
+  }
+
+  private fun refreshRoute() {
+    if (destroyed) return
+    val context = appContext.reactContext ?: return
+    if (!ready) listener.stop()
+    // Remember the fallback assignment even before the accessibility service connects.
+    val route = RecordPresses.route(ready, ready && listener.start(context.applicationContext), true)
+    SharedPhoneService.recordButton(if (route == "screen") claimed else emptySet(), emit)
   }
 
   private var speechOwner: String? = null
@@ -184,9 +224,11 @@ class T3MediaButtonsModule : Module() {
   }
 
   private fun release() {
+    ready = false
+    listener.stop()
     if (MediaButtonInterceptor.handler === claim) {
       MediaButtonInterceptor.handler = null
-      SharedPhoneService.recordButton(emptySet(), claim)
+      SharedPhoneService.recordButton(emptySet(), emit)
     }
     claimed = emptySet()
     if (speechOwner != null || recording) return

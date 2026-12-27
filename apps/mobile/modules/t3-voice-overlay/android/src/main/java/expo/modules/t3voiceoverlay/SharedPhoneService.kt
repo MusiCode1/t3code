@@ -35,6 +35,8 @@ class SharedPhoneService : AccessibilityService() {
     @Volatile
     var onStateChanged: ((Map<String, Any?>) -> Unit)? = null
 
+    val presses = RecordPresses()
+    fun connected() = active != null
     private var assigned = emptySet<Int>()
     private var handle: ((KeyEvent) -> Boolean)? = null
 
@@ -117,8 +119,6 @@ class SharedPhoneService : AccessibilityService() {
     updateFilter()
     notifyState()
   }
-
-  private val presses = RecordPresses()
 
   private fun updateFilter() {
     val info = serviceInfo ?: return

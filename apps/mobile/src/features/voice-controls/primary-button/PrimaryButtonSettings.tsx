@@ -8,7 +8,13 @@ import { ListSection } from "../../../components/ui/ListSection";
 import { saveMobilePreferences } from "../../../state/preferences";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import { PRIMARY_BUTTONS, type PrimaryButton } from "../core/primaryButton";
-import { claimMediaButtons, mediaButtonsAvailable, playButtonCue } from "../io/androidMediaButtons";
+import { subscribeAppActive } from "../../../lib/appState";
+import {
+  buttonRoute,
+  claimMediaButtons,
+  mediaButtonsAvailable,
+  playButtonCue,
+} from "../io/androidMediaButtons";
 import { androidVoiceOverlay } from "../io/androidVoiceOverlay";
 import { primaryButtonAtom } from "./primaryButtonPreference";
 
@@ -30,6 +36,13 @@ export function PrimaryButtonSettings() {
   const button = useAtomValue(primaryButtonAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const [phase, setPhase] = useState<"idle" | "listening" | "silent">("idle");
+  const [route, setRoute] = useState<Awaited<ReturnType<typeof buttonRoute>>>("basic");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Android grants can change in Settings while this screen is backgrounded
+  useEffect(() => {
+    const refresh = () => void buttonRoute().then(setRoute);
+    refresh();
+    return subscribeAppActive(refresh);
+  }, []);
   const listening = phase !== "idle";
 
   const choose = useEffectEvent((primaryVoiceButton: PrimaryButton) => {
@@ -76,7 +89,13 @@ export function PrimaryButtonSettings() {
         {button && !listening ? (
           <ListActionRow
             label={gt`Recording button during music`}
-            description={gt`Enable T3 in Android accessibility settings to let it see key presses and catch your recording button while music plays.`}
+            description={
+              route === "full"
+                ? gt`Full access. Android can send T3 the recording button even with the screen off.`
+                : route === "screen"
+                  ? gt`Screen on only. Accessibility can catch the recording button on compatible remotes.`
+                  : gt`Basic access. Music may take the button. Enable T3 in Accessibility to detect key presses while the screen is on.`
+            }
             onPress={() => void androidVoiceOverlay?.openAccessibilitySettings?.()}
           />
         ) : null}
