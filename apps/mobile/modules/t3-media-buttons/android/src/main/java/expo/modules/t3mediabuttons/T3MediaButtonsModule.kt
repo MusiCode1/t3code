@@ -210,8 +210,9 @@ class T3MediaButtonsModule : Module() {
     MediaButtonInterceptor.systemListener = listener.active
     // A recorder temporarily pauses music. Keep the route until the assignment ends.
     MediaButtonInterceptor.keepMusicTarget = android.os.Build.VERSION.SDK_INT >= 37 && listen &&
-      (listener.active || (SharedPhoneService.connected() && (MediaButtonInterceptor.keepMusicTarget ||
-        (context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager).isMusicActive)))
+      (listener.active || SharedPhoneService.connected()) &&
+      (MediaButtonInterceptor.keepMusicTarget ||
+        (context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager).isMusicActive)
     if (listener.active || MediaButtonInterceptor.keepMusicTarget) releaseIdleSession()
     SharedPhoneService.recordButton(if (route == "screen") claimed else emptySet(), emit)
   }
@@ -271,7 +272,8 @@ class T3MediaButtonsModule : Module() {
   }
 
   private fun releaseIdleSession() {
-    if (speechOwner != null || (!listener.active && !MediaButtonInterceptor.keepMusicTarget && (recording || claimed.isNotEmpty()))) return
+    if (speechOwner != null) return
+    if (!listener.active && !MediaButtonInterceptor.keepMusicTarget && (recording || claimed.isNotEmpty())) return
     session?.release()
     session = null
   }

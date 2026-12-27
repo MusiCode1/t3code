@@ -50,6 +50,8 @@ On Android, open **Settings → Voice → Primary button** and press the button 
 
 Check **Recording button during music** under **Settings → Voice**. Full access requires a separate Android system grant and lets T3 receive media buttons even with the screen off. With basic access, Android may send the button to your music player. For screen-on access, tap the row and enable **Share phone with T3** in Android accessibility settings. This lets the service see key presses while ready to record or recording. It intercepts only the assigned recording button. Some remotes bypass accessibility, especially with the screen off. The floating controls still work without key filtering.
 
+Without full access, starting another player while recording can send the next button press to that player. Check that the recording ended and use the on-screen send button if it is still running.
+
 To let the agent access apps, tap the phone icon in the thread or use the floating window. Enabling the accessibility service alone does not share your apps. The colored icon indicates active sharing. Tap it again to stop. If the connection drops, sharing can resume in the same thread while the app stays open. Stop sharing, end voice mode, or lock the phone to prevent reconnection.
 
 You can choose play/pause, track, fast forward, rewind, stop, and record buttons. Volume buttons and gestures your headset handles itself can't be used. Outside voice mode and dictation, the button keeps its usual job.
@@ -67,6 +69,8 @@ With an unlocked phone and a conversation ready in read-aloud mode, hold the but
 Use **Previous** and **Next** to move one spoken segment at a time. After a reply ends, **Previous** replays the last saved segment. While paused, select a segment and press **Play** to hear it. New updates follow the saved segments. Turning off read aloud clears the history.
 
 While only music is playing, use T3 Code’s controls to revisit a reply. Track buttons are intended for the music player then. A button you assigned to recording keeps that job whenever Android sends it to T3 Code.
+
+On Android 17 and later, your music player can keep the lock screen controls while T3 reads aloud. Without full recording button access, track buttons may change songs during speech. Use the segment controls in T3 instead.
 
 Under **Settings → Voice → Music during read aloud**, choose **Lower volume** (the default) or **Pause music**. This setting applies to speech. For voice messages and dictation, T3 Code always asks music to pause before the microphone opens. It releases the request when recording ends. Your music player decides whether to resume. If you start music yourself, recording continues without trying to pause it again. During dictation the assigned button stops recording and keeps the text in your draft.
 
