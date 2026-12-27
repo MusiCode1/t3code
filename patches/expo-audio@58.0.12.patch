@@ -166,6 +166,15 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
          runOnMain {
            player.isPaused = false
            player.ref.pause()
+@@ -756,7 +800,7 @@ class AudioModule : Module() {
+     Class(AudioRecorder::class) {
+       Constructor { options: RecordingOptions ->
+         val recorder = AudioRecorder(
+-          appContext.throwingActivity.applicationContext,
++          context.applicationContext,
+           appContext,
+           options
+         )
 @@ -824,10 +868,22 @@ class AudioModule : Module() {
          return@Function recorder.getAvailableInputs(audioManager)
        }
@@ -278,6 +287,13 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
        Function("destroy") { playlist: AudioPlaylist ->
          runOnMain {
            playlist.clearLockScreenControls()
+@@ -1209,5 +1323,5 @@ class AudioModule : Module() {
+   private fun checkRecordingPermission() {
+-    val permission = ContextCompat.checkSelfPermission(appContext.throwingActivity.applicationContext, Manifest.permission.RECORD_AUDIO)
++    val permission = ContextCompat.checkSelfPermission(context.applicationContext, Manifest.permission.RECORD_AUDIO)
+     if (permission != PackageManager.PERMISSION_GRANTED) {
+       throw AudioPermissionsException()
+     }
 diff --git a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355f4a938b7 100644
 --- a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
