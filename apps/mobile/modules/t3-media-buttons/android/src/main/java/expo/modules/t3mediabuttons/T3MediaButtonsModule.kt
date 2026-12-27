@@ -86,6 +86,7 @@ class T3MediaButtonsModule : Module() {
   private val finishPress = Runnable {
     SharedPhoneService.presses.clearListener()
     listener.stop()
+    MediaButtonInterceptor.systemListener = false
   }
 
   override fun definition() = ModuleDefinition {
@@ -195,7 +196,9 @@ class T3MediaButtonsModule : Module() {
     if (listen) main.removeCallbacks(finishPress) else stopAfterUp()
     // Remember the fallback assignment even before the accessibility service connects.
     val route = RecordPresses.route(listen, listen && listener.start(context.applicationContext), true)
+    MediaButtonInterceptor.systemListener = listener.active
     if (route == "full") releaseIdleSession()
+    else if (listen && session == null) openSession(context)
     SharedPhoneService.recordButton(if (route == "screen") claimed else emptySet(), emit)
   }
 

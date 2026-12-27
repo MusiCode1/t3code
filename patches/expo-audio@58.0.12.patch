@@ -272,7 +272,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
          runOnMain {
            playlist.clearLockScreenControls()
 diff --git a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
-index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..12fa8bfe85587e2dbf4990c34b08d4f06e5420b4 100644
+index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..16226cfee89206b762b7689eb9fe5c773a865eac 100644
 --- a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 @@ -1,6 +1,9 @@
@@ -285,7 +285,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..12fa8bfe85587e2dbf4990c34b08d4f0
  import androidx.media3.common.AudioAttributes
  import androidx.media3.common.MediaItem
  import androidx.media3.common.PlaybackException
-@@ -37,16 +40,209 @@ class AudioPlaylist(
+@@ -37,16 +40,230 @@ class AudioPlaylist(
  ),
    LockScreenPlayable {
    private var sources: MutableList<AudioSource> = initialSources.toMutableList()
@@ -313,8 +313,29 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..12fa8bfe85587e2dbf4990c34b08d4f0
 +    play = { ref.play() },
 +    pause = { if (ref.playWhenReady) ref.pause() },
 +    blocked = { blockSpeech() },
-+    trace = { state -> emit("readAloudStatus", mapOf("kind" to "focus", "focus" to state, "revision" to readAloudRevision)) }
++    trace = { state ->
++      updateSpeechSession(state)
++      emit("readAloudStatus", mapOf("kind" to "focus", "focus" to state, "revision" to readAloudRevision))
++    }
 +  )
++
++  private var restoreLockScreen: Boolean? = null
++
++  private fun updateSpeechSession(state: String) {
++    if (state == "granted") {
++      val lockScreen = restoreLockScreen ?: return
++      restoreLockScreen = null
++      if (lockScreen) setActiveForLockScreen(true, metadata, lockScreenOptions)
++      else assignBasicMediaSession()
++    } else if (state == "released" && MediaButtonInterceptor.systemListener &&
++      restoreLockScreen == null && (readAloudRequested || !selected || !controlsEnabled)) {
++      // An idle Media3 session can still receive the music player's skip buttons.
++      restoreLockScreen = isActiveForLockScreen
++      serviceConnection.playbackServiceBinder?.service?.unregisterReadAloud(this)
++      isActiveForLockScreen = false
++      mediaSession.release()
++    }
++  }
 +
 +  fun blockSpeech() {
 +    readAloudRequested = false
@@ -498,7 +519,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..12fa8bfe85587e2dbf4990c34b08d4f0
  
    val currentTrackIndex get() = ref.currentMediaItemIndex
    val trackCount get() = ref.mediaItemCount
-@@ -55,6 +251,7 @@ class AudioPlaylist(
+@@ -55,6 +272,7 @@ class AudioPlaylist(
  
    init {
      installPlayerListeners()
@@ -506,7 +527,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..12fa8bfe85587e2dbf4990c34b08d4f0
      startUpdating()
    }
  
-@@ -118,6 +315,7 @@ class AudioPlaylist(
+@@ -118,6 +336,7 @@ class AudioPlaylist(
    }
  
    fun next() {
@@ -514,7 +535,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..12fa8bfe85587e2dbf4990c34b08d4f0
      if (ref.hasNextMediaItem()) {
        ref.seekToNextMediaItem()
      } else if (loopMode == LoopMode.ALL && trackCount > 0) {
-@@ -126,6 +324,7 @@ class AudioPlaylist(
+@@ -126,6 +345,7 @@ class AudioPlaylist(
    }
  
    fun previous() {
@@ -522,7 +543,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..12fa8bfe85587e2dbf4990c34b08d4f0
      if (ref.hasPreviousMediaItem()) {
        ref.seekToPreviousMediaItem()
      } else if (loopMode == LoopMode.ALL && trackCount > 0) {
-@@ -198,7 +397,7 @@ class AudioPlaylist(
+@@ -198,7 +418,7 @@ class AudioPlaylist(
  
    override fun assignBasicMediaSession() {
      mediaSession.release()
@@ -531,7 +552,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..12fa8bfe85587e2dbf4990c34b08d4f0
    }
  
    override fun currentStatus(): Map<String, Any?> {
-@@ -248,6 +447,9 @@ class AudioPlaylist(
+@@ -248,6 +468,9 @@ class AudioPlaylist(
    }
  
    override fun releasePlayer() {
@@ -862,10 +883,10 @@ index 81819c1d771bdeec093bb35a65a5e1e1af0cf9d7..d23127b03e73a733076379757d3b1f97
  }
 diff --git a/android/src/main/java/expo/modules/audio/MediaButtonInterceptor.kt b/android/src/main/java/expo/modules/audio/MediaButtonInterceptor.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..fd8439606eed0049d0e584ed163ee99726e4d018
+index 0000000000000000000000000000000000000000..52a17690ddcb1cb3145299b69bb11342070849fa
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/MediaButtonInterceptor.kt
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,23 @@
 +package expo.modules.audio
 +
 +import android.content.Intent
@@ -874,6 +895,7 @@ index 0000000000000000000000000000000000000000..fd8439606eed0049d0e584ed163ee997
 +
 +/** Lets one app feature claim headset and remote keys before any player session handles them. */
 +object MediaButtonInterceptor {
++  @Volatile var systemListener = false
 +  @Volatile var handler: ((KeyEvent) -> Boolean)? = null
 +
 +  @Volatile var navigation: ((KeyEvent) -> Boolean)? = null
