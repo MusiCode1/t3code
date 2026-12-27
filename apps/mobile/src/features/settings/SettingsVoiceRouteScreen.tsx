@@ -314,8 +314,13 @@ export function SettingsVoiceRouteScreen({
         <View className="px-5 py-3">
           <SegmentedControl<VoiceSection>
             role="tab"
+            fitLabels
             options={[
-              { value: "reading", label: gt`Read aloud` },
+              {
+                value: "reading",
+                label: gt({ context: "short voice settings tab" })`Read aloud`,
+                accessibilityLabel: gt`Read aloud`,
+              },
               { value: "dictation", label: gt`Dictation` },
               { value: "assistant", label: gt`Assistant` },
             ]}
