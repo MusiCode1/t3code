@@ -27,6 +27,8 @@ import { readBootstrapEnvelope } from "../bootstrap.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
+// fork(remote-browser) import-config
+import * as RemoteBrowserConfig from "../preview/remoteBrowserConfig.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import { isServerOwnershipHeld } from "../serverOwnership.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
@@ -66,70 +68,8 @@ const LogLevelFromString = Schema.String.pipe(
 );
 
 const EnvServerConfig = Config.all({
-  browserMode: Config.schema(Schema.Literals(["auto", "remote-only"]), "T3CODE_BROWSER_MODE").pipe(
-    Config.withDefault("auto"),
-  ),
-  remoteBrowserDevHost: Config.String("T3CODE_CDP_DEV_HOST").pipe(
-    Config.mapEffect((host) => {
-      const url = URL.parse(`http://${host}`);
-      return url && host === url.hostname && !url.port
-        ? Effect.succeed(host)
-        : Effect.fail(
-            new Config.ConfigError(
-              new Schema.SchemaError(
-                new SchemaIssue.InvalidValue({
-                  message: "T3CODE_CDP_DEV_HOST requires a hostname or IP address.",
-                }),
-              ),
-            ),
-          );
-    }),
-    Config.option,
-    Config.map(Option.getOrUndefined),
-  ),
-  remoteBrowserTabOrigins: Config.String("T3CODE_CDP_TAB_ORIGINS").pipe(
-    Config.withDefault(""),
-    Config.mapEffect((value) => {
-      const origins = value
-        .split(",")
-        .map((part) => part.trim())
-        .filter(Boolean);
-      return (origins.length === 1 && origins[0] === "*") ||
-        origins.every((origin) => {
-          const url = URL.parse(origin);
-          return url && ["http:", "https:"].includes(url.protocol) && origin === url.origin;
-        })
-        ? Effect.succeed(origins)
-        : Effect.fail(
-            new Config.ConfigError(
-              new Schema.SchemaError(
-                new SchemaIssue.InvalidValue({
-                  message:
-                    "T3CODE_CDP_TAB_ORIGINS requires * or comma-separated exact HTTP(S) origins.",
-                }),
-              ),
-            ),
-          );
-    }),
-  ),
-  remoteBrowserEndpoint: Config.Redacted("T3CODE_CDP_WS_ENDPOINT").pipe(
-    Config.mapEffect((endpoint) => {
-      const url = URL.parse(Redacted.value(endpoint));
-      return url && ["http:", "https:", "ws:", "wss:"].includes(url.protocol)
-        ? Effect.succeed(endpoint)
-        : Effect.fail(
-            new Config.ConfigError(
-              new Schema.SchemaError(
-                new SchemaIssue.InvalidValue({
-                  message: "T3CODE_CDP_WS_ENDPOINT requires an HTTP or WebSocket URL.",
-                }),
-              ),
-            ),
-          );
-    }),
-    Config.option,
-    Config.map(Option.getOrUndefined),
-  ),
+  // fork(remote-browser) config-fields
+  ...RemoteBrowserConfig.fields,
   logLevel: Config.schema(LogLevelFromString, "T3CODE_LOG_LEVEL").pipe(Config.withDefault("Info")),
   traceMinLevel: Config.schema(LogLevelFromString, "T3CODE_TRACE_MIN_LEVEL").pipe(
     Config.withDefault("Info"),
@@ -299,17 +239,8 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
   const env = yield* EnvServerConfig;
-  if (env.browserMode === "remote-only" && !env.remoteBrowserEndpoint) {
-    return yield* Effect.fail(
-      new Config.ConfigError(
-        new Schema.SchemaError(
-          new SchemaIssue.InvalidValue({
-            message: "T3CODE_BROWSER_MODE=remote-only requires T3CODE_CDP_WS_ENDPOINT.",
-          }),
-        ),
-      ),
-    );
-  }
+  // fork(remote-browser) validate-config
+  yield* RemoteBrowserConfig.validate(env);
   const normalizedFlags = {
     mode: flags.mode ?? Option.none(),
     port: flags.port ?? Option.none(),
@@ -536,12 +467,8 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
 
   const config: ServerConfig.ServerConfig["Service"] = {
     logLevel,
-    ...(env.remoteBrowserEndpoint && {
-      remoteBrowserOnly: env.browserMode === "remote-only",
-      remoteBrowserEndpoint: env.remoteBrowserEndpoint,
-      remoteBrowserDevHost: env.remoteBrowserDevHost,
-      remoteBrowserTabOrigins: env.remoteBrowserTabOrigins,
-    }),
+    // fork(remote-browser) server-config
+    ...RemoteBrowserConfig.toServerConfig(env),
     traceMinLevel: env.traceMinLevel,
     traceTimingEnabled: env.traceTimingEnabled,
     traceBatchWindowMs: env.traceBatchWindowMs,

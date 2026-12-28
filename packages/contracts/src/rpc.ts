@@ -378,8 +378,6 @@ import {
   PreviewResizeInput,
   PreviewAdjustInput,
   PreviewSessionSnapshot,
-  RemotePreviewTab,
-  PreviewRemoteUnavailableError,
 } from "./preview.ts";
 import {
   DeviceActionInput,
@@ -545,14 +543,15 @@ import {
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
+// fork(fork-rpc) import-definitions
 import {
-  VoiceCallEvent,
-  VoiceCallInput,
-  VoiceOperationError,
-  VoiceStartInput,
-  VoiceStartResult,
-} from "./voice.ts";
-import { PhoneExchange, PhoneDelivery } from "./phoneControl.ts";
+  phoneMethods,
+  phoneRpcs,
+  remoteTabsMethods,
+  remoteTabsRpcs,
+  voiceMethods,
+  voiceRpcs,
+} from "./forkRpc.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -638,7 +637,8 @@ export const WS_METHODS = {
   terminalClear: "terminal.clear",
   terminalClose: "terminal.close",
 
-  previewRemoteTabs: "preview.remoteTabs",
+  // fork(fork-rpc) remoteTabs-methods
+  ...remoteTabsMethods,
   previewOpen: "preview.open",
   previewResize: "preview.resize",
   previewAdjust: "preview.adjust",
@@ -695,9 +695,8 @@ export const WS_METHODS = {
   serverUpdateSettings: "server.updateSettings",
   serverDiscoverSourceControl: "server.discoverSourceControl",
   serverCheckSecretSource: "server.checkSecretSource",
-  voiceStart: "voice.start",
-  voiceStop: "voice.stop",
-  voiceSubscribe: "voice.subscribe",
+  // fork(fork-rpc) voice-methods
+  ...voiceMethods,
   serverSearchAcpRegistry: "server.searchAcpRegistry",
   serverPrepareAcpRegistryAgent: "server.prepareAcpRegistryAgent",
   serverUninstallAcpRegistryManagedBinary: "server.uninstallAcpRegistryManagedBinary",
@@ -746,7 +745,8 @@ export const WS_METHODS = {
   scheduledTasksDelete: "scheduledTasks.delete",
   scheduledTasksRunNow: "scheduledTasks.runNow",
   scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
-  phoneExchange: "phone.exchange",
+  // fork(fork-rpc) phone-methods
+  ...phoneMethods,
   secretsAnswerRequest: "secrets.answerRequest",
   secretsStorePasted: "secrets.storePasted",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
@@ -1237,27 +1237,6 @@ const WsServerCheckSecretSourceRpc = Rpc.make(WS_METHODS.serverCheckSecretSource
   payload: Schema.Struct({ source: SecretReference }),
   success: SecretSourceCheckResult,
   error: EnvironmentAuthorizationError,
-});
-
-const voiceError = Schema.Union([VoiceOperationError, EnvironmentAuthorizationError]);
-
-const WsVoiceStartRpc = Rpc.make(WS_METHODS.voiceStart, {
-  payload: VoiceStartInput,
-  success: VoiceStartResult,
-  error: voiceError,
-});
-
-const WsVoiceStopRpc = Rpc.make(WS_METHODS.voiceStop, {
-  payload: VoiceCallInput,
-  success: Schema.Void,
-  error: voiceError,
-});
-
-const WsVoiceSubscribeRpc = Rpc.make(WS_METHODS.voiceSubscribe, {
-  payload: VoiceCallInput,
-  success: VoiceCallEvent,
-  error: voiceError,
-  stream: true,
 });
 
 const WsServerSearchAcpRegistryRpc = Rpc.make(WS_METHODS.serverSearchAcpRegistry, {
@@ -2284,12 +2263,6 @@ const WsTerminalCloseRpc = Rpc.make(WS_METHODS.terminalClose, {
   error: Schema.Union([TerminalError, EnvironmentAuthorizationError]),
 });
 
-const WsPreviewRemoteTabsRpc = Rpc.make(WS_METHODS.previewRemoteTabs, {
-  payload: PreviewListInput,
-  success: Schema.Array(RemotePreviewTab),
-  error: Schema.Union([PreviewRemoteUnavailableError, EnvironmentAuthorizationError]),
-});
-
 const WsPreviewOpenRpc = Rpc.make(WS_METHODS.previewOpen, {
   payload: PreviewOpenInput,
   success: PreviewSessionSnapshot,
@@ -2794,12 +2767,6 @@ const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   error: Schema.Union([GuestShareCreateError, EnvironmentAuthorizationError]),
 });
 
-const WsPhoneExchangeRpc = Rpc.make(WS_METHODS.phoneExchange, {
-  payload: PhoneExchange,
-  success: PhoneDelivery,
-  error: EnvironmentAuthorizationError,
-});
-
 const WsGuestShareListRpc = Rpc.make(WS_METHODS.guestShareList, {
   payload: Schema.Struct({}),
   success: GuestShareListResult,
@@ -2926,9 +2893,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksPairLinkRpc,
   WsServerDiscoverSourceControlRpc,
   WsServerCheckSecretSourceRpc,
-  WsVoiceStartRpc,
-  WsVoiceStopRpc,
-  WsVoiceSubscribeRpc,
+  // fork(fork-rpc) voice-group
+  ...voiceRpcs,
   WsServerSearchAcpRegistryRpc,
   WsServerPrepareAcpRegistryAgentRpc,
   WsServerUninstallAcpRegistryManagedBinaryRpc,
@@ -2975,7 +2941,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsScheduledTasksDeleteRpc,
   WsScheduledTasksRunNowRpc,
   WsScheduledTasksRotateWebhookTokenRpc,
-  WsPhoneExchangeRpc,
+  // fork(fork-rpc) phone-group
+  ...phoneRpcs,
   WsSecretsAnswerRequestRpc,
   WsSecretsStorePastedRpc,
   WsAgentFeedbackAnswerRequestRpc,
@@ -3099,7 +3066,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsTerminalClearRpc,
   WsTerminalCloseRpc,
   WsSubscribeTerminalMetadataRpc,
-  WsPreviewRemoteTabsRpc,
+  // fork(fork-rpc) remoteTabs-group
+  ...remoteTabsRpcs,
   WsPreviewOpenRpc,
   WsPreviewResizeRpc,
   WsPreviewAdjustRpc,

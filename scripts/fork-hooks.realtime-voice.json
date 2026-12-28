@@ -18,10 +18,8 @@
       "voice-owns-conversation",
       "start-voice"
     ],
-    "packages/provider-core/src/server/ProviderAdapter.ts": [
-      "voice-failure-reason",
-      "server-audio"
-    ],
-    "packages/provider-core/src/server/failure.ts": ["voice-failure-reason"]
+    "packages/provider-core/src/server/ProviderAdapter.ts": ["voice-failure-reason", "voice-types"],
+    "packages/provider-core/src/server/failure.ts": ["voice-failure-reason"],
+    "packages/provider-core/src/server/voiceTypes.ts": ["server-audio"]
   }
 }

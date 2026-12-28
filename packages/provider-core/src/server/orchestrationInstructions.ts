@@ -3,7 +3,9 @@ import * as NodeCrypto from "node:crypto";
 import type { ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 import { AGENT_FEEDBACK_INSTRUCTIONS } from "./runtimeInstructions.ts";
-import { DICTATED_PROMPT_NOTE, READ_ALOUD_PROMPT_NOTE } from "@t3tools/contracts/readAloud";
+// fork(provider-voice-notes) import-notes
+import { startsWithVoiceNote, stripVoicePromptNotes } from "./voicePromptNotes.ts";
+export { stripVoicePromptNotes };
 
 // In the evals only an OpenAI model (GPT-6 Luna) edited files when asked to restyle T3 Code, so
 // only Codex carries this line.
@@ -203,20 +205,6 @@ function isT3RuntimeBlock(text: string): boolean {
   );
 }
 
-// fork(read-aloud) Providers can replay prompts saved before spoken progress updates.
-const LEGACY_READ_ALOUD_PROMPT_NOTE =
-  "<read_aloud_mode>The user is listening to this reply via text-to-speech. Use concise, natural prose. Avoid Markdown tables, ASCII diagrams, long code blocks, and raw URLs unless explicitly requested.</read_aloud_mode>\n\n";
-const VOICE_PROMPT_NOTES = [
-  READ_ALOUD_PROMPT_NOTE,
-  LEGACY_READ_ALOUD_PROMPT_NOTE,
-  DICTATED_PROMPT_NOTE,
-];
-
-// Restarted steers and inline history can put a note inside the prompt.
-export function stripVoicePromptNotes(text: string): string {
-  return VOICE_PROMPT_NOTES.reduce((rest, note) => rest.replaceAll(note, ""), text);
-}
-
 /** The request in T3's request-first envelope; the last close wins because a request can quote an envelope. */
 function requestFirstRange(text: string): readonly [start: number, end: number] | undefined {
   if (!text.startsWith(T3_REQUEST_OPEN)) return undefined;
@@ -235,11 +223,8 @@ function requestFirstRange(text: string): readonly [start: number, end: number] 
 
 /** The display cut can split the envelope or a trailing runtime block. */
 export function mayContainT3PromptInstructions(text: string): boolean {
-  return (
-    T3_PROMPT_START.test(text) ||
-    text.includes(T3_RUNTIME_START) ||
-    VOICE_PROMPT_NOTES.some((note) => text.startsWith(note))
-  );
+  // fork(provider-voice-notes) detect-prefix
+  return T3_PROMPT_START.test(text) || text.includes(T3_RUNTIME_START) || startsWithVoiceNote(text);
 }
 
 /** Where the user's own text sits in an echoed or replayed prompt; all of `text` when T3 added nothing. */
@@ -257,6 +242,7 @@ export function t3UserTextRange(text: string): readonly [start: number, end: num
 
 /** Unwraps T3's prompt envelope and drops its runtime block when a provider echoes or replays a user prompt. */
 export function stripT3PromptInstructions(text: string): string {
+  // fork(provider-voice-notes) strip-before-slicing
   const user = stripVoicePromptNotes(text);
   return user.slice(...t3UserTextRange(user));
 }

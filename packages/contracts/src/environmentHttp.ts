@@ -22,26 +22,8 @@ import * as HttpApiMiddleware from "effect/http-api/HttpApiMiddleware";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import {
-  CloudTtsBodyTooLargeError,
-  CloudTtsConfiguration,
-  CloudTtsConfigurationUpdate,
-  CloudTtsError,
-  CloudTtsInputError,
-  CloudTtsRateLimitError,
-  CloudTtsSynthesisRequest,
-  CloudTtsStreamRequest,
-  CloudTtsTimeoutError,
-  CloudTtsUnavailableError,
-} from "./cloudTts.ts";
-// fork(cloud-tts-catalog)
-import {
-  CloudTtsCatalog,
-  CloudTtsCatalogConfiguration,
-  CloudTtsCatalogConfigurationUpdate,
-  CloudTtsCatalogQuery,
-  CloudTtsCatalogSynthesisRequest,
-} from "./cloudTtsCatalog.ts";
+// fork(cloud-tts) import-groups
+import { makeGroups as makeCloudTtsGroups } from "./cloudTtsHttp.ts";
 
 import {
   AuthAccessTokenResult,
@@ -880,93 +862,21 @@ export class EnvironmentVoiceBodyLimit extends HttpApiMiddleware.Service<Environ
   { error: EnvironmentRequestInvalidError },
 ) {}
 
-export class EnvironmentCloudTtsHttpApi extends HttpApiGroup.make("cloudTts").add(
-  HttpApiEndpoint.get("configuration", "/api/voice/cloud/tts/configuration", {
-    headers: OptionalBearerHeaders,
-    success: CloudTtsConfiguration,
-    error: EnvironmentScopedOperationErrors,
-  }).middleware(EnvironmentAuthenticatedAuth),
-  HttpApiEndpoint.post("updateConfiguration", "/api/voice/cloud/tts/configuration", {
-    headers: OptionalBearerHeaders,
-    payload: CloudTtsConfigurationUpdate,
-    success: CloudTtsConfiguration,
-    error: [...EnvironmentScopedOperationErrors, CloudTtsInputError, CloudTtsBodyTooLargeError],
-  }).middleware(EnvironmentAuthenticatedAuth),
-  HttpApiEndpoint.post("synthesize", "/api/voice/cloud/tts/synthesize", {
-    headers: OptionalBearerHeaders,
-    payload: CloudTtsSynthesisRequest,
-    success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "audio/mpeg" })),
-    error: [
-      ...EnvironmentScopedOperationErrors,
-      CloudTtsInputError,
-      CloudTtsBodyTooLargeError,
-      CloudTtsError,
-      CloudTtsRateLimitError,
-      CloudTtsUnavailableError,
-      CloudTtsTimeoutError,
-    ],
-  }).middleware(EnvironmentAuthenticatedAuth),
-  // fork(read-aloud-latency) checked-stream-route
-  HttpApiEndpoint.post("streamSynthesis", "/api/voice/cloud/tts/synthesize/stream", {
-    headers: OptionalBearerHeaders,
-    payload: CloudTtsStreamRequest,
-    success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "audio/mpeg" })),
-    error: [
-      ...EnvironmentScopedOperationErrors,
-      CloudTtsInputError,
-      CloudTtsBodyTooLargeError,
-      CloudTtsError,
-      CloudTtsRateLimitError,
-      CloudTtsUnavailableError,
-      CloudTtsTimeoutError,
-    ],
-  }).middleware(EnvironmentAuthenticatedAuth),
-) {}
+// fork(cloud-tts) build-groups
+export interface CloudTtsHttpDependencies {
+  readonly headers: typeof OptionalBearerHeaders;
+  readonly errors: typeof EnvironmentScopedOperationErrors;
+  readonly auth: typeof EnvironmentAuthenticatedAuth;
+}
 
+const cloudTtsGroups = makeCloudTtsGroups({
+  headers: OptionalBearerHeaders,
+  errors: EnvironmentScopedOperationErrors,
+  auth: EnvironmentAuthenticatedAuth,
+});
+export class EnvironmentCloudTtsHttpApi extends cloudTtsGroups.tts {}
 // fork(cloud-tts-catalog)
-export class EnvironmentCloudTtsCatalogHttpApi extends HttpApiGroup.make("cloudTtsCatalog").add(
-  HttpApiEndpoint.get("list", "/api/voice/cloud/tts/catalog", {
-    headers: OptionalBearerHeaders,
-    query: CloudTtsCatalogQuery,
-    success: CloudTtsCatalog,
-    error: [
-      ...EnvironmentScopedOperationErrors,
-      CloudTtsInputError,
-      CloudTtsError,
-      CloudTtsRateLimitError,
-      CloudTtsUnavailableError,
-      CloudTtsTimeoutError,
-    ],
-  }).middleware(EnvironmentAuthenticatedAuth),
-  HttpApiEndpoint.post("updateConfiguration", "/api/voice/cloud/tts/catalog/configuration", {
-    headers: OptionalBearerHeaders,
-    payload: CloudTtsCatalogConfigurationUpdate,
-    success: CloudTtsCatalogConfiguration,
-    error: [
-      ...EnvironmentScopedOperationErrors,
-      CloudTtsInputError,
-      CloudTtsBodyTooLargeError,
-      CloudTtsTimeoutError,
-    ],
-  }).middleware(EnvironmentAuthenticatedAuth),
-  HttpApiEndpoint.post("synthesize", "/api/voice/cloud/tts/catalog/synthesize", {
-    headers: OptionalBearerHeaders,
-    payload: CloudTtsCatalogSynthesisRequest,
-    success: [
-      Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "audio/mpeg" })),
-      Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "audio/wav" })),
-    ],
-    error: [
-      ...EnvironmentScopedOperationErrors,
-      CloudTtsInputError,
-      CloudTtsBodyTooLargeError,
-      CloudTtsError,
-      CloudTtsRateLimitError,
-      CloudTtsUnavailableError,
-      CloudTtsTimeoutError,
-    ],
-  }).middleware(EnvironmentAuthenticatedAuth),
-) {}
+export class EnvironmentCloudTtsCatalogHttpApi extends cloudTtsGroups.catalog {}
 
 export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
   .add(
@@ -1328,6 +1238,7 @@ export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentPreviewHttpApi)
   .add(EnvironmentProjectsHttpApi)
   .add(EnvironmentVoiceHttpApi)
+  // fork(cloud-tts) register-groups
   .add(EnvironmentCloudTtsHttpApi)
   // fork(cloud-tts-catalog)
   .add(EnvironmentCloudTtsCatalogHttpApi)

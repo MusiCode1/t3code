@@ -14,5 +14,6 @@
   "apps/server/src/voice-controls/io/voiceAudioRoute.test",
   "apps/server/src/voice-controls/io/voiceAudioRoute",
   "apps/server/src/voice-controls/realtimeVoice",
-  "packages/provider-acp/src/server/realtimeVoice"
+  "packages/provider-acp/src/server/realtimeVoice",
+  "packages/provider-core/src/server/voiceTypes"
 ]
