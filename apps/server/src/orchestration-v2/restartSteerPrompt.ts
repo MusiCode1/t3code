@@ -27,8 +27,7 @@ const promptPartText = (
 ) => {
   const text = providerMessageText(part);
   return part.createdBy === "user" && previousCreatedBy === "agent"
-    ? `User message:
-${text}`
+    ? `User message:\n${text}`
     : text;
 };
 

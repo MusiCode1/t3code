@@ -1,0 +1,8 @@
+{
+  "phone-control": {
+    "apps/server/src/mcp/McpHttpServer.ts": [
+      "Capture the active run before MCP can wait for a caller."
+    ],
+    "apps/server/src/mcp/toolkits/device/tools.ts": ["import-tool"]
+  }
+}

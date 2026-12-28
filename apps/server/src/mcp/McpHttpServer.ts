@@ -126,11 +126,11 @@ import { IssuesToolkit } from "./toolkits/issues/tools.ts";
 import { withPhoneReplyRun } from "./toolkits/device/phoneReply.ts";
 import * as DeviceHandlers from "./toolkits/device/handlers.ts";
 import {
-  PhoneTool,
   DeviceScreenshotTool,
   DeviceScreenshotToolkit,
   DeviceStandardToolkit,
 } from "./toolkits/device/tools.ts";
+import { PhoneTool } from "./toolkits/device/phoneTool.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";

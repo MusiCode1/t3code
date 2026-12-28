@@ -111,7 +111,6 @@ export function ThreadVoiceSlot({
       onModeChange={layout.setVoiceMode}
       dismissKeyboard={dismissKeyboard}
       bottomInset={bottomInset}
-
       onLayout={layout.onLayout}
     />
   );
