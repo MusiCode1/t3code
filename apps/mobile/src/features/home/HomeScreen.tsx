@@ -1,15 +1,18 @@
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
-import { useFabScroll, FabShelfInsetContext, FabTopContext } from "./FabScrollContext";
-import {
-  NativePrimaryColumnContext,
-  NativeWorkspaceTabActivityContext,
-} from "../../native/v5-workspace-context";
-import { AsyncResult, Atom } from "effect/reactivity";
-import { useAtomValue } from "@effect/atom-react";
+import { useFabScroll } from "./FabScrollContext";
+import { FabShelfInsetContext } from "./FabScrollContext";
+import { FabTopContext } from "./FabScrollContext";
+import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { stickyWorkingShelfAtom } from "../../state/sticky-working-shelf";
 import { StickyWorkingShelf } from "./StickyWorkingShelf";
 import { useAndroidFloatingTabs } from "../settings/appearance/AppearancePreferencesProvider";
-import { createListedThreadGroupsCache } from "@t3tools/client-runtime/state/thread-groups";
+import {
+  createListedThreadGroupsCache,
+  createThreadGroupDestinationsCache,
+} from "@t3tools/client-runtime/state/thread-groups";
 import {
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
@@ -35,7 +38,10 @@ import {
 } from "@t3tools/client-runtime/state/shell";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { useAtomValue } from "@effect/atom-react";
 import {
   use,
   useEffect,
@@ -79,7 +85,7 @@ import {
   useNativeLayoutMetrics,
 } from "../../native/native-layout-metrics";
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
-import { requestThreadMessageJump } from "../threads/threadMessageJump";
+import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 import { useThreadListSearchMatches } from "../threads/useThreadListSearchMatches";
 import {
   useThreadListProjectFolders,
@@ -105,7 +111,6 @@ import { useWorkspaceListEmptyTopInset } from "../layout/workspace/workspace-lis
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
 import { useThreadRowLayout, useThreadSwipes } from "../threads/thread-row-layout";
 import {
-  ThreadListEnvironmentHeader,
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
   ThreadListPendingRow,
@@ -113,11 +118,13 @@ import {
   ThreadListSettledShelfHeader,
   ThreadListShowMoreRow,
   ThreadListSnoozedShelfHeader,
-  ThreadListActiveShelfHeader,
   ThreadListWorkingShelfHeader,
+  ThreadListEnvironmentHeader,
+  ThreadListActiveShelfHeader,
 } from "../threads/thread-list-items";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
-import { type GroupedThreadListRowItem } from "../threads/threadList";
+
+import type { GroupedThreadListRowItem } from "../threads/threadList";
 import {
   insertThreadListShelfSpacer,
   ThreadListShelfSpacer,
@@ -127,9 +134,11 @@ import {
 import { useThreadListScrollAnchor } from "../threads/thread-list-scroll-anchor";
 import { useThreadListShelfPreferences } from "../threads/use-thread-list-shelf-preferences";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
-import { homeProjectIconFallbacksByKey, type buildHomeProjectFilterModel } from "./homeThreadList";
-import type { HomeEnvironmentGroupingInput } from "./home-environment-grouping";
-import type { ThreadListEnvironmentGrouping } from "../../persistence/mobile-preferences";
+import {
+  homeProjectDisplayNamesByKey,
+  homeProjectIconFallbacksByKey,
+  type buildHomeProjectFilterModel,
+} from "./homeThreadList";
 import { createSwipeRowActivation } from "./swipe-row-activation";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";
 
@@ -146,6 +155,8 @@ import {
   useThreadListSelection,
   type BulkThreadListHandlers,
 } from "../threads/ThreadListSelectionBar";
+import type { HomeEnvironmentGroupingInput } from "./home-environment-grouping";
+import type { ThreadListEnvironmentGrouping } from "../../persistence/mobile-preferences";
 
 interface HomeScreenProps {
   /** Whether this list is the one on screen; see `useHomeRouteVisible`. */
@@ -207,6 +218,7 @@ interface HomeScreenProps {
   readonly onDeletePendingTask: (pendingTask: PendingNewTask) => void;
   readonly onNewThreadOnBranch: (thread: EnvironmentThreadShell) => void;
   readonly onNewThreadInProject: (project: EnvironmentProject) => void;
+  readonly onNewThreadInGroup: (group: ThreadGroup, projectRef: ScopedProjectRef) => void;
 }
 
 const homeStickyWorkingShelfAtom =
@@ -419,20 +431,9 @@ export function HomeScreen(props: HomeScreenProps) {
 
   const projectScopeKey = props.selectedProjectKey;
   const scopedProjectGroup = props.projectFilter.selected;
-  const projectTitleByProjectKey = useMemo(
-    () =>
-      new Map(
-        projectScopes.flatMap((scope) =>
-          scope.projectRefs.map(
-            (projectRef) =>
-              [
-                scopedProjectKey(projectRef.environmentId, projectRef.projectId),
-                scope.title,
-              ] as const,
-          ),
-        ),
-      ),
-    [projectScopes],
+  const projectDisplayNameByKey = useMemo(
+    () => homeProjectDisplayNamesByKey(props.projects, projectScopes),
+    [props.projects, projectScopes],
   );
   const environmentLabelsById = useSavedEnvironmentLabels();
   const {
@@ -443,6 +444,7 @@ export function HomeScreen(props: HomeScreenProps) {
   } = useThreadListSearchMatches({
     threads: props.threads,
     projects: props.projects,
+    projectDisplayNameByKey,
     environmentLabelsById,
     environmentIds: props.searchEnvironmentIds,
     projectRefs: scopedProjectGroup?.projectRefs ?? null,
@@ -518,6 +520,25 @@ export function HomeScreen(props: HomeScreenProps) {
     titleRegenerationEnvironmentIds,
   } = listEnvironments;
   const rowPermissionsByEnvironmentId = useAtomValue(threadRowPermissionsAtom);
+  const [readGroupDestinations] = useState(createThreadGroupDestinationsCache);
+  const groupDestinationsOf = readGroupDestinations({
+    threads: props.threads,
+    projectLabel: (projectRef) => {
+      const key = scopedProjectKey(projectRef.environmentId, projectRef.projectId);
+      const project = projectByKey.get(key);
+      return project &&
+        project.archivedAt == null &&
+        props.environments.some(
+          (environment) =>
+            environment.environmentId === projectRef.environmentId &&
+            environment.connectionState === "connected",
+        ) &&
+        rowPermissionsByEnvironmentId.get(projectRef.environmentId)?.canGroupThreads === true
+        ? (projectDisplayNameByKey.get(key) ?? project.title)
+        : null;
+    },
+    environmentLabel: (environmentId) => environmentLabelsById.get(environmentId) ?? null,
+  });
   const {
     locale: snoozeMenuLocale,
     minute: snoozePresetMinute,
@@ -783,6 +804,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 selectedThreadKey)
           }
           project={projectByKey.get(pendingScopeKey) ?? null}
+          projectDisplayName={projectDisplayNameByKey.get(pendingScopeKey) ?? null}
           projectIconFallbacks={projectIconFallbacksByKey.get(pendingScopeKey)}
           environmentLabel={
             environmentLabelsById.size > 1
@@ -822,6 +844,8 @@ export function HomeScreen(props: HomeScreenProps) {
           snoozePresets={resolvedSnoozePresets.get(item.heading.environmentIds[0]!)}
           snoozePresetSettings={snoozePresetsByEnvironmentId.get(item.heading.environmentIds[0]!)}
           actions={props.bulkActions}
+          newThreadDestinations={groupDestinationsOf(item.heading.group.id)}
+          onNewThreadInGroup={props.onNewThreadInGroup}
           onToggle={toggleThreadGroup}
           pane={sidebarSurface ? "sidebar" : "screen"}
         />
@@ -936,6 +960,10 @@ export function HomeScreen(props: HomeScreenProps) {
         timeLabel={item.timeLabel}
         showTrailingDivider={item.showTrailingDivider}
         project={projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ?? null}
+        projectDisplayName={
+          projectDisplayNameByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ??
+          null
+        }
         projectIconFallbacks={projectIconFallbacksByKey.get(
           scopedProjectKey(thread.environmentId, thread.projectId),
         )}
@@ -994,7 +1022,7 @@ export function HomeScreen(props: HomeScreenProps) {
     activeNewTask,
     projectByKey,
     projectIconFallbacksByKey,
-    projectTitleByProjectKey: projectTitleByProjectKey,
+    projectDisplayNameByKey,
     providersByEnvironmentId,
     machineByEnvironmentId,
     settlementEnvironmentIds,

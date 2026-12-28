@@ -5,7 +5,7 @@ import {
   CloudTtsRateLimitError,
   CloudTtsTimeoutError,
   CloudTtsUnavailableError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/cloudTts";
 import { TtsRequestFailure } from "@t3tools/voice-kit/tts-request-failure";
 import * as Schema from "effect/Schema";
 

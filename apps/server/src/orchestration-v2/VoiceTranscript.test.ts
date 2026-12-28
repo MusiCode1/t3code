@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { MessageId, TurnItemId } from "@t3tools/contracts";
+import { MessageId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import * as VoiceTranscript from "./VoiceTranscript.ts";

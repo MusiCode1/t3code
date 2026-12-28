@@ -1,4 +1,5 @@
-import { type PhoneAction, ThreadId } from "@t3tools/contracts";
+import type { PhoneAction } from "@t3tools/contracts/phoneControl";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import { expect, it } from "@effect/vitest";
 import * as TestClock from "effect/testing/TestClock";

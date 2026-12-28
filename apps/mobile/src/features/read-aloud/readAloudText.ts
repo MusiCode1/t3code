@@ -1,4 +1,4 @@
-import { CloudTtsText } from "@t3tools/contracts";
+import { CloudTtsText } from "@t3tools/contracts/cloudTts";
 import { readAloudSpeech, spokenWordAt } from "@t3tools/shared/read-aloud";
 import { splitIntoSentences } from "@t3tools/voice-kit/sentence-boundary";
 import { splitStreamable, toSpeakable, type SpeakableLabels } from "@t3tools/voice-kit/speakable";

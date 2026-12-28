@@ -1,9 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { NavigationContext } from "@react-navigation/native";
-import { DEFAULT_READ_ALOUD_SETTINGS, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT } from "gt-react-native";
-import { useContext, useMemo } from "react";
+import { useMemo, useContext } from "react";
 import { Platform } from "react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { appAtomRegistry } from "../../state/atom-registry";

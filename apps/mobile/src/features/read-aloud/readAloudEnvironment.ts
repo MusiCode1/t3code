@@ -1,16 +1,16 @@
 import { overlayPlaybackAllowed } from "../voice-controls/io/voiceOverlayPlayback";
-import {
-  AuthOrchestrationOperateScope,
-  DEFAULT_READ_ALOUD_SETTINGS,
-  type ProjectId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { getCloudTtsConfiguration } from "@t3tools/client-runtime/voice-input";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import { ThreadSnapshotLoader } from "@t3tools/client-runtime/state/threads";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { AsyncResult, AtomRegistry, type Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import type * as Atom from "effect/reactivity/Atom";
 import { createAudioPlaylist } from "expo-audio";
 import { getMessages, msg } from "gt-react-native";
 import { AppState, ToastAndroid } from "react-native";

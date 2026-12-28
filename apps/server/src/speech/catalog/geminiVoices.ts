@@ -1,4 +1,4 @@
-import type { CloudTtsCatalogVoice } from "@t3tools/contracts";
+import type { CloudTtsCatalogVoice } from "@t3tools/contracts/cloudTtsCatalog";
 
 const studioVoices = [
   ["Zephyr", "זפיר", "צליל בהיר"],

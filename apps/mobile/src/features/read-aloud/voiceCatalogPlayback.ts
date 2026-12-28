@@ -1,7 +1,7 @@
 import type { SpeechPlayback, SpokenWord } from "@t3tools/client-runtime/read-aloud";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import { getCloudTtsConfiguration } from "@t3tools/client-runtime/voice-input";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { spokenWordAt } from "@t3tools/shared/read-aloud";
 import { createAudioPlaylist } from "expo-audio";
 import { AppState } from "react-native";

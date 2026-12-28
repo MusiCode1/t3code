@@ -4,8 +4,8 @@ import type {
   PhoneResult,
   PhoneDelivery,
   PhoneExchange,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/phoneControl";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 
 const POLL_LIVENESS_MS = 45_000;

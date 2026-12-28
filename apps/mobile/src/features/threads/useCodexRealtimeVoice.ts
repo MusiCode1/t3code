@@ -1,18 +1,16 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useCallback, useState } from "react";
 import type { MediaStream, RTCPeerConnection } from "react-native-webrtc";
-// fork(realtime-voice) shared-call-session
-import type { VoiceCallEnd, VoiceCallFailure } from "../voice-controls/core/voiceCall";
-import {
-  createVoiceCall,
-  useVoiceCallSession,
-  type VoiceCall,
-} from "../voice-controls/useVoiceCallSession";
 import {
   parseVoiceCaption,
   updateVoiceCaptions,
   type VoiceCaption,
 } from "./codexRealtimeVoiceEvents";
+// fork(realtime-voice) shared-call-session
+import type { VoiceCallEnd } from "../voice-controls/core/voiceCall";
+import type { VoiceCallFailure } from "../voice-controls/core/voiceCall";
+import { createVoiceCall, useVoiceCallSession } from "../voice-controls/useVoiceCallSession";
+import type { VoiceCall } from "../voice-controls/useVoiceCallSession";
 
 // fork(voice-controls) separate-live-timeouts
 const offerTimeoutMs = 15_000;

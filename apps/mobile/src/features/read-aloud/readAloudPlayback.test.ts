@@ -1,12 +1,11 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
-  ThreadId,
   CloudTtsError,
   CloudTtsInputError,
   CloudTtsRateLimitError,
   CloudTtsTimeoutError,
   CloudTtsUnavailableError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/cloudTts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   createReadAloudPlayback,

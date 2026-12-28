@@ -1,21 +1,18 @@
-import {
-  AuthOrchestrationOperateScope,
-  CommandId,
-  MessageId,
-  type ScopedThreadRef,
-  type OrchestrationMessageContext,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { shouldRetryThreadOutboxDelivery } from "@t3tools/client-runtime/state/thread-outbox";
-import { Option } from "effect";
-import { uuidv4 } from "../../../lib/uuid";
+import * as Option from "effect/Option";
 import { appAtomRegistry } from "../../../state/atom-registry";
 import { threadEnvironment } from "../../../state/threads";
 import { environmentPresentations } from "../../../state/presentation";
 import { environmentSession, readEnvironmentScope } from "../../../state/session";
-import { androidVoiceOverlay } from "./androidVoiceOverlay";
 import type { SavedRecording } from "../core/savedRecording";
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
+import { uuidv4 } from "../../../lib/uuid";
+import { androidVoiceOverlay } from "./androidVoiceOverlay";
 
 export function readVoiceTargetAccess(ref: ScopedThreadRef) {
   return {

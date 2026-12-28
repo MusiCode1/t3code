@@ -1,13 +1,11 @@
-import {
-  CloudTtsUnavailableError,
-  CloudTtsVoiceId,
-  type CloudTtsCatalogVoice,
-} from "@t3tools/contracts";
+import { CloudTtsUnavailableError, CloudTtsVoiceId } from "@t3tools/contracts/cloudTts";
+import type { CloudTtsCatalogVoice } from "@t3tools/contracts/cloudTtsCatalog";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClientRequest, type HttpClientResponse } from "effect/http";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { executeTtsProviderRequest, type ScopedTtsHttpClient } from "../cloudTtsProviderHttp.ts";
 import { GEMINI_MAX_PCM_BYTES, GEMINI_SAMPLE_RATE, geminiPcmToWav } from "./geminiAudio.ts";
 

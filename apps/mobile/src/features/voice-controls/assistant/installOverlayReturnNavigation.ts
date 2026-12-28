@@ -1,11 +1,8 @@
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
-import {
-  AuthOrchestrationOperateScope,
-  EnvironmentId,
-  ThreadId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import { AppState } from "react-native";
 
 import { environmentCatalog } from "../../../connection/catalog";

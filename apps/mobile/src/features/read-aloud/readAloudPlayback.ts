@@ -1,9 +1,8 @@
-import { segmentNavigation, evictReadAloudHead } from "@t3tools/client-runtime/read-aloud-queue";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
-  PlaylistReplay,
   insertPlaylistItem,
   playlistRequestWindow,
+  PlaylistReplay,
 } from "@t3tools/voice-kit/audio-playlist-admission";
 import type { PlaylistItem } from "@t3tools/voice-kit/audio-playlist-types";
 import { TtsRequestQueue, type SchedulePlaybackTask } from "@t3tools/voice-kit/tts-request-queue";
@@ -11,6 +10,7 @@ import { ReadAloudFailure, readAloudFailure, validateReadAloudMp3 } from "./read
 import type { ReadAloudOutput } from "./readAloudController";
 import type { ReadAloudCapture } from "./readAloudDiagnostic";
 import type { ReadAloudSegment } from "./readAloudText";
+import { segmentNavigation, evictReadAloudHead } from "@t3tools/client-runtime/read-aloud-queue";
 
 export type ReadAloudNativeEvent =
   | { kind: "focus"; focus: string; revision: number }

@@ -1,9 +1,8 @@
-import {
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2TurnItem,
-  withMessageSenderNote,
-  withVoicePromptNotes,
-} from "@t3tools/contracts";
+import type {
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import { withMessageSenderNote, withVoicePromptNotes } from "@t3tools/contracts/orchestrationV2";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 
 export function providerMessageText(

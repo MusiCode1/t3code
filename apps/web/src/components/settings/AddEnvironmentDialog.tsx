@@ -3,21 +3,15 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { ChevronsLeftRightEllipsisIcon, PlusIcon, TerminalIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import {
-  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
   useRef,
   useState,
+  type ComponentProps,
 } from "react";
-import { T, useGT, useLocale, useMessages, Var } from "gt-react";
-// fork(gateway-auth): Offer Access alongside pairing by code.
-import { GatewayAccessAction } from "@t3tools/gateway-auth-electron/renderer";
-import { gatewayAccess } from "../../connection/gatewayAccess";
-import {
-  type DesktopDiscoveredSshHost,
-  type DesktopSshEnvironmentTarget,
-} from "@t3tools/contracts";
+import { T, useGT, useMessages, Var, useLocale } from "gt-react";
+import type { DesktopDiscoveredSshHost, DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
 import {
   RelayConnectionRegistration,
   RelayConnectionTarget,
@@ -77,6 +71,9 @@ import {
   formatDesktopSshConnectionError,
 } from "./ConnectionsSettings.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+// fork(gateway-auth): Offer Access alongside pairing by code.
+import { GatewayAccessAction } from "@t3tools/gateway-auth-electron/renderer";
+import { gatewayAccess } from "../../connection/gatewayAccess";
 
 const SSH_PROTOCOL_NAME = "SSH";
 const EMPTY_DISCOVERED_SSH_HOSTS: ReadonlyArray<DesktopDiscoveredSshHost> = [];

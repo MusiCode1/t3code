@@ -1,30 +1,16 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
-import * as Option from "effect/Option";
-import * as Ref from "effect/Ref";
-import * as Stream from "effect/Stream";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as Orchestrator from "../src/orchestration-v2/Orchestrator.ts";
-import * as RealtimeVoice from "../src/orchestration-v2/RealtimeVoice.ts";
-import * as ProviderSessionManager from "../src/orchestration-v2/ProviderSessionManager.ts";
-import * as TestClock from "effect/testing/TestClock";
-import { makeProviderReplayGate } from "@t3tools/provider-testing/replayGate";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as CodexReplay from "effect-codex-app-server/replay";
-import {
-  CommandId,
-  type OrchestrationV2ThreadProjection,
-  ProviderDriverKind,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 import {
   ClaudeOrchestratorReplayHarness,
@@ -75,6 +61,18 @@ import {
   materializeReplayTranscriptWorkspace,
   readProviderReplayTranscript,
 } from "@t3tools/provider-testing/replayTranscript";
+import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Orchestrator from "../src/orchestration-v2/Orchestrator.ts";
+import * as RealtimeVoice from "../src/orchestration-v2/RealtimeVoice.ts";
+import * as ProviderSessionManager from "../src/orchestration-v2/ProviderSessionManager.ts";
+import * as TestClock from "effect/testing/TestClock";
+import { makeProviderReplayGate } from "@t3tools/provider-testing/replayGate";
+import { CommandId } from "@t3tools/contracts/baseSchemas";
 
 const FIRST_FINAL = "provider thread resume fixture first turn complete";
 const SECOND_FINAL = "provider thread resume fixture second turn complete";

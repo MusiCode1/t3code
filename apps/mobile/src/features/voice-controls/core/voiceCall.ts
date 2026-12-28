@@ -1,8 +1,5 @@
-import {
-  realtimeVoiceTransport,
-  type VoiceOperationError,
-  type VoiceTransport,
-} from "@t3tools/contracts";
+import { realtimeVoiceTransport } from "@t3tools/contracts/voice";
+import type { VoiceOperationError, VoiceTransport } from "@t3tools/contracts/voice";
 
 import type { VoiceDisplayInput } from "./voiceState";
 

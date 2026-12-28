@@ -4,7 +4,7 @@ import IconPlayerSkipBackFilled from "@tabler/icons-react-native/IconPlayerSkipB
 import IconPlayerSkipForwardFilled from "@tabler/icons-react-native/IconPlayerSkipForwardFilled";
 import IconVolume from "@tabler/icons-react-native/IconVolume";
 import IconX from "@tabler/icons-react-native/IconX";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { useGT } from "gt-react-native";
 import { useEffect, useSyncExternalStore } from "react";
 import { Pressable, View } from "react-native";

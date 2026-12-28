@@ -1,6 +1,7 @@
 import { useEnvironmentServerConfig } from "../../../state/entities";
 import { useNavigation } from "@react-navigation/native";
-import { DEFAULT_RUNTIME_MODE, type ModelSelection } from "@t3tools/contracts";
+import { DEFAULT_RUNTIME_MODE } from "@t3tools/contracts/providerPolicy";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { SettingsSwitchRow } from "../../settings/components/SettingsSwitchRow";
 import { ListRow } from "../../../components/ui/ListRow";
 import { buildModelOptions, groupByProvider, serverConfigForCwd } from "../../../lib/modelOptions";

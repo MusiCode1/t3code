@@ -1,4 +1,4 @@
-import { CLOUD_TTS_MP3_MAX_BYTES } from "@t3tools/contracts";
+import { CLOUD_TTS_MP3_MAX_BYTES } from "@t3tools/contracts/cloudTts";
 
 export const GEMINI_SAMPLE_RATE = 24_000;
 const WAV_HEADER_BYTES = 44;

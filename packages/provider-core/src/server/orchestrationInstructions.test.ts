@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DICTATED_PROMPT_NOTE, READ_ALOUD_PROMPT_NOTE } from "@t3tools/contracts";
+import { DICTATED_PROMPT_NOTE, READ_ALOUD_PROMPT_NOTE } from "@t3tools/contracts/readAloud";
 
 import {
-  startsWithT3PromptInstructions,
+  mayContainT3PromptInstructions,
   stripT3PromptInstructions,
   T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
@@ -141,6 +141,8 @@ describe("T3 device instructions", () => {
       },
     });
     assert.equal(stripT3PromptInstructions(wrappedAcp), "PR #123 checks failed.\nPlease fix them.");
+    // Antigravity checkpoints have kept as little as about 1.1 KB of each message.
+    assert.include(wrappedAcp.slice(0, 1_000), "Please fix them.");
 
     const body = "PR #123 checks failed.\nPlease fix them.";
     const legacyNote =
@@ -151,7 +153,7 @@ describe("T3 device instructions", () => {
       DICTATED_PROMPT_NOTE,
       READ_ALOUD_PROMPT_NOTE + DICTATED_PROMPT_NOTE,
     ]) {
-      assert.isTrue(startsWithT3PromptInstructions(note + body));
+      assert.isTrue(mayContainT3PromptInstructions(note + body));
       assert.equal(stripT3PromptInstructions(note + body), body);
       assert.equal(stripT3PromptInstructions(wrappedAcp.replace(body, note + body)), body);
     }
@@ -207,6 +209,28 @@ describe("T3 device instructions", () => {
       browserInstructionsDelivered: false,
     });
     assert.equal(stripT3PromptInstructions(wrappedOrch), "Run tests.");
+
+    const instructionsFirst = `<t3_code_instructions>\n## T3 Code interaction mode: Default\n</t3_code_instructions>\n\n<user_request>\nOld turn.\n</user_request>`;
+    assert.equal(stripT3PromptInstructions(instructionsFirst), "Old turn.");
+    const quotesEnvelope = t3AcpPromptWithInstructions({
+      prompt: `${wrappedAcp}\nWhat is this?`,
+      state: {
+        interactionMode: "plan",
+        hasT3Mcp: false,
+        hasDeviceTools: false,
+        hasBrowserTools: false,
+      },
+    });
+    assert.equal(stripT3PromptInstructions(quotesEnvelope), `${wrappedAcp}\nWhat is this?`);
+    for (const own of [
+      "<user_request>\nHi\n</user_request>\n\n<t3_code_instructions>\n## T3 Code interaction mode: default\nWhy is this present?\n</t3_code_instructions>",
+      "<user_request>\nMine\n</user_request>\n\n<t3_code_instructions>\nMine too\n</t3_code_instructions>",
+      `${wrappedAcp}\nWhat is this?</runtime_info>`,
+      wrappedAcp.replace("\n</t3_code", "\nWhy did you run this command?\n</t3_code"),
+      wrappedAcp.replace("\n\n[T3 Code ", "\nWhy did you run this command?\n\n[T3 Code "),
+    ]) {
+      assert.equal(stripT3PromptInstructions(own), own);
+    }
 
     const prose = "Why does <t3_code_instructions> show up in chat?";
     assert.equal(stripT3PromptInstructions(prose), prose);

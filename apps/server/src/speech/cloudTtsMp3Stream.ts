@@ -2,11 +2,11 @@ import {
   CLOUD_TTS_MP3_MAX_BYTES,
   CloudTtsTimeoutError,
   CloudTtsUnavailableError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/cloudTts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import type { HttpClientResponse } from "effect/http";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 export const cloudTtsMp3Stream = Effect.fn("CloudTts.mp3Stream")(function* (
   response: HttpClientResponse.HttpClientResponse,

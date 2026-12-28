@@ -1,4 +1,4 @@
-import type { AtomRegistry } from "effect/reactivity";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { VoiceInputSession } from "../../voice-input/voiceInputSession";
 import { claimMediaButtons } from "../io/androidMediaButtons";
 import { primaryButtonAtom } from "./primaryButtonPreference";

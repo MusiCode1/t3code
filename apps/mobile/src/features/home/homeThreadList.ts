@@ -4,7 +4,7 @@ import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-gro
 import { msg, mSource } from "gt-react-native";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -18,6 +18,7 @@ const {
 export {
   buildHomeProjectScopes,
   findHomeProjectScope,
+  homeProjectDisplayNamesByKey,
   homeProjectIconFallbacksByKey,
   sortHomeProjectScopes,
   type HomeProjectScope,

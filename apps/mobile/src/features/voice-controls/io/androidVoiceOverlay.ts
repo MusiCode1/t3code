@@ -1,4 +1,5 @@
-import type { PhoneAction, PhoneResult, UploadChatImageAttachment } from "@t3tools/contracts";
+import type { PhoneAction, PhoneResult } from "@t3tools/contracts/phoneControl";
+import type { UploadChatImageAttachment } from "@t3tools/contracts/chatAttachment";
 import { requireOptionalNativeModule } from "expo";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { AppState, PermissionsAndroid, Platform } from "react-native";

@@ -3,7 +3,7 @@ import {
   peerLinkGatewayLabels,
   peerLinkGatewayUnsupported,
 } from "@t3tools/client-runtime/link-request";
-import { PeerLinkGateway } from "@t3tools/contracts";
+import { PeerLinkGateway } from "@t3tools/contracts/peerLink";
 import { T, useMessages } from "gt-react";
 import { useId } from "react";
 

@@ -1,7 +1,7 @@
-import { useState } from "react";
-import type { RemotePreviewTab, DesktopPreviewColorScheme } from "@t3tools/contracts";
+import type { DesktopPreviewColorScheme } from "@t3tools/contracts/ipc";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { Minus, MoreVertical, Plus as PlusIcon, RotateCcw } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import {
@@ -20,6 +20,8 @@ import {
   MenuTrigger,
 } from "~/components/ui/menu";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { useState } from "react";
+import type { RemotePreviewTab } from "@t3tools/contracts/preview";
 
 const COLOR_SCHEME_OPTIONS: ReadonlyArray<{
   value: DesktopPreviewColorScheme;
@@ -55,7 +57,7 @@ interface Props {
   deviceToolbarVisible: boolean;
   onToggleDeviceToolbar: () => void;
   nativePictureInPicture: boolean;
-  profileName: string | undefined;
+  profileLabel: ReactNode;
   findShortcutLabel?: string | null;
   move?: { readonly label: string; readonly onMove: () => void };
 }
@@ -90,7 +92,7 @@ export function PreviewMoreMenu({
   deviceToolbarVisible,
   onToggleDeviceToolbar,
   nativePictureInPicture,
-  profileName,
+  profileLabel,
   findShortcutLabel,
   move,
 }: Props) {
@@ -147,7 +149,7 @@ export function PreviewMoreMenu({
         </MenuItem>
         {actions.openDevTools ? (
           <MenuItem onClick={actions.openDevTools} disabled={disabled}>
-            <T>Open DevTools</T>
+            <T>Toggle DevTools</T>
           </MenuItem>
         ) : null}
         {actions.toggleNativePictureInPicture ? (
@@ -226,11 +228,11 @@ export function PreviewMoreMenu({
         </MenuItem>
         <MenuSeparator />
         <MenuGroup>
-          {profileName ? (
+          {profileLabel ? (
             <MenuGroupLabel className="max-w-64">
-              <span className="block truncate">
+              <span className="block wrap-anywhere">
                 <T>
-                  Profile: <Var>{profileName}</Var>
+                  Profile: <Var>{profileLabel}</Var>
                 </T>
               </span>
             </MenuGroupLabel>

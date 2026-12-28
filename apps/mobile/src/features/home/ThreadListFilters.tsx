@@ -1,4 +1,5 @@
-import { type EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+
 import { useGT } from "gt-react-native";
 import { Platform, Pressable, ScrollView } from "react-native";
 import { useUiLanguage } from "../../i18n";

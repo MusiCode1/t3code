@@ -1,4 +1,4 @@
-import { T, useGT, useMessages } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -18,19 +18,15 @@ import {
   pendingRouteOrder,
   signsInThroughConnect,
 } from "@t3tools/client-runtime/connection";
-import { type EnvironmentId, sessionGrantsScope } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AUTH_SCOPE_OPTIONS,
-  sessionPermissionsUnavailableMessage,
-} from "@t3tools/shared/authScopeOptions";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
-import { Fragment, useState } from "react";
+
+import { useState, Fragment } from "react";
 import { Platform, Pressable, View } from "react-native";
 import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 
@@ -39,17 +35,19 @@ import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { environmentCatalog } from "../../connection/catalog";
-// fork(gateway-auth): Manage certificates for each saved HTTPS origin.
-import { gatewayRouteOrigin } from "../../connection/gateway/environment";
 import { pairRouteDirectly } from "../../connection/onboarding";
 import { cn } from "../../lib/cn";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentSession } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { connectionTone } from "../connection/connectionTone";
-import { GatewayClientCertificateActions } from "../connection/GatewayClientCertificateActions";
+
+import { SessionPermissions } from "./access/SessionPermissions";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsSection } from "./components/SettingsSection";
+// fork(gateway-auth): Manage certificates for each saved HTTPS origin.
+import { gatewayRouteOrigin } from "../../connection/gateway/environment";
+import { GatewayClientCertificateActions } from "../connection/GatewayClientCertificateActions";
 
 const ICON_SIZE = Platform.OS === "android" ? 24 : 22;
 const REMOVE_SIZE = 20;
@@ -79,9 +77,6 @@ export function EnvironmentRoutesSection({
   const prepared = useAtomValue(environmentSession.preparedConnectionValueAtom(environmentId));
   const refusedRouteIds =
     useAtomValue(environmentPresentations.presentationAtom(environmentId))?.refusedRouteIds ?? [];
-  const sessionResult = useAtomValue(environmentSession.sessionStateAtom(environmentId));
-  const session = AsyncResult.getOrElse(sessionResult, () => null);
-  const [permissionsOpen, setPermissionsOpen] = useState(false);
   const reorder = useAtomCommand(environmentCatalog.reorderRoutes, "route reorder");
   const removeRoute = useAtomCommand(environmentCatalog.removeRoute, "route removal");
   const retryNow = useAtomCommand(environmentCatalog.retryNow, "environment retry");
@@ -182,49 +177,11 @@ export function EnvironmentRoutesSection({
         ) : undefined
       }
     >
-      <SettingsActionRow
-        icon="checkmark.circle"
-        label={gt`Your permissions`}
-        onPress={() => setPermissionsOpen((open) => !open)}
+      <SessionPermissions
+        environmentId={environmentId}
+        connected={activeRouteId !== null}
+        routeContext
       />
-      {permissionsOpen ? (
-        <View className="gap-2 px-4 py-3">
-          {activeRouteId !== null &&
-          sessionResult._tag !== "Failure" &&
-          !sessionResult.waiting &&
-          session?.authenticated ? (
-            <>
-              <Text className="text-sm text-foreground-muted">
-                <T>
-                  Applies to the route marked In use. Other routes may have different permissions
-                  and have not been checked.
-                </T>
-              </Text>
-              {AUTH_SCOPE_OPTIONS.map(({ scope, title }) => (
-                <Text key={scope} className="text-sm text-foreground">
-                  {sessionGrantsScope(session, scope)
-                    ? gt`${{ scope: messages(title) }}: Allowed`
-                    : gt`${{ scope: messages(title) }}: Not granted`}
-                </Text>
-              ))}
-            </>
-          ) : (
-            <Text className="text-sm text-foreground-muted">
-              {sessionPermissionsUnavailableMessage(
-                {
-                  connected: activeRouteId !== null,
-                  failed: sessionResult._tag === "Failure",
-                  rejected:
-                    sessionResult._tag !== "Failure" &&
-                    !sessionResult.waiting &&
-                    session?.authenticated === false,
-                },
-                messages,
-              )}
-            </Text>
-          )}
-        </View>
-      ) : null}
       {routes.map((route, index) => {
         const id = connectionRouteId(route.target);
         const origin = gatewayRouteOrigin(route);

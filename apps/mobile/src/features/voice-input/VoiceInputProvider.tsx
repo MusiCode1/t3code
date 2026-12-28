@@ -10,8 +10,10 @@ import {
 import { File } from "expo-file-system";
 import { useCallback, useSyncExternalStore } from "react";
 import { Platform, ToastAndroid } from "react-native";
-import { Effect } from "effect";
-import { Atom, AtomRegistry, AsyncResult } from "effect/reactivity";
+import * as Effect from "effect/Effect";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { makeMutable } from "react-native-reanimated";
 
 import {
@@ -30,8 +32,6 @@ import {
   type VoiceTranscriber,
 } from "@t3tools/client-runtime/voice-input";
 // fork(voice-controls) import-saved-recordings
-import { reserveRecordingFocus } from "../voice-controls/io/androidMediaButtons";
-import { observeDictationButton } from "../voice-controls/primary-button/observeDictationButton";
 import { savedRecordings } from "../voice-controls/io/savedRecordingStore";
 import { createLazyVoiceRecorder } from "./lazyVoiceRecorder";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
@@ -52,6 +52,8 @@ import {
   activateAudioSession,
   releaseAudioSession,
 } from "../../lib/audioSession";
+import { reserveRecordingFocus } from "../voice-controls/io/androidMediaButtons";
+import { observeDictationButton } from "../voice-controls/primary-button/observeDictationButton";
 
 // The native constructor expects platform-flattened options, as built by useAudioRecorder.
 const { ios: IOS_RECORDING_OPTIONS, android: ANDROID_RECORDING_OPTIONS } =

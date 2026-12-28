@@ -1,13 +1,14 @@
-import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useLocale } from "gt-react-native";
 import { useEffectEvent, useLayoutEffect, useSyncExternalStore } from "react";
 
 import { readEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
+import { createEnvironmentReadAloudSession } from "./readAloudEnvironment";
+import { createReadAloudThreadControls } from "./readAloudThreadControls";
 import { rememberReadMode } from "../voice-controls/io/readModeThread";
 import { activeGlobalReadAloud } from "./globalReadAloud";
 import { readAloudController } from "./playback";
-import { createEnvironmentReadAloudSession } from "./readAloudEnvironment";
-import { createReadAloudThreadControls } from "./readAloudThreadControls";
 
 export const enqueueReadAloudSelection = activeGlobalReadAloud.enqueueSelection;
 const detached = createReadAloudThreadControls();

@@ -1,4 +1,5 @@
-import { ProviderDriverKind, VoiceOperationError } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { VoiceOperationError } from "@t3tools/contracts/voice";
 import type { CodexAppServerClient } from "effect-codex-app-server/client";
 import type * as CodexSchema from "effect-codex-app-server/schema";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";

@@ -1,22 +1,14 @@
 // fork(mcp-app-load): Bind each saved card to a scoped, replaceable load attempt.
-import {
-  mcpAppAssetOutcome,
-  mcpAppLoadScopeKey,
-  mcpAppLoadServiceName,
-  newMcpAppLoadAttempt,
-  replaceMcpAppLoadAttempt,
-  updateMcpAppLoadAttempt,
-  type McpAppLoadFailure,
-} from "@t3tools/client-runtime/mcp-app-load/core";
-import { bindNativeMcpAppLoad } from "@t3tools/client-runtime/mcp-app-load/native";
-import { traceMcpAppLoad } from "@t3tools/client-runtime/mcp-app-load/watch";
-import {
-  mcpAppReplayRevision,
-  rememberMcpAppReplay,
-} from "@t3tools/client-runtime/mcp-app-load/replay";
-import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
 import { useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import {
+  type EnvironmentId,
+  type ThreadId,
+  type TurnItemId,
+  CommandId,
+  MessageId,
+} from "@t3tools/contracts/baseSchemas";
 import {
   makeMcpAppHost,
   McpAppHostRefusal,
@@ -27,14 +19,6 @@ import {
   type McpAppHostContext,
 } from "@t3tools/client-runtime/mcp-apps";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-
-import {
-  type EnvironmentId,
-  type ThreadId,
-  type TurnItemId,
-  CommandId,
-  MessageId,
-} from "@t3tools/contracts";
 import {
   mcpAppAllowAttribute,
   mcpAppFileName,
@@ -42,7 +26,7 @@ import {
   type McpAppReference,
 } from "@t3tools/shared/mcpApp";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import Constants from "expo-constants";
 import { type M, msg, T, useGT, Var, useMessages } from "gt-react-native";
 
@@ -50,7 +34,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
-import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+
 import * as Dialog from "../../components/ui/Dialog";
 
 import { readUiTranslator } from "../../state/ui-language";
@@ -77,10 +61,26 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { loopbackUrlForDevice } from "../browser/browserTabs";
 import { useOpenLocalPreview } from "../browser/useOpenLocalPreview";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { McpAppLoadNotice } from "./McpAppLoadNotice";
-import { useMcpAppRelaySource } from "./mcpAppRelaySource";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { MCP_APP_INLINE_MAX_HEIGHT, mcpAppInlineHeight } from "./mcpAppSizing";
+import {
+  mcpAppAssetOutcome,
+  mcpAppLoadScopeKey,
+  mcpAppLoadServiceName,
+  newMcpAppLoadAttempt,
+  replaceMcpAppLoadAttempt,
+  updateMcpAppLoadAttempt,
+} from "@t3tools/client-runtime/mcp-app-load/core";
+import type { McpAppLoadFailure } from "@t3tools/client-runtime/mcp-app-load/core";
+import { bindNativeMcpAppLoad } from "@t3tools/client-runtime/mcp-app-load/native";
+import { traceMcpAppLoad } from "@t3tools/client-runtime/mcp-app-load/watch";
+import {
+  mcpAppReplayRevision,
+  rememberMcpAppReplay,
+} from "@t3tools/client-runtime/mcp-app-load/replay";
+import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
+import { McpAppLoadNotice } from "./McpAppLoadNotice";
+import { useMcpAppRelaySource } from "./mcpAppRelaySource";
 
 const ROW_BOTTOM_MARGIN = 8;
 

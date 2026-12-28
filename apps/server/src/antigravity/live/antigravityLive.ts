@@ -1,4 +1,4 @@
-import { VoiceOperationError } from "@t3tools/contracts";
+import { VoiceOperationError } from "@t3tools/contracts/voice";
 import type { AcpRealtimeVoice } from "@t3tools/provider-acp/server/realtimeVoice";
 import type { ProviderAdapterRealtimeVoiceCall } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Effect from "effect/Effect";

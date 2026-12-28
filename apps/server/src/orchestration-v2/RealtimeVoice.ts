@@ -3,19 +3,19 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import {
-  CommandId,
-  MessageId,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2TurnItem,
-  type ProviderSessionId,
-  type ThreadId,
-  type VoiceCallEvent,
-  type VoiceCallInput,
-  VoiceOperationError,
-  type VoiceStartInput,
-  type VoiceStartResult,
-} from "@t3tools/contracts";
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  VoiceCallEvent,
+  VoiceCallInput,
+  VoiceStartInput,
+  VoiceStartResult,
+} from "@t3tools/contracts/voice";
+import { VoiceOperationError } from "@t3tools/contracts/voice";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -568,6 +568,8 @@ const make = Effect.gen(function* () {
         );
       });
       return yield* attempt.pipe(
+        // Holds the session open until the call has started.
+        Effect.scoped,
         Effect.tapError(({ reason }) =>
           Effect.logWarning("voice.start.failed", {
             threadId,

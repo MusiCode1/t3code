@@ -1,9 +1,6 @@
-import {
-  DEFAULT_READ_ALOUD_SETTINGS,
-  EnvironmentId,
-  ProjectId,
-  type ReadAloudSettings,
-} from "@t3tools/contracts";
+import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import * as Schema from "effect/Schema";
 
 const selectionFields = {

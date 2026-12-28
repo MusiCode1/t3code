@@ -1,10 +1,8 @@
 // fork(gateway-auth): exercise the server's gateway pairing policy.
-import { layerGatewayPairingPolicy } from "@t3tools/gateway-auth-definitions/server/registry";
-import { type ManagedPolicyDocument } from "@t3tools/contracts";
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, it } from "@effect/vitest";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -16,6 +14,8 @@ import * as ServerSecretStore from "./ServerSecretStore.ts";
 import * as SessionStore from "./SessionStore.ts";
 import * as PairingGrantStore from "./PairingGrantStore.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import { layerGatewayPairingPolicy } from "@t3tools/gateway-auth-definitions/server/registry";
+import * as ConfigProvider from "effect/ConfigProvider";
 
 const layerServerConfig = (
   overrides?: Partial<Pick<ServerConfig.ServerConfig["Service"], "desktopBootstrapToken">>,

@@ -1,6 +1,6 @@
-import type { OpenCodeClient } from "@opencode/client/effect";
+import type { Event, OpenCodeClient } from "@opencode/client/effect";
 import type { OpenCodeEvent } from "@opencode/protocol/groups/event";
-import type { ServerProviderUsageLimits } from "@t3tools/contracts";
+import type { ServerProviderUsageLimits } from "@t3tools/contracts/providerUsageLimits";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Sse from "effect/encoding/Sse";
@@ -23,6 +23,7 @@ export interface OpenCode2UnreadableTerminal {
   readonly type: "unreadable.execution.ended";
   readonly executionType: (typeof EXECUTION_ENDS)[number];
   readonly sessionID: string;
+  readonly eventID: Event.ID | undefined;
 }
 
 export interface OpenCode2UnreadableStart {
@@ -123,12 +124,10 @@ export interface OpenCode2Api {
 export class OpenCode2Client extends Context.Service<
   OpenCode2Client,
   {
-    readonly connect: (
-      input: { readonly baseUrl: string } & (
-        | { readonly password: string | Redacted.Redacted; readonly fetch?: never }
-        | { readonly password?: never; readonly fetch: typeof globalThis.fetch }
-      ),
-    ) => Effect.Effect<OpenCode2Api, OpenCodeRuntime.OpenCodeRuntimeError>;
+    readonly connect: (input: {
+      readonly baseUrl: string;
+      readonly password: string | Redacted.Redacted;
+    }) => Effect.Effect<OpenCode2Api, OpenCodeRuntime.OpenCodeRuntimeError>;
   }
 >()("@t3tools/provider-opencode/server/v2/OpenCode2ClientService/OpenCode2Client") {}
 

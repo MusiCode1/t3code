@@ -1,5 +1,6 @@
 import { getEnvironmentVoiceAudioUrl } from "@t3tools/client-runtime/voice-input";
-import type { EnvironmentId, VoiceCallInput } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { VoiceCallInput } from "@t3tools/contracts/voice";
 import * as Option from "effect/Option";
 import { requireOptionalNativeModule } from "expo";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";

@@ -1,6 +1,6 @@
 import * as Path from "effect/Path";
-import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
-import { OpenCode } from "@opencode/client/effect";
+import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts/chatAttachment";
+import { Event, OpenCode } from "@opencode/client/effect";
 import { OpenCodeEvent } from "@opencode/protocol/groups/event";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -10,7 +10,6 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Sse from "effect/encoding/Sse";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -79,11 +78,13 @@ const decodeCompactionEvent = (text: string) =>
 const decodeEnvelope = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
+      id: Schema.optional(Schema.Unknown),
       type: Schema.String,
       data: Schema.optional(Schema.Struct({ sessionID: Schema.optional(Schema.String) })),
     }),
   ),
 );
+const decodeEventId = Schema.decodeUnknownOption(Event.ID);
 
 // Rejected stream frames can be frequent when the server introduces new event types.
 const undecodable = Effect.fnUntraced(function* (data: string) {
@@ -101,6 +102,10 @@ const undecodable = Effect.fnUntraced(function* (data: string) {
       type: "unreadable.execution.ended",
       executionType: type,
       sessionID,
+      eventID:
+        envelope._tag === "Some"
+          ? Option.getOrUndefined(decodeEventId(envelope.value.id))
+          : undefined,
     });
   }
   if (type === "session.execution.started" && sessionID !== undefined) {
@@ -238,22 +243,16 @@ export const make: Effect.Effect<OpenCode2Client["Service"], never, HttpClient.H
     const httpClient = yield* HttpClient.HttpClient;
     const paths = yield* Path.Path.pipe(Effect.provide(Path.layer));
     return OpenCode2Client.of({
-      connect: Effect.fn("OpenCode2Client.connect")(function* ({ baseUrl, password, fetch }) {
-        const authenticated =
-          fetch === undefined
-            ? HttpClient.mapRequest(
-                httpClient,
-                HttpClientRequest.setHeader("Authorization", basicAuthorization(password)),
-              )
-            : HttpClient.transform(
-                yield* HttpClient.HttpClient.pipe(Effect.provide(FetchHttpClient.layer)),
-                (effect) => effect.pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)),
-              );
-        return yield* OpenCode.make({ baseUrl }).pipe(
+      connect: Effect.fn("OpenCode2Client.connect")(function ({ baseUrl, password }) {
+        const authenticated = HttpClient.mapRequest(
+          httpClient,
+          HttpClientRequest.setHeader("Authorization", basicAuthorization(password)),
+        );
+        return OpenCode.make({ baseUrl }).pipe(
           Effect.provideService(HttpClient.HttpClient, fillCompactionRecents(authenticated)),
           Effect.map((client) => ({
             client,
-            usageLimits: (directory: string | undefined) =>
+            usageLimits: (directory) =>
               readServerUsageLimits(directory).pipe(
                 Effect.provideService(
                   HttpClient.HttpClient,

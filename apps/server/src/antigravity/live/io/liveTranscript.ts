@@ -1,4 +1,4 @@
-import type { ProviderTurnId } from "@t3tools/contracts";
+import type { ProviderTurnId } from "@t3tools/contracts/baseSchemas";
 import type { AcpSubagentTranscriptEntry } from "@t3tools/provider-acp/server/adapter";
 import type { AcpVoiceTurnEmitter } from "@t3tools/provider-acp/server/realtimeVoice";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";

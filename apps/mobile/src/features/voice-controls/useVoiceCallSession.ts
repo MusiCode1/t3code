@@ -4,7 +4,8 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
   runAtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
-import { WS_METHODS, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useLocale } from "gt-react-native";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState } from "react-native";

@@ -1,4 +1,4 @@
-import type { VoiceTransport } from "@t3tools/contracts";
+import type { VoiceTransport } from "@t3tools/contracts/voice";
 
 /** Providers with a live voice mode, each behind its own opt-in flag. */
 const PROVIDERS = {

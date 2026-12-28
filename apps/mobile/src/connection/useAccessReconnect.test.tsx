@@ -7,7 +7,7 @@ import {
   mergeLearnedRoutes,
   type ConnectionCatalogEntry,
 } from "@t3tools/client-runtime/connection";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
 import { act } from "react";
 import { createRoot } from "react-dom/client";

@@ -1,6 +1,9 @@
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
-import { Headers, HttpMiddleware, HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as Headers from "effect/http/Headers";
+import * as HttpMiddleware from "effect/http/HttpMiddleware";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { isOwnOrigin, parseWebOrigins } from "../core/webOrigins.ts";
 

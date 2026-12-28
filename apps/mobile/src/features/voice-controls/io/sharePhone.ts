@@ -1,6 +1,7 @@
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { PhoneExchange, ScopedThreadRef } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { PhoneExchange } from "@t3tools/contracts/phoneControl";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useCallback, useSyncExternalStore } from "react";
 
 import { phoneRecovery, sameThread } from "../core/phoneShare";

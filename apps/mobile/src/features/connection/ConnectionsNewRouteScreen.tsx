@@ -1,52 +1,58 @@
+import * as Haptics from "expo-haptics";
+import { CameraView } from "expo-camera";
+import { useCameraPermissions } from "expo-camera";
+import {
+  extractPairingUrlFromQrPayload,
+  buildPairingUrl,
+  parsePairingUrl,
+  pairingServerUrl,
+} from "./pairing";
+
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { useMessages, T, useGT } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
+import { ListRow } from "../../components/ui/ListRow";
+import * as Dialog from "../../components/ui/Dialog";
+import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAuth } from "@clerk/expo";
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-// fork(gateway-auth): Resolve the gateway sign-in hint using the interface locale.
-import { gatewaySignInRequired } from "@t3tools/gateway-auth-react-native/messages";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { CameraView, useCameraPermissions } from "expo-camera";
-import * as Haptics from "expo-haptics";
-import { T, useGT, useMessages } from "gt-react-native";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+
 import { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
-
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import * as Dialog from "../../components/ui/Dialog";
+
 import { FrostedCutout } from "../../components/ui/FrostedCutout";
-import { ListRow } from "../../components/ui/ListRow";
-import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { secureOrigin, type GatewayAuth } from "../../connection/gateway/GatewayAuth";
-import { probeGatewayForPairing } from "../../lib/gateway";
+
 import { cn } from "../../lib/cn";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
+import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
-import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { CloudEnvironmentRows } from "./CloudEnvironmentRows";
-import { splitEnvironmentSections } from "./environmentSections";
-import { ConnectionInputRow } from "./ConnectionInputRow";
-import { ConnectionMethodFlow, type PairingFormProps } from "./ConnectionMethodFlow";
 import {
   autoConnectReport,
   devAutoConnectAttemptAtom,
   pairingLinksAllowed,
 } from "./devAutoConnect";
 import { linkedEnvironmentPrefillAtom } from "./linkedEnvironmentPrefill";
-import { GatewayClientCertificateActions } from "./GatewayClientCertificateActions";
-import {
-  buildPairingUrl,
-  extractPairingUrlFromQrPayload,
-  pairingServerUrl,
-  parsePairingUrl,
-} from "./pairing";
+import { splitEnvironmentSections } from "./environmentSections";
 
 import { openAccount } from "../layout/account-presentation";
+// fork(gateway-auth): Resolve the gateway sign-in hint using the interface locale.
+import { gatewaySignInRequired } from "@t3tools/gateway-auth-react-native/messages";
+import { secureOrigin } from "../../connection/gateway/GatewayAuth";
+import type { GatewayAuth } from "../../connection/gateway/GatewayAuth";
+import { probeGatewayForPairing } from "../../lib/gateway";
+import { ConnectionInputRow } from "./ConnectionInputRow";
+import { ConnectionMethodFlow } from "./ConnectionMethodFlow";
+import type { PairingFormProps } from "./ConnectionMethodFlow";
+import { GatewayClientCertificateActions } from "./GatewayClientCertificateActions";
 
 type ConnectionsNewRouteParams = {
   readonly mode?: string;

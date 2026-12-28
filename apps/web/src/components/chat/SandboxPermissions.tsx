@@ -11,7 +11,8 @@ import {
   createSandboxPermissionAtoms,
   hasSandboxPermissionActivity,
 } from "@t3tools/client-runtime/state/sandbox-permissions";
-import type { SandboxPermissionSpec, ScopedThreadRef } from "@t3tools/contracts";
+import type { SandboxPermissionSpec } from "@t3tools/contracts/sandboxPermissions";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useMessages } from "gt-react";
 import { ShieldCheckIcon } from "lucide-react";
 import { useContext, useId } from "react";

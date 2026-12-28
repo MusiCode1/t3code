@@ -1,4 +1,4 @@
-import type { PhoneAssistantContext, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 
 import {
@@ -7,6 +7,7 @@ import {
 } from "../../voice-input/voiceInputSession";
 import type { SavedRecordings } from "./savedRecordings";
 import type { CapturedRecording } from "./voiceRecording";
+import type { PhoneAssistantContext } from "@t3tools/contracts/composerContext";
 
 /** Records one voice message for `target`. Only cancelling it deletes the audio. */
 export async function captureVoiceInput(options: {

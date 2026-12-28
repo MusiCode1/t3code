@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
-import { ProviderTurnId } from "@t3tools/contracts";
+import { ProviderTurnId } from "@t3tools/contracts/baseSchemas";
 import type { AcpSubagentTranscriptEntry } from "@t3tools/provider-acp/server/adapter";
 import type { AcpVoiceTurnEmitter } from "@t3tools/provider-acp/server/realtimeVoice";
 import {

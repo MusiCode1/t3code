@@ -1,100 +1,61 @@
-import { useAtomValue } from "@effect/atom-react";
 import { setAudioModeAsync } from "expo-audio";
-import {
-  READ_ALOUD_SPEEDS,
-  type OrchestrationV2ThreadProjection,
-  type ScopedThreadRef,
-  type VoiceTransport,
-  type PhoneAssistantContext,
-} from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-list";
-import { latestRunningWork } from "@t3tools/client-runtime/work-log/presentation";
-import {
-  buildThreadFeed,
-  workEntryRowLabel,
-  type ThreadFeedEntry,
-} from "@t3tools/client-runtime/work-log/thread-feed";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
-import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { messageFromError, resolveMarkedText } from "@t3tools/client-runtime/errors";
 
-import * as Dialog from "../../components/ui/Dialog";
 import { useUiLanguage } from "../../i18n";
-import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useEnvironmentPresentation } from "../../state/presentation";
-import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
-import { environmentProjects } from "../../state/projects";
-import { environmentThreadDetails } from "../../state/threads";
-import { useTimelineVisibleTurnItems } from "../../state/use-thread-detail";
-import { useAtomCommand } from "../../state/use-atom-command";
-import { scheduleAndroidBackgroundDelay } from "../../lib/androidBackgroundDelay";
 import { uuidv4 } from "../../lib/uuid";
 import {
   type AssistantMode,
-  type ExternalLaunch,
   registerForegroundVoice,
   takeAssistantVoice,
   useAssistantRequest,
   type AssistantRequest,
+  type ExternalLaunch,
 } from "./assistant/androidAssistant";
 import { sameAssistantTarget } from "./assistant/assistantTarget";
-import { playButtonCue, reserveRecordingFocus } from "./io/androidMediaButtons";
 import { usePrimaryButton } from "./primary-button/usePrimaryButton";
 import { useMessagePlayback } from "./useMessagePlayback";
 import { keepScreenAwakeWhileForeground } from "../../lib/keepScreenAwake";
 import { readAloudController } from "../read-aloud/playback";
-import { alertReadAloudError } from "../read-aloud/ReadAloudButton";
 import { rememberReadingEnvironment } from "../read-aloud/readingEnvironment";
 import { readAloudEnabled } from "../read-aloud/readAloudThreadControls";
 import { useReadAloudThreadSession } from "../read-aloud/useReadAloudThreadSession";
-import { useThreadReadAloudSettings } from "../read-aloud/useThreadReadAloudSettings";
-import { playbackOptions } from "../read-aloud/voiceCatalogSelection";
 import { useCodexRealtimeVoice } from "../threads/useCodexRealtimeVoice";
-import { activeVoiceTransport } from "./core/voiceCall";
-import { usePcmRealtimeVoice } from "./usePcmRealtimeVoice";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
-import { messageInThread, messagePlaybackId } from "./core/messagePlayback";
 import {
   canOpenVoiceOverlay,
   canSelectMode,
-  formatLiveDuration,
   overlayNeedsMicrophone,
-  resolveVoiceDispatchMode,
   voiceButtons,
-  type VoiceDispatchContext,
-  type VoiceControlAction,
   type OverlayFailure,
   type VoiceControlState,
   type VoiceEffect,
   type VoiceEvent,
   type VoiceMode,
+  formatLiveDuration,
+  resolveVoiceDispatchMode,
+  type VoiceDispatchContext,
+  type VoiceControlAction,
 } from "./core/voiceControls";
 import {
-  resolveVoiceDisplayState,
-  resolveVoiceTransportRow,
-  TRANSIENT_MIN_DISPLAY_MS,
-  type VoiceDisplayKind,
-  type VoiceTransportAction,
-  type VoiceTransportSlot,
-} from "./core/voiceState";
-import {
   addRecordingEndedListener,
-  addRecordingTickListener,
-  addSubmitTextListener,
   androidVoiceOverlay,
   liveClockNow,
   microphoneGranted,
   prepareAndroidVoiceOverlay,
-  type OverlaySlot,
   type OverlaySnapshot,
+  addRecordingTickListener,
+  addSubmitTextListener,
+  type OverlaySlot,
 } from "./io/androidVoiceOverlay";
 import { cancelVoiceInput, captureVoiceInput, saveVoiceInput } from "./io/captureVoiceInput";
-import { playSavedRecording } from "./io/playSavedRecording";
 import { rememberReadMode, useReadModeRemembered } from "./io/readModeThread";
 import { recordingService, requestRecordingNotification } from "./io/recordingService";
 import { savedRecordings, useSavedRecording } from "./io/savedRecordingStore";
@@ -106,12 +67,44 @@ import {
 } from "./io/voiceRecording";
 import { clearOverlayPlaybackTarget, setOverlayPlaybackTarget } from "./io/voiceOverlayPlayback";
 import { createVoiceOverlayLease } from "./io/voiceOverlayLease";
-import { dispatchVoiceCommand, dispatchVoiceEvent } from "./voiceControlDispatcher";
+import { dispatchVoiceEvent, dispatchVoiceCommand } from "./voiceControlDispatcher";
 import {
   readVoiceTargetAccess,
-  sendOverlayText,
   sendVoiceTranscript,
+  sendOverlayText,
 } from "./io/sendVoiceTranscript";
+import { useAtomValue } from "@effect/atom-react";
+import { READ_ALOUD_SPEEDS } from "@t3tools/contracts/readAloud";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import type { VoiceTransport } from "@t3tools/contracts/voice";
+import type { PhoneAssistantContext } from "@t3tools/contracts/composerContext";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-list";
+import { latestRunningWork } from "@t3tools/client-runtime/work-log/presentation";
+import { buildThreadFeed, workEntryRowLabel } from "@t3tools/client-runtime/work-log/thread-feed";
+import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
+import * as Atom from "effect/reactivity/Atom";
+import * as Dialog from "../../components/ui/Dialog";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { environmentProjects } from "../../state/projects";
+import { environmentThreadDetails } from "../../state/threads";
+import { useTimelineVisibleTurnItems } from "../../state/use-thread-detail";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { scheduleAndroidBackgroundDelay } from "../../lib/androidBackgroundDelay";
+import { playButtonCue, reserveRecordingFocus } from "./io/androidMediaButtons";
+import { alertReadAloudError } from "../read-aloud/ReadAloudButton";
+import { useThreadReadAloudSettings } from "../read-aloud/useThreadReadAloudSettings";
+import { playbackOptions } from "../read-aloud/voiceCatalogSelection";
+import { activeVoiceTransport } from "./core/voiceCall";
+import { usePcmRealtimeVoice } from "./usePcmRealtimeVoice";
+import { messageInThread, messagePlaybackId } from "./core/messagePlayback";
+import {
+  resolveVoiceDisplayState,
+  resolveVoiceTransportRow,
+  TRANSIENT_MIN_DISPLAY_MS,
+} from "./core/voiceState";
+import type { VoiceDisplayKind, VoiceTransportAction, VoiceTransportSlot } from "./core/voiceState";
+import { playSavedRecording } from "./io/playSavedRecording";
 import { phoneDisconnected, usePhoneShare } from "./io/sharePhone";
 
 export interface ThreadVoiceControlsOptions extends VoiceDispatchContext {

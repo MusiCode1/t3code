@@ -11,7 +11,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import type { SelectableMarkdownTextProps } from "../../native/SelectableMarkdownText.types";
 import { alertReadAloudError, useReadAloudHighlight } from "./ReadAloudButton";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 // fork(voice-controls) import-use-thread-read-aloud-settings
 import { useThreadReadAloudSettings } from "./useThreadReadAloudSettings";
 import { followReadAloud } from "./readAloudFollow";

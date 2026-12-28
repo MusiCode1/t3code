@@ -1,31 +1,32 @@
-import { useState } from "react";
-import { Sheet } from "../../components/ui/Sheet";
-import { SheetScrollView } from "../../components/ui/SheetScrollView";
-import { ListActionRow } from "../../components/ui/ListActionRow";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   DEFAULT_PREVIEW_ZOOM_FACTOR,
-  REMOTE_BROWSER_PROFILE,
-  type EnvironmentId,
   FILL_PREVIEW_VIEWPORT,
   PREVIEW_ZOOM_LEVELS,
-  type RemotePreviewTab,
   type PreviewAdjustInput,
   type PreviewSessionSnapshot,
   type PreviewViewportSetting,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/preview";
 import { PREVIEW_VIEWPORT_PRESETS } from "@t3tools/shared/previewViewport";
 import { msg, useGT, useMessages } from "gt-react-native";
 
 import { ControlPill } from "../../components/ui/ControlPill";
 import { Menu } from "../../components/ui/Menu";
+
 import { useEnvironmentPreviewTunnelOff, useEnvironmentServerConfig } from "../../state/entities";
 import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { browserTabUrl, loopbackUrlForDevice } from "./browserTabs";
 import { useOpenLocalPreview } from "./useOpenLocalPreview";
+import { useState } from "react";
+import { Sheet } from "../../components/ui/Sheet";
+import { SheetScrollView } from "../../components/ui/SheetScrollView";
+import { ListActionRow } from "../../components/ui/ListActionRow";
+import { REMOTE_BROWSER_PROFILE } from "@t3tools/contracts/browserProfile";
+import type { RemotePreviewTab } from "@t3tools/contracts/preview";
 
 const APPEARANCES = [
   {

@@ -3,13 +3,12 @@ import {
   type ThreadApplication,
   type ThreadApplicationFact,
 } from "@t3tools/client-runtime/state/threads";
-import { describeDynamicToolTitle } from "@t3tools/shared/toolActivity";
 import type {
   ExecutionEnvironmentDescriptor,
-  OrchestrationV2Run,
   ScopedThreadRef,
-  ServerConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environment";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import type { SpeakableLabels } from "@t3tools/voice-kit/speakable";
 
 import type { ReadAloudCapture } from "./readAloudDiagnostic";
@@ -18,6 +17,7 @@ import {
   type ReadAloudSegment,
   type ReadAloudSelection,
 } from "./readAloudText";
+import { describeDynamicToolTitle } from "@t3tools/shared/toolActivity";
 
 type UnavailableReason =
   | "connection"

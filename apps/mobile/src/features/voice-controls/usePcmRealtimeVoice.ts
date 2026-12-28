@@ -1,4 +1,4 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useEffect, useEffectEvent, useReducer } from "react";
 import type { VoiceCaption } from "../threads/codexRealtimeVoiceEvents";
 import { initialPcmVoiceState, reducePcmVoice } from "./core/pcmRealtimeVoice";

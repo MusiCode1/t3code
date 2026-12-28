@@ -1,8 +1,8 @@
 import type {
   OrchestrationV2Notification,
   OrchestrationV2TurnItem,
-  ToolLifecycleItemType,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ToolLifecycleItemType } from "@t3tools/contracts/providerRuntime";
 import { truncate } from "./String.ts";
 
 const MULTI_COMMAND_NOTIFICATION_JOINER =

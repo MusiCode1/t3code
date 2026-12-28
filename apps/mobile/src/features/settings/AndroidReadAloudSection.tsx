@@ -1,12 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused } from "@react-navigation/native";
-import {
-  AuthOrchestrationOperateScope,
-  AuthSettingsWriteScope,
-  READ_ALOUD_LABELS,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { READ_ALOUD_LABELS } from "@t3tools/contracts/readAloud";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { AppText as Text } from "../../components/ui/AppText";

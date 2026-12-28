@@ -2,21 +2,18 @@ import {
   type PreviewCloseInput,
   type PreviewEvent,
   type PreviewError,
-  PreviewInvalidUrlError,
-  PreviewExternalProfileDataError,
   type PreviewListInput,
   type PreviewListResult,
   type PreviewOpenInput,
   type PreviewReportStatusInput,
   type PreviewResizeInput,
   type PreviewAdjustInput,
-  DEFAULT_BROWSER_PROFILE_ID,
-  INCOGNITO_BROWSER_PROFILE_ID,
-  FILL_PREVIEW_VIEWPORT,
-  REMOTE_BROWSER_PROFILE,
-  PreviewSessionLookupError,
   type PreviewSessionSnapshot,
-} from "@t3tools/contracts";
+  PreviewInvalidUrlError,
+  FILL_PREVIEW_VIEWPORT,
+  PreviewSessionLookupError,
+  PreviewControlRequiredError,
+} from "@t3tools/contracts/preview";
 import {
   isPreviewUrlNormalizationError,
   newPreviewTabId,
@@ -31,8 +28,12 @@ import * as PubSub from "effect/PubSub";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
-import { PreviewControlRequiredError } from "@t3tools/contracts";
-
+import { PreviewExternalProfileDataError } from "@t3tools/contracts/preview";
+import { REMOTE_BROWSER_PROFILE } from "@t3tools/contracts/browserProfile";
+import {
+  DEFAULT_BROWSER_PROFILE_ID,
+  INCOGNITO_BROWSER_PROFILE_ID,
+} from "@t3tools/contracts/browserProfile";
 import { ServerConfig } from "../config.ts";
 
 export class PreviewManager extends Context.Service<

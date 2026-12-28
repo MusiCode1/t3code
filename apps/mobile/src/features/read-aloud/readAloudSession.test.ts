@@ -2,21 +2,25 @@ import {
   CloudTtsError,
   CloudTtsTimeoutError,
   CloudTtsUnavailableError,
+} from "@t3tools/contracts/cloudTts";
+import {
   CommandId,
   EnvironmentId,
   EventId,
-  ORCHESTRATION_V2_WS_METHODS,
   MessageId,
-  ProviderInstanceId,
   RunId,
   ThreadId,
   TurnItemId,
-  type CloudTtsConfiguration,
-  type OrchestrationV2Run,
-  type OrchestrationV2ThreadProjection,
-  type OrchestrationV2ThreadStreamItem,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { CloudTtsConfiguration } from "@t3tools/contracts/cloudTts";
+import type {
+  OrchestrationV2Run,
+  OrchestrationV2ThreadProjection,
+  OrchestrationV2ThreadStreamItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   EnvironmentThreads,
   onThreadApplication,

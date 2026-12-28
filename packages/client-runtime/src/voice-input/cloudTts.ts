@@ -7,9 +7,9 @@ import {
   CloudTtsRateLimitError,
   CloudTtsTimeoutError,
   CloudTtsUnavailableError,
-  EnvironmentHttpCommonError,
-  type CloudTtsStreamRequest,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/cloudTts";
+import { EnvironmentHttpCommonError } from "@t3tools/contracts/environmentHttp";
+import type { CloudTtsStreamRequest } from "@t3tools/contracts/cloudTts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";

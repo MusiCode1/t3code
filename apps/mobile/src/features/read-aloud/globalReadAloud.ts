@@ -1,5 +1,5 @@
 import type { ReadAloudState } from "@t3tools/client-runtime/read-aloud";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { sameAssistantTarget } from "../voice-controls/assistant/assistantTarget";
 import { messageInThread } from "../voice-controls/core/messagePlayback";

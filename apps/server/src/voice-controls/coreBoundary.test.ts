@@ -7,7 +7,7 @@ import { expect } from "vite-plus/test";
 
 const CORES = ["core", "../antigravity/live/core"];
 // Pure helpers and types only; everything else reaches the core as a value.
-const ALLOWED_IMPORT = /^(?:\.\/[^/]+|node:util|@t3tools\/contracts)$/;
+const ALLOWED_IMPORT = /^(?:\.\/[^/]+|node:util|@t3tools\/contracts\/[^/]+)$/;
 const EFFECTFUL =
   /\b(?:async|await|Promise|fetch|WebSocket|setTimeout|setInterval|Date|performance|process|Buffer|console|globalThis|crypto)\b|Math\.random/;
 

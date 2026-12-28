@@ -1,4 +1,4 @@
-import { CloudTtsText } from "@t3tools/contracts";
+import { CloudTtsText } from "@t3tools/contracts/cloudTts";
 import { toSpeakable } from "@t3tools/voice-kit/speakable";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";

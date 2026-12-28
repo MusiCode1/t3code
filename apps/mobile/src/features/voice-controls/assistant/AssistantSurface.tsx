@@ -5,7 +5,8 @@ import {
   pickAssistantProjectThread,
 } from "@t3tools/client-runtime/assistant-launch";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
-import { EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { mobilePreferencesAtom } from "../../../state/preferences";
 import { environmentThreadDetails, environmentThreadShells } from "../../../state/threads";
 import { environmentPresentations } from "../../../state/presentation";

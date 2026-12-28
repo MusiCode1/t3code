@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { rootNavigationRef, whenRootNavigationReady } from "../../../lib/rootNavigation";
 import { selectWorkspaceDetail } from "../../layout/workspace/workspace-detail-selection";

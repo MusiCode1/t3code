@@ -1,9 +1,6 @@
-import {
-  ProviderDriverKind,
-  ProviderSetupError,
-  type ServerProviderModel,
-  TextGenerationError,
-} from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import { CursorSettings } from "../settings.ts";
 import type { SDKModel } from "@cursor/sdk";
 import * as Effect from "effect/Effect";
@@ -22,8 +19,6 @@ import {
 } from "@t3tools/provider-core/server/lazyAdapter";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
-import { AgentScope } from "@t3tools/shared/AgentScope";
 import type { CursorAdapterDriverEnv } from "./adapter.ts";
 import { CursorProviderCapabilities } from "./capabilities.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
@@ -51,6 +46,8 @@ import * as CursorCredentialStore from "./credentialStore.ts";
 import * as CursorAgentSdk from "./CursorAgentSdk.ts";
 import * as CursorSdk from "./CursorSdk.ts";
 import * as CursorUsageAccounts from "./CursorUsageAccounts.ts";
+import { makeCursorSandboxInstance } from "./cursorSandboxDriver.ts";
+import { AgentScope } from "@t3tools/shared/AgentScope";
 
 const decodeCursorSettings = Schema.decodeSync(CursorSettings);
 const isSdkRunnerError = Schema.is(CursorAgentSdk.CursorAgentSdkRunnerError);
@@ -111,7 +108,7 @@ export const CursorDriver: ProviderDriver<
     const path = yield* Path.Path;
     const httpClient = yield* HttpClient.HttpClient;
     const sdkRunner = yield* CursorAgentSdk.CursorAgentSdkRunner;
-    const sandboxActive = (yield* AgentScope).sandboxActive === true;
+    const processEnv = yield* mergeProviderInstanceEnvironment(environment);
     const continuationIdentity = defaultProviderContinuationIdentity({
       driverKind: DRIVER_KIND,
       instanceId,
@@ -123,86 +120,18 @@ export const CursorDriver: ProviderDriver<
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
-    const effectiveConfig = { ...config, enabled } satisfies CursorSettings;
-    const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
-    if (sandboxActive) {
-      const { makeCursorAdapter } = yield* Effect.promise(() => import("./adapter.ts"));
-      const orchestrationAdapter = yield* makeCursorAdapter({
-        instanceId,
-        environment: {},
-      }).pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProviderDriverError({
-              driver: DRIVER_KIND,
-              instanceId,
-              detail: "Failed to build Grok Build orchestration adapter.",
-              cause,
-            }),
-        ),
+    if ((yield* AgentScope).sandboxActive === true) {
+      return yield* makeCursorSandboxInstance(
+        { instanceId, displayName, accentColor, environment, enabled, config },
+        {
+          kind: DRIVER_KIND,
+          continuationIdentity,
+          stampIdentity,
+          maintenance: MAINTENANCE_CAPABILITIES,
+        },
       );
-      const launchConfigured = orchestrationAdapter.sandboxLaunch === true;
-      const sandboxSnapshot = buildInitialCursorProviderSnapshot(effectiveConfig).pipe(
-        Effect.map((draft) => {
-          if (!enabled) return stampIdentity(draft);
-          const models = draft.models.some((model) => model.slug === "auto")
-            ? draft.models
-            : [
-                { slug: "auto", name: "Auto", isCustom: false, capabilities: null },
-                ...draft.models,
-              ];
-          return stampIdentity({
-            ...draft,
-            installed: launchConfigured,
-            status: launchConfigured ? "ready" : "warning",
-            models: models.map((model) => ({ ...model, supportsTextGeneration: false })),
-            message:
-              typeof orchestrationAdapter.sandboxLaunch === "string"
-                ? orchestrationAdapter.sandboxLaunch
-                : "Grok Build checks credentials inside the OpenShell thread.",
-          });
-        }),
-      );
-      const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<CursorSettings>>({
-        resolveMaintenance: () => Effect.succeed(MAINTENANCE_CAPABILITIES),
-        getSettings: snapshotSettings.getSettings,
-        streamSettings: snapshotSettings.streamSettings,
-        haveSettingsChanged: haveProviderSnapshotSettingsChanged,
-        initialSnapshot: () => sandboxSnapshot,
-        checkProvider: sandboxSnapshot,
-      }).pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProviderDriverError({
-              driver: DRIVER_KIND,
-              instanceId,
-              detail: "Failed to build Grok Build snapshot.",
-              cause,
-            }),
-        ),
-      );
-      return {
-        instanceId,
-        driverKind: DRIVER_KIND,
-        continuationIdentity,
-        displayName,
-        accentColor,
-        enabled,
-        snapshot,
-        snapshotForCwd: () => snapshot.getSnapshot,
-        orchestrationAdapter,
-        textGeneration: TextGenerationOperations.fromRunner("CursorSandbox", (input) =>
-          Effect.fail(
-            new TextGenerationError({
-              operation: input.operation,
-              detail: "Cursor SDK cannot generate text outside an isolated thread.",
-            }),
-          ),
-        ),
-      } satisfies ProviderInstance;
     }
-
-    const processEnv = yield* mergeProviderInstanceEnvironment(environment);
+    const effectiveConfig = { ...config, enabled } satisfies CursorSettings;
     const credentials = yield* CursorCredentialStore.makeCursorCredentialStore(
       instanceId,
       path.join(
@@ -410,6 +339,7 @@ export const CursorDriver: ProviderDriver<
       Effect.provideService(HttpClient.HttpClient, httpClient),
     );
 
+    const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<CursorSettings>>({
       resolveMaintenance: () => Effect.succeed(MAINTENANCE_CAPABILITIES),
       getSettings: snapshotSettings.getSettings,
