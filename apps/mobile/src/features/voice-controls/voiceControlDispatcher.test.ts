@@ -339,6 +339,42 @@ describe("shared conversation voice controls", () => {
     expect(ports.sent).toHaveBeenCalledExactlyOnceWith("saved");
   });
 
+  it.each(["capture", "resume"] as const)(
+    "cancels during %s without sending or reopening audio",
+    async (step) => {
+      const { ports, controller, events } = fakeRecording();
+      const entered = Promise.withResolvers<void>();
+      const pending = Promise.withResolvers<void>();
+      const wait = async () => {
+        entered.resolve();
+        await pending.promise;
+      };
+      const run = controller.start({
+        ...ports,
+        capture: async (signal) => {
+          if (step === "capture") await wait();
+          return ports.capture(signal);
+        },
+        resume: step === "resume" ? wait : ports.resume,
+      });
+      await entered.promise;
+      controller.cancel();
+      pending.resolve();
+      await run;
+      expect(events).toEqual([
+        "focus",
+        "stop",
+        "suspend",
+        "capture",
+        "release unused reservation",
+        ...(step === "resume" ? ["transcribe"] : []),
+        "finish",
+      ]);
+      expect(ports.send).not.toHaveBeenCalled();
+      expect(controller.phase()).toBe("idle");
+    },
+  );
+
   it("ignores a transcript arriving after cancellation and holds a single capture until cleanup", async () => {
     const { ports, controller } = fakeRecording();
     const transcript = Promise.withResolvers<string>();
