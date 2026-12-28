@@ -74,7 +74,6 @@ import * as OpenCode2Client from "./OpenCode2Client.ts";
 import * as OpenCode2Server from "./OpenCode2Server.ts";
 import * as PromptImages from "./promptImages.ts";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
-import * as OpenCodeSandbox from "../OpenCodeSandbox.ts";
 import { readableProviderErrorMessage } from "../providerErrorMessage.ts";
 import { isServerFault } from "../requestFailure.ts";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
@@ -968,7 +967,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
     },
   ) {
     let connection = initial.connection;
-    const sandboxed = (yield* OpenCodeSandbox.Session) !== undefined;
     const supportsNativeGoals = () => compareSemverVersions(connection.version, "2.2.5") >= 0;
     nativeGoalSupport = supportsNativeGoals();
     const goalHoldsTurn = (state: ThreadState) =>
@@ -1007,7 +1005,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       cwd: input.runtimePolicy.cwd ?? host.paths.cwd,
       model: input.modelSelection.model,
       capabilities: {
-        ...(yield* OpenCodeSandbox.sessionCapabilities(OpenCode2ProviderCapabilities)),
+        ...OpenCode2ProviderCapabilities,
         turns: {
           ...OpenCode2ProviderCapabilities.turns,
           supportsNativeGoals: supportsNativeGoals(),
@@ -3931,7 +3929,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       yield* Effect.gen(function* () {
         if (outcome !== "completed" || previewPath === undefined) return;
         const image = yield* (
-          connection.external || sandboxed
+          connection.external
             ? connection.readImage(previewPath, state.directory)
             : Effect.gen(function* () {
                 const mime = OpenCode2Client.imagePreviewMime(paths.extname(previewPath));
@@ -5140,7 +5138,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         schedule: Schedule.spaced(RECONNECT_DELAY),
         ...(connection.processExit === undefined
           ? {}
-          : { while: (error: unknown) => !sandboxed && !isPermanentRecoveryError(error) }),
+          : { while: (error: unknown) => !isPermanentRecoveryError(error) }),
       }),
     );
 
@@ -5994,10 +5992,9 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
               // Longer than OpenCode tries, so that it is not cut short.
               Effect.timeout("1 minute"),
               Effect.catchCause((cause) =>
-                Effect.logWarning(
-                  "Could not add T3 Code's MCP server to OpenCode.",
-                  !sandboxed && cause,
-                ).pipe(Effect.as(false)),
+                Effect.logWarning("Could not add T3 Code's MCP server to OpenCode.", cause).pipe(
+                  Effect.as(false),
+                ),
               ),
               Effect.forkIn(sessionScope, { startImmediately: true }),
             ),

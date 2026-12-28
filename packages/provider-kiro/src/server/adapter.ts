@@ -517,7 +517,6 @@ function makeKiroAcpAdapterFlavor(options: KiroAdapterOptions): AcpAdapterFlavor
     driver: KIRO_PROVIDER,
     runtimeHarness: "Kiro",
     capabilities: KiroProviderCapabilities,
-    ...(options.makeRuntime === undefined ? { sandboxLaunch: true as const } : {}),
     deferMcpTools: "proxy",
     // Kiro V3 loads the user's hooks only when the client opts in. `v2` makes
     // Kiro run them itself; `enabled` alone hands them to the client as

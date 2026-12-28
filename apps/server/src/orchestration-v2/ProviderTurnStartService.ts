@@ -131,7 +131,6 @@ import {
   stoppedDelegatedTasksNote,
   stoppedPullRequestWatchesNote,
 } from "./RestartBackgroundNote.ts";
-import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
 
 export class ProviderTurnStartError extends Schema.TaggedError<ProviderTurnStartError>()(
   "ProviderTurnStartError",
@@ -509,9 +508,6 @@ export const layer: Layer.Layer<
     const providerAuth = yield* ProviderAuthService.ProviderAuthService;
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
-    const sandboxPermissions = Option.getOrUndefined(
-      yield* Effect.serviceOption(SandboxPermissions),
-    );
     const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
     const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
     const worktreeRestore = yield* ThreadWorktreeRestore;
@@ -1769,21 +1765,6 @@ export const layer: Layer.Layer<
               sourceOrdinalWithinScope,
             });
       const brokenNativeThread = providerThread.status === "error";
-      if (
-        sandboxPermissions !== undefined &&
-        (yield* sandboxPermissions
-          .hasQueuedMount(threadId)
-          .pipe(Effect.orElseSucceed(() => false))) &&
-        (yield* providerSessions.isLive(providerSessionId))
-      ) {
-        yield* providerSessions.releaseUnlessBusy({
-          providerSessionId,
-          ownProviderThreadIds: [],
-          throughRunOrdinal: run.ordinal - 1,
-          reason: "idle_timeout",
-          detail: "Reopen the thread session to apply an approved sandbox mount.",
-        });
-      }
       const initialNativeThreadId = brokenNativeThread
         ? undefined
         : providerThread.nativeThreadRef?.nativeId;

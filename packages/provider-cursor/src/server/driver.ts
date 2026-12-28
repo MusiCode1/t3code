@@ -46,8 +46,6 @@ import * as CursorCredentialStore from "./credentialStore.ts";
 import * as CursorAgentSdk from "./CursorAgentSdk.ts";
 import * as CursorSdk from "./CursorSdk.ts";
 import * as CursorUsageAccounts from "./CursorUsageAccounts.ts";
-import { makeCursorSandboxInstance } from "./cursorSandboxDriver.ts";
-import { AgentScope } from "@t3tools/shared/AgentScope";
 
 const decodeCursorSettings = Schema.decodeSync(CursorSettings);
 const isSdkRunnerError = Schema.is(CursorAgentSdk.CursorAgentSdkRunnerError);
@@ -120,17 +118,6 @@ export const CursorDriver: ProviderDriver<
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
-    if ((yield* AgentScope).sandboxActive === true) {
-      return yield* makeCursorSandboxInstance(
-        { instanceId, displayName, accentColor, environment, enabled, config },
-        {
-          kind: DRIVER_KIND,
-          continuationIdentity,
-          stampIdentity,
-          maintenance: MAINTENANCE_CAPABILITIES,
-        },
-      );
-    }
     const effectiveConfig = { ...config, enabled } satisfies CursorSettings;
     const credentials = yield* CursorCredentialStore.makeCursorCredentialStore(
       instanceId,

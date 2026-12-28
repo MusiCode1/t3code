@@ -42,8 +42,6 @@ import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationServic
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { continueRestartedRun } from "./RestartContinuation.ts";
-import { AgentScope } from "@t3tools/shared/AgentScope";
-import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
 
 const isProviderTurnControlError = Schema.is(ProviderTurnControlService.ProviderTurnControlError);
 
@@ -121,10 +119,6 @@ export const layerExecutor: Layer.Layer<
   OrchestrationEffectExecutorV2,
   Effect.gen(function* () {
     const runFinalization = yield* RunFinalizationService.RunFinalizationService;
-    const agentScope = yield* AgentScope;
-    const sandboxPermissions = Option.getOrUndefined(
-      yield* Effect.serviceOption(SandboxPermissions),
-    );
     const resourceCleanup = yield* ResourceCleanupService.ResourceCleanupService;
     const checkpointRollback = yield* CheckpointRollbackService.CheckpointRollbackServiceV2;
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
@@ -743,12 +737,8 @@ export const layerExecutor: Layer.Layer<
               ),
             );
           }
-          case "thread-content.purge": {
-            const removeSandbox = agentScope.deleteThreadSandbox?.(effect.threadId) ?? Effect.void;
-            return (
-              sandboxPermissions?.deleteSandbox(effect.threadId, removeSandbox) ?? removeSandbox
-            ).pipe(
-              Effect.andThen(projectionMaintenance.purgeDeletedThread(effect.threadId)),
+          case "thread-content.purge":
+            return projectionMaintenance.purgeDeletedThread(effect.threadId).pipe(
               Effect.asVoid,
               Effect.mapError(
                 (cause) =>
@@ -759,7 +749,6 @@ export const layerExecutor: Layer.Layer<
                   }),
               ),
             );
-          }
           case "thread-title.generate":
             return threadTitleRegeneration
               .execute({

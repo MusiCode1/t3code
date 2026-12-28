@@ -3,7 +3,6 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2LinkedSender,
   OrchestrationV2ThreadReference,
-  OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
@@ -19,7 +18,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import type { McpToolExposureMode } from "@t3tools/provider-core/server/mcpSession";
 import { formatThreadLink, hostedThreadLink } from "@t3tools/shared/threadLinks";
-import { hasPendingBackgroundSubagent } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 const ALL_MCP_CAPABILITIES = [
   "preview",
@@ -39,20 +37,6 @@ export interface McpThreadCaller {
   /** A delegated child task; its parent owns the work it hands back. */
   readonly subagent?: boolean;
 }
-
-/** Background subagents retain credentials until provider exit; archived threads and other instances cannot act. */
-export const isLiveCallerShell = (
-  shell: Pick<
-    OrchestrationV2ThreadShell,
-    "archivedAt" | "activeRunId" | "providerInstanceId" | "pendingBackgroundTasks"
-  > | null,
-  providerInstanceId: ProviderInstanceId | undefined,
-) =>
-  shell !== null &&
-  shell.archivedAt === null &&
-  shell.providerInstanceId === providerInstanceId &&
-  (shell.activeRunId !== null ||
-    hasPendingBackgroundSubagent(shell.pendingBackgroundTasks, providerInstanceId));
 
 export interface McpClientCaller {
   readonly sessionId: string;
@@ -182,8 +166,6 @@ export interface McpInvocationScope {
   readonly requestNamespace: string;
   readonly thread: McpThreadCaller | undefined;
   readonly client: McpClientCaller | undefined;
-  /** Sandbox credentials can read their thread and request user-approved permissions. */
-  readonly sandboxReadOnly?: boolean;
   /** False while a managed policy turns links off here. */
   readonly linkedEnvironments?: boolean;
   /** The Agent feedback mode here; `/mcp` reads it per request. Unset is off. */

@@ -105,7 +105,6 @@ import {
   type DeliveredAppNotes,
 } from "./appNotes.ts";
 import { openCodeCommandFailed, openCodeToolOutput, openCodeToolTurnItem } from "./toolItems.ts";
-import * as OpenCodeSandbox from "./OpenCodeSandbox.ts";
 
 export const OPENCODE_PROVIDER = ProviderDriverKind.make("opencode");
 export const OPENCODE_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(OPENCODE_PROVIDER);
@@ -1424,7 +1423,7 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
           status: "ready",
           cwd,
           model: input.modelSelection.model,
-          capabilities: yield* OpenCodeSandbox.sessionCapabilities(OpenCodeProviderCapabilities),
+          capabilities: OpenCodeProviderCapabilities,
           createdAt: now,
           updatedAt: now,
           lastError: null,

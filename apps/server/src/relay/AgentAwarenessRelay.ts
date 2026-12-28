@@ -1,6 +1,6 @@
 import { makeForegroundWorkTracker } from "../orchestration-v2/foregroundWork.ts";
 import type { AgentAwarenessThread } from "../orchestration-v2/ProjectionStore.ts";
-import { ThreadId, type EnvironmentId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   isListedThreadLineage,
   type OrchestrationV2DomainEvent,
@@ -57,7 +57,6 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import { forkParked } from "../serverActivation.ts";
-import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
 
 export class AgentAwarenessRelay extends Context.Service<
   AgentAwarenessRelay,
@@ -468,7 +467,6 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironmentIdentity;
   const random = yield* SecureRandom.SecureRandom;
   const signingKey = yield* EnvironmentSigningKey;
-  const sandboxPermissions = Option.getOrUndefined(yield* Effect.serviceOption(SandboxPermissions));
   const scope = yield* Effect.scope;
   const startedAt = (yield* DateTime.now).epochMilliseconds;
   const catchUpRequests = yield* Queue.dropping<void>(1);
@@ -931,25 +929,10 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     yield* setPendingRemoval(threadId, false);
   });
 
-  const readAwarenessThread = Effect.fnUntraced(function* (threadId: ThreadId) {
-    const snapshot = yield* threads.getAgentAwarenessSnapshot(threadId);
-    const thread = snapshot.threads[0];
-    if (thread === undefined) return null;
-    if (sandboxPermissions === undefined) return thread;
-    const request = yield* sandboxPermissions.pending(threadId);
-    if (request === null) return thread;
-    const createdAt = DateTime.makeUnsafe(request.createdAt);
-    return {
-      ...thread,
-      updatedAt: DateTime.max(thread.updatedAt, createdAt),
-      pendingRuntimeRequest: {
-        id: RuntimeRequestId.make(request.requestId),
-        kind: "permission" as const,
-        createdAt,
-        userOnly: true,
-      },
-    };
-  });
+  const readAwarenessThread = (threadId: ThreadId) =>
+    threads
+      .getAgentAwarenessSnapshot(threadId)
+      .pipe(Effect.map((snapshot) => snapshot.threads[0] ?? null));
 
   // The subagent helpers below are untraced: they run per event inside
   // publishThreadUnsafe, whose span already covers them.
@@ -1232,9 +1215,6 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
           Effect.andThen(publishActiveThreadsWhenConfigured(startupState !== "enabled")),
         ),
       );
-      if (sandboxPermissions !== undefined) {
-        yield* forkParked(Stream.runForEach(sandboxPermissions.changes, enqueueThreadPublish));
-      }
       yield* forkParked(
         Effect.forever(
           Effect.sleep(RELAY_AGENT_ACTIVITY_HEARTBEAT_INTERVAL_MS).pipe(

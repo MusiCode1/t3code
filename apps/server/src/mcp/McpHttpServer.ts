@@ -104,9 +104,6 @@ import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
 import * as ThreadHandlers from "./toolkits/thread/handlers.ts";
 import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
-import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
-import * as SandboxPermissionsHandlers from "./toolkits/sandboxPermissions/handlers.ts";
-import { SandboxPermissionsToolkit } from "./toolkits/sandboxPermissions/tools.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import * as OrchestratorHandlers from "./toolkits/orchestrator/handlers.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
@@ -1799,17 +1796,6 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
     registrations,
   }).pipe(Layer.provide(layerMcpAuthMiddleware));
 
-const layerSandboxPermissionsToolkit = Layer.unwrap(
-  Effect.gen(function* () {
-    const permissions = yield* Effect.serviceOption(SandboxPermissions);
-    return Option.isNone(permissions)
-      ? Layer.empty
-      : toolkitRegistration(SandboxPermissionsToolkit, SandboxPermissionsHandlers.layer).pipe(
-          Layer.provide(Layer.succeed(SandboxPermissions, permissions.value)),
-        );
-  }),
-);
-
 /** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
 export const layerTools = Layer.mergeAll(
   layerPreviewToolkit,
@@ -1829,7 +1815,6 @@ export const layerTools = Layer.mergeAll(
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
-  layerSandboxPermissionsToolkit,
 );
 
 const enabledWhenFallbackClient = {
@@ -2040,17 +2025,9 @@ const layerDeferredListing = McpServer.visibility(
     const exposure = yield* McpToolExposure.McpToolExposure;
     // Untraced: it runs once per tool on every list request.
     return Effect.fnUntraced(function* ({ method, target, headers }: McpServer.MiddlewareOptions) {
-      const scope = Option.getOrUndefined(
-        yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext),
-      );
-      if (scope?.sandboxReadOnly === true) {
-        return (
-          (method === "tools/list" || method === "tools/call") &&
-          (target === "t3_thread_read" || target === "t3_request_permissions")
-        );
-      }
       if (method !== "tools/list") return true;
-      const providerSessionId = scope?.thread?.providerSessionId;
+      const scope = yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext);
+      const providerSessionId = Option.getOrUndefined(scope)?.thread?.providerSessionId;
       if (
         providerSessionId !== undefined &&
         headers[MCP_DIRECT_TOOLS_HEADER]?.trim() === "1" &&

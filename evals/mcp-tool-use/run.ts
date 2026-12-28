@@ -148,7 +148,6 @@ import {
   makePullRequestMachine,
   type PullRequestMachine,
 } from "./pull-request-machine.ts";
-import { SandboxPermissionsToolkit } from "../../apps/server/src/mcp/toolkits/sandboxPermissions/tools.ts";
 /** Agent models by id, with the display name a harness gives them. */
 const MODELS = {
   "claude-sonnet-5-5": "Sonnet 5.5",
@@ -371,7 +370,6 @@ const McpToolUseWorld = Schema.StructWithRest(
     deviceAgentAccess: Schema.optional(Schema.Boolean),
     /** false: agent browser access is off. T3 denies every preview call and drops its browser text. */
     browserAgentAccess: Schema.optional(Schema.Boolean),
-    sandboxPermissions: Schema.optional(Schema.Boolean),
     /** Override the server default for Agent feedback. */
     agentFeedback: Schema.optional(AgentFeedbackMode),
     /** Every capture reaches T3 with adb screencap's warning ahead of the PNG: T3 reports 0×0. */
@@ -604,7 +602,6 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   DeviceToolkit,
   HtmlToolkit,
   MessageToolkit,
-  SandboxPermissionsToolkit,
 ].flatMap((toolkit): ReadonlyArray<Tool.Any> => Object.values(toolkit.tools));
 // McpHttpServer decodes arguments with each tool's JSON codec, which drops undeclared keys.
 const t3InputDecoders = new Map(
@@ -682,22 +679,15 @@ const visibleT3Tools = (options: {
   readonly forge?: boolean;
   readonly agentFeedback?: AgentFeedbackMode;
   readonly arm?: Arm;
-  readonly sandboxPermissions?: boolean;
 }) =>
-  t3Tools.filter((tool) => {
-    const permissionTool = tool.name === `${T3_PREFIX}t3_request_permissions`;
-    if (options.sandboxPermissions === true) {
-      return permissionTool || tool.name === `${T3_PREFIX}t3_thread_read`;
-    }
-    return (
-      !permissionTool &&
+  t3Tools.filter(
+    (tool) =>
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
       ((options.agentFeedback ?? defaultAgentFeedback) !== "off" ||
         !hiddenWhileFeedbackOff.has(tool.name)) &&
       (options.forge !== false || !hiddenWithoutForge.has(tool.name)) &&
-      !(options.subagent === true && hiddenFromSubagents.has(tool.name))
-    );
-  });
+      !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
+  );
 
 /**
  * T3's Claude Code options for an eval thread: its system prompt append and its hooks. `device` and
@@ -828,7 +818,6 @@ export const buildBase = (
     /** The Agent feedback mode: on, T3 lists its tools and its text includes the mode's line. */
     readonly agentFeedback?: AgentFeedbackMode;
     readonly arm?: Arm;
-    readonly sandboxPermissions?: boolean;
   },
 ) => {
   const t3 = visibleT3Tools(options);
@@ -929,7 +918,6 @@ const buildCodexBase = (
     /** The Agent feedback mode: on, T3 lists its tools and its text includes the mode's line. */
     readonly agentFeedback?: AgentFeedbackMode;
     readonly arm?: Arm;
-    readonly sandboxPermissions?: boolean;
   },
 ): Base => {
   const t3 = visibleT3Tools(options);
@@ -3869,7 +3857,6 @@ const main = Effect.gen(function* () {
     browserAccess: boolean,
     forge: boolean,
     agentFeedback: AgentFeedbackMode = defaultAgentFeedback,
-    sandboxPermissions = false,
   ): Effect.Effect<Base, Schema.SchemaError> =>
     codex
       ? decodeCodexCapture(template).pipe(
@@ -3883,7 +3870,6 @@ const main = Effect.gen(function* () {
               deviceAccess,
               browserAccess,
               agentFeedback,
-              sandboxPermissions,
               arm: flags.arm,
             }),
           ),
@@ -3899,7 +3885,6 @@ const main = Effect.gen(function* () {
               deviceAccess,
               browserAccess,
               agentFeedback,
-              sandboxPermissions,
               arm: flags.arm,
             });
             return role === "native-subagent"
@@ -3911,15 +3896,14 @@ const main = Effect.gen(function* () {
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
   const baseKey = ({ setup }: McpToolUseCase) =>
-    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? defaultAgentFeedback}:${setup.world?.sandboxPermissions === true}`;
+    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? defaultAgentFeedback}`;
   const base = yield* buildFor("top", true, true, true);
-  const bases = new Map<string, Base>([[`top:true:true:true:${defaultAgentFeedback}:false`, base]]);
+  const bases = new Map<string, Base>([[`top:true:true:true:${defaultAgentFeedback}`, base]]);
   for (const testCase of selected) {
     const key = baseKey(testCase);
     if (bases.has(key)) continue;
-    const [role, device, browser, forge, feedback, sandboxPermissions] = key.split(":") as [
+    const [role, device, browser, forge, feedback] = key.split(":") as [
       McpToolUseCase["setup"]["role"],
-      string,
       string,
       string,
       string,
@@ -3933,7 +3917,6 @@ const main = Effect.gen(function* () {
         browser === "true",
         forge === "true",
         feedback as AgentFeedbackMode,
-        sandboxPermissions === "true",
       ),
     );
   }

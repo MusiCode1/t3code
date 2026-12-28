@@ -19,7 +19,6 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as CursorAgentSdk from "./CursorAgentSdk.ts";
-import { makeCursorSandboxRunner } from "./CursorSandboxRunner.ts";
 import {
   type CursorWorkerMessage,
   type CursorWorkerRequest,
@@ -132,7 +131,6 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
       input: CursorAgentSdk.CursorAgentSdkOpenInput,
     ) => CursorAgentSdk.CursorAgentSdkProtocolLogger | undefined;
     readonly onWorkerTerminated?: (exitCode: number | undefined) => void;
-    readonly sandbox?: true;
   }) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const agentScope = yield* AgentScope;
@@ -829,7 +827,6 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
             {
               id: sessionId,
               type: "open",
-              ...(options.sandbox && { sandbox: options.sandbox }),
               operation: input.operation,
               ...(input.agentId === undefined ? {} : { agentId: input.agentId }),
               ...(input.storeCwd === undefined ? {} : { storeCwd: input.storeCwd }),
@@ -1208,19 +1205,12 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
   },
 );
 
-export type CursorAgentSdkProcessRunnerOptions = Parameters<
-  typeof makeCursorAgentSdkProcessRunner
->[0];
-
 export const layer = (resolveLaunch: Effect.Effect<CursorSdkWorkerLaunch>) =>
   Layer.effect(
     CursorAgentSdk.CursorAgentSdkRunner,
     Effect.gen(function* () {
       const { native: nativeEventLogger } = yield* ProviderEventLoggers.ProviderEventLoggers;
-      const makeRunner = (yield* AgentScope).sandboxActive
-        ? makeCursorSandboxRunner.bind(undefined, makeCursorAgentSdkProcessRunner)
-        : makeCursorAgentSdkProcessRunner;
-      return yield* makeRunner({
+      return yield* makeCursorAgentSdkProcessRunner({
         resolveLaunch,
         protocolLoggerFor: (input) =>
           CursorAgentSdk.makeCursorAgentSdkProtocolLogger({

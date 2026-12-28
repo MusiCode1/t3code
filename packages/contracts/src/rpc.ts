@@ -552,14 +552,6 @@ import {
   VoiceStartInput,
   VoiceStartResult,
 } from "./voice.ts";
-import {
-  SandboxPermissionAnswerInput,
-  SandboxPermissionError,
-  SandboxPermissionResult,
-  SandboxPermissionRevokeInput,
-  SandboxPermissionState,
-  SandboxPermissionWatchInput,
-} from "./sandboxPermissions.ts";
 import { PhoneExchange, PhoneDelivery } from "./phoneControl.ts";
 
 export const WS_METHODS = {
@@ -756,9 +748,6 @@ export const WS_METHODS = {
   scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
   phoneExchange: "phone.exchange",
   secretsAnswerRequest: "secrets.answerRequest",
-  sandboxPermissionsWatch: "sandboxPermissions.watch",
-  sandboxPermissionsAnswer: "sandboxPermissions.answer",
-  sandboxPermissionsRevoke: "sandboxPermissions.revoke",
   secretsStorePasted: "secrets.storePasted",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   guestShareCreate: "guestShare.create",
@@ -2805,30 +2794,6 @@ const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   error: Schema.Union([GuestShareCreateError, EnvironmentAuthorizationError]),
 });
 
-const sandboxPermissionRpcError = Schema.Union([
-  SandboxPermissionError,
-  EnvironmentAuthorizationError,
-]);
-
-const WsSandboxPermissionsWatchRpc = Rpc.make(WS_METHODS.sandboxPermissionsWatch, {
-  payload: SandboxPermissionWatchInput,
-  success: SandboxPermissionState,
-  error: sandboxPermissionRpcError,
-  stream: true,
-});
-
-const WsSandboxPermissionsAnswerRpc = Rpc.make(WS_METHODS.sandboxPermissionsAnswer, {
-  payload: SandboxPermissionAnswerInput,
-  success: SandboxPermissionResult,
-  error: sandboxPermissionRpcError,
-});
-
-const WsSandboxPermissionsRevokeRpc = Rpc.make(WS_METHODS.sandboxPermissionsRevoke, {
-  payload: SandboxPermissionRevokeInput,
-  success: SandboxPermissionState,
-  error: sandboxPermissionRpcError,
-});
-
 const WsPhoneExchangeRpc = Rpc.make(WS_METHODS.phoneExchange, {
   payload: PhoneExchange,
   success: PhoneDelivery,
@@ -3012,9 +2977,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsScheduledTasksRotateWebhookTokenRpc,
   WsPhoneExchangeRpc,
   WsSecretsAnswerRequestRpc,
-  WsSandboxPermissionsWatchRpc,
-  WsSandboxPermissionsAnswerRpc,
-  WsSandboxPermissionsRevokeRpc,
   WsSecretsStorePastedRpc,
   WsAgentFeedbackAnswerRequestRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,

@@ -1251,8 +1251,6 @@ export class ProviderAdapter extends Context.Service<
   {
     readonly instanceId: ProviderInstanceId;
     readonly driver: ProviderDriverKind;
-    /** A dedicated OpenShell launch, or the reason this adapter cannot provide one. */
-    readonly sandboxLaunch?: true | string;
     /**
      * Set when `openSession` rates the version the runtime reports at its handshake. The host then
      * skips its own check, which only knows the version from the last status probe.

@@ -316,7 +316,6 @@ import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 import * as VoiceHandoffAdoption from "./VoiceHandoffAdoption.ts";
 import { nextRunOrdinal } from "./runOrdinal.ts";
 import { DispatchOrigin, dispatchProvenance } from "./dispatchProvenance.ts";
-import { SandboxPermissions } from "../sandboxPermissions/SandboxPermissions.ts";
 import type { RunExecutionServiceV2StartRootRunInput } from "./RunExecutionService.ts";
 
 const isMessageQuestionAnswer = Schema.is(
@@ -2154,7 +2153,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const commandPolicy = yield* CommandPolicyV2;
   const contextHandoffService = yield* ContextHandoffServiceV2;
   const eventSink = yield* EventSinkV2;
-  const sandboxPermissions = Option.getOrUndefined(yield* Effect.serviceOption(SandboxPermissions));
   const commandReceipts = yield* CommandReceiptStoreV2;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const projects = yield* ProjectStore.ProjectStoreV2;
@@ -21226,9 +21224,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // while writing child events, so nesting parent inside child would invert the order.
       // The keyed semaphores are neither reentrant nor deadlock-aware.
       const terminal = delegatedTaskTerminalStatus(run.status) !== null;
-      if (terminal && sandboxPermissions !== undefined) {
-        yield* sandboxPermissions.cancelRun(threadId, run.id);
-      }
       if (terminal) checkedSteers.delete(threadId);
       const awaitingCapture = terminal && (yield* awaitsCheckpointCapture(run));
       if (awaitingCapture) yield* reactAfterFailedCapture(stored);

@@ -170,7 +170,7 @@ export const runOpenCodeSdk = <A>(
       new OpenCodeRuntimeError({ operation, detail: openCodeRuntimeErrorDetail(cause), cause }),
   }).pipe(Effect.withSpan(`opencode.${operation}`));
 
-export const verifyOpenCodeServerVersion = Effect.fn("verifyOpenCodeServerVersion")(function* (
+const verifyOpenCodeServerVersion = Effect.fn("verifyOpenCodeServerVersion")(function* (
   client: OpencodeClient,
   environment?: NodeJS.ProcessEnv,
 ) {
@@ -368,7 +368,6 @@ export class OpenCodeRuntime extends Context.Service<
       readonly baseUrl: string;
       readonly directory: string;
       readonly serverPassword?: string;
-      readonly fetch?: typeof globalThis.fetch;
     }) => Effect.Effect<OpencodeClient, OpenCodeRuntimeError>;
     readonly loadOpenCodeInventory: (
       client: OpencodeClient,
@@ -612,7 +611,6 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
     return createOpencodeClient({
       baseUrl: input.baseUrl,
       directory: input.directory,
-      ...(input.fetch && { fetch: input.fetch }),
       ...(input.serverPassword
         ? {
             headers: {

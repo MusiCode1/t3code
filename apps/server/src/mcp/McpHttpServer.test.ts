@@ -1884,24 +1884,6 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       const deferringToken = yield* issueFor("deferringToken");
       const proxyToken = yield* issueFor("proxyToken");
       const otherToken = yield* issueFor("otherToken");
-      const sandboxToken = yield* issueFor("sandboxToken");
-      const sandboxAwareRegistryContext = Context.add(
-        registryContext,
-        McpSessionRegistry.McpSessionRegistry,
-        McpSessionRegistry.McpSessionRegistry.of({
-          ...registry,
-          resolve: (rawToken) =>
-            registry
-              .resolve(rawToken)
-              .pipe(
-                Effect.map((scope) =>
-                  rawToken === sandboxToken && scope !== undefined
-                    ? { ...scope, sandboxReadOnly: true }
-                    : scope,
-                ),
-              ),
-        }),
-      );
       const tool = (name: string, description: string) =>
         Tool.make(name, {
           description,
@@ -1933,7 +1915,6 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         failureMode: "return",
       });
       const OptionalToolkit = Toolkit.make(
-        tool("t3_thread_read", "Reads a thread."),
         tool("delegate_task", "Delegates a task."),
         tool("preview_open", "Opens a browser preview."),
         tool("schedule_task", "Schedules a task."),
@@ -1982,7 +1963,6 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
           McpHttpServer.toolkitRegistration(
             OptionalToolkit,
             McpToolAccess.toLayer(OptionalToolkit, {
-              t3_thread_read: reads,
               delegate_task: reads,
               preview_open: reads,
               schedule_task: reads,
@@ -1998,7 +1978,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         Layer.provide(layerDevice),
         Layer.provide(layerLiveThreadShell),
         Layer.provide(makeLayerMcpSupport("t3-mcp-proxy-test-")),
-        Layer.provide(Layer.succeedContext(sandboxAwareRegistryContext)),
+        Layer.provide(Layer.succeedContext(registryContext)),
       );
       yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(
         Layer.build,
@@ -2077,7 +2057,6 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       const deferring = yield* session(deferringToken, "deferred");
       const proxying = yield* session(proxyToken, "deferred-proxy");
       const other = yield* session(otherToken);
-      const sandbox = yield* session(sandboxToken, "deferred-proxy");
       expect(yield* deferring.listed).toEqual(["delegate_task", "tool_search"]);
       expect(yield* proxying.listed).toEqual(["delegate_task", "tool_call", "tool_search"]);
       expect(yield* other.listed).toEqual([
@@ -2091,16 +2070,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "preview_open",
         "schedule_task",
         "small_budget_tool",
-        "t3_thread_read",
       ]);
-      expect(yield* sandbox.listed).toEqual(["t3_thread_read"]);
-      expect((yield* sandbox.call("t3_thread_read", {})).result?.structuredContent).toEqual({
-        ok: true,
-      });
-      for (const name of ["schedule_task", "tool_search", "tool_call"]) {
-        const denied = yield* sandbox.call(name, {});
-        expect(denied.result?.isError ?? Boolean(denied.error)).toBe(true);
-      }
       // Unlisted tools stay callable.
       expect((yield* deferring.call("schedule_task", {})).result?.structuredContent).toEqual({
         ok: true,
@@ -2218,7 +2188,6 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "preview_open",
         "schedule_task",
         "small_budget_tool",
-        "t3_thread_read",
       ]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),

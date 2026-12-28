@@ -54,8 +54,7 @@ import {
 } from "./httpResponseErrorGuard.ts";
 import { claimLoopback, needsLoopbackClaim } from "./loopbackClaim.ts";
 import * as Ws from "./ws.ts";
-import * as SandboxAgentScope from "./process/sandboxAgentScope.ts";
-import * as SandboxPermissions from "./sandboxPermissions/SandboxPermissions.ts";
+import * as AgentScopeLive from "./process/agentScope.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as AsarSafeFileSystem from "./AsarSafeFileSystem.ts";
 import * as ProcessLauncher from "./process/ProcessLauncher.ts";
@@ -1198,24 +1197,6 @@ const layerMakeRoutes = Layer.mergeAll(
 export const layerApplication = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
-    const environment = yield* HostProcess.Environment;
-    const sandboxHelper = environment.T3CODE_OPENSHELL_HELPER || undefined;
-    const sandboxStateDir = environment.T3CODE_OPENSHELL_STATE_DIR ?? "";
-    const mcpEndpoint = McpSessionRegistry.publishedEndpoint(environment.T3CODE_MCP_PUBLISHED_URL);
-    if (sandboxHelper !== undefined) {
-      if (
-        (yield* HostProcess.Platform) !== "linux" ||
-        !sandboxHelper.startsWith("/") ||
-        !sandboxStateDir.startsWith("/")
-      ) {
-        return yield* Effect.die(
-          "OpenShell requires absolute T3CODE_OPENSHELL_HELPER and T3CODE_OPENSHELL_STATE_DIR paths on Linux.",
-        );
-      }
-      if (mcpEndpoint === undefined) {
-        return yield* Effect.die("T3CODE_MCP_PUBLISHED_URL is required for OpenShell.");
-      }
-    }
     const ownership = yield* ServerOwnership.ServerOwnership;
     const activation = yield* Deferred.make<void>();
     const awaitActivation = Deferred.await(activation);
@@ -1580,12 +1561,7 @@ export const layerApplication = Layer.unwrap(
       ),
       Layer.provideMerge(AgentMcpServers.layer.pipe(Layer.provide(layerServerSettings))),
       Layer.provideMerge(McpServerIcons.layer),
-      Layer.provideMerge(
-        McpSessionRegistry.layerWithOptions({
-          publishedEndpoint: mcpEndpoint,
-          sandboxReadOnly: sandboxHelper !== undefined,
-        }).pipe(Layer.provide(layerServerEnvironment)),
-      ),
+      Layer.provideMerge(McpSessionRegistry.layer.pipe(Layer.provide(layerServerEnvironment))),
       Layer.provide(layerActivation),
       Layer.provideMerge(
         RelayTracing.layerServerRelayBroker.pipe(
@@ -1600,25 +1576,7 @@ export const layerApplication = Layer.unwrap(
       Layer.provide(layerApplicationObservability),
       Layer.provideMerge(FetchHttpClient.layer),
       Layer.provide(VcsProcess.layer),
-      Layer.provideMerge(
-        SandboxAgentScope.layer(
-          sandboxHelper === undefined
-            ? undefined
-            : {
-                helper: sandboxHelper,
-                stateDir: sandboxStateDir,
-                openCodeVersion: environment.T3CODE_OPENSHELL_OPENCODE_VERSION,
-              },
-        ),
-      ),
-      Layer.provideMerge(
-        sandboxHelper === undefined
-          ? Layer.empty
-          : SandboxPermissions.layer(sandboxHelper).pipe(
-              Layer.provide(ProjectionStoreV2.layer),
-              Layer.provide(layerPersistence),
-            ),
-      ),
+      Layer.provideMerge(AgentScopeLive.layer),
       Layer.provideMerge(layerPlatformServices),
       Layer.provideMerge(FeatureFlags.layer),
     );

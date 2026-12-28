@@ -27,8 +27,6 @@ import {
   AgentScopeThreadId,
   createScopeStopper,
   exitSignalFromCause,
-  SandboxProviderLaunchError,
-  wrapProviderAgent,
 } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
@@ -354,8 +352,6 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
 > {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const agentScope = yield* AgentScope;
-  const sandboxed = agentScope.sandboxActive === true;
   const runtimeScope = yield* Scope.fork(yield* Scope.Scope);
   const eventQueue = yield* Queue.unbounded<AcpSessionRuntimeEvent>();
   const modeStateRef = yield* Ref.make<AcpSessionModeState | undefined>(undefined);
@@ -518,42 +514,14 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   const commandLookupEnv = spawnExtendsEnv(options.spawn)
     ? { ...process.env, ...options.spawn.env }
     : (options.spawn.env ?? {});
-  const threadId = yield* AgentScopeThreadId;
-  const sandboxLaunch = sandboxed
-    ? yield* Effect.gen(function* () {
-        if (spawnCommand.shell) {
-          return yield* new SandboxProviderLaunchError({
-            message: "OpenShell ACP launches require a local executable without a shell shim.",
-          });
-        }
-        return yield* wrapProviderAgent(agentScope, {
-          command: spawnCommand.command,
-          args: spawnCommand.args,
-          name: "acp",
-          provider: "acp",
-          threadId,
-          cwd: options.spawn.cwd ?? options.cwd,
-          env: commandLookupEnv,
-        });
-      }).pipe(
-        Effect.mapError(
-          (cause) =>
-            new EffectAcpErrors.AcpSpawnError({
-              command: options.spawn.command,
-              cause,
-            }),
-        ),
-      )
-    : undefined;
-  const scopedLaunch =
-    sandboxLaunch ??
-    (yield* agentScope.wrap({
-      command: spawnCommand.command,
-      args: spawnCommand.args,
-      name: "acp",
-      threadId,
-      env: commandLookupEnv,
-    }));
+  const agentScope = yield* AgentScope;
+  const scopedLaunch = yield* agentScope.wrap({
+    command: spawnCommand.command,
+    args: spawnCommand.args,
+    name: "acp",
+    threadId: yield* AgentScopeThreadId,
+    env: commandLookupEnv,
+  });
   // A shell launch (a Windows .cmd) keeps its command line; its scope can only hold it once it runs.
   const scopedSpawnCommand = spawnCommand.shell ? spawnCommand : { ...scopedLaunch, shell: false };
   // Finalizers run in reverse order: reap detached work after terminating the agent.
@@ -564,10 +532,10 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     .spawn(
       ChildProcess.make(scopedSpawnCommand.command, scopedSpawnCommand.args, {
         ...(options.spawn.cwd ? { cwd: options.spawn.cwd } : {}),
-        ...(!sandboxed && (options.spawn.env || scopedLaunch.env)
+        ...(options.spawn.env || scopedLaunch.env
           ? { env: { ...options.spawn.env, ...scopedLaunch.env } }
           : {}),
-        extendEnv: sandboxed || spawnExtendsEnv(options.spawn),
+        extendEnv: spawnExtendsEnv(options.spawn),
         shell: scopedSpawnCommand.shell,
         // Without it, closing the runtime waits forever on an agent that ignores SIGTERM.
         forceKillAfter: "5 seconds",
@@ -736,14 +704,12 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     Ref.set(stoppingRef, true).pipe(Effect.andThen(Deferred.succeed(runtimeClosed, undefined))),
   );
   const initializeClientCapabilities = {
-    fs: sandboxed
-      ? { readTextFile: false, writeTextFile: false }
-      : {
-          readTextFile: false,
-          writeTextFile: false,
-          ...options.clientCapabilities?.fs,
-        },
-    terminal: !sandboxed && (options.clientCapabilities?.terminal ?? false),
+    fs: {
+      readTextFile: false,
+      writeTextFile: false,
+      ...options.clientCapabilities?.fs,
+    },
+    terminal: options.clientCapabilities?.terminal ?? false,
     // ACP v1 agents send session notices and compaction updates only to clients that advertise
     // them; v2 needs no capability.
     session: { ...options.clientCapabilities?.session, notices: {}, compaction: {} },

@@ -13,7 +13,6 @@ import { brokenRuntimeError } from "../provider/providerCompatibility.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import { ProviderAdapterDriverCreateError } from "@t3tools/provider-core/server/adapterDriver";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 
 const isProviderSetupError = Schema.is(ProviderSetupError);
 
@@ -73,7 +72,6 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
   Effect.gen(function* () {
     const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     const manifest = yield* ModelManifest.ModelManifest;
-    const agentScope = yield* AgentScope;
     return ProviderAdapterRegistryV2.of({
       get: Effect.fn("ProviderAdapterRegistryV2.get")(function (instanceId) {
         return instances.getInstance(instanceId).pipe(
@@ -100,20 +98,6 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
               ...adapter,
               openSession: (input) => {
                 const open = Effect.gen(function* () {
-                  if (agentScope.sandboxActive === true) {
-                    if (adapter.sandboxLaunch !== true) {
-                      return yield* new ProviderAdapter.ProviderAdapterOpenSessionError({
-                        driver: adapter.driver,
-                        providerSessionId: input.providerSessionId,
-                        cause: new SandboxProviderLaunchError({
-                          message:
-                            adapter.sandboxLaunch ??
-                            "This provider has no OpenShell launch support.",
-                        }),
-                      });
-                    }
-                    return yield* adapter.openSession(input);
-                  }
                   if (!adapter.checksVersionAtHandshake) {
                     let refused = yield* refuseBroken(yield* instance.snapshot.getSnapshot);
                     // The last probe may predate an update, so look again before refusing.

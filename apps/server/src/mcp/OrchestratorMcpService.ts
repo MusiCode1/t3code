@@ -192,6 +192,7 @@ import {
   DEFAULT_WAIT_TIMEOUT_MS,
   MAX_WAIT_TIMEOUT_MS,
   assertTargetWithinLimits,
+  isLiveCallerShell,
   launchCommandId,
   readableDelegatedTaskId,
   targetRequired,
@@ -202,7 +203,6 @@ import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlTo
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
-import { isLiveCallerShell } from "./McpInvocationContext.ts";
 import { withDispatchOrigin } from "../orchestration-v2/dispatchProvenance.ts";
 
 const DEFAULT_SECRET_REQUEST_TIMEOUT_MS = 10 * 60 * 1_000;
@@ -4440,12 +4440,6 @@ const make = Effect.gen(function* () {
       } satisfies OrchestratorMcpThreadListResult;
     }),
     readThread: Effect.fn("OrchestratorMcpService.readThread")(function* (scope, input) {
-      if (scope.sandboxReadOnly === true && scope.thread?.threadId !== input.threadId) {
-        return yield* new OrchestratorMcpFailure({
-          code: "capability_denied",
-          message: "An OpenShell sandbox can only read its own thread.",
-        });
-      }
       const requestedRunLimit =
         input.runLimit ??
         (input.itemId !== undefined || input.afterPosition !== undefined
@@ -4515,11 +4509,7 @@ const make = Effect.gen(function* () {
         }
       }
       const messageIdsByThread = new Map<ThreadId, Array<MessageId>>();
-      const readableItems =
-        scope.sandboxReadOnly === true
-          ? timeline.items.filter((row) => row.sourceThreadId === input.threadId)
-          : timeline.items;
-      for (const row of readableItems) {
+      for (const row of timeline.items) {
         if (row.item.type !== "user_message" && row.item.type !== "assistant_message") continue;
         const ids = messageIdsByThread.get(row.sourceThreadId) ?? [];
         ids.push(row.item.messageId);
@@ -4567,7 +4557,7 @@ const make = Effect.gen(function* () {
           ...(timeline.hasEarlier ? { earlierPosition: 0 } : {}),
           note: THREAD_READ_TRUNCATED_NOTE,
         },
-        readableItems.map((row) => ({
+        timeline.items.map((row) => ({
           row,
           maxChars,
           messagesByThreadId,
@@ -4580,7 +4570,7 @@ const make = Effect.gen(function* () {
         newestFirst,
         pageFor,
       );
-      const page = readableItems.slice(start, start + items.length);
+      const page = timeline.items.slice(start, start + items.length);
       const returnedRunIds = new Set(
         page.filter((row) => row.sourceThreadId === target.thread.id).map((row) => row.item.runId),
       );
@@ -4632,23 +4622,14 @@ const make = Effect.gen(function* () {
         }
       }
       const earlierPosition =
-        timeline.hasEarlier || start > 0
-          ? (items[0]?.position ??
-            (scope.sandboxReadOnly === true ? timeline.items[0]?.position : undefined) ??
-            null)
-          : null;
+        timeline.hasEarlier || start > 0 ? (items[0]?.position ?? null) : null;
       if (!readPastEnd) observe?.(view === "messages" ? "agentMessages" : "agentActivity", page);
       return pageFor({
         thread,
         recentRuns,
         items,
-        nextPosition:
-          visible.items.length > 0
-            ? (items.at(-1)?.position ??
-              (scope.sandboxReadOnly === true ? timeline.items.at(-1)?.position : undefined) ??
-              null)
-            : null,
-        hasMore: timeline.hasMore || (!newestFirst && items.length < readableItems.length),
+        nextPosition: visible.items.length > 0 ? (items.at(-1)?.position ?? null) : null,
+        hasMore: timeline.hasMore || (!newestFirst && items.length < timeline.items.length),
         ...(earlierPosition === null ? {} : { earlierPosition }),
         ...(items.some((item) => item.textTruncated) ? { note: THREAD_READ_TRUNCATED_NOTE } : {}),
       });

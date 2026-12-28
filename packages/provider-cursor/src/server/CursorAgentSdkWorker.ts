@@ -1,5 +1,4 @@
 import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
-import { SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -53,14 +52,12 @@ function exitFailure(
 /** Runs the Cursor SDK worker loop over Effect's `Stdio` service until `close` or stdin EOF. */
 const runCursorSdkWorkerWithStdio = Effect.fn("CursorAgentSdkWorker.run")(function* (options?: {
   readonly shutdownSignal?: Deferred.Deferred<void>;
-  readonly sandbox?: { readonly threadId: string; readonly apiKey: string | undefined };
 }) {
   const stdio = yield* Stdio.Stdio;
   const cursorSdk = yield* CursorSdk.CursorSdk;
   const workerScope = yield* Effect.scope;
   const shutdownSignal = options?.shutdownSignal ?? (yield* Deferred.make<void>());
   const outgoing = yield* Queue.unbounded<string, Cause.Done>();
-  const sandbox = options?.sandbox;
 
   const writerFiber = yield* Stream.fromQueue(outgoing).pipe(
     Stream.run(stdio.stdout()),
@@ -93,7 +90,6 @@ const runCursorSdkWorkerWithStdio = Effect.fn("CursorAgentSdkWorker.run")(functi
   >();
   const sessionIdByOptions = new WeakMap<object, number>();
   let shuttingDown = false;
-  let sandboxOpened = false;
 
   const runner = yield* CursorAgentSdk.makeCursorAgentSdkRunner((input) => {
     const boundSessionId = sessionIdByOptions.get(input.options);
@@ -163,47 +159,14 @@ const runCursorSdkWorkerWithStdio = Effect.fn("CursorAgentSdkWorker.run")(functi
 
     switch (req.type) {
       case "open": {
-        let agentOptions = req.options;
-        if (req.sandbox === true || sandbox !== undefined) {
-          const rejectOpen = (message: string) =>
-            writeMessage({
-              type: "response",
-              id: req.id,
-              ok: false,
-              error: toRunnerFailure("worker.launch", new SandboxProviderLaunchError({ message })),
-            });
-          if (req.sandbox !== true || sandbox === undefined || sandbox.threadId !== req.threadId) {
-            rejectOpen("The Cursor SDK worker is not bound to this OpenShell thread.");
-            return;
-          }
-          if (!sandbox.apiKey) {
-            rejectOpen("The OpenShell Cursor SDK worker is missing its provisioned credential.");
-            return;
-          }
-          if (
-            sandboxOpened ||
-            req.options.apiKey !== undefined ||
-            req.options.cloud !== undefined ||
-            req.options.local?.store !== undefined ||
-            typeof req.options.local?.cwd !== "string" ||
-            (req.operation === "resume" && !req.agentId?.startsWith("agent-"))
-          ) {
-            rejectOpen(
-              "OpenShell requires a single local Cursor session with in-box credentials and state.",
-            );
-            return;
-          }
-          sandboxOpened = true;
-          agentOptions = { ...req.options, apiKey: sandbox.apiKey };
-        }
         openingSessionIds.add(req.id);
-        sessionIdByOptions.set(agentOptions, req.id);
+        sessionIdByOptions.set(req.options, req.id);
         const exit = yield* Effect.exit(
           runner.open({
             operation: req.operation,
             ...(req.agentId === undefined ? {} : { agentId: req.agentId }),
             ...(req.storeCwd === undefined ? {} : { storeCwd: req.storeCwd }),
-            options: agentOptions,
+            options: req.options,
             threadId: req.threadId,
             providerSessionId: req.providerSessionId,
           }),
@@ -531,20 +494,6 @@ const runCursorSdkWorkerWithStdio = Effect.fn("CursorAgentSdkWorker.run")(functi
       }
 
       case "textGenerate": {
-        if (sandbox !== undefined) {
-          writeMessage({
-            type: "response",
-            id: req.id,
-            ok: false,
-            error: toRunnerFailure(
-              req.type,
-              new SandboxProviderLaunchError({
-                message: "Cursor SDK cannot generate text outside an isolated thread.",
-              }),
-            ),
-          });
-          return;
-        }
         const fiber = yield* Effect.forkIn(
           runCursorTextGenerationInProcess(req).pipe(
             Effect.provideService(CursorSdk.CursorSdk, cursorSdk),
@@ -672,15 +621,6 @@ export async function runCursorSdkWorker(
   platformLayer: Layer.Layer<FileSystem.FileSystem | Path.Path | Stdio.Stdio>,
 ): Promise<void> {
   scrubCursorWorkerEnvironment(process.env);
-  const sandboxThreadId = process.env.T3CODE_CURSOR_SANDBOX_THREAD_ID;
-  const sandbox =
-    sandboxThreadId === undefined
-      ? undefined
-      : { threadId: sandboxThreadId, apiKey: process.env.CURSOR_API_KEY?.trim() };
-  if (sandbox !== undefined) {
-    delete process.env.CURSOR_API_KEY;
-    delete process.env.GROK_BUILD_API_KEY;
-  }
 
   // Reserve fd 1 exclusively for NDJSON frames; redirect stray SDK logs to stderr.
   const rawStdoutWrite = process.stdout.write.bind(process.stdout);
@@ -729,10 +669,7 @@ export async function runCursorSdkWorker(
             process.off("SIGINT", onSignal);
           }),
       );
-      yield* runCursorSdkWorkerWithStdio({
-        shutdownSignal,
-        ...(sandbox === undefined ? {} : { sandbox }),
-      });
+      yield* runCursorSdkWorkerWithStdio({ shutdownSignal });
     }),
   ).pipe(
     Effect.provide(

@@ -385,7 +385,6 @@ import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import { requestUrl } from "./requestUrl.ts";
 import * as RealtimeVoice from "./orchestration-v2/RealtimeVoice.ts";
-import * as SandboxPermissions from "./sandboxPermissions/SandboxPermissions.ts";
 
 const CONFIG_DISCOVERY_TIMEOUT = Duration.seconds(5);
 const isProviderUploadFeedbackError = Schema.is(ProviderUploadFeedbackError);
@@ -3500,9 +3499,6 @@ const layerWsRpc = (
         const toWorkflowRequestError = (error: Workflows.WorkflowError) =>
           new WorkflowRequestError({ message: error.message });
         const secretRequests = yield* SecretRequests.SecretRequests;
-        const sandboxPermissions = Option.getOrUndefined(
-          yield* Effect.serviceOption(SandboxPermissions.SandboxPermissions),
-        );
         const feedbackStore = yield* FeedbackStore.FeedbackStore;
         const guestShares = yield* GuestShareService.GuestShareService;
         const pullRequests = yield* PullRequestService.PullRequestService;
@@ -4122,13 +4118,6 @@ const layerWsRpc = (
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(guestShares.create(input)),
             ),
-          [WS_METHODS.sandboxPermissionsWatch]: ({ threadId }) =>
-            sandboxPermissions?.watch(threadId) ??
-            Stream.make(SandboxPermissions.emptyState(threadId)),
-          [WS_METHODS.sandboxPermissionsAnswer]: (input) =>
-            sandboxPermissions?.answer(input) ?? Effect.fail(SandboxPermissions.disabled()),
-          [WS_METHODS.sandboxPermissionsRevoke]: (input) =>
-            sandboxPermissions?.revoke(input) ?? Effect.fail(SandboxPermissions.disabled()),
           [WS_METHODS.phoneExchange]: (input) =>
             deviceService.phone.exchange(phoneConnection, input),
           [WS_METHODS.guestShareList]: () =>

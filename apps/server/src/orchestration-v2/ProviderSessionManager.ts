@@ -1,5 +1,5 @@
 import * as NodeUtil from "node:util";
-import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
+import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
@@ -920,24 +920,14 @@ export const layerWithOptions = (
           threadId,
           Effect.gen(function* () {
             // Live providers build MCP clients once; reuse credentials across workspace handoffs.
-            const sandboxReadOnly = agentScope.sandboxActive === true;
             const {
               mcpProject,
               browser: browserToolsAvailable,
               device: deviceToolsAvailable,
               tools: configured,
-            } = sandboxReadOnly
-              ? {
-                  mcpProject: undefined,
-                  browser: false,
-                  device: false,
-                  tools: EMPTY_MCP_PROVIDER_SESSION_TOOLS,
-                }
-              : yield* agentAccessSettings(threadId);
+            } = yield* agentAccessSettings(threadId);
             const routedFingerprint = mcpGatewayEnabled ? configured.fingerprint : undefined;
-            const tools = sandboxReadOnly
-              ? configured
-              : yield* withEnvironmentReferences(threadId, configured);
+            const tools = yield* withEnvironmentReferences(threadId, configured);
             const capabilities = new Set<import("../mcp/McpInvocationContext.ts").McpCapability>([
               "orchestration",
               "worktree",
@@ -946,13 +936,11 @@ export const layerWithOptions = (
             ]);
             if (browserToolsAvailable) capabilities.add("preview");
             if (deviceToolsAvailable) capabilities.add("device");
-            const backgroundWait = sandboxReadOnly
-              ? Option.some(false)
-              : yield* registry.get(providerInstanceId).pipe(
-                  Effect.flatMap((adapter) => adapter.getCapabilities()),
-                  Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
-                  Effect.option,
-                );
+            const backgroundWait = yield* registry.get(providerInstanceId).pipe(
+              Effect.flatMap((adapter) => adapter.getCapabilities()),
+              Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
+              Effect.option,
+            );
             if (Option.getOrElse(backgroundWait, () => false)) {
               capabilities.add("background-wait");
             }
@@ -979,7 +967,6 @@ export const layerWithOptions = (
                 resolved !== undefined &&
                 resolved.thread.threadId === threadId &&
                 resolved.thread.providerInstanceId === providerInstanceId &&
-                (resolved.sandboxReadOnly === true) === sandboxReadOnly &&
                 resolved.capabilities.has("preview") === browserToolsAvailable &&
                 resolved.capabilities.has("device") === deviceToolsAvailable &&
                 // A failed capability read cannot tell that the live credential is wrong.
@@ -996,8 +983,8 @@ export const layerWithOptions = (
                   yield* mcpSessions.set({
                     ...existing,
                     mcpProject,
-                    ...(sandboxReadOnly ? {} : gatewayHooks(threadId, routedFingerprint)),
-                    tools: sandboxReadOnly ? tools : yield* routeThroughGateway(existing, tools),
+                    ...gatewayHooks(threadId, routedFingerprint),
+                    tools: yield* routeThroughGateway(existing, tools),
                   });
                 }).pipe(
                   Effect.onInterrupt(() =>
@@ -1031,8 +1018,8 @@ export const layerWithOptions = (
               ...credential.config,
               subagent,
               mcpProject,
-              ...(sandboxReadOnly ? {} : gatewayHooks(threadId, routedFingerprint)),
-              tools: sandboxReadOnly ? tools : yield* routeThroughGateway(credential.config, tools),
+              ...gatewayHooks(threadId, routedFingerprint),
+              tools: yield* routeThroughGateway(credential.config, tools),
               hasPendingWake: Effect.gen(function* () {
                 // Before the watches: a command gone from here has already ended its watch.
                 const agentEnds = [
@@ -2430,49 +2417,21 @@ export const layerWithOptions = (
       }) =>
         withActivityError(
           input.providerSessionId,
-          Ref.modify(
-            sessions,
-            (
-              current,
-            ): readonly [
-              Effect.Effect<
-                | {
-                    readonly runtime: ProviderAdapter.ProviderAdapterSessionRuntime;
-                    readonly idleFiber: LiveSessionEntry["idleFiber"];
-                  }
-                | undefined,
-                SandboxProviderLaunchError
-              >,
-              Map<string, LiveSessionEntry>,
-            ] => {
-              const entry = current.get(sessionKey(input.providerSessionId));
-              if (entry === undefined || entry.attachedThreadIds.has(input.threadId)) {
-                return [Effect.undefined, current];
-              }
-              if (agentScope.sandboxActive === true) {
-                return [
-                  Effect.fail(
-                    new SandboxProviderLaunchError({
-                      message: "An OpenShell provider session cannot attach to a different thread.",
-                    }),
-                  ),
-                  current,
-                ];
-              }
-              const updated = new Map(current);
-              // Clearing the idle fiber keeps a pending idle release from removing the session
-              // while the attach yields; ensureThreadAttached schedules a fresh one when done.
-              updated.set(sessionKey(input.providerSessionId), {
-                ...entry,
-                attachedThreadIds: new Set([...entry.attachedThreadIds, input.threadId]),
-                idleFiber: null,
-              });
-              return [
-                Effect.succeed({ runtime: entry.runtime, idleFiber: entry.idleFiber }),
-                updated,
-              ];
-            },
-          ).pipe(Effect.flatten),
+          Ref.modify(sessions, (current) => {
+            const entry = current.get(sessionKey(input.providerSessionId));
+            if (entry === undefined || entry.attachedThreadIds.has(input.threadId)) {
+              return [undefined, current] as const;
+            }
+            const updated = new Map(current);
+            // Clearing the idle fiber keeps a pending idle release from removing the session
+            // while the attach yields; ensureThreadAttached schedules a fresh one when done.
+            updated.set(sessionKey(input.providerSessionId), {
+              ...entry,
+              attachedThreadIds: new Set([...entry.attachedThreadIds, input.threadId]),
+              idleFiber: null,
+            });
+            return [{ runtime: entry.runtime, idleFiber: entry.idleFiber }, updated] as const;
+          }),
         );
 
       const removeThreadAttachment = (input: {
@@ -4181,20 +4140,6 @@ export const layerWithOptions = (
                 instanceId: input.modelSelection.instanceId,
                 expectedDriver: input.expectedDriver,
               };
-              if (
-                agentScope.sandboxActive === true &&
-                (cwd === null ||
-                  (existing !== undefined && !existing.attachedThreadIds.has(input.threadId)))
-              ) {
-                return yield* new ProviderSessionOpenError({
-                  instanceId: target.instanceId,
-                  providerSessionId: target.providerSessionId,
-                  cause: new SandboxProviderLaunchError({
-                    message:
-                      "OpenShell requires a workspace and provider session dedicated to this thread.",
-                  }),
-                });
-              }
               if (existing !== undefined) {
                 yield* checkDriver(target, existing.runtime.driver);
               }

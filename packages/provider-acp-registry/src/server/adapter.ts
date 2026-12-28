@@ -23,7 +23,6 @@ import {
   ProviderDriverKind,
 } from "@t3tools/contracts/providerInstance";
 import { readCustomModelEntries } from "@t3tools/shared/model";
-import { AgentScope, SandboxProviderLaunchError } from "@t3tools/shared/AgentScope";
 import type { AcpRegistrySettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime";
@@ -167,17 +166,6 @@ function makeAcpRegistryRuntime(
   > =>
     Effect.gen(function* () {
       const { processEnvironment, ...runtimeInput } = input;
-      if (
-        (yield* AgentScope).sandboxActive === true &&
-        !options.settings.commandPath.trim().startsWith("/")
-      ) {
-        return yield* new EffectAcpErrors.AcpSpawnError({
-          command: ACP_REGISTRY_PROVIDER,
-          cause: new SandboxProviderLaunchError({
-            message: "OpenShell ACP requires an absolute, operator-provisioned command path.",
-          }),
-        });
-      }
       const resolved = yield* catalog
         .resolve(options.settings, input.cwd, options.environment)
         .pipe(
@@ -287,9 +275,7 @@ export const makeAcpRegistryAdapter = Effect.fn("makeAcpRegistryAdapter")(functi
   // start the stdio bridge on Windows (it spawns MCP commands through cmd.exe, which splits
   // the unquoted "T3 Code (Beta).exe" path). Both take T3's MCP endpoint over ACP HTTP.
   const useHttpMcpServers =
-    (yield* AgentScope).sandboxActive === true ||
-    copilotRouting !== undefined ||
-    prefersHttpMcpTransport(options.settings);
+    copilotRouting !== undefined || prefersHttpMcpTransport(options.settings);
   const flavor: AcpAdapterFlavor = {
     driver: ACP_REGISTRY_PROVIDER,
     // Cancelling a Copilot prompt also kills the background agents it started.
@@ -372,7 +358,6 @@ export const makeAcpRegistryAdapter = Effect.fn("makeAcpRegistryAdapter")(functi
           alwaysSetModel: true,
         }),
     mcpOverHttp: useHttpMcpServers,
-    ...(options.makeRuntime === undefined ? { sandboxLaunch: true as const } : {}),
     makeRuntime: options.makeRuntime ?? makeAcpRegistryRuntime(runtimeOptions, catalog),
     ...(runtimeCoordinator === undefined
       ? {}

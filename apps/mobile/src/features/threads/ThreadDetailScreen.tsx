@@ -286,7 +286,6 @@ import { threadOpens } from "../../state/threadOpens";
 import { reviewPrompt } from "../app-store/reviewPrompt";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { CodexRealtimeVoicePane } from "./CodexRealtimeVoicePane";
-import { SandboxPermissions } from "./SandboxPermissions";
 // fork(voice-controls) import-conversation-controls
 import { AndroidThreadVoiceControls } from "../voice-controls/AndroidThreadVoiceControls";
 import type { VoiceMode } from "../voice-controls/AndroidThreadVoiceControls";
@@ -2252,12 +2251,6 @@ function ThreadDetailBody(
                       thread={props.selectedThread}
                       environmentId={props.environmentId}
                     />
-                    {props.selectedThreadDetailRef ? (
-                      <SandboxPermissions
-                        key={selectedThreadKey}
-                        threadRef={props.selectedThreadDetailRef}
-                      />
-                    ) : null}
                     <ChildThreadApprovals
                       threadRef={props.selectedThreadDetailRef}
                       maxHeight={pendingUserInputMaxHeight}

@@ -23,7 +23,6 @@ import * as Scope from "effect/Scope";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { createModelCapabilities } from "@t3tools/shared/model";
-import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { parseCliArgs } from "@t3tools/shared/cliArgs";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -866,12 +865,10 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
     });
   }
 
-  const sandboxed = (yield* AgentScope).sandboxActive === true;
   // Started alongside `--version`; the scope interrupts it on the early returns below.
-  const probeFiber =
-    !sandboxed && resolveCapabilities
-      ? yield* resolveCapabilities(claudeSettings).pipe(Effect.result, Effect.forkScoped)
-      : undefined;
+  const probeFiber = resolveCapabilities
+    ? yield* resolveCapabilities(claudeSettings).pipe(Effect.result, Effect.forkScoped)
+    : undefined;
 
   const versionProbe = yield* runClaudeCommand(
     claudeSettings,
@@ -995,13 +992,6 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
   const dedupedSlashCommands = dedupeSlashCommands(slashCommands);
 
   if (!capabilities) {
-    const message = sandboxed
-      ? versionUpgradeMessage
-      : probeFailure
-        ? Cause.isTimeoutError(probeFailure)
-          ? `Timed out after ${resolveProviderProbeTimeoutMs("claude", CAPABILITIES_PROBE_TIMEOUT_MS, resolvedEnvironment) / 1_000}s while checking Claude account status.`
-          : "Claude Agent CLI failed while checking account status."
-        : "Could not verify Claude authentication status from initialization result.";
     return buildServerProvider({
       presentation: CLAUDE_PRESENTATION,
       enabled: claudeSettings.enabled,
@@ -1013,9 +1003,13 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
       probe: {
         installed: true,
         version: parsedVersion,
-        status: sandboxed ? "ready" : "warning",
+        status: "warning",
         auth: { status: "unknown" },
-        ...(message === undefined ? {} : { message }),
+        message: probeFailure
+          ? Cause.isTimeoutError(probeFailure)
+            ? `Timed out after ${resolveProviderProbeTimeoutMs("claude", CAPABILITIES_PROBE_TIMEOUT_MS, resolvedEnvironment) / 1_000}s while checking Claude account status.`
+            : "Claude Agent CLI failed while checking account status."
+          : "Could not verify Claude authentication status from initialization result.",
       },
     });
   }

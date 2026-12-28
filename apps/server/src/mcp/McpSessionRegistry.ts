@@ -65,25 +65,6 @@ export interface McpSessionRegistryOptions {
   readonly livenessWindowMs?: number;
   /** Drives both the wall and monotonic readings. */
   readonly now?: () => number;
-  readonly publishedEndpoint?: string | undefined;
-  readonly sandboxReadOnly?: boolean;
-}
-
-export function publishedEndpoint(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  const url = URL.parse(value);
-  if (
-    url === null ||
-    (url.protocol !== "http:" && url.protocol !== "https:") ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    url.pathname !== "/mcp"
-  ) {
-    throw new Error("T3CODE_MCP_PUBLISHED_URL must be an HTTP(S) URL ending at /mcp.");
-  }
-  return url.href;
 }
 
 /**
@@ -135,11 +116,9 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
         ),
       });
   const livenessWindowMs = options.livenessWindowMs ?? DEFAULT_LIVENESS_WINDOW_MS;
-  const endpoint =
-    options.publishedEndpoint ??
-    (NetAddress.isInetAddress(httpServer.address)
-      ? `http://${getHttpMcpEndpointHost(httpServer.address.address)}:${httpServer.address.port}/mcp`
-      : "http://127.0.0.1/mcp");
+  const endpoint = NetAddress.isInetAddress(httpServer.address)
+    ? `http://${getHttpMcpEndpointHost(httpServer.address.address)}:${httpServer.address.port}/mcp`
+    : "http://127.0.0.1/mcp";
 
   const hashToken = (token: string) =>
     digest
@@ -163,18 +142,13 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
           subagent: request.subagent === true,
         },
         client: undefined,
-        ...(options.sandboxReadOnly === true ? { sandboxReadOnly: true } : {}),
-        capabilities: new Set<McpInvocationContext.McpCapability>(
-          options.sandboxReadOnly === true
-            ? ["orchestration"]
-            : [
-                "orchestration",
-                "worktree",
-                "pull-requests",
-                "issues",
-                ...(request.capabilities ?? (browserToolsAvailable ? (["preview"] as const) : [])),
-              ],
-        ),
+        capabilities: new Set<McpInvocationContext.McpCapability>([
+          "orchestration",
+          "worktree",
+          "pull-requests",
+          "issues",
+          ...(request.capabilities ?? (browserToolsAvailable ? (["preview"] as const) : [])),
+        ]),
         issuedAt: issuedAlive.wallMs,
       };
       yield* SynchronizedRef.update(state, ({ records }) => {
@@ -263,27 +237,23 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
 
 let activeMcpSessionRegistry: McpSessionRegistryShape | undefined;
 
-export const layerWithOptions = (options?: McpSessionRegistryOptions) =>
-  Layer.effect(
-    McpSessionRegistry,
-    Effect.acquireRelease(
-      makeWithOptions(options).pipe(
-        Effect.tap((registry) =>
-          Effect.sync(() => {
-            activeMcpSessionRegistry = registry;
-          }),
-        ),
-      ),
-      (registry) =>
-        Effect.sync(() => {
-          if (activeMcpSessionRegistry === registry) {
-            activeMcpSessionRegistry = undefined;
-          }
-        }),
+const make = Effect.acquireRelease(
+  makeWithOptions().pipe(
+    Effect.tap((registry) =>
+      Effect.sync(() => {
+        activeMcpSessionRegistry = registry;
+      }),
     ),
-  );
+  ),
+  (registry) =>
+    Effect.sync(() => {
+      if (activeMcpSessionRegistry === registry) {
+        activeMcpSessionRegistry = undefined;
+      }
+    }),
+);
 
-export const layer = layerWithOptions();
+export const layer = Layer.effect(McpSessionRegistry, make);
 
 export const touchActiveMcpThread = (threadId: ThreadId): Effect.Effect<void> =>
   activeMcpSessionRegistry ? activeMcpSessionRegistry.touch(threadId) : Effect.void;

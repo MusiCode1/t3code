@@ -43,11 +43,7 @@ import {
 } from "@t3tools/contracts/providerPolicy";
 import type { ThreadTokenUsageSnapshot, TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
-import {
-  AgentScope,
-  AgentScopeThreadId,
-  SandboxProviderLaunchError,
-} from "@t3tools/shared/AgentScope";
+import { AgentScope, AgentScopeThreadId } from "@t3tools/shared/AgentScope";
 import { parseGrepOutput } from "@t3tools/shared/grepOutput";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
@@ -526,7 +522,6 @@ export interface AcpAdapterFlavor {
   ) => Effect.Effect<string, never, ChildProcessSpawner.ChildProcessSpawner>;
   readonly driver: ProviderDriverKind;
   readonly capabilities: OrchestrationV2ProviderCapabilities;
-  readonly sandboxLaunch?: true | string;
   readonly supportsNativeGoals?: Effect.Effect<boolean>;
   readonly clientCapabilitiesMeta?: NonNullable<
     EffectAcpSchema.InitializeRequest["clientCapabilities"]
@@ -2827,7 +2822,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
   const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const decodeVoice = yield* makeVoiceDecoder;
   const agentScope = yield* AgentScope;
-  const sandboxed = agentScope.sandboxActive === true;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const host = yield* ProviderHost.ProviderHost;
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
@@ -2902,7 +2896,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
         });
   const driver = flavor.driver;
-  const sandboxLaunch = flavor.sandboxLaunch ?? "OpenShell requires a local ACP stdio launch.";
   const continuationRequests = options.continuationRequests;
 
   const readCapabilities = Effect.gen(function* () {
@@ -2919,7 +2912,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
   return ProviderAdapter.ProviderAdapter.of({
     instanceId: options.instanceId,
     driver,
-    sandboxLaunch,
     checksVersionAtHandshake: flavor.checksVersionAtHandshake === true,
     getCapabilities: Effect.fn("AcpAdapter.getCapabilities")(function* () {
       return yield* readCapabilities;
@@ -2929,13 +2921,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
     }),
     openSession: Effect.fn("AcpAdapter.openSession")(
       function* (input: ProviderAdapter.ProviderAdapterOpenSessionInput) {
-        if (sandboxed && sandboxLaunch !== true) {
-          return yield* new ProviderAdapter.ProviderAdapterOpenSessionError({
-            driver,
-            providerSessionId: input.providerSessionId,
-            cause: new SandboxProviderLaunchError({ message: sandboxLaunch }),
-          });
-        }
         // The workspace's own variables, such as the GitHub login for its repository, reach every
         // process the session starts: the agent, and the terminals it asks for.
         const workspaceEnvironment = ProviderAdapter.runtimePolicyEnvironment(input.runtimePolicy);
@@ -3026,7 +3011,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
         };
         const clientTerminals: AcpClientTerminals | undefined =
-          sandboxed || options.clientTerminals === undefined
+          options.clientTerminals === undefined
             ? undefined
             : yield* makeAcpClientTerminals({
                 defaultCwd: input.runtimePolicy.cwd ?? process.cwd(),
@@ -4307,8 +4292,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             interruptPromptOnCancel: false,
             clientCapabilities: {
               fs: {
-                readTextFile: !sandboxed && flavor.clientFileSystem !== undefined,
-                writeTextFile: !sandboxed && flavor.clientFileSystem?.writeTextFile !== undefined,
+                readTextFile: flavor.clientFileSystem !== undefined,
+                writeTextFile: flavor.clientFileSystem?.writeTextFile !== undefined,
               },
               terminal: clientTerminals !== undefined,
               elicitation: { form: {}, ...(flavor.onUrlElicitation ? { url: {} } : {}) },
@@ -9664,7 +9649,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             }),
             Effect.forkIn(replacementScope ?? runtimeScope ?? sessionScope),
           );
-          const clientFileSystem = sandboxed ? undefined : flavor.clientFileSystem;
+          const clientFileSystem = flavor.clientFileSystem;
           if (clientFileSystem !== undefined) {
             yield* targetRuntime.handleReadTextFile((request) =>
               clientPolicyContext.pipe(
@@ -10473,25 +10458,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         );
         yield* runtime.drainEvents;
         const steersWithPrompt = flavor.steersWithPrompt?.(started.initializeResult) === true;
-        const negotiated = negotiatedCapabilities(
+        const capabilities = negotiatedCapabilities(
           yield* readCapabilities,
           started,
           flavor.modelOptionArrivesLate === true,
           flavor.forkFromTurn?.supported(started.initializeResult) === true,
           steersWithPrompt,
         );
-        const capabilities = sandboxed
-          ? {
-              ...negotiated,
-              threads: {
-                ...negotiated.threads,
-                canForkThread: false,
-                canForkFromTurn: false,
-                canForkWhileSourceRunning: false,
-                canForkFromSubagentThread: false,
-              },
-            }
-          : negotiated;
         const canLoadSession = started.initializeResult.agentCapabilities?.loadSession === true;
         const canResumeSession =
           started.initializeResult.agentCapabilities?.sessionCapabilities?.resume != null;
@@ -14635,13 +14608,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           ),
           forkThread: Effect.fn("AcpAdapter.forkThread")(
             function* (forkInput) {
-              if (sandboxed) {
-                return yield* new ProviderAdapter.ProviderAdapterForkThreadError({
-                  driver,
-                  providerThreadId: forkInput.sourceProviderThread.id,
-                  cause: "A native ACP fork cannot run in another thread's OpenShell sandbox.",
-                });
-              }
               return yield* runtimeTransitionPermit.withPermit(
                 Effect.gen(function* () {
                   yield* Ref.set(prewarmedSession, null);

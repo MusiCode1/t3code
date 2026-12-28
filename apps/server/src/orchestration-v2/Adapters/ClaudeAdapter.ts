@@ -113,12 +113,7 @@ import {
   MCP_APP_OUTPUT_KEY,
   mcpAppToolResourceUri,
 } from "@t3tools/shared/mcpApp";
-import {
-  AgentScope,
-  createScopeStopper,
-  SandboxProviderLaunchError,
-  wrapProviderAgent,
-} from "@t3tools/shared/AgentScope";
+import { AgentScope, createScopeStopper } from "@t3tools/shared/AgentScope";
 import * as LaunchedChild from "../../process/launchedChild.ts";
 import * as ProviderProcesses from "../../process/providerProcesses.ts";
 import * as SpawnWorker from "../../process/SpawnWorker.ts";
@@ -1984,22 +1979,7 @@ export const makeClaudeQueryRunner = (
         Stream.toAsyncIterable,
       );
       // Send MCP credentials over stdin to keep them out of SDK argv and inherited command environments.
-      const { mcpServers: originalServers, settings: hostSettings, ...sdkOptions } = input.options;
-      const binaryPath = sdkOptions.pathToClaudeCodeExecutable;
-      const acceptsScope =
-        binaryPath !== undefined &&
-        !CLAUDE_SCRIPT_EXTENSIONS.some((ext) => binaryPath.endsWith(ext));
-      if (
-        agentScope.sandboxActive === true &&
-        (!acceptsScope || sdkOptions.spawnClaudeCodeProcess !== undefined)
-      ) {
-        return yield* queryRunnerError(
-          new SandboxProviderLaunchError({
-            message: "OpenShell requires a native Claude binary.",
-          }),
-          "query",
-        );
-      }
+      const { mcpServers: originalServers, ...sdkOptions } = input.options;
       // Jobs the agent starts inherit the thread, so port discovery can attribute their servers.
       let resumeSessionAt = sdkOptions.resumeSessionAt;
       let endsOnFailedRequest = false;
@@ -2025,10 +2005,6 @@ export const makeClaudeQueryRunner = (
       }
       const queryOptions = {
         ...sdkOptions,
-        // The settings can include an env block and are serialized into the subprocess argv.
-        ...(agentScope.sandboxActive === true || hostSettings === undefined
-          ? {}
-          : { settings: hostSettings }),
         ...(resumeSessionAt === undefined ? {} : { resumeSessionAt }),
         env: {
           ...(sdkOptions.env ?? hostEnvironment),
@@ -2049,17 +2025,17 @@ export const makeClaudeQueryRunner = (
         },
       };
       // The SDK can prepend a scope wrapper to native binaries; script entries run through node.
-      const launch = acceptsScope
-        ? yield* wrapProviderAgent(agentScope, {
-            command: binaryPath,
-            args: [],
-            name: "claude",
-            provider: "claude",
-            threadId: input.untracked ? undefined : input.threadId,
-            cwd: queryOptions.cwd,
-            env: queryOptions.env,
-          }).pipe(Effect.mapError((cause) => queryRunnerError(cause, "query")))
-        : undefined;
+      const binaryPath = queryOptions.pathToClaudeCodeExecutable;
+      const launch =
+        binaryPath === undefined || CLAUDE_SCRIPT_EXTENSIONS.some((ext) => binaryPath.endsWith(ext))
+          ? undefined
+          : yield* agentScope.wrap({
+              command: binaryPath,
+              args: [],
+              name: "claude",
+              threadId: input.untracked ? undefined : input.threadId,
+              env: queryOptions.env,
+            });
       const options =
         launch === undefined || launch.args.length === 0
           ? queryOptions
@@ -2212,11 +2188,7 @@ export const makeClaudeQueryRunner = (
           : [];
       const closeStdio = Effect.sync(() => stdio?.close());
       const spawnClaudeCodeProcess = (spawnOptions: ClaudeSpawnOptions) => {
-        const child = spawnProcess(
-          agentScope.sandboxActive === true
-            ? { ...spawnOptions, env: hostEnvironment }
-            : spawnOptions,
-        );
+        const child = spawnProcess(spawnOptions);
         spawnedProcess = child;
         if (stdio) {
           child.once("error", stdio.close);
@@ -2702,11 +2674,6 @@ export const makeClaudeQueryRunner = (
         }).pipe(
           // Rejected, so the CLI goes on and a later close is no Stop.
           Effect.tapError(() => Effect.sync(() => (stopped = false))),
-          Effect.ensuring(
-            agentScope.sandboxActive === true && unit !== undefined
-              ? agentScope.stop(unit)
-              : Effect.void,
-          ),
           Effect.tap(() =>
             logProtocolEvent({
               direction: "outgoing",
@@ -2729,11 +2696,6 @@ export const makeClaudeQueryRunner = (
           Effect.andThen(Queue.shutdown(promptQueue)),
           Effect.andThen(closeStdio),
           Effect.andThen(closeClaudeQuery(queryRuntime)),
-          Effect.ensuring(
-            agentScope.sandboxActive === true && unit !== undefined
-              ? agentScope.stop(unit)
-              : Effect.void,
-          ),
           Effect.tap(() =>
             logProtocolEvent({
               direction: "outgoing",
@@ -7254,7 +7216,6 @@ export interface ClaudeAdapterOptions {
 export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   adapterOptions: ClaudeAdapterOptions,
 ) {
-  const agentScope = yield* AgentScope;
   // Only keep a digest. Commands, URLs and environment values can contain credentials.
   const stalledMcpServers = new Map<string, number>();
   const startupKey = (
@@ -7572,7 +7533,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   return ProviderAdapter.ProviderAdapter.of({
     instanceId: adapterOptions.instanceId,
     driver: CLAUDE_PROVIDER,
-    sandboxLaunch: true,
     getCapabilities: Effect.fn("ClaudeAdapter.getCapabilities")(function () {
       return Effect.succeed(ClaudeProviderCapabilities);
     }),
@@ -7593,11 +7553,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     }),
     openSession: Effect.fn("ClaudeAdapter.openSession")(
       function* (input: ProviderAdapter.ProviderAdapterOpenSessionInput) {
-        const sandboxConfigDir = agentScope.sandboxClaudeConfigDir?.(input.threadId);
-        const sessionEnvironment =
-          sandboxConfigDir === undefined
-            ? adapterOptions.environment
-            : { ...adapterOptions.environment, CLAUDE_CONFIG_DIR: sandboxConfigDir };
         const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
         const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
         const sessionScope = yield* Effect.scope;
@@ -17333,9 +17288,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(sdkSettings === undefined ? {} : { sdkSettings }),
             environment: claudeQueryEnvironment(
               {
-                ...sessionEnvironment,
+                ...adapterOptions.environment,
                 ...ProviderAdapter.runtimePolicyEnvironment(turnInput.runtimePolicy),
-                ...(sandboxConfigDir === undefined ? {} : { CLAUDE_CONFIG_DIR: sandboxConfigDir }),
               },
               turnInput.appThread,
               turnInput.appThread.lineage.relationshipToParent === "subagent"
@@ -20147,12 +20101,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           ),
           forkThread: Effect.fn("ClaudeAdapter.forkThread")(
             function* (forkInput) {
-              if (agentScope.sandboxActive === true) {
-                return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                  driver: CLAUDE_PROVIDER,
-                  detail: "Native Claude forks are unavailable with OpenShell.",
-                });
-              }
               const currentTurn = yield* Ref.get(activeTurn);
               if (currentTurn !== null) {
                 return yield* new ProviderAdapter.ProviderAdapterProtocolError({
