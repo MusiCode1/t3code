@@ -135,6 +135,13 @@ it.effect("opens a browser session with the first provider that verifies the req
           expect(accepted.headers.getSetCookie()).toContainEqual(
             expect.stringMatching(/^t3_session_[^=]+=.+HttpOnly/i),
           );
+          const cookies = accepted.headers.getSetCookie();
+          expect(cookies).toHaveLength(1);
+          const repeat = sessionRequest();
+          repeat.headers.set("cookie", cookies[0]!.split(";")[0]!);
+          const resumed = await withProvider.handler(repeat, requestContext);
+          expect(await resumed.json()).toMatchObject({ authenticated: true });
+          expect(resumed.headers.getSetCookie()).toEqual([]);
         }),
       (handlers) =>
         Effect.forEach(handlers, ({ dispose }) => Effect.promise(() => dispose()), {

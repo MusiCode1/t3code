@@ -6,7 +6,6 @@ import {
   AuthGrantScope,
   mcpClientScopes,
   type AuthEnvironmentScope,
-  type AuthSessionState,
 } from "@t3tools/contracts/auth";
 import type { DpopFailureReason } from "@t3tools/contracts/baseSchemas";
 import {
@@ -50,9 +49,8 @@ import { traceAuthenticatedRelayRequest, traceRelayRequest } from "../cloud/trac
 import { deriveAuthClientMetadata } from "./utils.ts";
 import { checkRequestDpopProof } from "./dpop.ts";
 import { requestUrl } from "../requestUrl.ts";
-import * as Duration from "effect/Duration";
 // fork(gateway-auth): allow the configured gateway to establish a browser session.
-import * as ExternalIdentity from "@t3tools/gateway-auth-core/server/identity";
+import { makeSignIn } from "./gatewaySession.ts";
 
 const CREDENTIAL_RESPONSE_HEADERS = {
   "cache-control": "no-store",
@@ -306,47 +304,12 @@ export const layer = HttpApiBuilder.group(
   Effect.fnUntraced(function* (handlers) {
     const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
     const sessions = yield* SessionStore.SessionStore;
-    const providers = Option.getOrElse(
-      yield* Effect.serviceOption(ExternalIdentity.ExternalIdentity),
-      () => [],
+    const signIn = yield* makeSignIn(
+      serverAuth,
+      sessions.cookieName,
+      appendSessionCookie,
+      appendCredentialResponseHeaders,
     );
-
-    const signInWithExternalIdentity = Effect.fn("environment.auth.externalIdentity")(function* (
-      request: HttpServerRequest.HttpServerRequest,
-      unauthenticated: AuthSessionState,
-    ) {
-      const match = yield* ExternalIdentity.verifyRequest(providers, request);
-      if (Option.isNone(match)) return unauthenticated;
-      const { provider, identity } = match.value;
-      const label = `${identity.email} (${provider.label})`;
-      const signedIn = yield* serverAuth
-        .createPairingLink({ ttl: Duration.minutes(1), label, subject: provider.id })
-        .pipe(
-          Effect.flatMap((link) =>
-            serverAuth.createBrowserSession(link.credential, deriveAuthClientMetadata({ request })),
-          ),
-          Effect.option,
-        );
-      if (Option.isNone(signedIn)) {
-        yield* Effect.logWarning("Could not open a session for external sign-in", {
-          provider: provider.id,
-        });
-        return unauthenticated;
-      }
-      const { response, sessionToken, cookieName } = signedIn.value;
-      yield* appendSessionCookie(
-        request,
-        cookieName ?? sessions.cookieName,
-        sessionToken,
-        response.expiresAt,
-      );
-      yield* appendCredentialResponseHeaders;
-      yield* Effect.logInfo("Signed in a browser through external identity", {
-        provider: provider.id,
-        email: identity.email,
-      });
-      return { ...unauthenticated, ...response } satisfies AuthSessionState;
-    });
 
     return handlers
       .handle(
@@ -356,8 +319,8 @@ export const layer = HttpApiBuilder.group(
             yield* annotateEnvironmentRequest(args.endpoint.identifier);
             const request = yield* HttpServerRequest.HttpServerRequest;
             const result = yield* serverAuth.getSessionState(request);
-            if (!result.authenticated && providers.length > 0) {
-              return yield* signInWithExternalIdentity(request, result);
+            if (!result.authenticated && signIn) {
+              return yield* signIn(request, result);
             }
             const credential = EnvironmentAuth.selectRequestCredential(
               request,
