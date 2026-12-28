@@ -61,3 +61,4 @@ export {
   type ThreadApplicationFact,
   type ThreadApplicationSource,
 } from "./threadApplications.ts";
+export { snapshotApplicationFacts } from "./threadApplicationFacts.ts";

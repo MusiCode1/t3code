@@ -5,7 +5,10 @@ import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { getCloudTtsConfiguration } from "@t3tools/client-runtime/voice-input";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
-import { ThreadSnapshotLoader } from "@t3tools/client-runtime/state/threads";
+import {
+  snapshotApplicationFacts,
+  ThreadSnapshotLoader,
+} from "@t3tools/client-runtime/state/threads";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -131,6 +134,13 @@ export function createEnvironmentReadAloudSession(options: {
     },
     mountThread: (thread) =>
       appAtomRegistry.mount(environmentThreads.stateAtom(thread.environmentId, thread.threadId)),
+    currentFacts(thread) {
+      const state = AsyncResult.value(
+        appAtomRegistry.get(environmentThreads.stateAtom(thread.environmentId, thread.threadId)),
+      );
+      const projection = Option.flatMap(state, (current) => current.data);
+      return Option.isSome(projection) ? snapshotApplicationFacts(projection.value) : [];
+    },
     watchAccess(_thread, listener) {
       const cleanups = (
         [

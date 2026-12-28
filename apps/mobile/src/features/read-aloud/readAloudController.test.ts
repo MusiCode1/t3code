@@ -145,6 +145,7 @@ function setup(
   onOutput?: (output: ReadAloudOutput) => void,
   toolDescriptions?: { enabled: () => boolean; now: () => number },
   canAnnounce = () => true,
+  currentFacts: ReadonlyArray<ThreadApplicationFact> = [],
 ) {
   let publisher = makeThreadApplicationPublisher(thread, 0);
   publisher.progress(0, true, true);
@@ -175,6 +176,7 @@ function setup(
     locale: "en",
     labels,
     canAnnounce,
+    currentFacts: () => currentFacts,
     ...(toolDescriptions === undefined ? {} : { toolDescriptions }),
     mountThread: () => {
       mounted++;
@@ -392,6 +394,37 @@ describe("read-aloud causal controller", () => {
         h.progress(12);
         await h.boundary();
         expect(h.segments()).toEqual([]);
+      } finally {
+        h.close();
+      }
+    },
+  );
+
+  it.each(["running", "completed"] as const)(
+    "joins a %s run without repeating its finished messages",
+    async (status) => {
+      const started = { ...run(ref()), status };
+      const h = setup(ref(), undefined, undefined, undefined, [
+        { type: "run.updated", run: started },
+        item(ref(), { id: "old", text: "This was already finished." }),
+        item(ref(), { id: "open", text: "This is still", streaming: true }),
+      ]);
+      try {
+        h.controller.enable(h.thread);
+        await h.boundary();
+        h.apply("live", 11, [
+          item(h.thread, { id: "old", text: "This was already finished." }),
+          item(h.thread, { id: "open", text: "This is still being written." }),
+          item(h.thread, { id: "later", text: "This came afterwards." }),
+        ]);
+        h.progress(11);
+        expect(h.segments().map((segment) => segment.text)).toEqual(
+          status === "running" ? ["This is still being written.", "This came afterwards."] : [],
+        );
+        h.controller.stopCurrent();
+        h.apply("live", 12, [item(h.thread, { id: "stopped", text: "Not after a stop." })]);
+        h.progress(12);
+        expect(h.segments()).toHaveLength(status === "running" ? 2 : 0);
       } finally {
         h.close();
       }

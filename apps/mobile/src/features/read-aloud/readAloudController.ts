@@ -63,6 +63,8 @@ export type ReadAloudPorts = {
   readonly canAnnounce?: () => boolean;
   readonly toolDescriptions?: { readonly enabled: () => boolean; readonly now: () => number };
   readonly mountThread: (ref: ScopedThreadRef) => () => void;
+  /** What the client already holds when reading starts, so the reply in progress can be joined. */
+  readonly currentFacts?: (ref: ScopedThreadRef) => ReadonlyArray<ThreadApplicationFact>;
   readonly access: (ref: ScopedThreadRef) => ReadAloudAccess;
   readonly watchAccess: (ref: ScopedThreadRef, listener: () => void) => () => void;
   /** Authenticated bounded loader, bound to this ref and the current ready connection. */
@@ -93,6 +95,14 @@ type ItemEvidence = {
 function startsNewReply(run: OrchestrationV2Run) {
   const kind = run.dispatchProvenance?.kind;
   return kind === "fresh" || kind === "continuation";
+}
+
+function inProgress(run: OrchestrationV2Run) {
+  return ["preparing", "queued", "starting", "running", "waiting"].includes(run.status);
+}
+
+function itemKey(row: ItemFact["row"]) {
+  return JSON.stringify([row.sourceThreadId, row.sourceItemId]);
 }
 
 // Rough spoken length; only decides whether a tool description would queue behind other speech.
@@ -176,6 +186,8 @@ export function createReadAloudController(ports: ReadAloudPorts) {
     const runs = new Map<string, RunEvidence>();
     const items = new Map<string, ItemEvidence>();
     const seenItems = new Set<string>();
+    /** Runs already working when reading was turned on. Only their later messages are read. */
+    const joinedRuns = new Set<string>();
     let selection: ReadAloudSelection | undefined;
     let selectionSerial = 0;
     let tool: ReturnType<typeof runningToolDescription>;
@@ -211,8 +223,9 @@ export function createReadAloudController(ports: ReadAloudPorts) {
       if (
         toolSequence <= after ||
         created === undefined ||
-        created.createdSequence === null ||
-        created.createdSequence <= Math.max(after, stoppedThrough) ||
+        (!joinedRuns.has(created.run.id) &&
+          (created.createdSequence === null ||
+            created.createdSequence <= Math.max(after, stoppedThrough))) ||
         !startsNewReply(created.run)
       )
         return;
@@ -279,6 +292,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         const { row, text } = candidate.latest;
         const item = row.item;
         const evidence = candidate.runId === null ? undefined : runs.get(candidate.runId);
+        const joined = evidence !== undefined && joinedRuns.has(evidence.run.id);
         const rejectionReason = candidate.cancelled
           ? "cancelled"
           : candidate.sequence <= boundary
@@ -288,17 +302,19 @@ export function createReadAloudController(ports: ReadAloudPorts) {
               ? "processed"
               : evidence === undefined
                 ? "run"
-                : evidence.createdSequence === null
-                  ? "created"
-                  : evidence.createdSequence <= boundary
-                    ? "before-boundary"
-                    : evidence.createdSequence <= stoppedThrough
-                      ? "cancelled"
-                      : candidate.sequence < evidence.createdSequence
-                        ? "before-run"
-                        : !startsNewReply(evidence.run)
-                          ? "provenance"
-                          : "none";
+                : joined
+                  ? "none"
+                  : evidence.createdSequence === null
+                    ? "created"
+                    : evidence.createdSequence <= boundary
+                      ? "before-boundary"
+                      : evidence.createdSequence <= stoppedThrough
+                        ? "cancelled"
+                        : candidate.sequence < evidence.createdSequence
+                          ? "before-run"
+                          : !startsNewReply(evidence.run)
+                            ? "provenance"
+                            : "none";
         ports.capture?.record("candidate", {
           item: candidate.id,
           run: candidate.runId,
@@ -467,7 +483,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
             });
           } else if (fact.type === "turn-item.updated") {
             const row = fact.row;
-            const key = JSON.stringify([row.sourceThreadId, row.sourceItemId]);
+            const key = itemKey(row);
             const local =
               row.visibility === "local" &&
               row.sourceThreadId === ref.threadId &&
@@ -573,6 +589,18 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         if (!owns()) return;
         retain(ports.mountThread(ref));
         if (!owns()) return;
+        for (const fact of ports.currentFacts?.(ref) ?? []) {
+          if (fact.type === "run.updated" && fact.run.threadId === ref.threadId) {
+            if (!inProgress(fact.run) || !startsNewReply(fact.run)) continue;
+            joinedRuns.add(fact.run.id);
+            runs.set(fact.run.id, { createdSequence: null, run: fact.run });
+          } else if (fact.type === "turn-item.updated") {
+            const { item } = fact.row;
+            // A message still being written is read in full once it changes.
+            if (item.type !== "assistant_message" || !item.streaming)
+              seenItems.add(itemKey(fact.row));
+          }
+        }
         retain(onThreadApplication(ref, apply));
         if (!owns()) return;
         retain(
@@ -592,6 +620,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         selection = undefined;
         selectionSerial++;
         stoppedThrough = cursor;
+        joinedRuns.clear();
         tool = undefined;
         for (const item of items.values()) processor.forgetItem(item.id);
       },
@@ -604,6 +633,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         runs.clear();
         items.clear();
         seenItems.clear();
+        joinedRuns.clear();
         announcedTools.clear();
         selection = undefined;
         ports.output({ kind: "cancel-generation", generation: id });
