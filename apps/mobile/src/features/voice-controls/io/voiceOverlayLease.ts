@@ -1,4 +1,4 @@
-import type { OverlayFailure } from "../core/voiceControls";
+import type { OverlayFailure } from "@t3tools/client-runtime/voice-controls/voiceControls";
 import type { OverlaySnapshot } from "./androidVoiceOverlay";
 
 interface OverlayPorts {

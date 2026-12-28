@@ -1,7 +1,7 @@
-import type { ReadAloudState } from "@t3tools/client-runtime/read-aloud";
-import { messageSegments, segmentNavigation } from "@t3tools/client-runtime/read-aloud-queue";
+import type { ReadAloudState } from "../readAloud.ts";
+import { messageSegments, segmentNavigation } from "../readAloudQueue.ts";
 export { messageSegments };
-import type { VoiceTarget } from "./voiceControls";
+import type { VoiceTarget } from "./voiceControls.ts";
 
 export function playbackPrefix(environmentId: string, threadId: string) {
   return `${JSON.stringify([environmentId, threadId])}:`;

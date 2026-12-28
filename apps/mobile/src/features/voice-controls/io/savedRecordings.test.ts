@@ -7,7 +7,7 @@ import { savedRecordingFor } from "../core/savedRecording";
 import { cancelVoiceInput, captureVoiceInput, saveVoiceInput } from "./captureVoiceInput";
 import { bindInstantLaunch } from "../assistant/instantLaunch";
 import { createAssistantRecovery } from "./assistantRecovery";
-import { createVoiceRecording } from "./voiceRecording";
+import { createVoiceRecording } from "@t3tools/client-runtime/voice-controls/voiceRecording";
 import { createSavedRecordings, type RecordingFiles, type AssistantAudio } from "./savedRecordings";
 
 const target = {

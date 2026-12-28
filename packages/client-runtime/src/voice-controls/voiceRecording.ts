@@ -3,7 +3,7 @@ import {
   deliveryHold,
   type DeliveryHold,
   type VoiceTarget,
-} from "../core/voiceControls";
+} from "./voiceControls.ts";
 
 interface VoiceAccess {
   readonly target: VoiceTarget;

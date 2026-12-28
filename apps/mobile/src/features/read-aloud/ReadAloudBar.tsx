@@ -27,7 +27,7 @@ import { useReadAloudSettings } from "./useReadAloudSettings";
 // fork(voice-controls) import-voice-catalog-selection
 import { playbackOptions } from "./voiceCatalogSelection";
 // fork(voice-controls) match-message-playback-id
-import { messageInThread } from "../voice-controls/core/messagePlayback";
+import { messageInThread } from "@t3tools/client-runtime/voice-controls/messagePlayback";
 import { readAloudController } from "./playback";
 import { getReadAloudAway, scrollToReadAloud, subscribeReadAloudAway } from "./readAloudFollow";
 

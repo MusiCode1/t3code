@@ -1,4 +1,4 @@
-import { getEnvironmentVoiceAudioUrl } from "@t3tools/client-runtime/voice-input";
+import { getEnvironmentVoiceAudioUrl } from "@t3tools/client-runtime/voice-controls/realtimeVoice";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { VoiceCallInput } from "@t3tools/contracts/voice";
 import * as Option from "effect/Option";

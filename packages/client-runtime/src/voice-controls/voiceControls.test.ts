@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { phoneRecovery } from "./phoneShare";
-import { continuesPress, decidePrimaryPress } from "./primaryButton";
+import { phoneRecovery } from "./phoneShare.ts";
+import { continuesPress, decidePrimaryPress } from "./primaryButton.ts";
 import {
   canOpenVoiceOverlay,
   canSelectMode,
@@ -11,7 +11,7 @@ import {
   resolveVoiceDispatchMode,
   voiceButtons,
   type VoiceControlState,
-} from "./voiceControls";
+} from "./voiceControls.ts";
 
 describe("voice controls", () => {
   const thread = { environmentId: "environment", threadId: "thread" };

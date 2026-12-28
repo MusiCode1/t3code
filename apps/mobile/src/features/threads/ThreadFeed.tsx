@@ -23,7 +23,10 @@ import {
   stopFeedPlayback,
 } from "../voice-controls/VoiceFeed";
 // fork(read-aloud) scope the one-shot playback identifier to the exact conversation
-import { messagePlaybackId, playbackPrefix } from "../voice-controls/core/messagePlayback";
+import {
+  messagePlaybackId,
+  playbackPrefix,
+} from "@t3tools/client-runtime/voice-controls/messagePlayback";
 import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
 import { ReadAloudMarkdownText } from "../read-aloud/ReadAloudMarkdownText";
 import {

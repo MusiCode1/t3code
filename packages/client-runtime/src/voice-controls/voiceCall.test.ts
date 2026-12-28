@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { activeVoiceTransport, resolveLiveVoiceTransport } from "./voiceCall";
+import { activeVoiceTransport, resolveLiveVoiceTransport } from "./voiceCall.ts";
 
 describe("live voice transport", () => {
   it("only offers calls supported by both the selected driver and the device", () => {

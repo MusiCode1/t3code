@@ -2,8 +2,12 @@ import { useMemo, useSyncExternalStore } from "react";
 import { useGT } from "gt-react-native";
 import { readAloudController as player } from "../read-aloud/playback";
 import { alertReadAloudError } from "../read-aloud/ReadAloudButton";
-import { messageInThread, messagePlayback, messageSegments } from "./core/messagePlayback";
-import type { VoiceTarget } from "./core/voiceControls";
+import {
+  messageInThread,
+  messagePlayback,
+  messageSegments,
+} from "@t3tools/client-runtime/voice-controls/messagePlayback";
+import type { VoiceTarget } from "@t3tools/client-runtime/voice-controls/voiceControls";
 
 export function useMessagePlayback(target: VoiceTarget) {
   const gt = useGT();

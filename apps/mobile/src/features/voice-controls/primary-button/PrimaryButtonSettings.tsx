@@ -7,7 +7,10 @@ import { ListRow } from "../../../components/ui/ListRow";
 import { ListSection } from "../../../components/ui/ListSection";
 import { saveMobilePreferences } from "../../../state/preferences";
 import { useAtomCommand } from "../../../state/use-atom-command";
-import { PRIMARY_BUTTONS, type PrimaryButton } from "../core/primaryButton";
+import {
+  PRIMARY_BUTTONS,
+  type PrimaryButton,
+} from "@t3tools/client-runtime/voice-controls/primaryButton";
 import { subscribeAppActive } from "../../../lib/appState";
 import {
   buttonRoute,

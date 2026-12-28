@@ -22,7 +22,10 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { retryVoiceStop } from "../threads/codexRealtimeVoiceStop";
-import type { VoiceCallEnd, VoiceCallFailure } from "./core/voiceCall";
+import type {
+  VoiceCallEnd,
+  VoiceCallFailure,
+} from "@t3tools/client-runtime/voice-controls/voiceCall";
 
 const startVoice = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "voice:start",

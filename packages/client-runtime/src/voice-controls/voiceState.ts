@@ -1,6 +1,6 @@
-import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-list";
+import type { ThreadListStatus } from "../state/threadList.ts";
 
-import type { VoiceMode } from "./voiceControls";
+import type { VoiceMode } from "./voiceControls.ts";
 
 export type VoiceTone = "idle" | "rec" | "work" | "speak" | "need" | "listen";
 

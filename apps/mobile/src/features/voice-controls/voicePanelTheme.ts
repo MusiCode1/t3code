@@ -1,4 +1,4 @@
-import type { VoiceTone } from "./core/voiceState";
+import type { VoiceTone } from "@t3tools/client-runtime/voice-controls/voiceState";
 
 export interface VoiceToneColors {
   readonly solid: string;

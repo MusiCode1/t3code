@@ -1,10 +1,10 @@
 [
   "apps/mobile/modules/t3-voice-overlay/android/src/main/java/expo/modules/t3voiceoverlay/PcmVoiceCallEngine",
   "apps/mobile/modules/t3-voice-overlay/android/src/main/java/expo/modules/t3voiceoverlay/T3PcmVoiceModule",
-  "apps/mobile/src/features/voice-controls/core/pcmRealtimeVoice.test",
-  "apps/mobile/src/features/voice-controls/core/pcmRealtimeVoice",
-  "apps/mobile/src/features/voice-controls/core/voiceCall.test",
-  "apps/mobile/src/features/voice-controls/core/voiceCall",
+  "packages/client-runtime/src/voice-controls/pcmRealtimeVoice.test",
+  "packages/client-runtime/src/voice-controls/pcmRealtimeVoice",
+  "packages/client-runtime/src/voice-controls/voiceCall.test",
+  "packages/client-runtime/src/voice-controls/voiceCall",
   "apps/mobile/src/features/voice-controls/io/androidPcmVoice",
   "apps/mobile/src/features/voice-controls/useVoiceCallSession",
   "apps/mobile/src/features/voice-controls/usePcmRealtimeVoice",
@@ -15,5 +15,6 @@
   "apps/server/src/voice-controls/io/voiceAudioRoute",
   "apps/server/src/voice-controls/realtimeVoice",
   "packages/provider-acp/src/server/realtimeVoice",
-  "packages/provider-core/src/server/voiceTypes"
+  "packages/provider-core/src/server/voiceTypes",
+  "packages/client-runtime/src/voice-controls/realtimeVoice"
 ]

@@ -1,4 +1,4 @@
-import type { VoiceCallEnd, VoiceCallFailure } from "./voiceCall";
+import type { VoiceCallEnd, VoiceCallFailure } from "./voiceCall.ts";
 
 export type PcmVoicePhase =
   | "idle"

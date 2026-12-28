@@ -2,7 +2,7 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { VoiceInputSession } from "../../voice-input/voiceInputSession";
 import { claimMediaButtons } from "../io/androidMediaButtons";
 import { primaryButtonAtom } from "./primaryButtonPreference";
-import type { PrimaryButton } from "../core/primaryButton";
+import type { PrimaryButton } from "@t3tools/client-runtime/voice-controls/primaryButton";
 
 export function observeDictationButton(
   session: VoiceInputSession,

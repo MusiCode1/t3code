@@ -41,8 +41,6 @@ import {
 } from "../rpc/http.ts";
 import { executeAuthenticatedEnvironmentHttpRequest } from "../state/environmentHttpAuth.ts";
 import { VoiceTranscriptionError } from "./transcription.ts";
-import { VOICE_AUDIO_PATH } from "@t3tools/contracts/voice";
-import type { VoiceCallInput } from "@t3tools/contracts/voice";
 
 const INFERENCE_OR_DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
 const isEnvironmentInternalError = Schema.is(EnvironmentInternalError);
@@ -50,6 +48,7 @@ const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidErro
 const isCloudSpeechError = Schema.is(CloudSpeechError);
 const isSpeechSynthesisError = Schema.is(SpeechSynthesisError);
 const isOpenRouterSignInError = Schema.is(OpenRouterSignInError);
+// fork(voice-controls) voice-http-groups
 type VoiceEnvironmentGroup = "voice" | "auth" | "cloudTts" | "cloudTtsCatalog";
 type EnvironmentApiClient<G extends VoiceEnvironmentGroup> = Effect.Success<
   ReturnType<typeof makeEnvironmentHttpApiGroupClient<G>>
@@ -88,6 +87,7 @@ const request = Effect.fn("clientRuntime.voiceInput.environmentRequest")(functio
   });
 });
 
+// fork(voice-controls) share-voice-request
 export { request as requestVoiceEnvironment };
 
 export const getEnvironmentSpeechStatus = (prepared: PreparedConnection) =>
@@ -228,7 +228,6 @@ export const transcribeCloudPcm = (
     method: "POST",
     canSend,
     timeoutMs: 130_000,
-    ...(canSend === undefined ? {} : { canSend }),
     path: (urls) => urls.transcribeCloud({ params: { provider }, query }),
     run: ({ client, headers }) =>
       client.transcribeCloud({
@@ -264,33 +263,6 @@ export const getEnvironmentSpeechStreamUrl = (prepared: PreparedConnection) => {
     Effect.map(({ ticket }) => {
       const url = new URL(SPEECH_STREAM_PATH, endpoint);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      url.searchParams.set("wsTicket", Redacted.value(ticket));
-      return url.toString();
-    }),
-  );
-};
-
-// fork(realtime-voice) voice-audio-url
-export const getEnvironmentVoiceAudioUrl = (
-  prepared: PreparedConnection,
-  input: VoiceCallInput,
-) => {
-  let endpoint = prepared.httpBaseUrl;
-  return request({
-    group: "auth",
-    prepared,
-    method: "POST",
-    path: (urls) => {
-      endpoint = urls.webSocketTicketFor({ params: { use: "media" } });
-      return endpoint;
-    },
-    run: ({ client, headers }) => client.webSocketTicketFor({ headers, params: { use: "media" } }),
-  }).pipe(
-    Effect.map(({ ticket }) => {
-      const url = new URL(VOICE_AUDIO_PATH, endpoint);
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      url.searchParams.set("threadId", input.threadId);
-      url.searchParams.set("callId", input.callId);
       url.searchParams.set("wsTicket", Redacted.value(ticket));
       return url.toString();
     }),

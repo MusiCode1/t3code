@@ -4,7 +4,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useCallback, useSyncExternalStore } from "react";
 
-import { phoneRecovery, sameThread } from "../core/phoneShare";
+import { phoneRecovery, sameThread } from "@t3tools/client-runtime/voice-controls/phoneShare";
 import { uuidv4 } from "../../../lib/uuid";
 import { appAtomRegistry } from "../../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../../state/preferences";

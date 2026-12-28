@@ -23,7 +23,7 @@ import { assistantRecovery, useAssistantRecovery } from "../io/savedRecordingSto
 import { bindInstantLaunch } from "./instantLaunch";
 import { cancelAssistantVoice, requestAssistantVoice, ExternalLaunch } from "./androidAssistant";
 import { useThreadVoiceControls, type ThreadVoiceControlsOptions } from "../useThreadVoiceControls";
-import { resolveLiveVoiceTransport } from "../core/voiceCall";
+import { resolveLiveVoiceTransport } from "@t3tools/client-runtime/voice-controls/voiceCall";
 import { hasAndroidPcmVoice } from "../io/androidPcmVoice";
 
 const native = androidVoiceOverlay;

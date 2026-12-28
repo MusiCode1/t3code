@@ -1,4 +1,4 @@
-import type { VoiceTarget } from "./voiceControls";
+import type { VoiceTarget } from "./voiceControls.ts";
 
 export function sameThread(a: VoiceTarget | null, b: VoiceTarget | null): boolean {
   return (

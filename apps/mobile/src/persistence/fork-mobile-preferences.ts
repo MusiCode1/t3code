@@ -6,7 +6,10 @@ import {
   ProjectVoiceSelections,
   VoiceCatalogSelections,
 } from "../features/read-aloud/voiceCatalogSelection";
-import { isPrimaryButton, type PrimaryButton } from "../features/voice-controls/core/primaryButton";
+import {
+  isPrimaryButton,
+  type PrimaryButton,
+} from "@t3tools/client-runtime/voice-controls/primaryButton";
 import { ThreadProject } from "./thread-project";
 
 const isThreadListActiveCollapsedScopes = Schema.is(Schema.Array(Schema.NullOr(EnvironmentId)));

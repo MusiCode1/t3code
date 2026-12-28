@@ -1,7 +1,7 @@
 import { realtimeVoiceTransport } from "@t3tools/contracts/voice";
 import type { VoiceOperationError, VoiceTransport } from "@t3tools/contracts/voice";
 
-import type { VoiceDisplayInput } from "./voiceState";
+import type { VoiceDisplayInput } from "./voiceState.ts";
 
 export type VoiceCallFailure =
   | VoiceOperationError["reason"]

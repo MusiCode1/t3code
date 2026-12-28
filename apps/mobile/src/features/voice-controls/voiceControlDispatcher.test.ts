@@ -5,7 +5,7 @@ import {
   messagePlayback,
   messagePlaybackId,
   messageSegments,
-} from "./core/messagePlayback";
+} from "@t3tools/client-runtime/voice-controls/messagePlayback";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -13,10 +13,16 @@ import {
   voiceButtons,
   type VoiceControlState,
   type VoiceEffect,
-} from "./core/voiceControls";
+} from "@t3tools/client-runtime/voice-controls/voiceControls";
 import { createVoiceOverlayLease } from "./io/voiceOverlayLease";
-import { createVoiceRecording, type CapturedRecording } from "./io/voiceRecording";
-import { dispatchVoiceCommand, dispatchVoiceEvent } from "./voiceControlDispatcher";
+import {
+  createVoiceRecording,
+  type CapturedRecording,
+} from "@t3tools/client-runtime/voice-controls/voiceRecording";
+import {
+  dispatchVoiceCommand,
+  dispatchVoiceEvent,
+} from "@t3tools/client-runtime/voice-controls/voiceControlDispatcher";
 
 const ready: VoiceControlState = {
   mode: "live",

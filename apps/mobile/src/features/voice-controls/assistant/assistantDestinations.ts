@@ -8,7 +8,7 @@ import { environmentPresentations } from "../../../state/presentation";
 import { environmentSession, sessionHasScope } from "../../../state/session";
 import { environmentShell } from "../../../state/shell";
 import { environmentThreadShells } from "../../../state/threads";
-import { resolveLiveVoiceTransport } from "../core/voiceCall";
+import { resolveLiveVoiceTransport } from "@t3tools/client-runtime/voice-controls/voiceCall";
 import { hasAndroidPcmVoice } from "../io/androidPcmVoice";
 import { assistantEnvironmentStatus } from "./assistantTarget";
 

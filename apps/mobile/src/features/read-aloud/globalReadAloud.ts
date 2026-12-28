@@ -2,7 +2,7 @@ import type { ReadAloudState } from "@t3tools/client-runtime/read-aloud";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { sameAssistantTarget } from "../voice-controls/assistant/assistantTarget";
-import { messageInThread } from "../voice-controls/core/messagePlayback";
+import { messageInThread } from "@t3tools/client-runtime/voice-controls/messagePlayback";
 import type { createReadAloudSession } from "./readAloudSession";
 import type { ReadAloudSelection } from "./readAloudText";
 import { createReadAloudThreadControls, readAloudEnabled } from "./readAloudThreadControls";

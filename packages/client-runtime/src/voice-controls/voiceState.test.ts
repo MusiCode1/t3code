@@ -5,7 +5,7 @@ import {
   resolveVoiceDisplayState,
   resolveVoiceTransportRow,
   type VoiceDisplayInput,
-} from "./voiceState";
+} from "./voiceState.ts";
 
 const base: VoiceDisplayInput = {
   mode: "read",

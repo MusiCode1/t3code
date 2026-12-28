@@ -2,7 +2,7 @@ import { CodexRealtimeVoicePane } from "../threads/CodexRealtimeVoicePane";
 import { AndroidThreadVoiceControls } from "./AndroidThreadVoiceControls";
 import type { VoiceMode } from "./AndroidThreadVoiceControls";
 import { startNewVoiceThreadInProject } from "./assistant/createAssistantThread";
-import { resolveLiveVoiceTransport } from "./core/voiceCall";
+import { resolveLiveVoiceTransport } from "@t3tools/client-runtime/voice-controls/voiceCall";
 import { hasAndroidPcmVoice } from "./io/androidPcmVoice";
 
 import type { ThreadDetailScreenProps } from "../threads/ThreadDetailScreen";

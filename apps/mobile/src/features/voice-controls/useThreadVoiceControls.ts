@@ -1,3 +1,4 @@
+import { extractFeedVoiceContext } from "@t3tools/client-runtime/voice-controls/feed";
 import { setAudioModeAsync } from "expo-audio";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -43,7 +44,7 @@ import {
   resolveVoiceDispatchMode,
   type VoiceDispatchContext,
   type VoiceControlAction,
-} from "./core/voiceControls";
+} from "@t3tools/client-runtime/voice-controls/voiceControls";
 import {
   addRecordingEndedListener,
   androidVoiceOverlay,
@@ -64,10 +65,13 @@ import {
   createVoiceRecording,
   type DeliveryPorts,
   type RecordingFailure,
-} from "./io/voiceRecording";
+} from "@t3tools/client-runtime/voice-controls/voiceRecording";
 import { clearOverlayPlaybackTarget, setOverlayPlaybackTarget } from "./io/voiceOverlayPlayback";
 import { createVoiceOverlayLease } from "./io/voiceOverlayLease";
-import { dispatchVoiceEvent, dispatchVoiceCommand } from "./voiceControlDispatcher";
+import {
+  dispatchVoiceEvent,
+  dispatchVoiceCommand,
+} from "@t3tools/client-runtime/voice-controls/voiceControlDispatcher";
 import {
   readVoiceTargetAccess,
   sendVoiceTranscript,
@@ -95,15 +99,22 @@ import { playButtonCue, reserveRecordingFocus } from "./io/androidMediaButtons";
 import { alertReadAloudError } from "../read-aloud/ReadAloudButton";
 import { useThreadReadAloudSettings } from "../read-aloud/useThreadReadAloudSettings";
 import { playbackOptions } from "../read-aloud/voiceCatalogSelection";
-import { activeVoiceTransport } from "./core/voiceCall";
+import { activeVoiceTransport } from "@t3tools/client-runtime/voice-controls/voiceCall";
 import { usePcmRealtimeVoice } from "./usePcmRealtimeVoice";
-import { messageInThread, messagePlaybackId } from "./core/messagePlayback";
+import {
+  messageInThread,
+  messagePlaybackId,
+} from "@t3tools/client-runtime/voice-controls/messagePlayback";
 import {
   resolveVoiceDisplayState,
   resolveVoiceTransportRow,
   TRANSIENT_MIN_DISPLAY_MS,
-} from "./core/voiceState";
-import type { VoiceDisplayKind, VoiceTransportAction, VoiceTransportSlot } from "./core/voiceState";
+} from "@t3tools/client-runtime/voice-controls/voiceState";
+import type {
+  VoiceDisplayKind,
+  VoiceTransportAction,
+  VoiceTransportSlot,
+} from "@t3tools/client-runtime/voice-controls/voiceState";
 import { playSavedRecording } from "./io/playSavedRecording";
 import { phoneDisconnected, usePhoneShare } from "./io/sharePhone";
 
@@ -130,53 +141,6 @@ export interface ThreadVoiceControlsOptions extends VoiceDispatchContext {
 }
 
 const EMPTY_STREAMING_REPLY_ATOM = Atom.make<string | null>(null);
-
-function extractFeedVoiceContext(
-  feed: ReadonlyArray<ThreadFeedEntry> | undefined,
-  timelineItems: OrchestrationV2ThreadProjection["visibleTurnItems"] | undefined,
-) {
-  let latestUserPrompt: string | undefined;
-  let latestAssistantMessage: { readonly id: string; readonly text: string } | undefined;
-  let latestStreamingAssistantItemId:
-    | OrchestrationV2ThreadProjection["visibleTurnItems"][number]["item"]["id"]
-    | undefined;
-  if (feed) {
-    for (let i = feed.length - 1; i >= 0; i--) {
-      const entry = feed[i];
-      if (!entry || entry.type !== "message") continue;
-      const text = entry.message.text.trim();
-      if (!text) continue;
-      if (!latestUserPrompt && entry.message.role === "user") {
-        latestUserPrompt = text;
-      } else if (!latestAssistantMessage && entry.message.role === "assistant") {
-        latestAssistantMessage = { id: entry.message.id, text: entry.message.text };
-      }
-      if (latestUserPrompt && latestAssistantMessage) break;
-    }
-    return { latestUserPrompt, latestAssistantMessage, latestStreamingAssistantItemId };
-  }
-  if (!timelineItems) {
-    return { latestUserPrompt, latestAssistantMessage, latestStreamingAssistantItemId };
-  }
-  for (let i = timelineItems.length - 1; i >= 0; i--) {
-    const item = timelineItems[i]?.item;
-    if (!item) continue;
-    if (!latestUserPrompt && item.type === "user_message") {
-      const text = item.text.trim();
-      if (text) latestUserPrompt = text;
-    } else if (!latestAssistantMessage && item.type === "assistant_message") {
-      if (item.status === "running") {
-        latestStreamingAssistantItemId ??= item.id;
-      }
-      const text = item.text.trim();
-      if (text) {
-        latestAssistantMessage = { id: item.messageId, text: item.text };
-      }
-    }
-    if (latestUserPrompt && latestAssistantMessage) break;
-  }
-  return { latestUserPrompt, latestAssistantMessage, latestStreamingAssistantItemId };
-}
 
 function runningToolLabel(
   feed: ReadonlyArray<ThreadFeedEntry> | undefined,
