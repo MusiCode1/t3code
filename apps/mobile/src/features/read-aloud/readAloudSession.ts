@@ -414,6 +414,7 @@ export function createReadAloudSession(
       async suspendForRecording() {
         if (!controller || suspended || !owns()) return false;
         suspended = true;
+        controller.continueReply();
         playback?.setHeld(true);
         const previous = token;
         token = undefined;

@@ -431,6 +431,32 @@ describe("read-aloud causal controller", () => {
     },
   );
 
+  it("reads what follows a recording in the same run, not what it interrupted", async () => {
+    const h = setup();
+    try {
+      h.controller.enable(h.thread);
+      await h.boundary();
+      h.apply("live", 11, [
+        { type: "run.created", run: run(h.thread) },
+        item(h.thread, { id: "open", text: "First sentence. Rest", streaming: true }),
+      ]);
+      h.progress(11);
+      h.controller.stopCurrent();
+      h.controller.continueReply();
+      h.apply("live", 12, [
+        item(h.thread, { id: "open", text: "First sentence. Rest of it." }),
+        item(h.thread, { id: "answer", text: "An answer to the recording." }),
+      ]);
+      h.progress(12);
+      expect(h.segments().map((segment) => segment.text)).toEqual([
+        "First sentence.",
+        "An answer to the recording.",
+      ]);
+    } finally {
+      h.close();
+    }
+  });
+
   it("retains live-first pending proof through snapshots and noop cursor progress", async () => {
     const h = setup();
     try {

@@ -186,7 +186,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
     const runs = new Map<string, RunEvidence>();
     const items = new Map<string, ItemEvidence>();
     const seenItems = new Set<string>();
-    /** Runs already working when reading was turned on. Only their later messages are read. */
+    /** Runs whose earlier messages are not read: reading, or a recording, began in the middle. */
     const joinedRuns = new Set<string>();
     let selection: ReadAloudSelection | undefined;
     let selectionSerial = 0;
@@ -198,6 +198,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
     let owner: object | undefined;
     let cursor = -1;
     let stoppedThrough = -1;
+    let skippedThrough = -1;
     let synchronized = false;
     let available = false;
     let boundary: number | undefined;
@@ -297,24 +298,26 @@ export function createReadAloudController(ports: ReadAloudPorts) {
           ? "cancelled"
           : candidate.sequence <= boundary
             ? "before-boundary"
-            : candidate.processed === candidate.latest &&
-                (item.type !== "assistant_message" || !item.streaming)
-              ? "processed"
-              : evidence === undefined
-                ? "run"
-                : joined
-                  ? "none"
-                  : evidence.createdSequence === null
-                    ? "created"
-                    : evidence.createdSequence <= boundary
-                      ? "before-boundary"
-                      : evidence.createdSequence <= stoppedThrough
-                        ? "cancelled"
-                        : candidate.sequence < evidence.createdSequence
-                          ? "before-run"
-                          : !startsNewReply(evidence.run)
-                            ? "provenance"
-                            : "none";
+            : candidate.sequence <= skippedThrough
+              ? "cancelled"
+              : candidate.processed === candidate.latest &&
+                  (item.type !== "assistant_message" || !item.streaming)
+                ? "processed"
+                : evidence === undefined
+                  ? "run"
+                  : joined
+                    ? "none"
+                    : evidence.createdSequence === null
+                      ? "created"
+                      : evidence.createdSequence <= boundary
+                        ? "before-boundary"
+                        : evidence.createdSequence <= stoppedThrough
+                          ? "cancelled"
+                          : candidate.sequence < evidence.createdSequence
+                            ? "before-run"
+                            : !startsNewReply(evidence.run)
+                              ? "provenance"
+                              : "none";
         ports.capture?.record("candidate", {
           item: candidate.id,
           run: candidate.runId,
@@ -624,6 +627,13 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         tool = undefined;
         for (const item of items.values()) processor.forgetItem(item.id);
       },
+      /** A message sent into a working run gets its answer there, so a stop must not outlive it. */
+      continueReply() {
+        if (stoppedThrough < 0) return;
+        skippedThrough = cursor;
+        for (const { run } of runs.values())
+          if (inProgress(run) && startsNewReply(run)) joinedRuns.add(run.id);
+      },
       close() {
         closed = true;
         ports.capture?.end("closed");
@@ -673,6 +683,9 @@ export function createReadAloudController(ports: ReadAloudPorts) {
     },
     stopCurrent() {
       current?.stopCurrent();
+    },
+    continueReply() {
+      current?.continueReply();
     },
     disable() {
       stop({ kind: "off" });
