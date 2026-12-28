@@ -8,6 +8,11 @@ import expo.modules.kotlin.Promise
 import java.util.UUID
 import org.json.JSONObject
 
+/** Lets the button of a mounted conversation finish a take that Android started without it. */
+object AssistantTake {
+  fun finish() = InstantAssistant.action("record")
+}
+
 /** Owns the pre-React part of a launch. All transitions run on Android's main thread. */
 internal object InstantAssistant {
   private var surface: ReactSurface? = null

@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import expo.modules.audio.RecordingAudio
+import expo.modules.t3voiceoverlay.AssistantTake
 import expo.modules.t3voiceoverlay.RecordPresses
 import expo.modules.t3voiceoverlay.SharedPhoneService
 import android.content.Intent
@@ -58,7 +59,7 @@ class T3MediaButtonsModule : Module() {
     val code = key.keyCode
     val at = key.eventTime.toDouble()
     main.post {
-      if (!destroyed && code in claimed) sendEvent("onButton", mapOf("keyCode" to code, "at" to at))
+      if (!destroyed && code in claimed && !AssistantTake.finish()) sendEvent("onButton", mapOf("keyCode" to code, "at" to at))
     }
     true
   }
