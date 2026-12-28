@@ -122,6 +122,8 @@ import { ToolSearchToolkit } from "./toolkits/toolSearch/tools.ts";
 import { PullRequestsToolkit } from "./toolkits/pullRequests/tools.ts";
 import * as IssuesHandlers from "./toolkits/issues/handlers.ts";
 import { IssuesToolkit } from "./toolkits/issues/tools.ts";
+// fork(phone-control): Capture the active run before MCP can wait for a caller.
+import { withPhoneReplyRun } from "./toolkits/device/phoneReply.ts";
 import * as DeviceHandlers from "./toolkits/device/handlers.ts";
 import {
   PhoneTool,
@@ -1105,9 +1107,12 @@ const registerDeviceScreenshot = Effect.fn("McpHttpServer.registerDeviceScreensh
   yield* registerImageTool(
     PhoneTool,
     (payload) =>
-      built
-        .handle("phone_control", payload)
-        .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption)),
+      withPhoneReplyRun(
+        payload,
+        built
+          .handle("phone_control", payload)
+          .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption)),
+      ),
     (effect) =>
       effect.pipe(
         Effect.provideService(DeviceService.DeviceService, devices),
