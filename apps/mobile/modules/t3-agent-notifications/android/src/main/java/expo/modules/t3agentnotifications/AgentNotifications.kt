@@ -96,6 +96,9 @@ object AgentNotifications {
 
   @Volatile private var threadOnScreen: String? = null
 
+  // fork(read-aloud) An alert sound takes audio focus from the reply being read.
+  @Volatile internal var alertsQuiet = false
+
   fun setThreadOnScreen(path: String?) {
     threadOnScreen = path
   }
@@ -198,6 +201,7 @@ object AgentNotifications {
       .setContentTitle(title).setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
       .setAutoCancel(true)
+      .setSilent(alertsQuiet)
       .setGroup(group)
       .setContentIntent(
         contentIntent(context, scheme, data["alert_path"], (threadGroup ?: alertId).hashCode()),

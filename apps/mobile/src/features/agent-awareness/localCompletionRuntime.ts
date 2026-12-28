@@ -15,6 +15,11 @@ import { serverEnvironment } from "../../state/server";
 import { environmentShell } from "../../state/shell";
 import { environmentThreadShells } from "../../state/threads";
 import { readUiTranslator } from "../../state/ui-language";
+// fork(read-aloud) alerts must not interrupt the app's own speech
+import {
+  installQuietAlertsWhileReading,
+  showAlertAfterReading,
+} from "../read-aloud/androidReadingAlerts";
 import { scheduleAndroidNotificationGrace } from "./androidNotifications";
 import {
   createLocalCompletionNotifications,
@@ -31,6 +36,7 @@ import { hasAgentAwarenessPushRegistration } from "./remoteRegistration";
 export function installLocalCompletionNotifications(): () => void {
   if (Platform.OS !== "android") return () => undefined;
   let disposed = false;
+  const stopQuietAlerts = installQuietAlertsWhileReading();
   const subscriptions = new Map<EnvironmentId, () => void>();
   const canNotify = (environmentId: string) => {
     const preferences = appAtomRegistry.get(mobilePreferencesAtom);
@@ -109,9 +115,11 @@ export function installLocalCompletionNotifications(): () => void {
     canNotify,
     schedule: scheduleAndroidNotificationGrace,
     notify: (environmentId, thread) => {
-      void present(environmentId, thread).catch((error) =>
-        console.warn("Could not show local completion notification.", error),
-      );
+      showAlertAfterReading(environmentId, thread.id, () => {
+        void present(environmentId, thread).catch((error) =>
+          console.warn("Could not show local completion notification.", error),
+        );
+      });
     },
   });
   const watch = (environmentId: EnvironmentId) => {
@@ -188,6 +196,7 @@ export function installLocalCompletionNotifications(): () => void {
   );
   return () => {
     disposed = true;
+    stopQuietAlerts();
     unsubscribe();
     for (const close of subscriptions.values()) close();
     subscriptions.clear();

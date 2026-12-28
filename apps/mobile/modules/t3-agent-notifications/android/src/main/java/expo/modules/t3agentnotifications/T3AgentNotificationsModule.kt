@@ -47,6 +47,9 @@ class T3AgentNotificationsModule : Module() {
       AgentNotifications.setThreadOnScreen(path)
     }
 
+    // fork(read-aloud)
+    Function("setAlertsQuiet") { quiet: Boolean -> AgentNotifications.alertsQuiet = quiet }
+
     Function("openLiveUpdateSettings") {
       val context = appContext.reactContext
       if (context == null || Build.VERSION.SDK_INT < 36) {

@@ -7,6 +7,7 @@ interface AndroidAgentNotifications {
   configure(deviceId: string, userId: string, scheme: string, ongoingEnabled: boolean): void;
   clear(): void;
   setThreadOnScreen?(path: string | null): void;
+  setAlertsQuiet?(quiet: boolean): void;
   openLiveUpdateSettings?(): boolean;
   showShowcaseActivity?(scheme: string, data: Record<string, string>): void;
 }
@@ -45,6 +46,11 @@ export function clearAndroidAgentNotifications(): void {
 
 export function setAndroidThreadOnScreen(path: string | null): void {
   native?.setThreadOnScreen?.(path);
+}
+
+// fork(read-aloud)
+export function setAndroidAlertsQuiet(quiet: boolean): void {
+  native?.setAlertsQuiet?.(quiet);
 }
 
 export function scheduleAndroidNotificationGrace(
