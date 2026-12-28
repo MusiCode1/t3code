@@ -20,6 +20,8 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import { threadWorkspaceRoot } from "../../../project/threadWorkspaceRoot.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+// fork(phone-control)
+import { requestPhone } from "./phoneReply.ts";
 import { DeviceScreenshotToolkit, DeviceStandardToolkit, DeviceToolkit } from "./tools.ts";
 
 function agentDeviceTargetArgs(device: DeviceSummary): ReadonlyArray<string> {
@@ -290,12 +292,10 @@ const settleClaims = Effect.fn("handlers.settleClaims")(function* (opened: {
 const toolError = (error: DeviceError | DeviceToolUnavailableError) => error;
 
 const handlers = {
-  phone_control: McpToolAccess.actsAsCaller((input) =>
-    Effect.gen(function* () {
-      const scope = yield* requireDeviceAccess;
-      const devices = yield* DeviceService.DeviceService;
-      return yield* devices.phone.request(scope.thread.threadId, input);
-    }).pipe(Effect.mapError(toolError)),
+  phone_control: McpToolAccess.actsAsCaller((input, activeRunId) =>
+    requireDeviceAccess.pipe(
+      Effect.flatMap(({ thread }) => requestPhone(thread, input, activeRunId)),
+    ),
   ),
   device_list: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {

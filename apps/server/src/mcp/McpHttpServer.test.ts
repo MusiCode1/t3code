@@ -2145,6 +2145,12 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         (yield* proxying.call("tool_call", { name: "delegate_task", arguments: {} })).result
           ?.structuredContent,
       ).toEqual({ ok: true });
+      const refused = yield* proxying.call("tool_call", {
+        name: "phone_control",
+        arguments: { action: "reply_send", token: "draft" },
+      });
+      expect(refused.result?.isError).toBe(true);
+      expect(refused.result?.content?.[0]?.text).toMatch(/new chat message.*end this turn/i);
       const imageCall = yield* proxying.call("tool_call", {
         name: "device_screenshot",
         arguments: {},
