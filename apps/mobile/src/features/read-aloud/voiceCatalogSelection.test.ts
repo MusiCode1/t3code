@@ -1,10 +1,14 @@
-import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
+import {
+  DEFAULT_READ_ALOUD_SETTINGS,
+  SPEECH_SYNTHESIS_MAX_TEXT,
+} from "@t3tools/contracts/readAloud";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 import {
   inheritedSelection,
   messageVoiceConflict,
   playbackSettings,
+  playbackTextLimit,
   selectionForEnvironment,
   voiceSelection,
   withProjectVoice,
@@ -16,6 +20,26 @@ const first = EnvironmentId.make("first");
 const second = EnvironmentId.make("second");
 
 describe("Android voice catalog playback", () => {
+  it("caps catalog and legacy requests separately from environment and device speech", () => {
+    expect(playbackTextLimit(playbackSettings(first, undefined, undefined, "server"))).toBe(5000);
+    expect(
+      playbackTextLimit(
+        playbackSettings(first, undefined, {
+          provider: "gemini",
+          credential: "tts",
+          voice: "Kore",
+          model: "",
+        }),
+      ),
+    ).toBe(5000);
+    expect(
+      playbackTextLimit({ ...DEFAULT_READ_ALOUD_SETTINGS, provider: "system" }),
+    ).toBeUndefined();
+    expect(playbackTextLimit({ ...DEFAULT_READ_ALOUD_SETTINGS, provider: "local" })).toBe(
+      SPEECH_SYNTHESIS_MAX_TEXT,
+    );
+  });
+
   it("uses the existing server-only voice only when there is no prior manual choice", () => {
     expect(playbackSettings(first, undefined, undefined, "server-voice")).toMatchObject({
       environmentId: first,

@@ -155,12 +155,11 @@ import { markLaunchSettled } from "./lib/launchSettled";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 
 import "../global.css";
+// fork(android-assistant) app lifecycle, navigation and global playback hosts
 import { installScreenWakeLock } from "./features/read-aloud/screenWakeLock";
 import { resolvePairingLinkPath } from "./features/connection/pairing";
-// fork(android-assistant) mount the Android assistant request host
 import { AndroidAssistantHost } from "./features/voice-controls/assistant/AndroidAssistantHost";
 import { installOverlayReturnNavigation } from "./features/voice-controls/assistant/installOverlayReturnNavigation";
-// fork(voice-controls) keep the active reader accessible outside its thread
 import { GlobalReadAloudBar } from "./features/read-aloud/GlobalReadAloudBar";
 
 if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
@@ -312,7 +311,6 @@ const appServiceDisposers = [
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
-  // fork(android-assistant) route native overlay returns across activity replacement
   installOverlayReturnNavigation(),
   installLocalCompletionNotifications(),
   installAppShortcuts(linkToAppPath),
@@ -474,7 +472,6 @@ function AppContent() {
                   direction={direction}
                   onStateChange={handleNavigationStateChange}
                 />
-                {/* fork(android-assistant) mount the launcher above navigation */}
                 <AndroidAssistantHost />
                 <Dialog.Host />
                 <ThreadArrangementHost />
@@ -489,21 +486,5 @@ function AppContent() {
         </KeyboardProvider>
       </GestureHandlerRootView>
     </>
-  );
-}
-
-export function AssistantVoice() {
-  const { AssistantSurface } =
-    require("./features/voice-controls/assistant/AssistantSurface") as typeof import("./features/voice-controls/assistant/AssistantSurface");
-  return (
-    <RegistryContext.Provider value={appAtomRegistry}>
-      <AppearancePreferencesProvider>
-        <UiLanguageProvider>
-          <I18nProvider>
-            <AssistantSurface />
-          </I18nProvider>
-        </UiLanguageProvider>
-      </AppearancePreferencesProvider>
-    </RegistryContext.Provider>
   );
 }

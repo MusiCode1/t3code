@@ -2,7 +2,7 @@ import type { InterfaceDirection } from "@t3tools/contracts/settings";
 import type { InterfaceLanguage } from "@t3tools/contracts/settings";
 import { resolveInterfaceLanguage } from "@t3tools/client-runtime/i18n";
 import { ThreadSwipePreferences } from "@t3tools/client-runtime/state/thread-list";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { IssueInvolvement, IssueListSort, IssueListState } from "@t3tools/contracts/issue";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { PullRequestMergeMethod } from "@t3tools/contracts/pullRequest";
@@ -36,16 +36,9 @@ import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../l
 import * as MobileDatabase from "./mobile-database";
 import * as MobileSecureStorage from "./mobile-secure-storage";
 import { MobileStorageDecodeError, MobileStorageEncodeError } from "./mobile-storage";
-// fork(voice-controls) import-voice-catalog-selection
-import { PlaybackOptions } from "../features/read-aloud/voiceCatalogSelection";
-import {
-  ProjectVoiceSelections,
-  VoiceCatalogSelections,
-} from "../features/read-aloud/voiceCatalogSelection";
-// fork(voice-controls) store-primary-voice-button
-import { isPrimaryButton } from "../features/voice-controls/core/primaryButton";
-import type { PrimaryButton } from "../features/voice-controls/core/primaryButton";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
+// fork(voice-controls) shared project validator and flat preference extensions
+import { ThreadProject } from "./thread-project";
+import * as Fork from "./fork-mobile-preferences";
 
 const PREFERENCES_KEY = "t3code.preferences";
 const PREFERENCES_FALLBACK_KEY = "t3code.preferences.fallback";
@@ -78,18 +71,6 @@ const ThreadListFilters = Schema.Struct({
   projectKey: Schema.NullOr(Schema.String),
 });
 export type ThreadListFilters = typeof ThreadListFilters.Type;
-
-const isThreadListActiveCollapsedScopes = Schema.is(Schema.Array(Schema.NullOr(EnvironmentId)));
-
-const ThreadListEnvironmentGrouping = Schema.Struct({
-  order: Schema.optional(Schema.Array(EnvironmentId)),
-  collapsed: Schema.optional(Schema.Array(EnvironmentId)),
-  workingExpanded: Schema.optional(Schema.Array(EnvironmentId)),
-  snoozedExpanded: Schema.optional(Schema.Array(EnvironmentId)),
-  settledExpanded: Schema.optional(Schema.Array(EnvironmentId)),
-});
-export type ThreadListEnvironmentGrouping = typeof ThreadListEnvironmentGrouping.Type;
-const isThreadListEnvironmentGrouping = Schema.is(ThreadListEnvironmentGrouping);
 
 const PullRequestListPreferences = Schema.Struct({
   environmentId: Schema.NullOr(Schema.String),
@@ -147,39 +128,12 @@ const isThreadListFilters = Schema.is(ThreadListFilters);
 const isPullRequestActivityVisibility = Schema.is(PullRequestActivityVisibility);
 const isWorkspaceSelections = Schema.is(WorkspaceSelections);
 const isPullRequestListPreferences = Schema.is(PullRequestListPreferences);
-const ThreadProject = Schema.Struct({
-  environmentId: Schema.NonEmptyString,
-  projectId: Schema.NonEmptyString,
-});
-const AssistantModels = Schema.Record(Schema.String, ModelSelection);
-const isAssistantModels = Schema.is(AssistantModels);
 const isThreadProject = Schema.is(ThreadProject);
-// fork(voice-controls) remember-read-mode-thread
-const ReadModeThread = Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId });
-const isReadModeThread = Schema.is(ReadModeThread);
 
-export interface Preferences {
+export interface Preferences extends Fork.ForkMobilePreferences {
   readonly interfaceLanguage?: InterfaceLanguage;
   readonly interfaceDirection?: InterfaceDirection;
   readonly readAloud?: ReadAloudSettings;
-  // fork(voice-controls) store-read-aloud-music-mode
-  readonly readAloudMusicMode?: "duck" | "pause";
-  readonly readAloudPlayback?: PlaybackOptions;
-  readonly voiceCatalogSelections?: VoiceCatalogSelections;
-  readonly primaryVoiceButton?: PrimaryButton | null;
-  readonly readToolDescriptions?: boolean;
-  readonly projectVoiceSelections?: ProjectVoiceSelections;
-  readonly readModeThread?: typeof ReadModeThread.Type | null;
-  // fork(android-assistant) default-assistant-project
-  readonly assistantExternal?: boolean;
-  readonly assistantLocked?: boolean;
-  readonly assistantAppAccess?: boolean;
-  readonly assistantQuiet?: number;
-  readonly assistantButtonSilence?: boolean;
-  readonly assistantRepeat?: "recent" | "new" | "caller";
-  readonly assistantDefault?: "record" | "live";
-  readonly assistantModels?: typeof AssistantModels.Type;
-  readonly assistantProject?: typeof ThreadProject.Type | null;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
   /** Whether pull requests or issues last held the tab bar slot they share. */
@@ -209,7 +163,6 @@ export interface Preferences {
   readonly codeFontSize?: number | null;
   readonly codeWordBreak?: boolean;
   readonly usageLimitsShowUsed?: boolean;
-  readonly keepScreenOn?: boolean;
   readonly mathRenderingEnabled?: boolean;
   /** Unset means on: crash reports are sent unless the user turns them off. */
   readonly crashReportsEnabled?: boolean;
@@ -264,13 +217,10 @@ export interface Preferences {
   readonly threadListSettledShelfExpanded?: boolean;
   readonly threadListSnoozedShelfExpanded?: boolean;
   readonly threadListWorkingShelfExpanded?: boolean;
-  readonly threadListActiveCollapsedScopes?: ReadonlyArray<EnvironmentId | null>;
   readonly threadListCollapsedProjectFolders?: readonly string[];
   /** Thread groups collapsed or expanded away from how their section starts. */
   readonly threadListToggledGroups?: readonly string[];
   readonly threadListFilters?: ThreadListFilters;
-  readonly sidebarEnvironmentGroupingEnabled?: boolean;
-  readonly threadListEnvironmentGrouping?: ThreadListEnvironmentGrouping;
   readonly threadSearchHistory?: ReadonlyArray<string>;
   readonly pullRequestListFilters?: PullRequestListPreferences;
   readonly workspaceSelections?: WorkspaceSelections;
@@ -318,9 +268,6 @@ export class MobilePreferencesStore extends Context.Service<
 >()("@t3tools/mobile/persistence/mobile-preferences/MobilePreferencesStore") {}
 
 const isReadAloudSettings = Schema.is(ReadAloudSettings);
-const isPlaybackOptions = Schema.is(PlaybackOptions);
-const isProjectVoiceSelections = Schema.is(ProjectVoiceSelections);
-const isVoiceCatalogSelections = Schema.is(VoiceCatalogSelections);
 const isToolCallVisibility = Schema.is(ToolCallVisibility);
 const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
 
@@ -336,22 +283,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     interfaceLanguage?: InterfaceLanguage;
     interfaceDirection?: InterfaceDirection;
     readAloud?: ReadAloudSettings;
-    readAloudMusicMode?: "duck" | "pause";
-    readAloudPlayback?: PlaybackOptions;
-    voiceCatalogSelections?: VoiceCatalogSelections;
-    primaryVoiceButton?: PrimaryButton | null;
-    readToolDescriptions?: boolean;
-    projectVoiceSelections?: ProjectVoiceSelections;
-    readModeThread?: typeof ReadModeThread.Type;
-    assistantExternal?: boolean;
-    assistantLocked?: boolean;
-    assistantAppAccess?: boolean;
-    assistantQuiet?: number;
-    assistantButtonSilence?: boolean;
-    assistantRepeat?: "recent" | "new" | "caller";
-    assistantDefault?: "record" | "live";
-    assistantModels?: typeof AssistantModels.Type;
-    assistantProject?: typeof ThreadProject.Type | null;
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
     sharedSlotTab?: "pullRequests" | "issues";
@@ -378,7 +309,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     codeFontSize?: number | null;
     codeWordBreak?: boolean;
     usageLimitsShowUsed?: boolean;
-    keepScreenOn?: boolean;
     mathRenderingEnabled?: boolean;
     crashReportsEnabled?: boolean;
     connectionTracesEnabled?: boolean;
@@ -417,18 +347,15 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListSettledShelfExpanded?: boolean;
     threadListSnoozedShelfExpanded?: boolean;
     threadListWorkingShelfExpanded?: boolean;
-    threadListActiveCollapsedScopes?: ReadonlyArray<EnvironmentId | null>;
     threadListCollapsedProjectFolders?: readonly string[];
     threadListToggledGroups?: readonly string[];
     threadListFilters?: ThreadListFilters;
-    sidebarEnvironmentGroupingEnabled?: boolean;
-    threadListEnvironmentGrouping?: ThreadListEnvironmentGrouping;
     threadSearchHistory?: ReadonlyArray<string>;
     pullRequestListFilters?: PullRequestListPreferences;
     workspaceSelections?: WorkspaceSelections;
     pullRequestSavedViews?: ReadonlyArray<PullRequestSavedView>;
     issueSavedViews?: ReadonlyArray<IssueSavedView>;
-  } = {};
+  } & Fork.ForkMobilePreferences = { ...Fork.sanitizeForkMobilePreferences(parsed) };
 
   if (typeof parsed.localCompletionNotificationsEnabled === "boolean") {
     preferences.localCompletionNotificationsEnabled = parsed.localCompletionNotificationsEnabled;
@@ -442,45 +369,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.interfaceDirection = parsed.interfaceDirection;
   }
   if (isReadAloudSettings(parsed.readAloud)) preferences.readAloud = parsed.readAloud;
-  if (parsed.readAloudMusicMode === "pause" || parsed.readAloudMusicMode === "duck")
-    preferences.readAloudMusicMode = parsed.readAloudMusicMode;
-  if (isPlaybackOptions(parsed.readAloudPlayback))
-    preferences.readAloudPlayback = parsed.readAloudPlayback;
-  if (isVoiceCatalogSelections(parsed.voiceCatalogSelections))
-    preferences.voiceCatalogSelections = parsed.voiceCatalogSelections;
-  if (parsed.primaryVoiceButton === null || isPrimaryButton(parsed.primaryVoiceButton))
-    preferences.primaryVoiceButton = parsed.primaryVoiceButton;
-  if (typeof parsed.readToolDescriptions === "boolean")
-    preferences.readToolDescriptions = parsed.readToolDescriptions;
-  if (isProjectVoiceSelections(parsed.projectVoiceSelections))
-    preferences.projectVoiceSelections = parsed.projectVoiceSelections;
-  if (isReadModeThread(parsed.readModeThread)) preferences.readModeThread = parsed.readModeThread;
-  if (typeof parsed.assistantAppAccess === "boolean")
-    preferences.assistantAppAccess = parsed.assistantAppAccess;
-  if (typeof parsed.assistantLocked === "boolean")
-    preferences.assistantLocked = parsed.assistantLocked;
-  if (typeof parsed.assistantButtonSilence === "boolean")
-    preferences.assistantButtonSilence = parsed.assistantButtonSilence;
-  if (
-    typeof parsed.assistantQuiet === "number" &&
-    [0, 1500, 2000, 3000].includes(parsed.assistantQuiet)
-  )
-    preferences.assistantQuiet = parsed.assistantQuiet;
-  if (
-    parsed.assistantRepeat === "recent" ||
-    parsed.assistantRepeat === "new" ||
-    parsed.assistantRepeat === "caller"
-  )
-    preferences.assistantRepeat = parsed.assistantRepeat;
-  if (typeof parsed.assistantExternal === "boolean")
-    preferences.assistantExternal = parsed.assistantExternal;
-  if (parsed.assistantDefault === "live" || parsed.assistantDefault === "record")
-    preferences.assistantDefault = parsed.assistantDefault;
-  if (isAssistantModels(parsed.assistantModels))
-    preferences.assistantModels = parsed.assistantModels;
-  if (parsed.assistantProject === null || isThreadProject(parsed.assistantProject)) {
-    preferences.assistantProject = parsed.assistantProject;
-  }
 
   if (Array.isArray(parsed.hiddenNavigationTabs)) {
     preferences.hiddenNavigationTabs = parsed.hiddenNavigationTabs.filter(
@@ -574,7 +462,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.codeWordBreak === "boolean") preferences.codeWordBreak = parsed.codeWordBreak;
   if (typeof parsed.usageLimitsShowUsed === "boolean")
     preferences.usageLimitsShowUsed = parsed.usageLimitsShowUsed;
-  if (typeof parsed.keepScreenOn === "boolean") preferences.keepScreenOn = parsed.keepScreenOn;
   if (typeof parsed.mathRenderingEnabled === "boolean")
     preferences.mathRenderingEnabled = parsed.mathRenderingEnabled;
   if (typeof parsed.crashReportsEnabled === "boolean") {
@@ -722,15 +609,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (typeof parsed.threadListWorkingShelfExpanded === "boolean") {
     preferences.threadListWorkingShelfExpanded = parsed.threadListWorkingShelfExpanded;
-  }
-  if (isThreadListActiveCollapsedScopes(parsed.threadListActiveCollapsedScopes)) {
-    preferences.threadListActiveCollapsedScopes = parsed.threadListActiveCollapsedScopes;
-  }
-  if (typeof parsed.sidebarEnvironmentGroupingEnabled === "boolean") {
-    preferences.sidebarEnvironmentGroupingEnabled = parsed.sidebarEnvironmentGroupingEnabled;
-  }
-  if (isThreadListEnvironmentGrouping(parsed.threadListEnvironmentGrouping)) {
-    preferences.threadListEnvironmentGrouping = parsed.threadListEnvironmentGrouping;
   }
   const uniqueKeys = (keys: readonly unknown[]) => [
     ...new Set(keys.filter((key): key is string => typeof key === "string" && key.length > 0)),

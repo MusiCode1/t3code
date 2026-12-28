@@ -10,7 +10,25 @@ import { rememberReadMode } from "../voice-controls/io/readModeThread";
 import { activeGlobalReadAloud } from "./globalReadAloud";
 import { readAloudController } from "./playback";
 
-export const enqueueReadAloudSelection = activeGlobalReadAloud.enqueueSelection;
+export function enqueueReadAloudSelection(
+  source: {
+    environmentId: ScopedThreadRef["environmentId"];
+    threadId: ScopedThreadRef["threadId"] | undefined;
+    markdown: string;
+  },
+  from: number | null,
+  skipCodeBlocks: boolean,
+) {
+  const { environmentId, threadId, markdown } = source;
+  return (
+    threadId !== undefined &&
+    activeGlobalReadAloud.enqueueSelection(
+      { environmentId, threadId },
+      { markdown, from, skipCodeBlocks },
+    )
+  );
+}
+
 const detached = createReadAloudThreadControls();
 
 export function useReadAloudThreadSession(

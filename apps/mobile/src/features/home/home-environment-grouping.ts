@@ -12,7 +12,7 @@ import { Platform } from "react-native";
 
 import { environmentCatalog } from "../../connection/catalog";
 import type { MessageResolver } from "../../i18n/messages";
-import type { ThreadListEnvironmentGrouping } from "../../persistence/mobile-preferences";
+import type { ThreadListEnvironmentGrouping } from "../../persistence/fork-mobile-preferences";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { useAtomCommand } from "../../state/use-atom-command";

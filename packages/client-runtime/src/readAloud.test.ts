@@ -204,7 +204,7 @@ it("starts a buffered reply before its next file is ready and discards that file
     },
     undefined,
     undefined,
-    { bufferedChunkSize: async () => 18 },
+    { maxText: () => 5000, bufferedChunkSize: async () => 18 },
   );
   const run = controller.start("1", "First sentence. Second sentence. Third sentence.", {
     ...DEFAULT_READ_ALOUD_SETTINGS,

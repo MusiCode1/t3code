@@ -71,7 +71,20 @@ describe("saved interface language", () => {
 it.effect("reopens environment grouping with legacy filters and independent shelf state", () =>
   Effect.gen(function* () {
     const filters = { environmentId: null, projectKey: "github.com/example/demo" };
-    let saved = { payload: JSON.stringify({ threadListFilters: filters }), updatedAt: 1 };
+    const installed = {
+      primaryVoiceButton: null,
+      assistantProject: null,
+      assistantQuiet: 1500,
+      assistantLocked: false,
+      keepScreenOn: true,
+      readAloudMusicMode: "pause",
+      readAloudPlayback: { speed: 1.25, backgroundPlayback: false, skipCodeBlocks: true },
+      voiceCatalogSelections: { host: { provider: "off", voice: "", model: "" } },
+    };
+    let saved = {
+      payload: JSON.stringify({ ...installed, readModeThread: null, threadListFilters: filters }),
+      updatedAt: 1,
+    };
     const dependencies = Layer.mergeAll(
       Layer.mock(MobileDatabase.MobileDatabase)({
         loadPreferencesJson: Effect.sync(() => Option.some(saved)),
@@ -91,6 +104,7 @@ it.effect("reopens environment grouping with legacy filters and independent shel
     const store = yield* loadStore;
     const initial = yield* store.load;
     expect(initial).toMatchObject({ threadListFilters: filters });
+    expect(initial).not.toHaveProperty("readModeThread");
     expect(initial.threadListActiveCollapsedScopes).toBeUndefined();
     const a = EnvironmentId.make("a");
     const b = EnvironmentId.make("b");
@@ -102,6 +116,7 @@ it.effect("reopens environment grouping with legacy filters and independent shel
     });
     const reopened = yield* loadStore;
     expect(yield* reopened.load).toMatchObject({
+      ...installed,
       threadListFilters: filters,
       sidebarEnvironmentGroupingEnabled: false,
       threadListEnvironmentGrouping: grouping,

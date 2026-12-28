@@ -38,10 +38,9 @@ type ReadAloudButtonProps = {
 };
 
 export function ReadAloudButton(props: ReadAloudButtonProps) {
-  // fork(voice-controls) read-with-project-voice
-  const voice = useThreadReadAloudSettings(props.environmentId, props.threadId);
-  if (voice.settings.provider === "off") return null;
-  return <EnabledReadAloudButton {...props} {...voice} />;
+  const { settings, withVoice } = useThreadReadAloudSettings(props.environmentId, props.threadId);
+  if (settings.provider === "off") return null;
+  return <EnabledReadAloudButton {...props} settings={settings} withVoice={withVoice} />;
 }
 
 function EnabledReadAloudButton({
@@ -75,14 +74,12 @@ function EnabledReadAloudButton({
       accessibilityState={{ selected: reading }}
       className="items-center justify-center"
       style={{ width: buttonSize, height: buttonSize }}
-      onPress={() => {
-        const run = (voice: typeof settings) =>
-          void readAloudController
-            .toggle(id, text, voice, { windowsDrivePaths })
-            .then(() => alertReadAloudError(id, gt`Could not read aloud`));
-        if (reading) run(settings);
-        else withVoice(run);
-      }}
+      onPress={() =>
+        withVoice(async (settings) => {
+          await readAloudController.toggle(id, text, settings, { windowsDrivePaths });
+          alertReadAloudError(id, gt`Could not read aloud`);
+        }, reading)
+      }
     >
       {/* The same speaker as web; the player above the composer shows what is being read. */}
       <SymbolView
