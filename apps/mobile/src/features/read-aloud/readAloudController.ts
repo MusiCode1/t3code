@@ -7,17 +7,27 @@ import type {
   ExecutionEnvironmentDescriptor,
   ScopedThreadRef,
 } from "@t3tools/contracts/environment";
-import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import type { SpeakableLabels } from "@t3tools/voice-kit/speakable";
 
+import {
+  changedItemRejection,
+  inProgress,
+  itemKey,
+  messageRejection,
+  newItemRejection,
+  runningToolDescription,
+  startsNewReply,
+  toolMayBeAnnounced,
+  type ItemEvidence,
+  type RunEvidence,
+} from "./readAloudCandidates";
 import type { ReadAloudCapture } from "./readAloudDiagnostic";
 import {
   createReadAloudTextProcessor,
   type ReadAloudSegment,
   type ReadAloudSelection,
 } from "./readAloudText";
-import { describeDynamicToolTitle } from "@t3tools/shared/toolActivity";
 
 type UnavailableReason =
   | "connection"
@@ -76,55 +86,9 @@ export type ReadAloudPorts = {
   readonly stateChanged: (state: ReadAloudState) => void;
 };
 
-type ItemFact = Extract<ThreadApplicationFact, { type: "turn-item.updated" }>;
-type RunEvidence = {
-  readonly createdSequence: number | null;
-  run: OrchestrationV2Run;
-};
-type ItemEvidence = {
-  readonly runId: string | null;
-  readonly sequence: number;
-  readonly id: string;
-  latest: ItemFact;
-  raw: string | null;
-  cancelled: boolean;
-  processed: ItemFact | undefined;
-};
-
-/** Background work and late follow-ups wake the agent for a new reply; imports only copy old ones. */
-function startsNewReply(run: OrchestrationV2Run) {
-  const kind = run.dispatchProvenance?.kind;
-  return kind === "fresh" || kind === "continuation";
-}
-
-function inProgress(run: OrchestrationV2Run) {
-  return ["preparing", "queued", "starting", "running", "waiting"].includes(run.status);
-}
-
-function itemKey(row: ItemFact["row"]) {
-  return JSON.stringify([row.sourceThreadId, row.sourceItemId]);
-}
-
 // Rough spoken length; only decides whether a tool description would queue behind other speech.
 const SPEECH_MS = 70;
 const TOOL_GAP_MS = 3_000;
-
-/** Only the words the agent wrote about the tool, never its command or arguments. */
-function runningToolDescription(item: ItemFact["row"]["item"]) {
-  if (item.status !== "running") return;
-  const description =
-    item.type === "command_execution"
-      ? item.description?.trim()
-      : item.type === "dynamic_tool"
-        ? describedToolTitle(item.toolName, item.input)
-        : undefined;
-  return description ? { id: item.id, runId: item.runId, description } : undefined;
-}
-
-function describedToolTitle(toolName: string | null, input: unknown) {
-  const title = describeDynamicToolTitle(toolName, input);
-  return title?.kind === "title" ? title.title : undefined;
-}
 
 function sameRef(left: ScopedThreadRef, right: ScopedThreadRef) {
   return left.environmentId === right.environmentId && left.threadId === right.threadId;
@@ -224,10 +188,10 @@ export function createReadAloudController(ports: ReadAloudPorts) {
       if (
         toolSequence <= after ||
         created === undefined ||
-        (!joinedRuns.has(created.run.id) &&
-          (created.createdSequence === null ||
-            created.createdSequence <= Math.max(after, stoppedThrough))) ||
-        !startsNewReply(created.run)
+        !toolMayBeAnnounced(created, {
+          joined: joinedRuns.has(created.run.id),
+          after: Math.max(after, stoppedThrough),
+        })
       )
         return;
       tool = undefined;
@@ -293,31 +257,12 @@ export function createReadAloudController(ports: ReadAloudPorts) {
         const { row, text } = candidate.latest;
         const item = row.item;
         const evidence = candidate.runId === null ? undefined : runs.get(candidate.runId);
-        const joined = evidence !== undefined && joinedRuns.has(evidence.run.id);
-        const rejectionReason = candidate.cancelled
-          ? "cancelled"
-          : candidate.sequence <= boundary
-            ? "before-boundary"
-            : candidate.sequence <= skippedThrough
-              ? "cancelled"
-              : candidate.processed === candidate.latest &&
-                  (item.type !== "assistant_message" || !item.streaming)
-                ? "processed"
-                : evidence === undefined
-                  ? "run"
-                  : joined
-                    ? "none"
-                    : evidence.createdSequence === null
-                      ? "created"
-                      : evidence.createdSequence <= boundary
-                        ? "before-boundary"
-                        : evidence.createdSequence <= stoppedThrough
-                          ? "cancelled"
-                          : candidate.sequence < evidence.createdSequence
-                            ? "before-run"
-                            : !startsNewReply(evidence.run)
-                              ? "provenance"
-                              : "none";
+        const rejectionReason = messageRejection(candidate, evidence, {
+          boundary,
+          stoppedThrough,
+          skippedThrough,
+          joined: evidence !== undefined && joinedRuns.has(evidence.run.id),
+        });
         ports.capture?.record("candidate", {
           item: candidate.id,
           run: candidate.runId,
@@ -505,15 +450,11 @@ export function createReadAloudController(ports: ReadAloudPorts) {
             let item = items.get(key);
             if (item === undefined) {
               if (fact.continuationOnly) continue;
-              const rejectionReason = !firstSeen
-                ? "first-seen"
-                : !local
-                  ? "local"
-                  : application.source !== "live"
-                    ? "source"
-                    : row.item.type !== "assistant_message"
-                      ? "type"
-                      : "none";
+              const rejectionReason = newItemRejection(row, {
+                firstSeen,
+                local,
+                source: application.source,
+              });
               ports.capture?.record("item", {
                 owner,
                 item: JSON.stringify([id, row.sourceThreadId, row.sourceItemId]),
@@ -543,15 +484,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
               };
               items.set(key, item);
             } else if (!item.cancelled) {
-              const rejectionReason = !local
-                ? "local"
-                : row.item.runId !== item.runId
-                  ? "run-changed"
-                  : row.item.type !== "assistant_message"
-                    ? "type"
-                    : fact.text !== null && item.raw !== null && !fact.text.startsWith(item.raw)
-                      ? "prefix"
-                      : "none";
+              const rejectionReason = changedItemRejection(item, fact, local);
               ports.capture?.record("item", {
                 item: item.id,
                 run: item.runId,

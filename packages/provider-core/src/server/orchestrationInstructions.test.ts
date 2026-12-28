@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DICTATED_PROMPT_NOTE, READ_ALOUD_PROMPT_NOTE } from "@t3tools/contracts/readAloud";
+import { DICTATED_PROMPT_NOTE, READ_ALOUD_PROMPT_NOTE } from "@t3tools/contracts/voicePromptNotes";
 
 import {
   mayContainT3PromptInstructions,

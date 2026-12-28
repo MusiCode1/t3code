@@ -1,4 +1,4 @@
-import { DICTATED_PROMPT_NOTE, READ_ALOUD_PROMPT_NOTE } from "@t3tools/contracts/readAloud";
+import { DICTATED_PROMPT_NOTE, READ_ALOUD_PROMPT_NOTE } from "@t3tools/contracts/voicePromptNotes";
 
 // fork(read-aloud) Providers can replay prompts saved before spoken progress updates.
 const LEGACY_READ_ALOUD_PROMPT_NOTE =

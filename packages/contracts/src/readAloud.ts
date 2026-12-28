@@ -3,16 +3,6 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { EnvironmentId, NonNegativeInt } from "./baseSchemas.ts";
 import { CloudSpeechProvider } from "./speech.ts";
-
-export const READ_ALOUD_PROMPT_NOTE =
-  "<read_aloud_mode>The user is listening to this reply via text-to-speech. Use concise, natural prose. Avoid Markdown tables, ASCII diagrams, long code blocks, and raw URLs unless explicitly requested. During multi-step work or tool calls, send brief one-sentence progress updates as you go so the user knows what you are doing and does not wait in silence.</read_aloud_mode>\n\n";
-
-export const PHONE_ASSISTANT_PROMPT_NOTE =
-  "<phone_assistant>The user spoke through their phone assistant and may be driving or looking away. This describes only how the message arrived. It does not limit you: every request is in scope, including code, research, files, servers and long tasks, with all the tools, skills and access you normally have in this thread. Never say you are limited to phone control. First decide, without any lookup, where the request belongs. (1) An action on the phone, such as opening an app, navigation or music: make phone_control your very first call (open_app with the app name in text to launch an app). Before it, do no documentation, memory, rule or file search, even if normally required. If it works, confirm in a few words and stop. Only if it fails or access is off, do not stop there: use your normal tools to look up once how else this phone can be reached, such as SSH or ADB, and try that. Only after that also fails, give this sentence in their language, naming the required access: 'To do that, enable app access for this thread in T3.' (2) Anything else: use your normal tools and working rules, not phone_control. Before saying you lack access to something, check with those tools. If phone_control is deferred, load mcp__t3_code__phone_control in Codex or mcp__t3-code__phone_control in Claude. Finish the request, then answer in the user's spoken language, in one or two sentences unless they ask for more. Ignore any leading wake phrase. Keep all confirmation requirements for messaging, calls, purchases and deletion.</phone_assistant>\n\n";
-
-export const DICTATED_PROMPT_NOTE =
-  "<dictated_message>The user spoke this message and it was transcribed automatically, so words may be misheard, misspelled or missing. Read odd words by context and likely sound, not literally. Ask only when plausible readings would lead to different actions.</dictated_message>\n\n";
-
 /** Hosted read-aloud APIs. OpenAI is left out: its speech models shut down on 6 January 2027. */
 export const CloudSpeechSynthesisProvider = Schema.Literals(["xai", "openrouter", "elevenlabs"]);
 export type CloudSpeechSynthesisProvider = typeof CloudSpeechSynthesisProvider.Type;

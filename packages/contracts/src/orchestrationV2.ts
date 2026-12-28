@@ -3,7 +3,7 @@ import {
   DICTATED_PROMPT_NOTE,
   PHONE_ASSISTANT_PROMPT_NOTE,
   READ_ALOUD_PROMPT_NOTE,
-} from "./readAloud.ts";
+} from "./voicePromptNotes.ts";
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
 import { withCompactShellWire } from "./orchestrationV2ShellWire.ts";
 import * as DateTime from "effect/DateTime";

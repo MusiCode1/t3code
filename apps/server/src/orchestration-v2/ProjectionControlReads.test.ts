@@ -12,7 +12,7 @@ import {
   RuntimeRequestId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
-import { READ_ALOUD_PROMPT_NOTE } from "@t3tools/contracts/readAloud";
+import { READ_ALOUD_PROMPT_NOTE } from "@t3tools/contracts/voicePromptNotes";
 import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";

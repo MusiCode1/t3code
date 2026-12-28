@@ -92,6 +92,7 @@
     "./usageLimitSourceId": "./src/usageLimitSourceId.ts",
     "./vcs": "./src/vcs.ts",
     "./voice": "./src/voice.ts",
+    "./voicePromptNotes": "./src/voicePromptNotes.ts",
     "./workflow": "./src/workflow.ts",
     "./workspaceFolders": "./src/workspaceFolders.ts",
     "./worktreeMcp": "./src/worktreeMcp.ts",
