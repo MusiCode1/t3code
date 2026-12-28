@@ -14,11 +14,9 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   clampMcpAppHeight,
-  MCP_APP_COLOR_SCHEME_PARAM,
   MCP_APP_DEFAULT_HEIGHT,
-  MCP_APP_MAX_HEIGHT,
   mcpAppAllowAttribute,
-  mcpAppFileName,
+  MCP_APP_MAX_HEIGHT,
   type McpAppReference,
 } from "@t3tools/shared/mcpApp";
 import { parseThreadLinkHref, threadLinkCandidates } from "@t3tools/shared/threadLinks";
@@ -28,7 +26,6 @@ import { Minimize2Icon } from "lucide-react";
 import { useEffect, useRef, useState, type FocusEvent, type ToggleEvent } from "react";
 import { flushSync } from "react-dom";
 
-import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { useOpenLink } from "~/browser/useOpenLink";
 import { APP_VERSION } from "~/branding";
 import { isConfirmDialogActive, requestConfirmDialog } from "~/confirmDialog";
@@ -37,7 +34,7 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { Button } from "~/components/ui/button";
 import { isElectron } from "~/env";
 
-import { cn, randomUUID } from "~/lib/utils";
+import { cn } from "~/lib/utils";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
 import { readThreadShell } from "~/state/entities";
@@ -50,21 +47,12 @@ import { attachMcpAppDocumentLink } from "./mcpAppDocumentLink";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import {
-  mcpAppAssetOutcome,
   mcpAppLoadScopeKey,
-  mcpAppLoadServiceName,
-  newMcpAppLoadAttempt,
-  replaceMcpAppLoadAttempt,
-  updateMcpAppLoadAttempt,
+  type McpAppLoadFailure,
 } from "@t3tools/client-runtime/mcp-app-load/core";
-import type { McpAppLoadFailure } from "@t3tools/client-runtime/mcp-app-load/core";
-import {
-  mcpAppReplayRevision,
-  rememberMcpAppReplay,
-} from "@t3tools/client-runtime/mcp-app-load/replay";
-import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
 import { watchMcpAppInitialization } from "@t3tools/client-runtime/mcp-app-load/watch";
-import { McpAppLoadNotice } from "./McpAppLoadNotice";
+import { McpAppLoadSlot } from "./McpAppLoadSlot";
+import { useMcpAppLoadAttempt } from "./useMcpAppLoadAttempt";
 
 const commandFailure = (result: {
   readonly cause: Parameters<typeof squashAtomCommandFailure>[0]["cause"];
@@ -134,16 +122,10 @@ function ScopedMcpAppFrame(props: McpAppFrameProps & { readonly loadScope: strin
   const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(MCP_APP_DEFAULT_HEIGHT);
   const [displayMode, setDisplayMode] = useState<McpAppDisplayMode>("inline");
-  const [attempt, setAttempt] = useState(() =>
-    newMcpAppLoadAttempt(randomUUID(), mcpAppReplayRevision(props.loadScope)),
-  );
+  // fork(mcp-app-load)
+  const load = useMcpAppLoadAttempt(props, theme.appearance);
+  const { attempt, frameActionsRef, report } = load;
   const { id: documentId, document: appDocument, failure, replayRevision } = attempt;
-  const frameActions = useRef<{ id: string; enable: () => void } | null>(null);
-  const retry = () => {
-    const revision = rememberMcpAppReplay(props.loadScope, replayRevision ?? props.revision);
-    const next = newMcpAppLoadAttempt(randomUUID(), revision);
-    setAttempt((current) => replaceMcpAppLoadAttempt(current, documentId, next, true));
-  };
   // Closing and reopening replaces the box, which re-attaches this.
   const attachBox = (box: HTMLDivElement) => {
     boxRef.current = box;
@@ -160,34 +142,6 @@ function ScopedMcpAppFrame(props: McpAppFrameProps & { readonly loadScope: strin
       boxRef.current = null;
     };
   };
-
-  const resource = {
-    _tag: "attachment" as const,
-    attachmentId: app.attachmentId,
-    fileName: mcpAppFileName(app),
-    mimeType: "text/html",
-    disposition: "inline" as const,
-    renderIntent: "mcp-app" as const,
-    mcpAppDocumentId: documentId,
-  };
-  const asset = useLongLivedAssetUrl(
-    appDocument === null && failure === null ? props.environmentId : null,
-    resource,
-  );
-  if (appDocument === null && failure === null) {
-    const outcome = mcpAppAssetOutcome(asset);
-    if (outcome !== null) {
-      if (typeof outcome === "string") {
-        setAttempt(updateMcpAppLoadAttempt(attempt, documentId, outcome));
-      } else {
-        const url = new URL(outcome.url);
-        url.searchParams.set(MCP_APP_COLOR_SCHEME_PARAM, theme.appearance);
-        setAttempt(
-          updateMcpAppLoadAttempt(attempt, documentId, { ...outcome, url: url.toString() }),
-        );
-      }
-    }
-  }
 
   const detail = useTurnItemDetail({
     environmentId: props.environmentId,
@@ -327,11 +281,11 @@ function ScopedMcpAppFrame(props: McpAppFrameProps & { readonly loadScope: strin
     const stop = (reason: McpAppLoadFailure) => {
       if (hostRef.current !== host) return;
       hostRef.current = null;
-      frameActions.current = null;
+      frameActionsRef.current = null;
       initialization.dispose();
       documentLink.dispose();
       host.dispose();
-      setAttempt((current) => updateMcpAppLoadAttempt(current, documentId, reason));
+      report(reason);
     };
     const initialization = watchMcpAppInitialization(stop);
     const documentLink = attachMcpAppDocumentLink(
@@ -469,7 +423,7 @@ function ScopedMcpAppFrame(props: McpAppFrameProps & { readonly loadScope: strin
       },
       onInitialized: () => {
         initialization.dispose();
-        setAttempt((current) => updateMcpAppLoadAttempt(current, documentId, "initialized"));
+        report("initialized");
       },
       onRequestTeardown: () => {
         if (readLive().displayMode === "fullscreen") {
@@ -488,11 +442,11 @@ function ScopedMcpAppFrame(props: McpAppFrameProps & { readonly loadScope: strin
       },
     });
     hostRef.current = host;
-    frameActions.current = { id: documentId, enable: documentLink.enableActions };
+    frameActionsRef.current = { id: documentId, enable: documentLink.enableActions };
     return () => {
       if (hostRef.current === host) {
         hostRef.current = null;
-        frameActions.current = null;
+        frameActionsRef.current = null;
       }
       frameRef.current = null;
       initialization.dispose();
@@ -515,100 +469,72 @@ function ScopedMcpAppFrame(props: McpAppFrameProps & { readonly loadScope: strin
   }, [toolCall, appDocument]);
 
   const fullscreen = displayMode === "fullscreen";
-  const service = mcpAppLoadServiceName(app.server, app.tool);
-  const loadNotice =
-    failure === null ? null : (
-      <McpAppLoadNotice service={service} failure={failure} onAction={retry} />
-    );
-  if (!fullscreen && loadNotice !== null) return loadNotice;
-  if (!fullscreen && appDocument === null) {
-    return (
-      <p role="status" className="text-muted-foreground text-xs">
-        {m(mcpAppLoadingLabel)}
-      </p>
-    );
-  }
-
-  const enableNotice =
-    attempt.initialized && !attempt.actionsEnabled && failure === null ? (
-      <McpAppLoadNotice
-        service={service}
-        onAction={() => {
-          const current = frameActions.current;
-          if (current?.id !== documentId) return;
-          current.enable();
-          setAttempt((current) => updateMcpAppLoadAttempt(current, documentId, "enable"));
-        }}
-      />
-    ) : null;
   return (
-    <>
-      {!fullscreen ? enableNotice : null}
-      {/* Preserve inline row height during fullscreen to prevent timeline jumps. */}
-      <div
-        // Content-box keeps the iframe at the height the app reported.
-        className={
-          app.prefersBorder === true
-            ? "box-content overflow-hidden rounded-lg border border-border"
-            : undefined
-        }
-        style={{ height }}
-      >
+    <McpAppLoadSlot
+      load={load}
+      app={app}
+      fullscreen={fullscreen}
+      renderFrame={(fullscreenNotice) => (
         <div
-          ref={attachBox}
-          // Preserve the frame's parent to avoid reloads; the top layer escapes timeline containment.
-          {...(fullscreenSupported
-            ? { popover: "auto" as const, onToggle: onBoxToggle, onBlur: onBoxBlur }
-            : {})}
-          data-mcp-app-fullscreen={fullscreen ? "" : undefined}
-          className={cn(
-            "relative size-full overflow-hidden",
-            fullscreen
-              ? "fixed inset-0 m-0 flex h-dvh max-h-none w-dvw max-w-none flex-col border-0 bg-background p-0"
-              : "block! static! m-0 border-0 bg-transparent p-0 text-inherit",
-          )}
-          // Keep the header clear of the native window controls.
-          style={fullscreen ? { paddingTop: nativeTitlebarHeight } : undefined}
+          // Preserve inline row height during fullscreen to prevent timeline jumps.
+          // Content-box keeps the iframe at the height the app reported.
+          className={
+            app.prefersBorder === true
+              ? "box-content overflow-hidden rounded-lg border border-border"
+              : undefined
+          }
+          style={{ height }}
         >
-          {fullscreen ? (
-            <div
-              ref={attachFullscreenChrome}
-              className="flex h-10 shrink-0 items-center justify-between border-border border-b px-3 text-sm"
-            >
-              <span className="truncate">{app.server}</span>
-              <Button
-                aria-label={gt`Exit full screen`}
-                size="icon-sm"
-                variant="ghost"
-                onClick={() => setDisplayMode("inline")}
+          <div
+            ref={attachBox}
+            // Preserve the frame's parent to avoid reloads; the top layer escapes timeline containment.
+            {...(fullscreenSupported
+              ? { popover: "auto" as const, onToggle: onBoxToggle, onBlur: onBoxBlur }
+              : {})}
+            data-mcp-app-fullscreen={fullscreen ? "" : undefined}
+            className={cn(
+              "relative size-full overflow-hidden",
+              fullscreen
+                ? "fixed inset-0 m-0 flex h-dvh max-h-none w-dvw max-w-none flex-col border-0 bg-background p-0"
+                : "block! static! m-0 border-0 bg-transparent p-0 text-inherit",
+            )}
+            // Keep the header clear of the native window controls.
+            style={fullscreen ? { paddingTop: nativeTitlebarHeight } : undefined}
+          >
+            {fullscreen ? (
+              <div
+                ref={attachFullscreenChrome}
+                className="flex h-10 shrink-0 items-center justify-between border-border border-b px-3 text-sm"
               >
-                <Minimize2Icon className="size-4" />
-              </Button>
-            </div>
-          ) : null}
-          {loadNotice}
-          {fullscreen && appDocument === null && failure === null ? (
-            <p role="status" className="p-3 text-muted-foreground text-xs">
-              {m(mcpAppLoadingLabel)}
-            </p>
-          ) : null}
-          {fullscreen ? enableNotice : null}
-          {appDocument !== null ? (
-            <iframe
-              key={documentId}
-              ref={attachFrame}
-              src={appDocument.url}
-              referrerPolicy="no-referrer"
-              title={gt`${{ server: app.server }} app`}
-              // Omitting allow-same-origin isolates the app from the session.
-              sandbox="allow-scripts allow-forms"
-              allow={mcpAppAllowAttribute(app.permissions)}
-              className={cn("block w-full border-0", fullscreen ? "min-h-0 flex-1" : "h-full")}
-              style={{ colorScheme: theme.appearance }}
-            />
-          ) : null}
+                <span className="truncate">{app.server}</span>
+                <Button
+                  aria-label={gt`Exit full screen`}
+                  size="icon-sm"
+                  variant="ghost"
+                  onClick={() => setDisplayMode("inline")}
+                >
+                  <Minimize2Icon className="size-4" />
+                </Button>
+              </div>
+            ) : null}
+            {fullscreenNotice}
+            {appDocument !== null ? (
+              <iframe
+                key={documentId}
+                ref={attachFrame}
+                src={appDocument.url}
+                referrerPolicy="no-referrer"
+                title={gt`${{ server: app.server }} app`}
+                // Omitting allow-same-origin isolates the app from the session.
+                sandbox="allow-scripts allow-forms"
+                allow={mcpAppAllowAttribute(app.permissions)}
+                className={cn("block w-full border-0", fullscreen ? "min-h-0 flex-1" : "h-full")}
+                style={{ colorScheme: theme.appearance }}
+              />
+            ) : null}
+          </div>
         </div>
-      </div>
-    </>
+      )}
+    />
   );
 }

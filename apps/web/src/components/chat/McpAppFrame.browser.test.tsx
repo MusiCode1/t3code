@@ -373,6 +373,47 @@ parent.postMessage({ jsonrpc: "2.0", id: "init", method: "ui/initialize", params
 });
 
 describe("McpApp document link", () => {
+  it("keeps a replay request read-only while its liveness probe is pending", () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const channel = new MessageChannel();
+    const deliver = vi.fn();
+    const stop = vi.fn();
+    const onLinked = vi.fn();
+    const link = attachMcpAppDocumentLink(frame, DOCUMENT_PROOF, deliver, stop, {
+      readOnly: true,
+      onLinked,
+    });
+    const request = (data: unknown, ports: MessagePort[] = []) =>
+      window.dispatchEvent(
+        new MessageEvent("message", { source: frame.contentWindow, data, ports }),
+      );
+    const confirmProbe = (alive: number) =>
+      channel.port1.onmessage?.(new MessageEvent("message", { data: { alive } }));
+    try {
+      request({ t3: MCP_APP_DOCUMENT_MESSAGE, proof: DOCUMENT_PROOF }, [channel.port1]);
+      expect(onLinked).toHaveBeenCalledOnce();
+      request({ id: 1 });
+      link.enableActions();
+      confirmProbe(0);
+      request({ id: 2 });
+      confirmProbe(1);
+      request({ id: 3 });
+      const receive = channel.port1.onmessage;
+      link.dispose();
+      receive?.call(channel.port1, new MessageEvent("message", { data: { alive: 2 } }));
+      expect(deliver.mock.calls).toEqual([
+        [{ id: 1 }, false],
+        [{ id: 2 }, true],
+      ]);
+      expect(stop).not.toHaveBeenCalled();
+    } finally {
+      link.dispose();
+      channel.port2.close();
+      frame.remove();
+    }
+  });
+
   it("closes a port with the wrong document proof", () => {
     const frame = document.createElement("iframe");
     document.body.append(frame);

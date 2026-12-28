@@ -13,60 +13,38 @@ import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtim
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
 import { type EnvironmentId, type TurnItemId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import {
-  clampMcpAppHeight,
-  mcpAppAllowAttribute,
-  mcpAppFileName,
-  mcpAppReferencesEqual,
-  type McpAppReference,
-} from "@t3tools/shared/mcpApp";
+import { clampMcpAppHeight, type McpAppReference } from "@t3tools/shared/mcpApp";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import { msg } from "gt-i18n";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useMemo } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { type EdgeInsets, Text, View } from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
-import { randomUUID, t3Platform } from "../../platform/native.ts";
+import { t3Platform } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
-import { useAssetUrlState } from "../../state/assets.ts";
 import { mcpAppEnvironment } from "../../state/mcpApps.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { readEnvironmentPreviewTunnelOff } from "../../state/preview.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentThreadShells, sendMessage } from "../../state/threads.ts";
-import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { confirmAlert, shareFile } from "../../ui/uikit.ts";
-import { type PostToPage, type RunScript, WebView } from "../../ui/WebView.tsx";
+import type { PostToPage, RunScript } from "../../ui/WebView.tsx";
 import { loopbackUrlForDevice } from "../browser/browserTabs.ts";
 import { openLocalPreview } from "../browser/openLocalPreview.ts";
 import { useScreenSize, useTimelineEmbedWidth } from "./embedWidth.ts";
 import { useHtmlRenderTheme } from "./htmlRenderTheme.ts";
-import { mcpAppRelayDocument } from "./mcpAppRelayDocument.ts";
 import { openThreadLink } from "./MessageMarkdown.tsx";
 import { useThreadInspectorPreviewOpener } from "./threadInspectorContext.ts";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
-import {
-  mcpAppAssetOutcome,
-  mcpAppLoadScopeKey,
-  mcpAppLoadServiceName,
-  newMcpAppLoadAttempt,
-  replaceMcpAppLoadAttempt,
-  updateMcpAppLoadAttempt,
-} from "@t3tools/client-runtime/mcp-app-load/core";
-import type { McpAppLoadFailure } from "@t3tools/client-runtime/mcp-app-load/core";
-import { bindNativeMcpAppLoad } from "@t3tools/client-runtime/mcp-app-load/native";
-import {
-  mcpAppReplayRevision,
-  rememberMcpAppReplay,
-} from "@t3tools/client-runtime/mcp-app-load/replay";
-import { mcpAppLoadingLabel } from "@t3tools/client-runtime/mcp-app-load/copy";
+import { mcpAppLoadScopeKey } from "@t3tools/client-runtime/mcp-app-load/core";
 import * as Atom from "effect/reactivity/Atom";
-import { McpAppLoadNotice } from "./McpAppLoadNotice.tsx";
+import { useMcpAppLoadAttempt } from "./useMcpAppLoadAttempt.ts";
+import { McpAppLoadSlot } from "./McpAppLoadSlot.tsx";
 
 const ROW_BOTTOM_MARGIN = 8;
 const INLINE_MAX_HEIGHT = 420;
@@ -155,23 +133,7 @@ export function McpAppFrame(props: McpAppFrameProps) {
 }
 
 function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) {
-  const theme = useTheme();
   const m = useMessages();
-  const [height, setHeight] = useState(INLINE_MAX_HEIGHT);
-  const [attempt, setAttempt] = useState(() =>
-    newMcpAppLoadAttempt(
-      randomUUID(),
-      mcpAppReplayRevision(props.loadScope) ?? (props.replay === true ? props.revision : undefined),
-      randomUUID(),
-    ),
-  );
-  const { id: documentId, document: appDocument, failure, replayRevision, relaySecret } = attempt;
-  const [app, setApp] = useState(props.app);
-  if (!mcpAppReferencesEqual(app, props.app)) {
-    setApp(props.app);
-    setHeight(INLINE_MAX_HEIGHT);
-    setAttempt(newMcpAppLoadAttempt(randomUUID(), replayRevision, randomUUID()));
-  }
   const fullscreen = props.displayMode === "fullscreen";
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const openInspectorPreview = useThreadInspectorPreviewOpener();
@@ -179,33 +141,15 @@ function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) 
   const [presentedFullscreen, setPresentedFullscreen] = useState(false);
   const htmlTheme = useHtmlRenderTheme();
 
-  const resource = {
-    _tag: "attachment" as const,
-    attachmentId: app.attachmentId,
-    fileName: mcpAppFileName(app),
-    mimeType: "text/html",
-    disposition: "inline" as const,
-    renderIntent: "mcp-app" as const,
-    mcpAppDocumentId: documentId,
-  };
-  const asset = useAssetUrlState(
-    props.environmentId,
-    appDocument === null && failure === null && !presentedFullscreen ? resource : null,
-  );
-  if (appDocument === null && failure === null && !presentedFullscreen) {
-    const outcome = mcpAppAssetOutcome(asset);
-    if (outcome !== null) setAttempt(updateMcpAppLoadAttempt(attempt, documentId, outcome));
-  }
-  const reopenDocument = () => {
-    const revision = mcpAppReplayRevision(props.loadScope) ?? replayRevision;
-    const next = newMcpAppLoadAttempt(randomUUID(), revision, randomUUID());
-    setAttempt((current) => replaceMcpAppLoadAttempt(current, documentId, next, false));
-  };
-  const retry = () => {
-    const revision = rememberMcpAppReplay(props.loadScope, replayRevision ?? props.revision);
-    const next = newMcpAppLoadAttempt(randomUUID(), revision, randomUUID());
-    setAttempt((current) => replaceMcpAppLoadAttempt(current, documentId, next, true));
-  };
+  // fork(mcp-app-load)
+  const load = useMcpAppLoadAttempt({
+    ...props,
+    presentedFullscreen,
+    initialHeight: INLINE_MAX_HEIGHT,
+  });
+  const { app, attempt, currentHostRef, height, setHeight, reopenDocument, report, bindBridge } =
+    load;
+  const { id: documentId, failure, replayRevision } = attempt;
   const returnedFromFullscreen = useEffectEvent(() => {
     reopenDocument();
     setPresentedFullscreen(false);
@@ -280,24 +224,13 @@ function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) 
     );
   }, [host, detailAtom]);
   const userActive = useRef(false);
-  // Teardown completions check this so a replaced document's late callback is ignored.
-  const currentHost = useRef<{
-    readonly id: string;
-    readonly host: McpAppHost;
-    readonly bridge: ReturnType<typeof bindNativeMcpAppLoad>;
-  } | null>(null);
-  const stop = (reason: McpAppLoadFailure) => {
-    const current = currentHost.current;
-    if (current?.id === documentId) current.bridge.stop(reason);
-  };
-
   // Each keyed WebView owns its document host; per-render values are read through `latest`.
   const attach = (_post: PostToPage, runScript: RunScript) => {
     // Android's postToPage event has no source; the relay only trusts its own window.
     const post = (message: object) =>
       runScript(`window.postMessage(JSON.parse(${JSON.stringify(JSON.stringify(message))}),"*");`);
     const requireCurrentDocument = () => {
-      if (currentHost.current?.host !== documentHost) {
+      if (currentHostRef.current?.host !== documentHost) {
         throw new McpAppHostRefusal({ message: "The app document was closed." });
       }
     };
@@ -470,7 +403,7 @@ function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) 
         if (mode === "fullscreen" && current.displayMode !== "fullscreen") {
           await documentHost.teardown();
           // A crash restart or reload during the wait already replaced this document.
-          if (currentHost.current?.host !== documentHost) return "inline";
+          if (currentHostRef.current?.host !== documentHost) return "inline";
           const navigation = latest.current.navigation;
           if (latest.current.awaitingUser || !navigation.isFocused()) {
             reopenDocument();
@@ -490,7 +423,7 @@ function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) 
         }
         if (mode === "inline" && current.displayMode === "fullscreen") {
           await documentHost.teardown();
-          if (currentHost.current?.host === documentHost) current.onExitFullscreen?.();
+          if (currentHostRef.current?.host === documentHost) current.onExitFullscreen?.();
           return "inline";
         }
         return current.displayMode ?? "inline";
@@ -533,12 +466,12 @@ function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) 
       },
       onInitialized: () => {
         bridge.initialized();
-        setAttempt((current) => updateMcpAppLoadAttempt(current, documentId, "initialized"));
+        report("initialized");
       },
       onRequestTeardown: () => {
         const current = latest.current.props;
         void documentHost.teardown().then(() => {
-          if (currentHost.current?.host !== documentHost) return;
+          if (currentHostRef.current?.host !== documentHost) return;
           if (current.displayMode === "fullscreen") current.onExitFullscreen?.();
           else bridge.stop("closed");
         });
@@ -549,52 +482,16 @@ function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) 
         if (next !== undefined) setHeight(next);
       },
     });
-    const bridge = bindNativeMcpAppLoad({
-      secret: relaySecret,
-      readOnly: replayRevision !== undefined,
-      host: documentHost,
-      enableRelayActions: () => post({ enableActions: true }),
-      setUserActive: (active) => {
-        userActive.current = active;
-      },
-      onStop: (reason) => {
-        if (currentHost.current?.host !== documentHost) return;
-        currentHost.current = null;
-        setAttempt((current) => updateMcpAppLoadAttempt(current, documentId, reason));
-      },
-    });
+    const bridge = bindBridge(documentHost, () => post({ enableActions: true }), userActive);
     setHost(documentHost);
-    currentHost.current = { id: documentId, host: documentHost, bridge };
+    currentHostRef.current = { id: documentId, host: documentHost, bridge };
     return () => {
-      if (currentHost.current?.host === documentHost) currentHost.current = null;
+      if (currentHostRef.current?.host === documentHost) currentHostRef.current = null;
       // An unmount cannot wait: the request goes out before the view does.
       void documentHost.teardown();
       bridge.dispose();
       setHost((current) => (current === documentHost ? null : current));
     };
-  };
-
-  const source = useMemo(
-    () =>
-      appDocument === null
-        ? null
-        : {
-            html: mcpAppRelayDocument(
-              appDocument.url,
-              mcpAppAllowAttribute(app.permissions),
-              relaySecret,
-              appDocument.proof,
-              replayRevision !== undefined,
-            ),
-          },
-    [appDocument, app.permissions, relaySecret, replayRevision],
-  );
-  const service = mcpAppLoadServiceName(app.server, app.tool);
-  const enableActions = () => {
-    const current = currentHost.current;
-    if (current?.id === documentId && current.bridge.enableActions()) {
-      setAttempt((currentAttempt) => updateMcpAppLoadAttempt(currentAttempt, documentId, "enable"));
-    }
   };
 
   // Layout borders sit inside a view's height, as in React Native, so a framed row adds it back.
@@ -618,63 +515,7 @@ function ScopedMcpApp(props: McpAppFrameProps & { readonly loadScope: string }) 
     );
   }
 
-  if (failure !== null) {
-    return <McpAppLoadNotice service={service} failure={failure} onAction={retry} />;
-  }
-  if (source === null) {
-    return (
-      <Text fontSize={14} color={theme.muted}>
-        {m(mcpAppLoadingLabel)}
-      </Text>
-    );
-  }
-
-  const framed = app.prefersBorder === true && !fullscreen;
-  return (
-    <>
-      {attempt.initialized && !attempt.actionsEnabled ? (
-        <McpAppLoadNotice service={service} onAction={enableActions} />
-      ) : null}
-      <View
-        layout={framed ? { ...frame, overflow: "hidden", borderWidth: 1 } : frame}
-        style={framed ? { borderColor: theme.border, cornerRadius: 8 } : undefined}
-      >
-        <WebView
-          key={documentId}
-          source={source}
-          allowedURLs={["about:blank"]}
-          layout={{ flex: 1 }}
-          nested={!fullscreen}
-          onAttach={attach}
-          onTerminate={() => stop("load")}
-          onLoadEnd={() => {
-            const current = currentHost.current;
-            if (current?.id === documentId) current.bridge.shellLoaded();
-          }}
-          onLoadError={() => stop("load")}
-          onMessage={(data) => {
-            const current = currentHost.current;
-            if (current?.id === documentId) current.bridge.receive(data);
-          }}
-        />
-        {attempt.initialized ? null : (
-          <View
-            layout={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <ActivityIndicator />
-          </View>
-        )}
-      </View>
-    </>
-  );
+  return <McpAppLoadSlot load={load} fullscreen={fullscreen} frame={frame} attach={attach} />;
 }
 
 /** An MCP app timeline row, at the timeline's embed width. */

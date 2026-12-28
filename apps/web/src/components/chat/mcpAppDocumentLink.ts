@@ -1,11 +1,7 @@
 // fork(mcp-app-load): The link records the action gate before each liveness probe.
-import {
-  MCP_APP_LOAD_TIMEOUT_MS,
-  type McpAppLoadFailure,
-} from "@t3tools/client-runtime/mcp-app-load/core";
-import { MCP_APP_DOCUMENT_MESSAGE, MCP_APP_DOCUMENT_TIMEOUT_MS } from "@t3tools/shared/mcpApp";
-
-const MAX_UNCONFIRMED_MESSAGES = 256;
+import type { McpAppLoadFailure } from "@t3tools/client-runtime/mcp-app-load/core";
+import { MCP_APP_DOCUMENT_MESSAGE } from "@t3tools/shared/mcpApp";
+import { watchMcpAppDocument } from "./mcpAppDocumentWatch";
 
 export function attachMcpAppDocumentLink(
   frame: HTMLIFrameElement,
@@ -18,16 +14,10 @@ export function attachMcpAppDocumentLink(
   let disposed = false;
   let loaded = false;
   let actionsAllowed = options?.readOnly !== true;
-  let handshakeTimeout = setTimeout(() => stop("load-timeout"), MCP_APP_LOAD_TIMEOUT_MS);
-  let nextProbe = 0;
-  const unconfirmed = new Map<
-    number,
-    { readonly data: unknown; readonly actionsAllowed: boolean }
-  >();
 
   const dispose = () => {
     disposed = true;
-    clearTimeout(handshakeTimeout);
+    watch.dispose();
     window.removeEventListener("message", receive);
     frame.removeEventListener("load", onLoad);
     if (port !== undefined) {
@@ -35,12 +25,12 @@ export function attachMcpAppDocumentLink(
       port.close();
       port = undefined;
     }
-    unconfirmed.clear();
   };
   const stop = (reason: McpAppLoadFailure) => {
     dispose();
     onStop(reason);
   };
+  const watch = watchMcpAppDocument(stop);
   const receive = (event: MessageEvent) => {
     if (disposed || event.source === null || event.source !== frame.contentWindow) return;
     if (port === undefined) {
@@ -55,7 +45,7 @@ export function attachMcpAppDocumentLink(
         stop("link");
         return;
       }
-      clearTimeout(handshakeTimeout);
+      watch.clearHandshakeTimeout();
       port = candidate;
       options?.onLinked();
       port.onmessage = (reply: MessageEvent) => {
@@ -64,18 +54,14 @@ export function attachMcpAppDocumentLink(
           stop("navigated");
           return;
         }
-        const probe: unknown = reply.data?.alive;
-        if (typeof probe !== "number") return;
-        const pending = unconfirmed.get(probe);
+        const pending = watch.confirm(reply.data?.alive);
         if (pending === undefined) return;
-        unconfirmed.delete(probe);
         deliver(pending.data, pending.actionsAllowed);
       };
       return;
     }
-    if (unconfirmed.size >= MAX_UNCONFIRMED_MESSAGES) return;
-    unconfirmed.set(nextProbe, { data: event.data, actionsAllowed });
-    port.postMessage({ alive: nextProbe++ });
+    const probe = watch.probe(event.data, actionsAllowed);
+    if (probe !== undefined) port.postMessage({ alive: probe });
   };
   const onLoad = () => {
     if (disposed) return;
@@ -83,8 +69,7 @@ export function attachMcpAppDocumentLink(
       stop(port === undefined ? "link" : "navigated");
     } else if (port === undefined) {
       // The bootstrap message and iframe load can arrive in either order.
-      clearTimeout(handshakeTimeout);
-      handshakeTimeout = setTimeout(() => stop("link-timeout"), MCP_APP_DOCUMENT_TIMEOUT_MS);
+      watch.loadedBeforeProof();
     }
     loaded = true;
   };
