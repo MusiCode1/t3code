@@ -1,5 +1,8 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { EnvironmentGrouping } from "@t3tools/client-runtime/state/environment-grouping";
+import {
+  activeThreadsWhenCollapsed,
+  type EnvironmentGrouping,
+} from "@t3tools/client-runtime/state/environment-grouping";
 import {
   createInboxReturnTracker,
   inboxActiveOrder,
@@ -7,7 +10,6 @@ import {
   sortInboxThreadsByReturn,
 } from "@t3tools/client-runtime/state/thread-inbox";
 import {
-  activeThreadsWhenCollapsed,
   createMemoizedSettledThreadSorter,
   deriveThreadListShelves,
   partitionThreadList,
@@ -26,7 +28,10 @@ import { ENVIRONMENT_PROJECT_SCOPE_PREFIX } from "../../hooks/useSidebarProjectG
 import { useClientSettings } from "../../hooks/useSettings";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
-import { useOlderSettledShelves, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
+import {
+  useOlderSettledShelves,
+  useOlderSettledShelfGrowth,
+} from "../../state/groupedOlderSettledShelf";
 import { resolveProjectExpanded, useUiStateStore } from "../../uiStateStore";
 import {
   applySidebarThreadDrop,

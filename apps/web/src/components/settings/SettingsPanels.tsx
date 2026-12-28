@@ -962,35 +962,13 @@ export function GeneralSettingsPanel() {
 
       <SettingsSection id="sidebar" title={gt`Sidebar`}>
         <SidebarNavigationSettings />
-        <SettingsRow
-          {...setting("environment-grouping")}
-          devicePreference
-          description={<T>Show separate sections when the sidebar is set to all environments.</T>}
-          resetAction={
-            settings.sidebarEnvironmentGroupingEnabled !==
-            DEFAULT_UNIFIED_SETTINGS.sidebarEnvironmentGroupingEnabled ? (
-              <SettingResetButton
-                ariaLabel={gt`Reset environment grouping to default`}
-                onClick={() =>
-                  updateSettings({
-                    sidebarEnvironmentGroupingEnabled:
-                      DEFAULT_UNIFIED_SETTINGS.sidebarEnvironmentGroupingEnabled,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Switch
-              checked={settings.sidebarEnvironmentGroupingEnabled}
-              onCheckedChange={(checked) =>
-                updateSettings({ sidebarEnvironmentGroupingEnabled: checked })
-              }
-              aria-label={gt`Group threads by environment`}
-            />
+        {/* fork(environment-grouping) */}
+        <SidebarEnvironmentOrderSettings
+          enabled={settings.sidebarEnvironmentGroupingEnabled}
+          onEnabledChange={(enabled) =>
+            updateSettings({ sidebarEnvironmentGroupingEnabled: enabled })
           }
         />
-        <SidebarEnvironmentOrderSettings />
         <SettingsRow
           {...setting("project-grouping")}
           description={<T>Combine matching repositories across environments.</T>}

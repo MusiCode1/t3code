@@ -107,9 +107,8 @@ import {
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
 } from "./workspace/WorkspaceTabsContext";
-import { buildHomeProjectFilterModel } from "../home/homeThreadList";
-import { threadListEnvironmentsAtom } from "../../state/presentation";
-import { homeListFilterEnvironments } from "../home/home-list-filter-menu";
+// fork(environment-grouping)
+import { resolveHomeNewTaskProjectScope } from "../home/home-new-task-project";
 import {
   newTaskDestination,
   newTaskFilteredProject,
@@ -655,18 +654,15 @@ function AdaptiveWorkspaceLayoutContent(
     const listFilters = saved?.threadListFilters;
     const environments = appAtomRegistry.get(workspaceConnections.environmentsAtom);
     const listEnvironmentId = newTaskListEnvironmentId(listFilters?.environmentId, environments);
-    const filteredScope = buildHomeProjectFilterModel({
-      projects,
-      threads: [],
-      environments: homeListFilterEnvironments(
-        environments,
-        appAtomRegistry.get(threadListEnvironmentsAtom).machineByEnvironmentId,
-      ),
-      grouped: false,
-      environmentId: listEnvironmentId,
-      selectedProjectKey: listFilters?.projectKey ?? null,
-      projectGroupingMode,
-    }).selected;
+    const filteredScope = resolveHomeNewTaskProjectScope(
+      {
+        projects,
+        environmentId: listEnvironmentId,
+        projectGroupingMode,
+        selectedProjectKey: listFilters?.projectKey ?? null,
+      },
+      environments,
+    );
     const connectedEnvironmentIds = new Set(
       environments
         .filter((environment) => environment.connectionState === "connected")
