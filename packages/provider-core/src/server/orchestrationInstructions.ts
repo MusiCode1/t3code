@@ -223,12 +223,8 @@ function requestFirstRange(text: string): readonly [start: number, end: number] 
 
 /** The display cut can split the envelope or a trailing runtime block. */
 export function mayContainT3PromptInstructions(text: string): boolean {
-  return (
-    T3_PROMPT_START.test(text) ||
-    text.includes(T3_RUNTIME_START) ||
-    // fork(provider-voice-notes) detect-prefix
-    startsWithVoiceNote(text)
-  );
+  // fork(provider-voice-notes) detect-prefix
+  return T3_PROMPT_START.test(text) || text.includes(T3_RUNTIME_START) || startsWithVoiceNote(text);
 }
 
 /** Where the user's own text sits in an echoed or replayed prompt; all of `text` when T3 added nothing. */
