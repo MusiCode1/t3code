@@ -17,6 +17,10 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class T3VoiceOverlayModule : Module() {
+  private val inbox = assistantInbox.Bridge()
+  private val changed: (Int?) -> Unit = { id ->
+    sendEvent("onInstantAssistant", if (id == null) emptyMap() else mapOf("cancelled" to id))
+  }
   private val overlayStart = VoiceOverlayStart()
   private val returnRequested: () -> Unit = { sendEvent("onOverlayReturnRequested", emptyMap<String, Any>()) }
 
@@ -37,23 +41,31 @@ class T3VoiceOverlayModule : Module() {
       appContext.reactContext?.let { InstantAssistant.settings(it).edit().putString("configuration", configuration).apply() }
     }
     AsyncFunction("instantRequest") { InstantAssistant.current() }.runOnQueue(Queues.MAIN)
-    AsyncFunction("recoverAssistantAudio") { project: String ->
-      appContext.reactContext?.let { InstantAssistant.recover(it, project) } ?: emptyList<String>()
+    Function("instantCurrent") { id: Int -> InstantAssistant.current()?.get("id") == id }
+    AsyncFunction("recoverAssistantAudio") { project: String? ->
+      appContext.reactContext?.let { inbox.recover(it.filesDir, project) } ?: emptyList()
     }
-    AsyncFunction("instantFiles") { InstantAssistant.files() }.runOnQueue(Queues.MAIN)
-    AsyncFunction("instantAudio") { id: Int, promise: Promise -> InstantAssistant.awaitFile(id, promise) }.runOnQueue(Queues.MAIN)
+    Function("finishAssistantAudio") { id: String, token: String, adopted: Boolean ->
+      inbox.finish(id, token, adopted)
+    }
+    AsyncFunction("instantFiles") { InstantAssistant.files(inbox) }.runOnQueue(Queues.MAIN)
+    AsyncFunction("instantAudio") { id: Int, promise: Promise -> InstantAssistant.awaitFile(id, inbox, promise) }.runOnQueue(Queues.MAIN)
     AsyncFunction("instantDone") { id: Int, failed: Boolean -> InstantAssistant.complete(id, failed) }.runOnQueue(Queues.MAIN)
-    AsyncFunction("stopInstantAudio") { discard: Boolean -> AssistantAudio.stop(discard) }.runOnQueue(Queues.MAIN)
-    AsyncFunction("buttonAudio") { quiet: Int, promise: Promise ->
+    AsyncFunction("stopInstantAudio") { id: String, discard: Boolean -> AssistantAudio.stop(discard, id) }.runOnQueue(Queues.MAIN)
+    AsyncFunction("buttonAudio") { id: String, quiet: Int, environmentId: String, threadId: String, wakeWord: String?, promise: Promise ->
       val context = appContext.reactContext
       if (context == null || !expo.modules.audio.VoiceOverlayRecordingLease.active) promise.resolve(null)
-      else AssistantAudio.start(context, quiet, false) { promise.resolve(it?.let { file -> Uri.fromFile(file).toString() }) }
+      else AssistantAudio.start(context, quiet, false, id, wakeWord = wakeWord,
+        environmentId = environmentId, threadId = threadId) { result ->
+        if (result.saved) InstantAssistant.recoverSaved()
+        promise.resolve(result.entry?.let(inbox::offer))
+      }
     }.runOnQueue(Queues.MAIN)
     Function("elapsedRealtime") { SystemClock.elapsedRealtime().toDouble() }
     OnCreate {
       VoiceOverlayService.onReturnRequested = returnRequested
       VoiceAssistantPanel.onDismiss = { sendEvent("onAssistantPanelDismissed", emptyMap<String, Any>()) }
-      InstantAssistant.changed = { sendEvent("onInstantAssistant", emptyMap<String, Any>()) }
+      InstantAssistant.changed = changed
       VoiceAssistantLaunch.notify = { sendEvent("onAssistantLaunch", emptyMap<String, Any>()) }
       VoiceRecordingService.emit = { reason -> sendEvent("onRecordingEnded", mapOf("reason" to reason)) }
       VoiceOverlayService.emit = { action, sessionId ->
@@ -72,7 +84,8 @@ class T3VoiceOverlayModule : Module() {
     OnDestroy {
       if (VoiceOverlayService.onReturnRequested === returnRequested) VoiceOverlayService.onReturnRequested = null
       VoiceAssistantPanel.onDismiss = null
-      InstantAssistant.changed = null
+      inbox.close()
+      if (InstantAssistant.changed === changed) InstantAssistant.changed = null
       VoiceAssistantLaunch.notify = null
       VoiceOverlayService.emit = null
       VoiceOverlayService.onRecordingTick = null

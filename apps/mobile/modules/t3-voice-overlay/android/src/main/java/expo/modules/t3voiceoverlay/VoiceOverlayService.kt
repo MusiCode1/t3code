@@ -310,6 +310,7 @@ class VoiceOverlayService : Service() {
       VoiceOverlayReturnTarget.from(value)?.let { returnTarget = it }
       val state = value["kind"] as? String
       InstantAssistant.lockPanel?.status?.text = InstantAssistant.label(when {
+        state == "saved" -> "saved"
         AssistantAudio.active -> "recording"
         state == "transcribing" || state == "sending" -> "sending"
         else -> "ready"
@@ -378,6 +379,7 @@ class VoiceOverlayService : Service() {
 
   private fun end(action: String) {
     if (intentional) return
+    if (action == END_ACTION && sessionId != null && sessionId == InstantAssistant.session) InstantAssistant.cancelRecording()
     intentional = true
     sessionId?.let(::cancelReturnRequest)
     VoiceRecordingLease.set(LEASE, false)

@@ -121,16 +121,20 @@ jobs:
         working-directory: apps/mobile
         run: vp exec expo prebuild --clean --platform android --no-install
 
-      - name: Test Android gateway transport installation
+      # fork(voice-controls)
+      - name: Test gateway installation and assistant recording recovery
         if: inputs.publish_release == false
         working-directory: apps/mobile/android
         timeout-minutes: 20
-        run: >-
-          ./gradlew :t3tools-gateway-auth-react-native:testReleaseUnitTest
-          --tests 'expo.modules.t3accesshandoff.Gateway*Test'
-          -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false
-          -PreactNativeArchitectures="$ANDROID_ARCHITECTURE"
-          --no-daemon --max-workers=2 --stacktrace
+        run: |
+          ./gradlew projects :t3tools-gateway-auth-react-native:testReleaseUnitTest --tests 'expo.modules.t3accesshandoff.Gateway*Test' \
+            :t3-voice-overlay:testReleaseUnitTest --tests 'expo.modules.t3voiceoverlay.AssistantAudioTest' \
+            -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false -PreactNativeArchitectures="$ANDROID_ARCHITECTURE" \
+            --no-daemon --max-workers=2 --stacktrace
+          report=../modules/t3-voice-overlay/android/build/test-results/testReleaseUnitTest/TEST-expo.modules.t3voiceoverlay.AssistantAudioTest.xml
+          for test in failedReadKeepsCompleteSamples failedManifestKeepsWav failedCopyManifestKeepsValidatedAudio; do
+            grep -F "testcase name=\"$test\"" "$report"
+          done
 
       - name: Test progressive Android audio source
         if: inputs.publish_release == false && inputs.read_aloud_diagnostics

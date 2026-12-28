@@ -14,27 +14,7 @@ function remove(file: File) {
 }
 
 export const recordingFiles: RecordingFiles = {
-  inboxAssistant(uri) {
-    if (!uri.includes("/inbox-")) return undefined;
-    try {
-      const file = new File(uri);
-      if (file.parentDirectory.uri !== directory().uri || !file.name.startsWith("inbox-"))
-        return undefined;
-      const data: unknown = JSON.parse(manifest(file.name.slice(0, -4)).textSync());
-      if (
-        data &&
-        typeof data === "object" &&
-        "wakeWord" in data &&
-        typeof data.wakeWord === "string" &&
-        data.wakeWord.length > 0 &&
-        data.wakeWord.length <= 48
-      )
-        return { wakeWord: data.wakeWord };
-    } catch {
-      // Older recordings can lack a readable inbox manifest.
-    }
-    return {};
-  },
+  readManifest: (id) => manifest(id).textSync(),
   manifests() {
     if (Platform.OS !== "android" || !directory().exists) return [];
     return directory()
@@ -61,9 +41,7 @@ export const recordingFiles: RecordingFiles = {
     directory().create({ intermediates: true, idempotent: true });
     const source = new File(uri);
     const kept = keptFile(id, uri);
-    const pending = source.name.startsWith("inbox-") ? manifest(source.name.slice(0, -4)) : null;
     if (kept.uri !== source.uri) source.moveSync(kept, { overwrite: true });
-    if (pending) remove(pending);
     return kept.uri;
   },
   deleteAudio: (uri) => remove(new File(uri)),

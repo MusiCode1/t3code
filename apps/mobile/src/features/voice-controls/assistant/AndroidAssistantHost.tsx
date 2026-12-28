@@ -52,7 +52,7 @@ import {
 import { externalMode } from "@t3tools/client-runtime/assistant-launch";
 import { playButtonCue } from "../io/androidMediaButtons";
 import { microphoneGranted } from "../io/androidVoiceOverlay";
-import { savedRecordings } from "../io/savedRecordingStore";
+import { assistantRecovery, useAssistantRecovery } from "../io/savedRecordingStore";
 import {
   assistantModelKey,
   createEmptyAssistantThread,
@@ -84,37 +84,20 @@ async function openWithScreen(ref: ScopedThreadRef, mode?: AssistantMode) {
   openAssistantThread(ref, mode);
 }
 
-let recovering = false;
-async function recoverAssistantAudio(project: AssistantProjectRef) {
-  if (recovering || !androidVoiceOverlay || AppState.currentState !== "active") return;
-  recovering = true;
-  try {
-    const files = await androidVoiceOverlay.recoverAssistantAudio(assistantModelKey(project));
-    if (!files.length || AppState.currentState !== "active") return;
-    const picked = pickAssistantProjectThread({
-      project,
-      threads: appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
-      nowMs: Date.now(),
-      reuseEmpty: matchesAssistantModel(project),
-    });
-    const target =
-      picked.kind === "existing"
-        ? { threadId: picked.thread.id, environmentId: picked.thread.environmentId }
-        : await createEmptyAssistantThread(project);
-    if (!target) return;
-    for (const uri of files) {
-      if (savedRecordings.owns(uri)) continue;
-      const id = savedRecordings.begin(target, uri, {});
-      savedRecordings.finish(id, uri);
-    }
-  } catch {
-    // The inbox stays on disk until the recording store moves the file.
-  } finally {
-    recovering = false;
-  }
+async function recoveryTarget(project: AssistantProjectRef) {
+  const picked = pickAssistantProjectThread({
+    project,
+    threads: appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+    nowMs: Date.now(),
+    reuseEmpty: matchesAssistantModel(project),
+  });
+  return picked.kind === "existing"
+    ? { threadId: picked.thread.id, environmentId: picked.thread.environmentId }
+    : createEmptyAssistantThread(project);
 }
 
 export function AndroidAssistantHost() {
+  useAssistantRecovery();
   const [open, setOpen] = useState(false);
   const gt = useGT();
   const [directProject, setDirectProject] = useState<{
@@ -139,11 +122,31 @@ export function AndroidAssistantHost() {
     project && destinations.statuses.get(EnvironmentId.make(project.environmentId)) === "ready";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- recover only when the foreground app can bind saved audio to its own project.
   useEffect(() => {
-    if (!project || !ready || !androidVoiceOverlay) return;
-    const recover = () => void recoverAssistantAudio(project);
+    if (!project || !ready || !androidVoiceOverlay || !assistantRecovery) return;
+    const key = assistantModelKey(project);
+    const detach = assistantRecovery.attach({
+      key,
+      ready: () => {
+        const current = configuredAssistantProject();
+        return (
+          AppState.currentState === "active" &&
+          !!current &&
+          assistantModelKey(current) === key &&
+          appAtomRegistry
+            .get(assistantDestinationsAtom)
+            .statuses.get(EnvironmentId.make(project.environmentId)) === "ready"
+        );
+      },
+      target: () => recoveryTarget(project),
+    });
+    const recover = () => void assistantRecovery?.projects();
     const listener = AppState.addEventListener("change", recover);
-    recover();
-    return () => listener.remove();
+    const changed = androidVoiceOverlay.addListener("onInstantAssistant", recover);
+    return () => {
+      detach();
+      listener.remove();
+      changed.remove();
+    };
   }, [project, ready]);
   const configuration = JSON.stringify({
     enabled: settings?.assistantExternal === true,

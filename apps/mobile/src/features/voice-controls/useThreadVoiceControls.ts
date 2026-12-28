@@ -58,7 +58,7 @@ import {
 import { cancelVoiceInput, captureVoiceInput, saveVoiceInput } from "./io/captureVoiceInput";
 import { rememberReadMode, useReadModeRemembered } from "./io/readModeThread";
 import { recordingService, requestRecordingNotification } from "./io/recordingService";
-import { savedRecordings, useSavedRecording } from "./io/savedRecordingStore";
+import { assistantRecovery, savedRecordings, useSavedRecording } from "./io/savedRecordingStore";
 import { transcribeRecording } from "./io/transcribeRecording";
 import {
   createVoiceRecording,
@@ -338,6 +338,7 @@ export function useThreadVoiceControls(
   const { session } = dictation;
   const owner = JSON.stringify(["voice-controls", threadRef.environmentId, threadRef.threadId]);
   const [nativeCapture, setNativeCapture] = useState(false);
+  const nativeTake = useRef<{ id: string; discard: boolean } | null>(null);
   const preferences = useAtomValue(mobilePreferencesAtom);
   const buttonQuiet =
     preferences._tag === "Success" && preferences.value.assistantButtonSilence
@@ -363,10 +364,7 @@ export function useThreadVoiceControls(
     if (!native || !focused || (!options.surface && !voiceBusy)) return;
     const retain = () =>
       void native.instantFiles().then((files) => {
-        for (const uri of files) {
-          const id = savedRecordings.begin(threadRef, uri, {});
-          savedRecordings.finish(id, uri);
-        }
+        for (const file of files) assistantRecovery?.retain(file, threadRef);
       });
     const listener = native.addListener("onInstantAssistant", retain);
     retain();
@@ -632,30 +630,55 @@ export function useThreadVoiceControls(
                 return null;
               }
             }
-            externalStart.current = null;
-            external?.finish(true);
-            setAssistantGoal(null);
+            if (surfaceId) {
+              if (
+                !external?.valid() ||
+                !external.recordingId ||
+                !latestRoute.current.connected ||
+                !navigation.isFocused()
+              )
+                return null;
+              externalStart.current = null;
+              external.finish(true);
+              setAssistantGoal(null);
+              return { id: external.recordingId, interrupted: false };
+            }
+            const take = { id: uuidv4(), discard: false };
+            nativeTake.current = take;
             holdNative.current = false;
             setNativeCapture(true);
             setDelivery(null);
             setRecordingStartedAtMs(liveClockNow());
-            const abort = () => void androidVoiceOverlay?.stopInstantAudio(true);
+            const abort = () => void androidVoiceOverlay?.stopInstantAudio(take.id, take.discard);
             signal.addEventListener("abort", abort, { once: true });
-            const uri = await (
-              surfaceId
-                ? androidVoiceOverlay.instantAudio(surfaceId)
-                : androidVoiceOverlay.buttonAudio(buttonQuiet)
-            )
+            const file = await androidVoiceOverlay
+              .buttonAudio(
+                take.id,
+                buttonQuiet,
+                threadRef.environmentId,
+                threadRef.threadId,
+                origin ? (origin.wakeWord ?? "") : null,
+              )
               .catch(() => null)
               .finally(() => {
                 signal.removeEventListener("abort", abort);
+                nativeTake.current = null;
                 if (standalone) recordingService.stop();
                 setNativeCapture(false);
               });
-            if (!uri) return null;
-            const id = savedRecordings.begin(threadRef, uri, origin);
-            savedRecordings.finish(id, uri);
-            return { id, interrupted: signal.aborted || holdNative.current };
+            if (!file) {
+              void assistantRecovery?.threads();
+              return null;
+            }
+            if (!assistantRecovery?.retain(file, file.target ?? null)) return null;
+            if (take.discard) {
+              savedRecordings.remove(file.id);
+              return null;
+            }
+            return {
+              id: file.id,
+              interrupted: signal.aborted || holdNative.current || disposed.current,
+            };
           }
           return external &&
             (!external.valid() || !latestRoute.current.connected || !navigation.isFocused())
@@ -663,10 +686,7 @@ export function useThreadVoiceControls(
             : captureRecording(signal, external);
         },
       })
-      .finally(() => {
-        external?.finish(false);
-        if (surfaceId) void androidVoiceOverlay?.instantDone(surfaceId, false);
-      });
+      .finally(() => external?.finish(false));
   };
   const canSendFollowUp =
     permitted && !options.blocked && !dictation.isBusy && delivery === null && !sendingText;
@@ -683,9 +703,9 @@ export function useThreadVoiceControls(
   const holdNative = useRef(false);
   const saveRecording = () => {
     const phase = recording.phase();
-    if (nativeCapture) {
+    if (nativeTake.current) {
       holdNative.current = true;
-      void androidVoiceOverlay?.stopInstantAudio(false);
+      void androidVoiceOverlay?.stopInstantAudio(nativeTake.current.id, false);
     } else if (phase === "capturing") void saveVoiceInput(session, owner);
     else if (phase === "delivering") recording.cancel();
   };
@@ -779,11 +799,12 @@ export function useThreadVoiceControls(
     toggleMute: live.toggleMute,
     startRecording,
     finishRecording: () =>
-      nativeCapture
-        ? void androidVoiceOverlay?.stopInstantAudio(false)
+      nativeTake.current
+        ? void androidVoiceOverlay?.stopInstantAudio(nativeTake.current.id, false)
         : void session.controller.stop(),
     saveRecording,
     cancelAndResumeRecording: () => {
+      if (nativeTake.current) nativeTake.current.discard = true;
       const currentRead = controls.getSnapshot();
       recording.cancel();
       void cancelVoiceInput(session, owner).then(() => currentRead?.resumeAfterRecording());
@@ -1657,6 +1678,8 @@ export function useThreadVoiceControls(
       return;
     }
     assistantOrigin.current = request.wakeWord ? { wakeWord: request.wakeWord } : {};
+    if (external?.surfaceId && external.mode === "record" && !external.recordingId)
+      return external.finish(false);
     if (!request.skipAppAccess) startAssistantAppAccess();
     if (external?.surfaceId) routePlayback("stopCurrent");
     if (external) {

@@ -9,72 +9,60 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import expo.modules.audio.RecordingAudio
-import java.io.File
-import java.io.RandomAccessFile
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import expo.modules.audio.VoiceMessageFocus
+import expo.modules.t3voiceoverlay.AssistantWav.BLOCK
+import expo.modules.t3voiceoverlay.AssistantWav.RATE
 import kotlin.concurrent.thread
 
 internal object AssistantAudio {
-  private const val RATE = 16000
-  private const val BLOCK = 4800
-  private const val LIMIT = 75 * RATE * 2
   private val main = Handler(Looper.getMainLooper())
-  private class Take {
+  private class Take(val id: String) {
     @Volatile var stop = false
     @Volatile var discard = false
+    @Volatile var interrupted = false
   }
   private var current: Take? = null
   val active get() = current != null
 
-  private fun header(bytes: Int) = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-    put("RIFF".toByteArray()).putInt(bytes + 36).put("WAVEfmt ".toByteArray())
-    putInt(16).putShort(1).putShort(1).putInt(RATE).putInt(RATE * 2)
-    putShort(2).putShort(16).put("data".toByteArray()).putInt(bytes)
-  }.array()
+  data class Result(val entry: AssistantInbox.Entry?, val saved: Boolean = false)
 
-  fun copy(context: Context, uri: Uri, project: String, wakeWord: String): File? {
-    if (uri.scheme != "content" || uri.authority.isNullOrBlank()) return null
-    val file = File.createTempFile("sentence-", ".wav", context.filesDir)
-    try {
-      val input = requireNotNull(context.contentResolver.openInputStream(uri))
-      input.use { stream ->
-        file.outputStream().use { output ->
-          val buffer = ByteArray(16384)
-          var size = 0
-          while (true) {
-            val count = stream.read(buffer)
-            if (count < 0) break
-            size += count
-            require(count > 0 && size <= LIMIT + 44)
-            output.write(buffer, 0, count)
-          }
-          require(size > 44 && size % 2 == 0)
-        }
-      }
-      val actual = ByteArray(44)
-      RandomAccessFile(file, "r").use { it.readFully(actual) }
-      require(header(file.length().toInt() - 44).contentEquals(actual))
-      return AssistantInbox.stage(context, project, file, wakeWord)
-    } catch (_: Exception) {
-      file.delete()
-      return null
+  fun copy(context: Context, uri: Uri, project: String, wakeWord: String): Result {
+    if (uri.scheme != "content" || uri.authority.isNullOrBlank()) return Result(null)
+    val entry = runCatching { assistantInbox.begin(context.filesDir, project, wakeWord, false) }
+      .getOrNull() ?: return Result(null)
+    val copied = AssistantWav.copy(entry.file, {
+      requireNotNull(context.contentResolver.openInputStream(uri))
+    }, entry::stage)
+    if (copied != null) return Result(entry)
+    assistantInbox.release(entry)
+    return Result(null, entry.file.exists())
+  }
+
+  fun stop(discard: Boolean = false, id: String? = null, interrupted: Boolean = false) {
+    current?.takeIf { id == null || it.id == id }?.let {
+      if (discard) it.discard = true
+      if (interrupted) it.interrupted = true
+      it.stop = true
     }
   }
 
-  fun stop(discard: Boolean = false) {
-    current?.let { it.discard = discard || it.discard; it.stop = true }
-  }
-
-  fun start(context: Context, quiet: Int, cue: Boolean, project: String? = null, wakeWord: String = "", done: (File?) -> Unit) {
-    if (active) return done(null)
-    val take = Take()
+  fun start(
+    context: Context, quiet: Int, cue: Boolean, id: String, project: String? = null,
+    wakeWord: String? = null, environmentId: String? = null, threadId: String? = null,
+    done: (Result) -> Unit,
+  ) {
+    if (active) return done(Result(null))
+    val take = Take(id)
     current = take
     thread(name = "Assistant microphone") {
-      val focus = RecordingAudio.recorder { requireNotNull(context.getSystemService(AudioManager::class.java)) }
-      var file: File? = null
+      var focus: VoiceMessageFocus? = null
       var recorder: AudioRecord? = null
+      var entry: AssistantInbox.Entry? = null
+      var completed = false
       try {
+        val destination = assistantInbox.begin(context.filesDir, project, wakeWord, true, environmentId, threadId)
+        entry = destination
+        focus = RecordingAudio.recorder { requireNotNull(context.getSystemService(AudioManager::class.java)) }
         val audio = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE,
           AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
           maxOf(RATE * 4, AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)))
@@ -83,25 +71,16 @@ internal object AssistantAudio {
         check(audio.recordingState == AudioRecord.RECORDSTATE_RECORDING)
         InstantAssistant.mark(context, "microphone")
         if (cue) main.post { if (!take.stop) MediaButtonTone.ON.play() }
-        val destination = File.createTempFile("capture-", ".wav", context.filesDir)
-        file = destination
-        RandomAccessFile(destination, "rw").use { output ->
-          output.write(header(0))
-          val detector = if (quiet > 0) WordNet(context.assets.open("vad.tflite").use { it.readBytes() }) else null
-          val sentence = Sentence(quiet)
-          val history = ShortArray(8 * BLOCK)
-          val bytes = ByteBuffer.allocate(BLOCK * 2).order(ByteOrder.LITTLE_ENDIAN)
-          val block = ShortArray(BLOCK)
-          var count = 0
-          while (!take.stop) {
-            val n = audio.read(block, 0, BLOCK, AudioRecord.READ_BLOCKING)
-            check(n > 0)
-            bytes.clear()
-            bytes.asShortBuffer().put(block, 0, n)
-            output.write(bytes.array(), 0, n * 2)
+        val detector = if (quiet > 0) WordNet(context.assets.open("vad.tflite").use { it.readBytes() }) else null
+        val sentence = Sentence(quiet)
+        val history = ShortArray(8 * BLOCK)
+        var count = 0
+        completed = AssistantWav.capture(destination.file, { take.stop },
+          { audio.read(it, 0, BLOCK, AudioRecord.READ_BLOCKING) },
+          process = { block, n ->
             val levels = FloatArray(24) { i -> kotlin.math.abs(block[i * n / 24].toInt()) / 32768f }
             main.post { InstantAssistant.levels(levels) }
-            if (detector == null) continue
+            if (detector == null) return@capture
             history.copyInto(history, 0, n, history.size)
             block.copyInto(history, history.size - n, 0, n)
             count = minOf(count + n, history.size)
@@ -114,22 +93,30 @@ internal object AssistantAudio {
                 else -> Unit
               }
             }
-          }
-          require(output.length() > 44)
-          output.seek(0)
-          output.write(header(output.length().toInt() - 44))
-        }
-        if (!take.discard && project != null) file = AssistantInbox.stage(context, project, destination, wakeWord)
+          },
+          stage = destination::stage) != null
       } catch (_: Exception) {
-        take.discard = true
+        completed = false
       } finally {
         runCatching { recorder?.release() }
-        focus.close()
+        runCatching { focus?.close() }
+        val finished = entry
         main.post {
           current = null
-          if (take.discard) file?.let(AssistantInbox::discard)
-          if (cue) (if (take.discard) MediaButtonTone.REJECTED else MediaButtonTone.OFF).play()
-          done(file?.takeUnless { take.discard })
+          val result = when {
+            finished == null -> Result(null)
+            take.discard || finished.file.length() < 46 -> {
+              assistantInbox.release(finished, discard = true)
+              Result(null)
+            }
+            !completed || take.interrupted -> {
+              assistantInbox.release(finished)
+              Result(null, saved = true)
+            }
+            else -> Result(finished)
+          }
+          if (cue) runCatching { (if (result.entry == null) MediaButtonTone.REJECTED else MediaButtonTone.OFF).play() }
+          done(result)
         }
       }
     }

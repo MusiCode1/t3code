@@ -4,6 +4,7 @@ import { requireOptionalNativeModule } from "expo";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 
+import type { AssistantAudio } from "./savedRecordings";
 import type { OverlayFailure } from "../core/voiceControls";
 import type {
   VoiceDisplayIcon,
@@ -180,7 +181,8 @@ export interface PhoneSettings {
 
 export interface InstantRequest {
   readonly wakeWord?: string;
-  readonly retry?: boolean;
+  readonly captured: boolean;
+  readonly recordingId?: string;
   readonly id: number;
   readonly session: string;
   readonly mode: "record" | "live" | "sentence" | "read";
@@ -191,12 +193,20 @@ export interface InstantRequest {
 interface AndroidVoiceOverlay {
   configureAssistant(configuration: string): void;
   instantRequest(): Promise<InstantRequest | null>;
-  recoverAssistantAudio(project: string): Promise<string[]>;
-  instantFiles(): Promise<string[]>;
-  instantAudio(id: number): Promise<string | null>;
+  instantCurrent(id: number): boolean;
+  recoverAssistantAudio(project: string | null): Promise<AssistantAudio[]>;
+  finishAssistantAudio(id: string, token: string, adopted: boolean): boolean;
+  instantFiles(): Promise<AssistantAudio[]>;
+  instantAudio(id: number): Promise<AssistantAudio | null>;
   instantDone(id: number, failed: boolean): Promise<void>;
-  stopInstantAudio(discard: boolean): Promise<void>;
-  buttonAudio(quiet: number): Promise<string | null>;
+  stopInstantAudio(id: string, discard: boolean): Promise<void>;
+  buttonAudio(
+    id: string,
+    quiet: number,
+    environmentId: string,
+    threadId: string,
+    wakeWord: string | null,
+  ): Promise<AssistantAudio | null>;
   phoneSettings?(command: string, value: string): Promise<PhoneSettings | null>;
   setAnnouncementDucking?(lease: string, duck: boolean): Promise<void>;
   shareAssistant?(
@@ -280,11 +290,11 @@ type NativeVoiceOverlay = AndroidVoiceOverlay & {
     listener: (event: { reason: "stop" | "lost" }) => void,
   ): { remove(): void };
   addListener(
-    event:
-      | "onInstantAssistant"
-      | "onAssistantLaunch"
-      | "onAssistantPanelDismissed"
-      | "onOverlayReturnRequested",
+    event: "onInstantAssistant",
+    listener: (event: { cancelled?: number }) => void,
+  ): { remove(): void };
+  addListener(
+    event: "onAssistantLaunch" | "onAssistantPanelDismissed" | "onOverlayReturnRequested",
     listener: () => void,
   ): { remove(): void };
 };
