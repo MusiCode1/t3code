@@ -9,6 +9,8 @@ import type {
 
 export interface ThreadVoiceControlsOptions extends VoiceDispatchContext {
   readonly surface?: string;
+  /** Android is recording an assistant take that no conversation owns yet. */
+  readonly assistantRecording?: boolean;
   readonly phoneControl?: boolean;
   readonly phoneAssistant?: boolean;
   readonly thread: EnvironmentThreadShell;

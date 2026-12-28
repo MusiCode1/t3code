@@ -99,5 +99,6 @@
   "apps/mobile/src/lib/spokenPlayback",
   "apps/mobile/src/persistence/fork-mobile-preferences",
   "apps/mobile/src/persistence/thread-project",
-  "packages/client-runtime/src/voice-controls/PhoneSharing"
+  "packages/client-runtime/src/voice-controls/PhoneSharing",
+  "apps/mobile/src/features/voice-controls/assistant/readingHold"
 ]

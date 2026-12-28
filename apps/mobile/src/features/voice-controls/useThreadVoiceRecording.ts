@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { uuidv4 } from "../../lib/uuid";
 import { type ExternalLaunch } from "./assistant/androidAssistant";
+import { readingHold } from "./assistant/readingHold";
 import type { useMessagePlayback } from "./useMessagePlayback";
 import type { useReadAloudThreadSession } from "../read-aloud/useReadAloudThreadSession";
 import type { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
@@ -83,7 +84,8 @@ export function useThreadVoiceRecording({
   const stopSavedPlayerRef = useRef<(() => void) | null>(null);
   const [recording] = useState(createVoiceRecording);
   const owner = JSON.stringify(["voice-controls", threadRef.environmentId, threadRef.threadId]);
-  const [nativeCapture, setNativeCapture] = useState(false);
+  const [buttonCapture, setNativeCapture] = useState(false);
+  const nativeCapture = buttonCapture || options.assistantRecording === true;
   const nativeTake = useRef<{ id: string; discard: boolean } | null>(null);
   const recordingPhase: typeof dictation.state.phase = nativeCapture
     ? "recording"
@@ -276,12 +278,15 @@ export function useThreadVoiceRecording({
       .start({
         ...deliveryPorts(),
         reserveFocus: () => (useNative ? () => {} : reserveRecordingFocus(handsFree)),
-        playbackRequested: Boolean(
-          message ||
-          savedPlaying ||
-          (currentRead?.state.playback?.requested &&
-            currentRead.state.playback.index !== undefined),
-        ),
+        // Playback was already stopped when Android opened the microphone.
+        playbackRequested:
+          !readingHold.owns(surfaceId, threadRef) &&
+          Boolean(
+            message ||
+            savedPlaying ||
+            (currentRead?.state.playback?.requested &&
+              currentRead.state.playback.index !== undefined),
+          ),
         stopCurrent: () => {
           stopSavedPlayback();
           if (message) message.invoke("stopCurrent");
@@ -289,6 +294,7 @@ export function useThreadVoiceRecording({
         },
         async suspend() {
           if (!options.surface) await requestRecordingNotification();
+          if (await readingHold.adopt(surfaceId, threadRef)) return true;
           if (message || !currentRead || !automatic) return true;
           return currentRead.suspendForRecording();
         },

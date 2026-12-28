@@ -16,6 +16,7 @@ import {
   type ExternalLaunch,
 } from "./assistant/androidAssistant";
 import { sameAssistantTarget } from "./assistant/assistantTarget";
+import { readingHold } from "./assistant/readingHold";
 import { usePrimaryButton } from "./primary-button/usePrimaryButton";
 import { useMessagePlayback } from "./useMessagePlayback";
 import { keepScreenAwakeWhileForeground } from "../../lib/keepScreenAwake";
@@ -778,7 +779,8 @@ export function useThreadVoiceControls(
     if (external?.surfaceId && external.mode === "record" && !external.recordingId)
       return external.finish(false);
     if (!request.skipAppAccess) startAssistantAppAccess();
-    if (external?.surfaceId) routePlayback("stopCurrent");
+    if (external?.surfaceId && !readingHold.owns(external.surfaceId, threadRef))
+      routePlayback("stopCurrent");
     if (external) {
       externalStart.current = external;
       external.abort = () => {

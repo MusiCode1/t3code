@@ -21,6 +21,7 @@ import { assistantDestinationsAtom } from "./assistantDestinations";
 import { appAtomRegistry } from "../../../state/atom-registry";
 import { assistantRecovery, useAssistantRecovery } from "../io/savedRecordingStore";
 import { bindInstantLaunch } from "./instantLaunch";
+import { readingHold } from "./readingHold";
 import { cancelAssistantVoice, requestAssistantVoice, ExternalLaunch } from "./androidAssistant";
 import type { ThreadVoiceControlsOptions } from "../threadVoiceControlsOptions";
 import { useThreadVoiceControls } from "../useThreadVoiceControls";
@@ -82,6 +83,13 @@ export function AssistantSurface() {
       listener?.remove();
     };
   }, []);
+  const takeId = request?.mode === "record" ? request.id : undefined;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Android owns the microphone, so the app's reader follows its take.
+  useEffect(() => {
+    if (takeId === undefined) return;
+    readingHold.begin(takeId);
+    return () => readingHold.end(takeId);
+  }, [takeId]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- bind native audio once after the server catalog synchronizes.
   useEffect(() => {
     if (
@@ -166,6 +174,7 @@ export function AssistantSurface() {
       thread={thread}
       target={selection.target}
       launch={selection.launch}
+      recording={request?.mode === "record" && !request.captured}
       connected={status === "ready"}
       allowed={!!destination}
       canRead={destination?.read === true}
@@ -184,6 +193,7 @@ function Session({
   thread,
   target,
   launch,
+  recording,
   connected,
   allowed,
   canRead,
@@ -192,6 +202,7 @@ function Session({
   thread: ThreadVoiceControlsOptions["thread"];
   target: ScopedThreadRef;
   launch: InstantRequest;
+  recording: boolean;
   connected: boolean;
   allowed: boolean;
   canRead: boolean;
@@ -237,6 +248,7 @@ function Session({
       phoneControl: !launch.locked && config?.environment.capabilities.phoneControl === true,
       phoneAssistant: config?.environment.capabilities.phoneAssistant === true,
       surface: launch.session,
+      assistantRecording: recording,
       ...(launch.locked ? {} : { onStartNewThread: onNew }),
     },
     true,
