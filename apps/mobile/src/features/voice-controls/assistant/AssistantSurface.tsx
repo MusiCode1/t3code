@@ -11,24 +11,25 @@ import { mobilePreferencesAtom } from "../../../state/preferences";
 import { environmentThreadDetails, environmentThreadShells } from "../../../state/threads";
 import { environmentPresentations } from "../../../state/presentation";
 import { markLaunchSettled } from "../../../lib/launchSettled";
-import {
-  androidVoiceOverlay as native,
-  liveClockNow,
-  type InstantRequest,
-} from "../io/androidVoiceOverlay";
+import { androidVoiceOverlay, liveClockNow, type InstantRequest } from "../io/androidVoiceOverlay";
 import {
   assistantModelKey,
   createEmptyAssistantThread,
   matchesAssistantModel,
 } from "./createAssistantThread";
 import { assistantDestinationsAtom } from "./assistantDestinations";
-import { requestAssistantVoice, ExternalLaunch } from "./androidAssistant";
+import { appAtomRegistry } from "../../../state/atom-registry";
+import { assistantRecovery, useAssistantRecovery } from "../io/savedRecordingStore";
+import { bindInstantLaunch } from "./instantLaunch";
+import { cancelAssistantVoice, requestAssistantVoice, ExternalLaunch } from "./androidAssistant";
 import { useThreadVoiceControls, type ThreadVoiceControlsOptions } from "../useThreadVoiceControls";
 import { resolveLiveVoiceTransport } from "../core/voiceCall";
 import { hasAndroidPcmVoice } from "../io/androidPcmVoice";
 
+const native = androidVoiceOverlay;
 const surfaceFocus = { isFocused: () => true };
 export function AssistantSurface() {
+  useAssistantRecovery();
   const prefs = useAtomValue(mobilePreferencesAtom);
   const settings = prefs._tag === "Success" ? prefs.value : null;
   const project = settings?.assistantProject;
@@ -40,24 +41,54 @@ export function AssistantSurface() {
     launch: InstantRequest;
   } | null>(null);
   const started = useRef(0);
+  const binding = useRef<AbortController | null>(null);
   const status = project
     ? destinations.statuses.get(EnvironmentId.make(project.environmentId))
     : "loading";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one React root per Android overlay, including later launches.
   useEffect(() => {
     markLaunchSettled();
-    const refresh = () => {
+    let revision = 0;
+    const refresh = ({ cancelled }: { cancelled?: number } = {}) => {
+      if (cancelled !== undefined) {
+        if (started.current === cancelled) binding.current?.abort();
+        cancelAssistantVoice(cancelled);
+        setRequest((old) => (old?.id === cancelled ? null : old));
+        setSelection((old) => (old?.launch.id === cancelled ? null : old));
+      }
+      const version = ++revision;
       void native?.instantRequest().then((next) => {
-        if (next) setRequest((old) => (old?.id === next.id ? old : next));
+        if (version !== revision || (next && !native?.instantCurrent(next.id))) return;
+        if (!next) {
+          binding.current?.abort();
+          cancelAssistantVoice(started.current);
+          setSelection(null);
+        }
+        setRequest((old) =>
+          old?.id === next?.id && old?.captured === next?.captured ? old : next,
+        );
       });
     };
     const listener = native?.addListener("onInstantAssistant", refresh);
     refresh();
-    return () => listener?.remove();
+    return () => {
+      revision++;
+      binding.current?.abort();
+      cancelAssistantVoice(started.current);
+      listener?.remove();
+    };
   }, []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- bind native audio once after the server catalog synchronizes.
   useEffect(() => {
-    if (!request || !project || started.current === request.id) return;
+    if (
+      !request ||
+      !project ||
+      !native ||
+      !assistantRecovery ||
+      started.current === request.id ||
+      !native.instantCurrent(request.id)
+    )
+      return;
     const { id } = request;
     if (!settings.assistantExternal || assistantModelKey(project) !== request.project) {
       void native?.stop(request.session, true);
@@ -73,28 +104,49 @@ export function AssistantSurface() {
       }, 10000);
       return () => clearTimeout(timer);
     }
+    if (!request.captured) return;
     started.current = id;
-    const picked = pickAssistantProjectThread({
-      project,
-      threads: shells,
-      nowMs: Date.now(),
-      newThread: assistantStartsFresh(settings.assistantRepeat, request.fresh, request.locked),
-      reuseEmpty: request.locked ? () => false : matchesAssistantModel(project),
-    });
-    const result =
-      picked.kind === "existing"
-        ? Promise.resolve({
-            threadId: picked.thread.id,
-            environmentId: picked.thread.environmentId,
-          })
-        : createEmptyAssistantThread(project);
-    void result.then((target) => {
-      if (!target) {
-        void native?.instantDone(id, true);
-        return;
-      }
-      if (started.current === id) setSelection({ target, launch: request });
-    });
+    binding.current?.abort();
+    const controller = new AbortController();
+    binding.current = controller;
+    const current = () => {
+      const prefs = appAtomRegistry.get(mobilePreferencesAtom);
+      return (
+        started.current === id &&
+        native.instantCurrent(id) &&
+        prefs._tag === "Success" &&
+        prefs.value.assistantExternal === true &&
+        !!prefs.value.assistantProject &&
+        assistantModelKey(prefs.value.assistantProject) === request.project &&
+        appAtomRegistry
+          .get(assistantDestinationsAtom)
+          .statuses.get(EnvironmentId.make(project.environmentId)) === "ready"
+      );
+    };
+    void bindInstantLaunch(request, {
+      signal: controller.signal,
+      current,
+      claim: () => native.instantAudio(id),
+      retain: assistantRecovery.retain,
+      target: async () => {
+        const picked = pickAssistantProjectThread({
+          project,
+          threads: shells,
+          nowMs: Date.now(),
+          newThread: assistantStartsFresh(settings.assistantRepeat, request.fresh, request.locked),
+          reuseEmpty: request.locked ? () => false : matchesAssistantModel(project),
+        });
+        return picked.kind === "existing"
+          ? { threadId: picked.thread.id, environmentId: picked.thread.environmentId }
+          : createEmptyAssistantThread(project);
+      },
+      activate: (target, launch) => setSelection({ target, launch }),
+    })
+      .catch(() => false)
+      .then((bound) => {
+        if (binding.current === controller) binding.current = null;
+        if (!bound && native.instantCurrent(id)) void native.instantDone(id, true);
+      });
   }, [request, project, status, settings, shells]);
   const thread = shells.find(
     (t) =>
@@ -114,9 +166,10 @@ export function AssistantSurface() {
       allowed={!!destination}
       canRead={destination?.read === true}
       onNew={() => {
-        if (!project) return;
+        if (!project || !native?.instantCurrent(selection.launch.id)) return;
         void createEmptyAssistantThread(project).then((target) => {
-          if (target) setSelection({ target, launch: { ...selection.launch, mode: "read" } });
+          if (target && native?.instantCurrent(selection.launch.id))
+            setSelection({ target, launch: { ...selection.launch, mode: "read" } });
         });
       }}
     />
@@ -187,6 +240,7 @@ function Session({
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hand off one launch to the mounted conversation controller.
   useEffect(() => {
+    if (!native?.instantCurrent(launch.id)) return;
     const external =
       launch.mode === "read"
         ? undefined
@@ -195,12 +249,13 @@ function Session({
             liveClockNow() + 30000,
             () => {},
             launch.id,
+            launch.recordingId,
           );
     requestAssistantVoice({
       ref: target,
       surface: true,
       wakeWord: launch.wakeWord,
-      skipAppAccess: launch.locked || launch.retry === true || launch.mode === "read",
+      skipAppAccess: launch.locked || launch.mode === "read",
       mode: launch.mode === "live" ? "live" : "read",
       external,
     });

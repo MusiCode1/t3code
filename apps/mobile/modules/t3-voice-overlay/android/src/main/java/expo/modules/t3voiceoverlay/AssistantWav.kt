@@ -17,8 +17,9 @@ internal object AssistantWav {
     putShort(2).putShort(16).put("data".toByteArray()).putInt(bytes)
   }.array()
 
-  fun valid(file: File): Boolean {
-    if (file.length() !in 46L..(LIMIT + 44L) || file.length() % 2 != 0L) return false
+  fun valid(file: File, limited: Boolean = true): Boolean {
+    val size = file.length()
+    if (size < 46L || size % 2 != 0L || (limited && size > LIMIT + 44L)) return false
     val actual = ByteArray(44)
     RandomAccessFile(file, "r").use { it.readFully(actual) }
     return header(file.length().toInt() - 44).contentEquals(actual)
@@ -42,11 +43,25 @@ internal object AssistantWav {
         }
       }
       require(valid(file))
-      return stage(file)
-    } catch (_: Exception) {
+    } catch (_: IllegalArgumentException) {
       file.delete()
       return null
+    } catch (_: Exception) {
+      return null
     }
+    return runCatching { stage(file) }.getOrNull()
+  }
+
+  fun repair(file: File) {
+    RandomAccessFile(file, "rw").use { repair(it) }
+  }
+
+  private fun repair(output: RandomAccessFile) {
+    val length = output.length() and -2L
+    require(length in 46L..Int.MAX_VALUE.toLong())
+    if (output.length() != length) output.setLength(length)
+    output.seek(0)
+    output.write(header(length.toInt() - 44))
   }
 
   fun capture(
@@ -61,21 +76,21 @@ internal object AssistantWav {
         output.write(header(0))
         val bytes = ByteBuffer.allocate(BLOCK * 2).order(ByteOrder.LITTLE_ENDIAN)
         val block = ShortArray(BLOCK)
-        while (!stopped()) {
-          val n = read(block)
-          check(n > 0)
-          bytes.clear()
-          bytes.asShortBuffer().put(block, 0, n)
-          output.write(bytes.array(), 0, n * 2)
-          process(block, n)
+        try {
+          while (!stopped()) {
+            val n = read(block)
+            check(n > 0)
+            bytes.clear()
+            bytes.asShortBuffer().put(block, 0, n)
+            output.write(bytes.array(), 0, n * 2)
+            process(block, n)
+          }
+        } finally {
+          repair(output)
         }
-        require(output.length() > 44)
-        output.seek(0)
-        output.write(header(output.length().toInt() - 44))
       }
       return stage(file)
     } catch (_: Exception) {
-      file.delete()
       return null
     }
   }

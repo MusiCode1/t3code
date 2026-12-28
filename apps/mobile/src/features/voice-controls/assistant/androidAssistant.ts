@@ -30,6 +30,7 @@ export class ExternalLaunch {
     deadline: number,
     report: () => void,
     readonly surfaceId?: number,
+    readonly recordingId?: string,
   ) {
     this.mode = mode;
     this.report = report;
@@ -43,7 +44,9 @@ export class ExternalLaunch {
     return (
       !this.closed &&
       liveClockNow() < this.until &&
-      (!!this.surfaceId || AppState.currentState === "active")
+      (this.surfaceId
+        ? androidVoiceOverlay?.instantCurrent(this.surfaceId) === true
+        : AppState.currentState === "active")
     );
   }
   finish(success: boolean, silent = false) {
@@ -124,9 +127,17 @@ export function requestAssistantVoice(request: AssistantRequest) {
   }, 15_000);
 }
 
+export function cancelAssistantVoice(id: number) {
+  const request = appAtomRegistry.get(assistantRequestAtom);
+  if (request?.external?.surfaceId !== id) return;
+  appAtomRegistry.set(assistantRequestAtom, null);
+  request.external.finish(false, true);
+}
+
 export function takeAssistantVoice(request: AssistantRequest, ref: ScopedThreadRef) {
   if (
     appAtomRegistry.get(assistantRequestAtom) !== request ||
+    (request.external && !request.external.valid()) ||
     !sameAssistantTarget(request.ref, ref) ||
     (!request.external?.surfaceId && AppState.currentState !== "active")
   ) {

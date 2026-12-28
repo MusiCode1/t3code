@@ -93,7 +93,7 @@ class VoiceAssistantActivity : Activity() {
   private var mode: String? = null
   private var newThread = false
   private var waitingForUnlock = false
-  private var sentence: java.io.File? = null
+  private var sentence: AssistantInbox.Entry? = null
   private var source: String? = null
   private var panel: LockedAssistant? = null
   private val preferences by lazy { InstantAssistant.config(this) }
@@ -126,9 +126,11 @@ class VoiceAssistantActivity : Activity() {
     newThread = intent.getBooleanExtra("new_thread", false)
     val word = wakeWord(intent)
     kotlin.concurrent.thread(name = "Copy assistant sentence") {
-      val copied = runCatching { AssistantAudio.copy(applicationContext, uri, preferences.optString("project"), word) }.getOrNull()
+      val result = AssistantAudio.copy(applicationContext, uri, preferences.optString("project"), word)
       runOnUiThread {
-        if (isFinishing || isDestroyed) AssistantInbox.release(copied)
+        val copied = result.entry
+        if (result.saved) InstantAssistant.recoverSaved()
+        if (isFinishing || isDestroyed) InstantAssistant.release(copied)
         else if (copied == null) { MediaButtonTone.REJECTED.play(); finish() }
         else { sentence = copied; unlock() }
       }
@@ -242,9 +244,14 @@ class VoiceAssistantActivity : Activity() {
         Intent.FLAG_GRANT_READ_URI_PERMISSION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
     val word = wakeWord(next)
     kotlin.concurrent.thread(name = "Copy additional sentence") {
-      val file = runCatching { AssistantAudio.copy(applicationContext, uri, preferences.optString("project"), word) }.getOrNull() ?: return@thread
+      val result = AssistantAudio.copy(applicationContext, uri, preferences.optString("project"), word)
       runOnUiThread {
-        if (isFinishing || isDestroyed) AssistantInbox.release(file)
+        val file = result.entry
+        if (file == null) {
+          if (result.saved) InstantAssistant.recoverSaved()
+          return@runOnUiThread
+        }
+        if (isFinishing || isDestroyed) InstantAssistant.release(file)
         else InstantAssistant.launch(this, "sentence", true, true, file, uri.toString(), word) {}
       }
     }
@@ -278,7 +285,7 @@ class VoiceAssistantActivity : Activity() {
   override fun onDestroy() {
     // Back can destroy the activity before Android delivers onDismissCancelled.
     if (!handedOff && deadline != 0L) VoiceAssistantLaunch.finishExternal(deadline)
-    AssistantInbox.release(sentence)
+    InstantAssistant.release(sentence)
     if (panel != null && InstantAssistant.lockPanel === panel) {
       InstantAssistant.lockPanel = null
       VoiceOverlayService.stop(this, InstantAssistant.session)

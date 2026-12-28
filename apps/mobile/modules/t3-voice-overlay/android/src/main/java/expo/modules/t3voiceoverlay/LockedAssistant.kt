@@ -31,7 +31,7 @@ internal class LockedAssistant(private val activity: Activity) {
       addView(Button(activity).apply {
         text = InstantAssistant.label("cancel")
         setOnClickListener {
-          AssistantAudio.stop(true)
+          InstantAssistant.cancelRecording()
           VoiceOverlayService.stop(activity, InstantAssistant.session)
           close()
         }
