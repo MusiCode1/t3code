@@ -500,7 +500,8 @@ export function createReadAloudController(ports: ReadAloudPorts) {
               } else if (tool?.id === row.item.id) tool = undefined;
             }
             const firstSeen = !seenItems.has(key);
-            seenItems.add(key);
+            // Claude first reports a progress update as reasoning, then as a message with the same ID.
+            if (row.item.type === "assistant_message") seenItems.add(key);
             let item = items.get(key);
             if (item === undefined) {
               if (fact.continuationOnly) continue;
@@ -600,7 +601,7 @@ export function createReadAloudController(ports: ReadAloudPorts) {
           } else if (fact.type === "turn-item.updated") {
             const { item } = fact.row;
             // A message still being written is read in full once it changes.
-            if (item.type !== "assistant_message" || !item.streaming)
+            if (item.type === "assistant_message" && !item.streaming)
               seenItems.add(itemKey(fact.row));
           }
         }

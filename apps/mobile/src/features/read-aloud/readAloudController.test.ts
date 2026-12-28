@@ -633,43 +633,48 @@ describe("read-aloud causal controller", () => {
     },
   );
 
-  it.each(["reasoning", "run.updated"] as const)(
-    "does not upgrade %s into a causal answer",
-    async (excluded) => {
-      const h = setup();
-      try {
-        h.controller.enable(h.thread);
-        const answer = item(h.thread);
-        if (answer.type !== "turn-item.updated" || answer.row.item.type !== "assistant_message") {
-          throw new Error("Expected assistant item");
-        }
-        h.apply("live", 11, [
-          { type: excluded === "run.updated" ? "run.updated" : "run.created", run: run(h.thread) },
-          excluded === "reasoning"
-            ? {
-                ...answer,
-                text: null,
-                row: {
-                  ...answer.row,
-                  item: {
-                    ...answer.row.item,
-                    type: "reasoning",
-                    text: "Private reasoning",
-                    streaming: true,
-                  },
-                },
-              }
-            : answer,
-        ]);
-        h.apply("live", 12, [{ type: "run.created", run: run(h.thread) }, answer]);
-        h.progress(12);
-        await h.boundary();
-        expect(h.segments()).toEqual([]);
-      } finally {
-        h.close();
-      }
-    },
-  );
+  it("does not treat an updated run as a new one", async () => {
+    const h = setup();
+    try {
+      h.controller.enable(h.thread);
+      h.apply("live", 11, [{ type: "run.updated", run: run(h.thread) }, item(h.thread)]);
+      h.apply("live", 12, [{ type: "run.created", run: run(h.thread) }, item(h.thread)]);
+      h.progress(12);
+      await h.boundary();
+      expect(h.segments()).toEqual([]);
+    } finally {
+      h.close();
+    }
+  });
+
+  it("reads a progress update that first arrived as reasoning, never the reasoning", async () => {
+    const h = setup();
+    try {
+      h.controller.enable(h.thread);
+      const update = item(h.thread, { text: "Checking the configuration." });
+      if (update.type !== "turn-item.updated" || update.row.item.type !== "assistant_message")
+        throw new Error("Expected assistant item");
+      h.apply("live", 11, [
+        { type: "run.created", run: run(h.thread) },
+        {
+          ...update,
+          text: null,
+          row: {
+            ...update.row,
+            item: { ...update.row.item, type: "reasoning", text: "Private.", streaming: false },
+          },
+        },
+      ]);
+      h.progress(11);
+      await h.boundary();
+      expect(h.segments()).toEqual([]);
+      h.apply("live", 12, [update]);
+      h.progress(12);
+      expect(h.segments().map((segment) => segment.text)).toEqual(["Checking the configuration."]);
+    } finally {
+      h.close();
+    }
+  });
 
   it("cancels a rewritten live candidate while its marker is still pending", async () => {
     const h = setup();
