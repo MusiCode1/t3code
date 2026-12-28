@@ -13,6 +13,18 @@ export const PHONE_ASSISTANT_PROMPT_NOTE =
 export const DICTATED_PROMPT_NOTE =
   "<dictated_message>The user spoke this message and it was transcribed automatically, so words may be misheard, misspelled or missing. Read odd words by context and likely sound, not literally. Ask only when plausible readings would lead to different actions.</dictated_message>\n\n";
 
+export function voicePromptPrefix(context: {
+  readonly dictated: boolean;
+  readonly readAloud: boolean;
+  readonly assistant: boolean;
+}): string {
+  const dictated = context.dictated ? DICTATED_PROMPT_NOTE : "";
+  const readAloud = context.readAloud ? READ_ALOUD_PROMPT_NOTE : "";
+  // A wake word comes from an arbitrary Android caller. Never interpolate it into instructions.
+  const assistant = context.assistant ? PHONE_ASSISTANT_PROMPT_NOTE : "";
+  return readAloud + dictated + assistant;
+}
+
 /** Hosted read-aloud APIs. OpenAI is left out: its speech models shut down on 6 January 2027. */
 export const CloudSpeechSynthesisProvider = Schema.Literals(["xai", "openrouter", "elevenlabs"]);
 export type CloudSpeechSynthesisProvider = typeof CloudSpeechSynthesisProvider.Type;

@@ -1,0 +1,5 @@
+{
+  "read-aloud": {
+    "packages/contracts/src/orchestrationV2.ts": ["import-prompt-prefix", "prompt-prefix"]
+  }
+}
