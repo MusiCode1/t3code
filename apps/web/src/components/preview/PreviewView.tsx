@@ -61,7 +61,7 @@ import {
 } from "~/browser/browserTargetResolver";
 import { environmentCatalog } from "~/connection/catalog";
 import { isElectron } from "~/env";
-import { useEnvironmentSupportsServerBrowser, useServerConfigs } from "~/state/entities";
+import { useEnvironmentSupportsServerBrowser } from "~/state/entities";
 import {
   useEnvironmentHttpBaseUrl,
   useEnvironmentMachine,
@@ -133,7 +133,7 @@ import { observeResize } from "~/lib/observeResize";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
-import { REMOTE_BROWSER_PROFILE } from "@t3tools/contracts/browserProfile";
+import { useRemotePreviewMenu } from "./useRemotePreviewMenu";
 
 type SavedCaptureArtifact = Pick<
   DesktopPreviewScreenshotArtifact | SavedBrowserRecording,
@@ -235,12 +235,6 @@ export function PreviewView({
   const addImage = useComposerDraftStore((store) => store.addImage);
   const composerRef = useComposerHandleContext();
   const environmentHttpBaseUrl = useEnvironmentHttpBaseUrl(threadRef.environmentId);
-  const browserCapabilities = useServerConfigs().get(threadRef.environmentId)?.environment
-    .capabilities;
-  const listRemote = useAtomCommand(previewEnvironment.remoteTabs);
-  const canListRemote = useAtomValue(
-    previewEnvironment.remoteTabs.permissionAtom(threadRef.environmentId),
-  );
   const open = useAtomCommand(previewEnvironment.open);
   const closePreview = useAtomCommand(previewEnvironment.close, "preview close");
   const environmentLabel = useAtomValue(
@@ -310,10 +304,9 @@ export function PreviewView({
   const browserDefaults = useBrowserDefaults();
   // IPC interprets undefined profile ids as all profiles.
   const activeProfileId = snapshot?.profileId ?? DEFAULT_BROWSER_PROFILE_ID;
+  const remote = useRemotePreviewMenu(threadRef, activeProfileId, open); // fork(remote-preview)
   const activeProfileName =
-    activeProfileId === REMOTE_BROWSER_PROFILE.id
-      ? REMOTE_BROWSER_PROFILE.name
-      : previewProfileName(browserDefaults.profiles, activeProfileId, messages);
+    remote.profileName ?? previewProfileName(browserDefaults.profiles, activeProfileId, messages);
   // Desktop and server browsers keep separate cookies under the same profile name.
   // Only the desktop app can show both.
   const hasTabInOtherBrowser =
@@ -544,7 +537,7 @@ export function PreviewView({
     void localApi.shell.openExternal(externalUrl).catch(() => undefined);
   };
 
-  const moveTarget = browserCapabilities?.remoteBrowserOnly
+  const moveTarget = !remote.canMove
     ? null
     : alternatePreviewRuntime(
         threadRef.environmentId,
@@ -602,29 +595,7 @@ export function PreviewView({
   };
   const moreMenuActions: PreviewMoreMenuActions | null = serverOwnsRendering
     ? {
-        ...(browserCapabilities?.remoteBrowserTabs && canListRemote
-          ? {
-              remoteTabs: {
-                list: async () => {
-                  const result = await listRemote({
-                    environmentId: threadRef.environmentId,
-                    input: { threadId: threadRef.threadId },
-                  });
-                  return result._tag === "Success" ? result.value : null;
-                },
-                attach: (remoteTabRef: string) => {
-                  void openPreviewSession({ openPreview: open, threadRef, remoteTabRef }).then(
-                    (result) => {
-                      if (result._tag === "Success")
-                        useRightPanelStore.getState().openBrowser(threadRef, result.value.tabId);
-                      else if (!isAtomCommandInterrupted(result))
-                        toastManager.add({ type: "error", title: gt`Could not attach tab` });
-                    },
-                  );
-                },
-              },
-            }
-          : {}),
+        ...remote.menuActions,
         // The desktop asks before leaving a page that blocks unload; the server asks only viewers.
         hardReload:
           nativeServerTab && previewBridge
@@ -634,7 +605,7 @@ export function PreviewView({
         zoomIn: handleZoomIn,
         zoomOut: handleZoomOut,
         resetZoom: handleResetZoom,
-        ...(browserCapabilities?.remoteBrowserOnly || activeProfileId === REMOTE_BROWSER_PROFILE.id
+        ...(!remote.canClearSiteData
           ? {}
           : {
               clearCookies: () => void adjustServerTab({ clear: "cookies" }),

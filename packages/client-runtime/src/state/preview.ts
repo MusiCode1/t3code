@@ -14,6 +14,8 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
 } from "./runtime.ts";
 
+export { remotePreviewPolicy } from "./remotePreviewPolicy.ts"; // fork(remote-preview)
+
 const idleHtmlPreviewTheme = Atom.make(null);
 const isHtmlPreviewColor = Schema.is(HtmlPreviewColor);
 

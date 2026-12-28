@@ -16,17 +16,12 @@ import { msg, useGT, useMessages } from "gt-react-native";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { Menu } from "../../components/ui/Menu";
 
-import { useEnvironmentPreviewTunnelOff, useEnvironmentServerConfig } from "../../state/entities";
+import { useEnvironmentPreviewTunnelOff } from "../../state/entities";
 import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { browserTabUrl, loopbackUrlForDevice } from "./browserTabs";
 import { useOpenLocalPreview } from "./useOpenLocalPreview";
-import { useState } from "react";
-import { Sheet } from "../../components/ui/Sheet";
-import { SheetScrollView } from "../../components/ui/SheetScrollView";
-import { ListActionRow } from "../../components/ui/ListActionRow";
-import { REMOTE_BROWSER_PROFILE } from "@t3tools/contracts/browserProfile";
-import type { RemotePreviewTab } from "@t3tools/contracts/preview";
+import { useRemoteBrowserTabs } from "./useRemoteBrowserTabs";
 
 const APPEARANCES = [
   {
@@ -74,15 +69,16 @@ export function BrowserTabMenu({
   readonly onReleaseControl?: () => void;
 }) {
   const openLocalPreview = useOpenLocalPreview();
-  const capabilities = useEnvironmentServerConfig(environmentId)?.environment.capabilities;
-  const [available, setAvailable] = useState<ReadonlyArray<RemotePreviewTab> | null>(null);
-  const remoteTabs = useAtomCommand(previewEnvironment.remoteTabs);
-  const open = useAtomCommand(previewEnvironment.open);
+  // fork(remote-preview)
+  const { newTabs, canClearSiteData, onRemoteAction, attachSheet } = useRemoteBrowserTabs(
+    environmentId,
+    tab,
+    onSelectTab,
+  );
   const tunnelOff = useEnvironmentPreviewTunnelOff(environmentId);
   const adjust = useAtomCommand(previewEnvironment.adjust, "browser tab change");
   const resize = useAtomCommand(previewEnvironment.resize, "browser viewport change");
   const close = useAtomCommand(previewEnvironment.close, "browser tab close");
-  const canList = useAtomValue(previewEnvironment.remoteTabs.permissionAtom(environmentId));
   const canClose = useAtomValue(previewEnvironment.close.permissionAtom(environmentId));
   const gt = useGT();
   const resolveMessage = useMessages();
@@ -112,15 +108,6 @@ export function BrowserTabMenu({
   const openOnDevice: MenuAction[] = deviceUrl
     ? [{ id: "open-on-device", title: gt`Open on this device`, image: "iphone" }]
     : [];
-  const newTabs: MenuAction[] =
-    capabilities?.remoteBrowserOnly && canList
-      ? [
-          { id: "default", title: gt`New tab`, image: "plus" },
-          { id: "incognito", title: gt`New incognito tab`, image: "eyeglasses" },
-        ]
-      : [];
-  if (capabilities?.remoteBrowserTabs && canList)
-    newTabs.push({ id: "attach", title: gt`Attach Chrome tab`, image: "square.on.square" });
   const actions: MenuAction[] = [
     ...newTabs,
     ...openOnDevice,
@@ -161,9 +148,8 @@ export function BrowserTabMenu({
         state: option.id === viewportId ? "on" : "off",
       })),
     },
-    ...(capabilities?.remoteBrowserOnly || tab.profileId === REMOTE_BROWSER_PROFILE.id
-      ? []
-      : [
+    ...(canClearSiteData
+      ? [
           {
             id: "site-data",
             title: gt`Site data`,
@@ -173,7 +159,8 @@ export function BrowserTabMenu({
               { id: "clear:cache", title: gt`Clear cache`, attributes: { destructive: true } },
             ],
           } satisfies MenuAction,
-        ]),
+        ]
+      : []),
     closeAction,
   ];
 
@@ -183,25 +170,8 @@ export function BrowserTabMenu({
       Dialog.alert(resolveMessage(msg("Could not change this browser tab")));
   };
 
-  const openTab = async (choice: { profileId: string } | { remoteTabRef: string }) => {
-    setAvailable(null);
-    const result = await open({
-      environmentId,
-      input: { threadId: target.threadId, runtime: "server", ...choice },
-    });
-    if (result._tag === "Success") onSelectTab(result.value.tabId);
-    else Dialog.alert(resolveMessage(msg("Could not open tab")));
-  };
   const onAction = (id: string) => {
-    if (id === "default" || id === "incognito") return void openTab({ profileId: id });
-    if (id === "attach") {
-      void remoteTabs({ environmentId, input: { threadId: target.threadId } }).then((result) => {
-        if (result._tag === "Failure") Dialog.alert(resolveMessage(msg("Could not load tabs")));
-        else if (!result.value.length) Dialog.alert(resolveMessage(msg("No available tabs")));
-        else setAvailable(result.value);
-      });
-      return;
-    }
+    if (onRemoteAction(id)) return;
     if (id === "close") {
       void close({ environmentId, input: target }).then((result) => {
         if (result._tag === "Failure")
@@ -251,19 +221,7 @@ export function BrowserTabMenu({
       >
         <ControlPill icon="ellipsis" accessibilityLabel={gt`Browser tab options`} />
       </Menu>
-      {available ? (
-        <Sheet title={gt`Attach Chrome tab`} onClose={() => setAvailable(null)}>
-          <SheetScrollView>
-            {available.map((entry) => (
-              <ListActionRow
-                key={entry.ref}
-                label={entry.title || gt`Untitled`}
-                onPress={() => void openTab({ remoteTabRef: entry.ref })}
-              />
-            ))}
-          </SheetScrollView>
-        </Sheet>
-      ) : null}
+      {attachSheet}
     </>
   );
 }
