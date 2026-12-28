@@ -1,9 +1,7 @@
 import { useGT, plural, part, useMessages } from "gt-react-native";
 import { RegistryContext } from "@effect/atom-react";
-import {
-  offersLinkedEnvironments,
-  peerLinkGatewayLabels,
-} from "@t3tools/client-runtime/link-request";
+import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
+import { peerLinkGatewayLabels } from "@t3tools/client-runtime/peer-link-gateway";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import { useFocusEffect } from "@react-navigation/native";
 import { AuthAccessReadScope } from "@t3tools/contracts/auth";

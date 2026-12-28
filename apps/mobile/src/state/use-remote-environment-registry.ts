@@ -1,6 +1,5 @@
-import { approveGatewayCode } from "../connection/gateway/approveCode";
-import { preparedGatewayUrl, reconnectEnvironmentGateway } from "../connection/gateway/environment";
-import { buildPairingUrl } from "../features/connection/pairing";
+// fork(gateway-auth): Reauthenticate a protected route before the regular retry.
+import { useGatewayReconnect } from "../connection/gateway/useGatewayReconnect";
 import * as Dialog from "../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
@@ -187,36 +186,7 @@ export function useRemoteConnections() {
   const onConnectPress = (pairingUrl?: string, expectedEnvironmentId?: EnvironmentId) =>
     pairEnvironment(pairingUrl ?? connectionPairingUrl, expectedEnvironmentId);
 
-  const retryEnvironment = useRetryEnvironment();
-  const reconnectEnvironment = async (environmentId: EnvironmentId) => {
-    const presentation = appAtomRegistry.get(
-      environmentPresentations.presentationAtom(environmentId),
-    );
-    const connectedUrl = preparedGatewayUrl(
-      appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),
-    );
-    const handled = await reconnectEnvironmentGateway(
-      {
-        entry: presentation?.entry ?? null,
-        connected: presentation?.connection.phase === "connected",
-        connectedUrl,
-      },
-      {
-        approveCode: approveGatewayCode,
-        pair: async (origin, credential) => {
-          const result = await pairEnvironment(buildPairingUrl(origin, credential), environmentId);
-          if (!result.ok) throw new Error("Gateway pairing was refused");
-          return result;
-        },
-        onSignInError: (provider) => Dialog.alert(m(provider.messages.error)),
-      },
-    );
-    if (!handled) await retryEnvironment(environmentId);
-  };
-  const onReconnectEnvironment = (environmentId: EnvironmentId) =>
-    reconnectEnvironment(environmentId).catch(() => {
-      Dialog.alert(m(msg("Failed to pair with the environment.")));
-    });
+  const onReconnectEnvironment = useGatewayReconnect(pairEnvironment, useRetryEnvironment());
   const onSetEnvironmentEnabled = (environmentId: EnvironmentId, enabled: boolean) =>
     controller.setEnvironmentEnabled(environmentId, enabled);
   const onSetEnvironmentPinned = (environmentId: EnvironmentId, pinned: boolean) =>

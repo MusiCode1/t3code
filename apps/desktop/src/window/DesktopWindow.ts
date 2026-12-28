@@ -59,11 +59,8 @@ import { watchMacKeyHold } from "./MacKeyHold.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { installRendererEditMenu, type EditMenuEntry } from "./RendererEditMenu.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
-// fork(gateway-auth): restrict client certificates to configured gateway origins.
-import { desktopClientCertificatePolicy } from "@t3tools/gateway-auth-electron/client-certificate";
-import { accessRequestHeaders } from "@t3tools/gateway-auth-electron/access";
-import { makeGatewayAccessStorage } from "./gatewayAccessStorage.ts";
-import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
+// fork(gateway-auth): Bind gateway credentials and headers to the desktop window lifecycle.
+import { makeGatewayWindowWiring } from "./gatewayWindowWiring.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
 import { renderHtml } from "../DesktopHtml.ts";
@@ -547,18 +544,8 @@ export const make = Effect.gen(function* () {
   const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
   const electronApp = yield* ElectronApp.ElectronApp;
   const rendererHistory = yield* DesktopRendererHistory.DesktopRendererHistory;
-  const certificatePolicy = desktopClientCertificatePolicy();
-  const clock = yield* Clock.Clock;
   let remoteRequestHeaderOwner: Electron.BrowserWindow | null = null;
-  yield* electronApp.on(
-    "select-client-certificate",
-    certificatePolicy.listener(
-      () => clock.currentTimeMillisUnsafe(),
-      (contents) =>
-        remoteRequestHeaderOwner?.isDestroyed() === false &&
-        remoteRequestHeaderOwner.webContents === contents,
-    ),
-  );
+  const gatewayWindow = yield* makeGatewayWindowWiring(environment, () => remoteRequestHeaderOwner);
   const backendReadyRef = yield* Ref.make(false);
   let backendHasStarted = false;
   let mainClosedDuringStartup = false;
@@ -615,11 +602,6 @@ export const make = Effect.gen(function* () {
     // App zoom propagates to guests; restore each preview's own zoom.
     yield* previewManager.reapplyZoom();
   });
-
-  const prepareGatewayAccessStorage = yield* makeGatewayAccessStorage(
-    environment.stateDir,
-    environment.platform,
-  );
 
   const createWindow = Effect.fn("desktop.window.createWindow")(function* (): Effect.fn.Return<
     Option.Option<Electron.BrowserWindow>,
@@ -1415,34 +1397,17 @@ export const make = Effect.gen(function* () {
 
     // Desktop IPC only answers the main window, so register it before its renderer can call in.
     yield* electronWindow.setMain(window);
-    yield* prepareGatewayAccessStorage;
+    yield* gatewayWindow.prepareStorage;
     remoteRequestHeaderOwner = window;
-    const desktopOrigin = getDesktopOrigin(environment.isDevelopment);
-    const detachCertificateWarmup = certificatePolicy.installWebSocketWarmup(
-      window.webContents.session,
-      window.webContents,
-      desktopOrigin,
-    );
-    const detachRemoteRequestHeaders = installMainWindowRemoteRequestHeaderPolicy(
-      window.webContents.session,
-      {
-        desktopOrigin,
-        mainWebContentsId: window.webContents.id,
-        clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
-        devServerOrigin: Option.getOrUndefined(
-          Option.map(environment.devServerUrl, (url) => url.origin),
-        ),
-        isDevelopment: environment.isDevelopment,
-      },
-      {
-        ownsContents: (id) =>
-          id === window.webContents.id ||
-          threadPopouts
-            .values()
-            .some((popout) => !popout.isDestroyed() && popout.webContents.id === id),
-        requestHeaders: accessRequestHeaders,
-      },
-    );
+    const detachRemoteRequestHeaders = gatewayWindow.attach(window, threadPopouts, {
+      desktopOrigin: getDesktopOrigin(environment.isDevelopment),
+      mainWebContentsId: window.webContents.id,
+      clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
+      devServerOrigin: Option.getOrUndefined(
+        Option.map(environment.devServerUrl, (url) => url.origin),
+      ),
+      isDevelopment: environment.isDevelopment,
+    });
     loadApplication();
     if (environment.isDevelopment) {
       window.webContents.openDevTools({ mode: "detach" });
@@ -1455,7 +1420,6 @@ export const make = Effect.gen(function* () {
       clearBoundsPersist();
       if (remoteRequestHeaderOwner === window) {
         remoteRequestHeaderOwner = null;
-        detachCertificateWarmup();
         detachRemoteRequestHeaders();
       }
       void runPromise(electronWindow.clearMain(Option.some(window)));

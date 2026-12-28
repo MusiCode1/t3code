@@ -1,0 +1,19 @@
+{
+  "peer-link-gateway": {
+    "apps/mobile/src/features/connection/LinkedEnvironmentsSection.tsx": ["display-gateway-label"],
+    "apps/mobile/src/features/threads/LinkRequestCard.tsx": [
+      "resolve-link-target",
+      "render-gateway-picker"
+    ],
+    "apps/web/src/components/chat/LinkRequestCard.tsx": [
+      "resolve-link-target",
+      "render-gateway-picker"
+    ],
+    "apps/web/src/components/settings/LinkedEnvironmentsSettings.tsx": [
+      "resolve-manual-link-target",
+      "renew-link"
+    ],
+    "packages/client-runtime/package.json": ["export-shared-gateway-policy"],
+    "packages/client-runtime/src/linkRequest.ts": ["preserve-optional-gateway"]
+  }
+}

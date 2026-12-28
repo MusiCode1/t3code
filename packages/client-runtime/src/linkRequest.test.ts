@@ -21,6 +21,8 @@ import {
   staleLinkChoices,
 } from "./linkRequest.ts";
 
+import { linkRequestGatewayTarget } from "./peerLinkGateway.ts";
+
 const item = {
   id: TurnItemId.make("turn-item:link-request:1"),
   threadId: ThreadId.make("thread-1"),
@@ -54,6 +56,67 @@ describe("linkRequestAnswerInput", () => {
         pairingCode: "abc",
       }),
     ).toMatchObject({ answer: { urls: ["https://box.ts.net"] } });
+  });
+
+  it("keeps an explicit gateway on either kind of address and omits an absent gateway", () => {
+    for (const target of [vps, { url: " https://box.ts.net " }]) {
+      const direct = { type: "link", target, access: "auto", pairingCode: " code " } as const;
+      expect(linkRequestAnswerInput(item, direct)?.answer).not.toHaveProperty("gateway");
+      expect(linkRequestAnswerInput(item, { ...direct, gateway: "direct" })?.answer).toHaveProperty(
+        "gateway",
+        "direct",
+      );
+      expect(
+        linkRequestAnswerInput(item, { ...direct, gateway: "cloudflare-access" })?.answer,
+      ).toHaveProperty("gateway", "cloudflare-access");
+    }
+    expect(
+      linkRequestAnswerInput(item, { type: "use-existing", environmentId: vps.environmentId }),
+    ).toEqual({
+      threadId: item.threadId,
+      turnItemId: item.id,
+      answer: {
+        type: "use-existing",
+        environmentId: vps.environmentId,
+      },
+    });
+  });
+});
+
+describe("linkRequestGatewayTarget", () => {
+  const machine = {
+    kind: "machine",
+    environmentId: EnvironmentId.make("gateway-destination"),
+    label: "Destination",
+    linked: true,
+    urls: ["http://10.0.0.2:3773", "https://gateway.example", "https://other.example"],
+  } as const;
+
+  it("uses an existing direct link and pairs anew through the selected HTTPS address", () => {
+    expect(linkRequestGatewayTarget(machine, "https://typed.example", "direct")).toMatchObject({
+      useExisting: true,
+      needsAddress: false,
+      linkTarget: { urls: machine.urls },
+    });
+    expect(
+      linkRequestGatewayTarget(machine, "https://typed.example", "cloudflare-access"),
+    ).toMatchObject({
+      useExisting: false,
+      needsAddress: false,
+      gatewayAddress: "https://gateway.example",
+      linkTarget: { urls: ["https://gateway.example"] },
+    });
+    expect(
+      linkRequestGatewayTarget(
+        { ...machine, urls: [machine.urls[0]] },
+        "https://typed.example",
+        "cloudflare-access",
+      ),
+    ).toMatchObject({
+      needsAddress: true,
+      gatewayAddress: "https://typed.example",
+      linkTarget: { urls: ["https://typed.example"] },
+    });
   });
 });
 

@@ -1,6 +1,9 @@
+import type * as Electron from "electron";
+import { vi } from "vite-plus/test";
 import { assert, describe, it } from "@effect/vitest";
 
 import {
+  installMainWindowRemoteRequestHeaderPolicy,
   stripDesktopOriginHeaders,
   type MainWindowRequestHeaderPolicy,
 } from "./RemoteRequestHeaders.ts";
@@ -129,5 +132,73 @@ describe("RemoteRequestHeaders", () => {
         },
       }),
     );
+  });
+});
+
+describe("gateway request headers", () => {
+  it("uses one listener, scopes Access to owned requests, and preserves origin stripping", () => {
+    const onBeforeSendHeaders = vi.fn();
+    const session = { webRequest: { onBeforeSendHeaders } } as unknown as Pick<
+      Electron.Session,
+      "webRequest"
+    >;
+    const requestHeaders = vi.fn((url: string, headers: Record<string, string>) =>
+      new URL(url).origin === "https://gateway.example"
+        ? { ...headers, Cookie: "CF_Authorization=synthetic" }
+        : undefined,
+    );
+    const detach = installMainWindowRemoteRequestHeaderPolicy(session, packagedPolicy, {
+      ownsContents: (id) => id === 42 || id === 43,
+      requestHeaders,
+    });
+    assert.lengthOf(onBeforeSendHeaders.mock.calls, 1);
+    const listener = onBeforeSendHeaders.mock.calls[0]![1] as (
+      details: Partial<Electron.OnBeforeSendHeadersListenerDetails>,
+      callback: (response: Electron.BeforeSendResponse) => void,
+    ) => void;
+    const send = (details: Partial<Electron.OnBeforeSendHeadersListenerDetails> = {}) => {
+      const callback = vi.fn();
+      listener(
+        {
+          url: "https://gateway.example/rpc",
+          webContentsId: 42,
+          resourceType: "xhr",
+          initiatorOrigin: packagedPolicy.desktopOrigin,
+          requestHeaders: {
+            Origin: packagedPolicy.desktopOrigin,
+            Authorization: "Bearer synthetic",
+          },
+          ...details,
+        },
+        callback,
+      );
+      return callback.mock.calls[0]?.[0];
+    };
+    assert.deepEqual(send(), {
+      requestHeaders: {
+        Authorization: "Bearer synthetic",
+        Cookie: "CF_Authorization=synthetic",
+      },
+    });
+    assert.deepEqual(send({ webContentsId: 43 }), {
+      requestHeaders: {
+        Origin: packagedPolicy.desktopOrigin,
+        Authorization: "Bearer synthetic",
+        Cookie: "CF_Authorization=synthetic",
+      },
+    });
+    assert.deepEqual(send({ url: "https://other.example/rpc" }), {
+      requestHeaders: { Authorization: "Bearer synthetic" },
+    });
+
+    requestHeaders.mockClear();
+    send({ webContentsId: 99 });
+    send({ resourceType: "mainFrame" });
+    send({ resourceType: "subFrame" });
+    send({ frame: { parent: {} } as Electron.WebFrameMain });
+    send({ initiatorOrigin: "https://other.example" });
+    assert.lengthOf(requestHeaders.mock.calls, 0);
+    detach();
+    assert.deepEqual(onBeforeSendHeaders.mock.calls[1], [null]);
   });
 });

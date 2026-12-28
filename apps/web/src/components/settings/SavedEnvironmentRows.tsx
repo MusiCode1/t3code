@@ -11,7 +11,7 @@ import {
   RouteIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import { useEffect, useEffectEvent, useState, type ComponentProps } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { AuthRelayWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
@@ -27,10 +27,9 @@ import {
   environmentMcpUrl,
   localEnvironmentMcpUrl,
   type ConnectionCatalogEntry,
-  routeHttpBaseUrl,
 } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
-import { mSource, msg, T, useGT, useMessages, plural, part, useLocale } from "gt-react";
+import { mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -83,9 +82,7 @@ import {
 import { CloudEnvironmentConnectRows } from "../cloud/CloudEnvironmentConnectList";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 // fork(gateway-auth): Renew Access for saved HTTPS routes.
-import { GatewayAccessAction } from "@t3tools/gateway-auth-electron/renderer";
-import { gatewayAccess } from "../../connection/gatewayAccess";
-import { connectPairing } from "~/connection/onboarding";
+import { SavedGatewayAccessActions } from "./ConnectionGatewayAccessAction";
 
 type SavedBackendListRowProps = {
   environment: EnvironmentPresentation;
@@ -97,12 +94,6 @@ type SavedBackendListRowProps = {
   /** The map's details open on a machine's routes; the list keeps them folded. */
   initialRoutesOpen?: boolean;
 };
-
-function GatewayActionButton(
-  props: Pick<ComponentProps<typeof Button>, "children" | "disabled" | "onClick">,
-) {
-  return <Button variant="outline" size="xs" {...props} />;
-}
 
 export function savedBackendStatus(
   environment: EnvironmentPresentation,
@@ -240,9 +231,6 @@ export function SavedBackendListRow({
     setLastRelayHttpBaseUrl(discoveredRelayHttpBaseUrl);
   }
   const retryNow = useAtomCommand(environmentCatalog.retryNow);
-  const gatewayPairing = useAtomCommand(connectPairing, { reportFailure: false });
-  const locale = useLocale();
-  const access = gatewayAccess();
   const {
     diagnosis: currentDiagnosis,
     state: connectionState,
@@ -262,16 +250,6 @@ export function SavedBackendListRow({
   );
   const routes = connectionRoutes(environment.entry);
   const routeCount = routes.length;
-  const gatewayUrls =
-    access === undefined || !enabled
-      ? []
-      : Array.from(
-          new Set(
-            routes.flatMap((route) =>
-              route.target._tag === "BearerConnectionTarget" ? (routeHttpBaseUrl(route) ?? []) : [],
-            ),
-          ),
-        );
   const subtitleText = [
     environmentTransportLabel(environment, connectedTarget, messages),
     // The headline below names the failure in full.
@@ -379,27 +357,14 @@ export function SavedBackendListRow({
       }
       below={
         <>
-          {gatewayUrls.map((url) => (
-            <GatewayAccessAction
-              key={url}
-              access={access}
-              locale={locale}
-              url={url}
-              reconnect
-              connected={isConnected}
-              authenticationFailed={connectionState.lastFailure?.reason === "authentication"}
-              button={GatewayActionButton}
-              onConnect={async (gatewayAttemptId) => {
-                const result = await gatewayPairing({
-                  gatewayAttemptId,
-                  expectedEnvironmentId: environmentId,
-                });
-                if (result._tag === "Failure") return false;
-                await retryNow(environmentId);
-                return true;
-              }}
-            />
-          ))}
+          <SavedGatewayAccessActions
+            routes={routes}
+            enabled={enabled}
+            connected={isConnected}
+            authenticationFailed={connectionState.lastFailure?.reason === "authentication"}
+            environmentId={environmentId}
+            retryNow={retryNow}
+          />
           {diagnosis ? (
             <ConnectionDiagnosisSummary
               diagnosis={diagnosis}

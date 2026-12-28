@@ -10,10 +10,13 @@ import {
   linkPairing,
   staleLinkChoices,
   linkRequestFailureMessage,
+} from "@t3tools/client-runtime/link-request";
+import {
   peerLinkGatewayAddress,
   peerLinkGatewayCode,
-  peerLinkGatewayLabels,
-} from "@t3tools/client-runtime/link-request";
+  manualPeerLinkGatewayTarget,
+  peerLinkGatewayField,
+} from "@t3tools/client-runtime/peer-link-gateway";
 import { AuthAccessWriteScope, type AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
@@ -78,6 +81,7 @@ import type { PeerLinkGateway } from "@t3tools/contracts/peerLink";
 import { useServerConfigs } from "~/state/entities";
 // fork(peer-link-gateway): explicit server-to-server connection method.
 import { PeerLinkGatewayPicker } from "./PeerLinkGatewayPicker";
+import { useLinkedGatewayActions } from "./LinkedGatewayActions";
 
 // Console log labels for the atom commands.
 const UNLINK_COMMAND_LABEL = "unlink environment";
@@ -198,8 +202,7 @@ function LinkedEnvironmentRow({
   const canUnlink = useAtomValue(peerLinkEnvironment.unlink.permissionAtom(environmentId));
   const { busy, forget } = useForgetPeerLink(environmentId, link);
   const status = peerLinkStatusText(health, gt);
-  const canLink = useAtomValue(peerLinkEnvironment.link.permissionAtom(environmentId));
-  const [renewing, setRenewing] = useState(false);
+  const gateway = useLinkedGatewayActions(environmentId, link, LinkEnvironmentDialog);
   return (
     <div className={ITEM_ROW_CLASSNAME}>
       <div className={ITEM_ROW_INNER_CLASSNAME}>
@@ -224,33 +227,13 @@ function LinkedEnvironmentRow({
           </div>
           <p className="text-xs text-muted-foreground">
             {m(accessConfig[link.access].label)} · {status}
-            {link.gateway ? ` · ${m(peerLinkGatewayLabels[link.gateway])}` : null}
+            {gateway.label}
           </p>
           <p className="truncate text-xs text-muted-foreground/80">{link.urls.join(", ")}</p>
         </div>
-        {canUnlink || (canLink && link.gateway === "cloudflare-access") ? (
+        {canUnlink || gateway.canRenew ? (
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
-            {canLink && link.gateway === "cloudflare-access" && link.urls[0] !== undefined ? (
-              <>
-                <Button size="xs" variant="outline" onClick={() => setRenewing(true)}>
-                  {gt`Link again`}
-                </Button>
-                {renewing ? (
-                  <LinkEnvironmentDialog
-                    environmentId={environmentId}
-                    open
-                    onOpenChange={setRenewing}
-                    prefill={{
-                      choice: ANOTHER_ADDRESS,
-                      address: link.urls[0],
-                      expected: { environmentId: link.environmentId, label: link.label },
-                      access: link.access,
-                      gateway: link.gateway,
-                    }}
-                  />
-                ) : null}
-              </>
-            ) : null}
+            {gateway.action}
             {canUnlink ? (
               <Button
                 size="xs"
@@ -366,7 +349,6 @@ export function LinkEnvironmentDialog({
   const [gateway, setGateway] = useState<PeerLinkGateway>(prefill?.gateway ?? "direct");
   const gatewaySupported =
     useServerConfigs().get(environmentId)?.environment.capabilities.peerLinkGateway === true;
-  const gatewaySelected = gateway === "cloudflare-access";
   const [busy, setBusy] = useState(false);
   // Machines whose minting already failed, so the dialog asks for a code instead.
   const [mintFailed, setMintFailed] = useState<ReadonlySet<EnvironmentId>>(new Set());
@@ -405,6 +387,8 @@ export function LinkEnvironmentDialog({
   const mayMint = useEnvironmentScope(targetId, AuthAccessWriteScope);
   const mintDenied = useEnvironmentScopeDenied(targetId, AuthAccessWriteScope);
   // A picked machine that left the list has no address here either.
+  const { gatewaySelected, mintNeedsAddress, includesMachineIdentity } =
+    manualPeerLinkGatewayTarget(machine?.urls, address, gateway);
   const needsAddress =
     selected !== null && (gatewaySelected || machine === null || machine.urls.length === 0);
   const targetKey = `${selected ?? ""}\n${needsAddress ? address.trim() : ""}\n${gateway}`;
@@ -412,9 +396,7 @@ export function LinkEnvironmentDialog({
   const failedHere = targetId !== null && mintFailed.has(targetId);
   const pairingInput = {
     machine: machine ?? undefined,
-    needsAddress: gatewaySelected
-      ? !machine?.urls.some((url) => URL.parse(url)?.origin === URL.parse(address)?.origin)
-      : needsAddress,
+    needsAddress: gatewaySelected ? mintNeedsAddress : needsAddress,
     prepared: Option.isSome(prepared),
     access: mayMint ? "granted" : mintDenied ? "denied" : "pending",
     mintFailed: failedHere,
@@ -551,7 +533,7 @@ export function LinkEnvironmentDialog({
                 ...(alternateUrls.length > 0 ? { alternateUrls } : {}),
                 // A typed address links alone: only this app's own addresses, or the machine the
                 // dialog opened for at its address, name a machine.
-                ...(machine !== null && (!needsAddress || gatewaySelected)
+                ...(machine !== null && includesMachineIdentity
                   ? { expectedEnvironmentId: machine.environmentId, expectedLabel: machine.label }
                   : prefilledExpected !== null
                     ? {
@@ -560,7 +542,7 @@ export function LinkEnvironmentDialog({
                       }
                     : {}),
                 pairingCode: code,
-                ...(gatewaySelected ? { gateway } : {}),
+                ...peerLinkGatewayField(gatewaySelected ? gateway : undefined),
                 access,
               },
             });

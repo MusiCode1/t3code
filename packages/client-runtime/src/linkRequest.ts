@@ -21,27 +21,9 @@ import { connectionRoutes, routeHttpBaseUrl } from "./connection/routes.ts";
 import type { RelayDiscoveredEnvironment } from "./relay/discovery.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+// fork(peer-link-gateway): Add the optional gateway selection to link answers.
+import { peerLinkGatewayField } from "./peerLinkGateway.ts";
 import type { PeerLinkGateway } from "@t3tools/contracts/peerLink";
-
-// fork(peer-link-gateway): use the same explicit choices in web and mobile peer approvals.
-export const peerLinkGatewayLabels = {
-  direct: msg("Direct connection"),
-  "cloudflare-access": msg("Cloudflare Access"),
-} satisfies Record<PeerLinkGateway, string>;
-
-export const peerLinkGatewayHelp = msg(
-  "The linking server must have a Cloudflare Access service credential for this HTTPS origin.",
-);
-export const peerLinkGatewayUnsupported = msg(
-  "Update the linking server to use Cloudflare Access.",
-);
-
-export const peerLinkGatewayCode = msg(
-  "Create a link pairing code in Sharing & access on the destination at the same access level.",
-);
-
-export const peerLinkGatewayAddress = (urls: ReadonlyArray<string>): string =>
-  urls.find((url) => URL.parse(url)?.protocol === "https:") ?? "";
 
 export type LinkRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "link_request" }>;
 
@@ -540,7 +522,7 @@ export function linkRequestAnswerInput(
   const pairingCode = answer.pairingCode.trim();
   if (pairingCode.length === 0) return null;
   const { target } = answer;
-  const gateway = answer.gateway === undefined ? {} : { gateway: answer.gateway };
+  const gateway = peerLinkGatewayField(answer.gateway);
   if ("url" in target) {
     const url = target.url.trim();
     if (url.length === 0) return null;
@@ -568,7 +550,7 @@ export function linkRequestAnswerInput(
 /** Failures whose message is written for the user and never echoes the request payload. */
 const USER_FACING_FAILURE_TAGS = new Set([
   "PeerLinkRequestError",
-  "PeerLinkError",
+  "PeerLinkError", // fork(peer-link-gateway): Gateway failures provide user-safe copy.
   "EnvironmentAuthorizationError",
   "PeerPairingCodeError",
 ]);

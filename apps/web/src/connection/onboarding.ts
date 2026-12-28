@@ -1,4 +1,4 @@
-import { ConnectionOnboarding, ConnectionBlockedError } from "@t3tools/client-runtime/connection";
+import { ConnectionOnboarding } from "@t3tools/client-runtime/connection";
 import {
   createAtomCommandScheduler,
   createRuntimeCommand,
@@ -8,49 +8,19 @@ import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
 import * as Effect from "effect/Effect";
 
 import { connectionAtomRuntime } from "./runtime";
-// fork(gateway-auth): Redeem an Access handoff through normal T3 pairing.
-import { pairThroughGateway } from "@t3tools/gateway-auth-electron/renderer/pairing";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import { gatewayAccess } from "./gatewayAccess";
+// fork(gateway-auth): Use the same command for direct pairing and Access handoff.
+import { pairFromWeb } from "./pairFromWeb";
 
 const onboardingScheduler = createAtomCommandScheduler();
-
-type WebPairingInput =
-  | ConnectionOnboarding.PairingConnectionInput
-  | {
-      readonly gatewayAttemptId: string;
-      readonly expectedEnvironmentId?: EnvironmentId;
-    };
 
 export const connectPairing = createRuntimeCommand(connectionAtomRuntime, {
   label: "web:connection:connect-pairing",
   scheduler: onboardingScheduler,
   concurrency: {
     mode: "singleFlight",
-    key: (input: WebPairingInput) => JSON.stringify(input),
+    key: (input: Parameters<typeof pairFromWeb>[0]) => JSON.stringify(input),
   },
-  execute: Effect.fn("web.connection.connectPairing")(function* (input: WebPairingInput) {
-    const onboarding = yield* ConnectionOnboarding.ConnectionOnboarding;
-    if (!("gatewayAttemptId" in input)) return yield* onboarding.registerPairing(input);
-    const id = input.gatewayAttemptId;
-    const access = gatewayAccess();
-    if (access === undefined) return yield* Effect.interrupt;
-    return yield* pairThroughGateway(
-      access,
-      id,
-      (host, pairingCode) =>
-        onboarding
-          .registerPairing({
-            host,
-            pairingCode,
-            ...(input.expectedEnvironmentId === undefined
-              ? {}
-              : { expectedEnvironmentId: input.expectedEnvironmentId }),
-          })
-          .pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" })),
-      (failure) => new ConnectionBlockedError(failure),
-    );
-  }),
+  execute: pairFromWeb,
 });
 
 export const connectSshEnvironment = createRuntimeCommand(connectionAtomRuntime, {
