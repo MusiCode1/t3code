@@ -285,14 +285,8 @@ import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import { threadOpens } from "../../state/threadOpens";
 import { reviewPrompt } from "../app-store/reviewPrompt";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
-import { CodexRealtimeVoicePane } from "./CodexRealtimeVoicePane";
 // fork(voice-controls) import-conversation-controls
-import { AndroidThreadVoiceControls } from "../voice-controls/AndroidThreadVoiceControls";
-import type { VoiceMode } from "../voice-controls/AndroidThreadVoiceControls";
-// fork(voice-controls) start-new-thread-from-overlay
-import { startNewVoiceThreadInProject } from "../voice-controls/assistant/createAssistantThread";
-import { resolveLiveVoiceTransport } from "../voice-controls/core/voiceCall";
-import { hasAndroidPcmVoice } from "../voice-controls/io/androidPcmVoice";
+import * as Voice from "../voice-controls/ThreadVoiceSlot";
 
 export interface ThreadDetailScreenProps {
   // fork(voice-controls) conversation-controls-prop
@@ -1394,35 +1388,23 @@ function ThreadDetailBody(
   // The question card reads the keyboard frame on the UI thread, in the same frame the sticky
   // view translates, so it gets the full height while the keyboard is closed and never crosses
   // the header while the keyboard moves.
-  // fork(voice-controls) controls-inset
-  const readAloudControlsHeight = useSharedValue(0);
   // fork(voice-controls) conversation-layout-state
-  const [voiceMode, setVoiceMode] = useState<VoiceMode>("write");
-  const hasReadAloudControls = props.voiceControlsEnabled === true && !isProviderSubagent;
-  const voiceBlocked = Boolean(
-    props.activePendingApproval ||
-    props.activePendingUserInput ||
-    props.queuedRunEdit ||
-    props.missingWorkspace,
-  );
-  const voiceComposerHidden = hasReadAloudControls && voiceMode !== "write";
-  const [readAloudBarHeight, setReadAloudBarHeight] = useState(0);
-  // A tall draft must not push the playback bar above the visible room. The sticky view keeps
-  // the composer's bottom inset behind an open keyboard, so that inset is not part of the room.
-  const composerMaxHeight = hasReadAloudControls
-    ? draftViewportHeight -
+  const voiceLayout = Voice.useThreadVoiceLayout(
+    props.voiceControlsEnabled === true && !isProviderSubagent,
+    draftViewportHeight -
       controlInsets.bottom +
       (isKeyboardVisible ? composerKeyboardOffset : 0) -
-      readAloudBarHeight -
-      (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0)
-    : undefined;
+      (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0),
+  );
+  const { hasReadAloudControls, voiceComposerHidden, readAloudControlsHeight, composerMaxHeight } =
+    voiceLayout;
+  const composerHidden = composerSlotHidden || voiceComposerHidden;
   const pendingUserInputMaxHeight = useDerivedValue(() =>
     derivePendingUserInputMaxHeight({
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
       navigationHeaderHeight,
       // An in-flow question shares the room above it with the floating control.
-      // fork(voice-controls) feed-controls-inset
       composerOverlapHeight:
         composerBottomInset +
         // fork(voice-controls) question-controls-inset
@@ -1442,6 +1424,7 @@ function ThreadDetailBody(
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
       navigationHeaderHeight,
+      // fork(voice-controls) feed-controls-inset
       composerOverlapHeight:
         composerOverlapHeight + (hasReadAloudControls ? readAloudControlsHeight.value : 0),
     }),
@@ -1590,14 +1573,8 @@ function ThreadDetailBody(
   const providerSubagentProvider = props.serverConfig?.providers.find(
     (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
   );
-  // fork(voice-controls) codex-live-capability
-  const liveTransport = isProviderSubagent
-    ? undefined
-    : resolveLiveVoiceTransport(
-        props.serverConfig?.environment.capabilities ?? {},
-        providerSubagentProvider?.driver ?? "",
-        hasAndroidPcmVoice,
-      );
+  // fork(voice-controls) voice-screen
+  const voiceScreen = { screen: props, driver: providerSubagentProvider?.driver };
   const providerSubagentModelSlug = providerSubagentProvider
     ? resolveSelectableModel(
         providerSubagentProvider.driver,
@@ -1973,18 +1950,9 @@ function ThreadDetailBody(
   return (
     <View className="flex-1" onLayout={handleScreenLayout}>
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
-      {Platform.OS === "android" &&
-      showContent &&
-      !props.draftMode &&
-      // fork(voice-controls) legacy-live-fallback
-      !hasReadAloudControls &&
-      liveTransport === "webrtc" ? (
-        <CodexRealtimeVoicePane
-          key={selectedThreadKey}
-          environmentId={props.environmentId}
-          threadId={props.selectedThread.id}
-          approvalPending={Boolean(props.activePendingApproval || props.activePendingUserInput)}
-        />
+      {/* fork(voice-controls) legacy-live-fallback */}
+      {showContent && !props.draftMode && !hasReadAloudControls && !isProviderSubagent ? (
+        <Voice.ThreadVoiceFallback key={selectedThreadKey} {...voiceScreen} />
       ) : null}
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
       {props.draftMode ? (
@@ -2158,63 +2126,12 @@ function ThreadDetailBody(
                     }}
                   />
                   {/* fork(voice-controls) mount-conversation-controls */}
-                  {hasReadAloudControls && props.selectedThreadDetailRef ? (
-                    <AndroidThreadVoiceControls
-                      phoneAssistant={
-                        props.serverConfig?.environment.capabilities.phoneAssistant === true
-                      }
-                      phoneControl={
-                        props.serverConfig?.environment.capabilities.phoneControl === true
-                      }
-                      key={`${props.selectedThreadDetailRef.environmentId}:${props.selectedThreadDetailRef.threadId}`}
-                      thread={props.selectedThread}
-                      threadRef={props.selectedThreadDetailRef}
-                      feed={props.selectedThreadFeed}
-                      activeWorkStartedAt={props.activeWorkStartedAt}
-                      windowsDrivePaths={
-                        props.serverConfig?.environment.capabilities.windowsDrivePaths
-                      }
-                      canOperate={props.canOperateThread}
-                      canRead={
-                        props.serverConfig?.environment.capabilities.cloudVoiceSynthesis === true &&
-                        props.serverConfig.runDispatchProvenance === true
-                      }
-                      liveTransport={liveTransport}
-                      connected={props.connectionStateLabel === "connected"}
-                      pendingRequest={Boolean(
-                        props.activePendingApproval || props.activePendingUserInput,
-                      )}
-                      pendingRequestLabel={
-                        props.activePendingApproval?.detail ??
-                        props.activePendingUserInput?.questions[0]?.question
-                      }
-                      onStartNewThread={() => {
-                        void startNewVoiceThreadInProject({
-                          environmentId: props.selectedThread.environmentId,
-                          projectId: props.selectedThread.projectId,
-                          currentThreadId: props.selectedThread.id,
-                        });
-                      }}
-                      blocked={voiceBlocked}
-                      liveBlocked={
-                        voiceBlocked || props.activeThreadBusy || props.selectedThreadQueueCount > 0
-                      }
-                      activeThreadBusy={props.activeThreadBusy}
-                      setupRunning={props.setupRunning}
-                      canSteerActiveTurn={props.canSteerActiveTurn}
-                      followUpBehavior={props.followUpBehavior}
-                      onModeChange={setVoiceMode}
-                      dismissKeyboard={collapseComposer}
-                      bottomInset={composerBottomInset}
-                      onLayout={(event) => {
-                        const height = event.nativeEvent.layout.height;
-                        readAloudControlsHeight.set(height);
-                        setReadAloudBarHeight((current) =>
-                          Math.abs(current - height) < 1 ? current : height,
-                        );
-                      }}
-                    />
-                  ) : null}
+                  <Voice.ThreadVoiceSlot
+                    {...voiceScreen}
+                    layout={voiceLayout}
+                    dismissKeyboard={collapseComposer}
+                    bottomInset={composerBottomInset}
+                  />
                   <ComposerPanels
                     className="w-full"
                     style={Platform.OS === "android" ? composerPanelsHeightStyle : undefined}
@@ -2409,12 +2326,8 @@ function ThreadDetailBody(
                   </ComposerPanels>
                 </View>
 
-                <View
-                  style={
-                    // fork(voice-controls) preserve-composer-draft
-                    composerSlotHidden || voiceComposerHidden ? { display: "none" } : undefined
-                  }
-                >
+                {/* fork(voice-controls) preserve-composer-draft */}
+                <View style={composerHidden ? { display: "none" } : undefined}>
                   {isProviderSubagent ? (
                     <View
                       className="self-center px-3 pt-1.5"
@@ -2527,7 +2440,7 @@ function ThreadDetailBody(
                         }
                         canSteerActiveTurn={props.canSteerActiveTurn}
                         // fork(voice-controls) hide-composer-in-voice-mode
-                        hidden={composerSlotHidden || voiceComposerHidden}
+                        hidden={composerHidden}
                         queuedEdit={
                           props.queuedRunEdit === null
                             ? null

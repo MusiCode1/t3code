@@ -3,8 +3,12 @@ import { messageSegments, segmentNavigation } from "@t3tools/client-runtime/read
 export { messageSegments };
 import type { VoiceTarget } from "./voiceControls";
 
+export function playbackPrefix(environmentId: string, threadId: string) {
+  return `${JSON.stringify([environmentId, threadId])}:`;
+}
+
 export function messagePlaybackId(target: VoiceTarget, messageId: string) {
-  return `${JSON.stringify([target.environmentId, target.threadId])}:${messageId}`;
+  return playbackPrefix(target.environmentId, target.threadId) + messageId;
 }
 
 export function messageInThread(target: VoiceTarget, state: ReadAloudState) {
