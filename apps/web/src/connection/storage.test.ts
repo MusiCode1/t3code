@@ -1,6 +1,7 @@
 import {
   ConnectionTransientError,
   PrimaryConnectionTarget,
+  ProfileStore,
 } from "@t3tools/client-runtime/connection";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ConnectionCatalogDocument, Persistence } from "@t3tools/client-runtime/platform";
@@ -85,6 +86,53 @@ describe("ConnectionStorage.makeCatalogStore", () => {
       });
       expect((yield* first.read).disabledEnvironmentIds).toEqual([]);
       expect((yield* first.readStored).disabledEnvironmentIds).toEqual([removed]);
+    }),
+  );
+});
+
+describe("gateway catalog cleanup", () => {
+  it.effect("forgets an HTTPS origin only after the last profile is durably removed", () =>
+    Effect.gen(function* () {
+      const profile = (connectionId: string, httpBaseUrl: string) => ({
+        _tag: "BearerConnectionProfile" as const,
+        connectionId,
+        environmentId: EnvironmentId.make(connectionId),
+        label: connectionId,
+        httpBaseUrl,
+        wsBaseUrl: httpBaseUrl.replace(/^http/, "ws"),
+      });
+      const first = profile("first", "https://gateway.example/one");
+      const second = profile("second", "https://gateway.example/two");
+      const other = profile("other", "https://other.example");
+      let raw = JSON.stringify({ ...emptyCatalog, profiles: [first, second, other] });
+      let rejectWrite = false;
+      const forget = vi.fn(async () => decodeCatalog(raw).profiles);
+      vi.stubGlobal("window", {
+        desktopBridge: {
+          getConnectionCatalog: async () => raw,
+          setConnectionCatalog: async (next: string) => {
+            if (rejectWrite) throw new Error("Write refused");
+            raw = next;
+            return true;
+          },
+          gatewayAccess: { forget },
+        },
+      });
+      yield* Effect.gen(function* () {
+        const profiles = yield* ProfileStore.ConnectionProfileStore;
+        yield* profiles.remove(first.connectionId);
+        expect(forget).not.toHaveBeenCalled();
+
+        rejectWrite = true;
+        yield* Effect.flip(profiles.remove(second.connectionId));
+        expect(forget).not.toHaveBeenCalled();
+        expect(yield* profiles.get(second.connectionId)).toEqual(Option.some(second));
+
+        rejectWrite = false;
+        yield* profiles.remove(second.connectionId);
+        expect(forget).toHaveBeenCalledExactlyOnceWith("https://gateway.example");
+        expect(yield* Effect.promise(() => forget.mock.results[0]!.value)).toEqual([other]);
+      }).pipe(Effect.provide(ConnectionStorage.layer));
     }),
   );
 });

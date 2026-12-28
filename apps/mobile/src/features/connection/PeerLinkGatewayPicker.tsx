@@ -2,7 +2,7 @@ import {
   peerLinkGatewayHelp,
   peerLinkGatewayLabels,
   peerLinkGatewayUnsupported,
-} from "@t3tools/client-runtime/link-request";
+} from "@t3tools/client-runtime/peer-link-gateway";
 import { PeerLinkGateway } from "@t3tools/contracts/peerLink";
 import { useGT, useMessages } from "gt-react-native";
 

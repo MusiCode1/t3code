@@ -52,7 +52,8 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import { gatewayAccess } from "./gatewayAccess";
+// fork(gateway-auth): Forget Access only after the catalog update is committed.
+import { forgetRemovedAccess } from "./forgetRemovedAccess";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 
@@ -587,39 +588,9 @@ export interface CatalogBackend {
     raw: string,
     sshTunnelClaim?: string,
   ) => Effect.Effect<void, ConnectionTransientError>;
-  readonly forgetRemovedAccess?: (
-    previous: ConnectionCatalogDocumentType,
-    next: ConnectionCatalogDocumentType,
-  ) => Effect.Effect<void>;
+  readonly forgetRemovedAccess?: typeof forgetRemovedAccess;
   readonly quarantine?: (raw: string) => Effect.Effect<void, ConnectionTransientError>;
 }
-
-// fork(gateway-auth): Forget origins whose last saved bearer profile was removed.
-const forgetRemovedAccess: NonNullable<CatalogBackend["forgetRemovedAccess"]> = (
-  previous,
-  next,
-) => {
-  const access = gatewayAccess();
-  if (access === undefined || previous.profiles === next.profiles) return Effect.void;
-  const origins = (catalog: ConnectionCatalogDocumentType) =>
-    new Set(
-      catalog.profiles.flatMap((profile) => {
-        if (profile._tag !== "BearerConnectionProfile") return [];
-        const url = URL.parse(profile.httpBaseUrl);
-        return url?.protocol === "https:" ? [url.origin] : [];
-      }),
-    );
-  const remaining = origins(next);
-  return Effect.forEach(
-    [...origins(previous)].filter((origin) => !remaining.has(origin)),
-    (origin) =>
-      Effect.tryPromise({
-        try: () => access.forget(origin),
-        catch: (cause) => catalogError("save", cause),
-      }).pipe(Effect.catch(() => Effect.logWarning("Could not forget a gateway session."))),
-    { discard: true },
-  );
-};
 
 function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
   const bridge = window.desktopBridge;
@@ -727,9 +698,7 @@ export const makeCatalogStore = Effect.fn("web.connectionStorage.makeCatalogStor
           const next = transform(previous);
           yield* backend.write(yield* encodeCatalog(next), sshTunnelClaim);
           yield* Ref.set(state, Option.some(next));
-          if (backend.forgetRemovedAccess !== undefined) {
-            yield* backend.forgetRemovedAccess(previous, next);
-          }
+          yield* backend.forgetRemovedAccess?.(previous, next) ?? Effect.void;
         }),
       );
     },

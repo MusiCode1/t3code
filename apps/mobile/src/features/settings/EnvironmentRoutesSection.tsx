@@ -45,9 +45,8 @@ import { connectionTone } from "../connection/connectionTone";
 import { SessionPermissions } from "./access/SessionPermissions";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsSection } from "./components/SettingsSection";
-// fork(gateway-auth): Manage certificates for each saved HTTPS origin.
-import { gatewayRouteOrigin } from "../../connection/gateway/environment";
-import { GatewayClientCertificateActions } from "../connection/GatewayClientCertificateActions";
+// fork(gateway-auth): Manage certificates for distinct saved HTTPS origins.
+import { routeCertificateActions } from "./routeCertificateActions";
 
 const ICON_SIZE = Platform.OS === "android" ? 24 : 22;
 const REMOVE_SIZE = 20;
@@ -162,7 +161,9 @@ export function EnvironmentRoutesSection({
 
   const dragFrom = drag === null ? -1 : order.indexOf(drag.id);
   const dragTo = drag === null ? -1 : dropIndex(dragFrom, drag.translation);
-  const shownCertificateOrigins = new Set<string>();
+  const certificateActions = routeCertificateActions(routes, editing, () => {
+    if (!connected) void retryNow(environmentId);
+  });
 
   return (
     <SettingsSection
@@ -184,9 +185,6 @@ export function EnvironmentRoutesSection({
       />
       {routes.map((route, index) => {
         const id = connectionRouteId(route.target);
-        const origin = gatewayRouteOrigin(route);
-        const showCertificate = !editing && origin !== null && !shownCertificateOrigins.has(origin);
-        if (showCertificate) shownCertificateOrigins.add(origin);
         const lifted = drag === null ? 0 : (heights.get(drag.id) ?? 0);
         const shift =
           dragFrom === -1 || index === dragFrom
@@ -228,15 +226,7 @@ export function EnvironmentRoutesSection({
                   : undefined
               }
             />
-            {showCertificate ? (
-              <GatewayClientCertificateActions
-                origin={origin}
-                className="px-4 pb-3"
-                onChange={() => {
-                  if (!connected) void retryNow(environmentId);
-                }}
-              />
-            ) : null}
+            {certificateActions[index]}
           </Fragment>
         );
       })}

@@ -43,7 +43,8 @@ import {
   previewStreamMessage,
   type PreviewStreamConfiguration,
 } from "./preview-stream-document";
-import { useAccessWebViewCookie } from "../../connection/useAccessWebViewCookie";
+// fork(gateway-auth): Wait for the origin-bound cookie before mounting the stream.
+import { useStreamGateway } from "../../connection/gateway/useStreamGateway";
 import { environmentFetch } from "../../lib/gateway";
 
 export interface PreviewStreamRef {
@@ -187,7 +188,9 @@ function AuthorizedPreviewStream({
 }: Omit<PreviewStreamConfiguration, "labels"> & NativeStreamBridge) {
   const gt = useGT();
   const [attempt, setAttempt] = useState(0);
-  const cookie = useAccessWebViewCookie(props.access.httpBase, attempt);
+  const gateway = useStreamGateway(props.access.httpBase, attempt, () =>
+    setAttempt((current) => current + 1),
+  );
   const [previousAccess, setPreviousAccess] = useState(props.access);
   // Wait for refreshed access, including cookie credentials with unchanged JSON.
   if (props.access !== previousAccess) {
@@ -209,23 +212,14 @@ function AuthorizedPreviewStream({
       pictureInPictureUnavailable: gt`Picture in picture is unavailable.`,
     },
   } satisfies PreviewStreamConfiguration);
-  if (cookie === "pending") return <AppActivityIndicator colorClassName="accent-icon" />;
-  if (cookie === "failed") {
-    return (
-      <Button
-        label={gt`Reconnect`}
-        tone="secondary"
-        onPress={() => setAttempt((current) => current + 1)}
-      />
-    );
-  }
+  if (gateway.fallback !== null) return gateway.fallback;
   return (
     <PreviewStreamDocumentView
       key={`${attempt}:${configuration}`}
       {...props}
       ref={ref}
       configuration={configuration}
-      accessOrigin={cookie === "access" ? new URL(props.access.httpBase).origin : null}
+      gatewayBaseUrl={gateway.baseUrl}
       onUnauthorized={() => {
         const refusals = ++unauthorized.current;
         if (refusals >= MAX_REFUSALS) return false;
@@ -254,7 +248,7 @@ function AuthorizedPreviewStream({
 function PreviewStreamDocumentView({
   ref,
   configuration,
-  accessOrigin,
+  gatewayBaseUrl,
   interactive,
   background,
   compact,
@@ -271,7 +265,7 @@ function PreviewStreamDocumentView({
   onRecoverProcess,
 }: Omit<NativeStreamBridge, "onUnauthorized" | "onRefused"> & {
   readonly configuration: string;
-  readonly accessOrigin: string | null;
+  readonly gatewayBaseUrl: string | null;
   readonly interactive: boolean;
   readonly background: string;
   readonly onUnauthorized: () => boolean;
@@ -373,11 +367,7 @@ function PreviewStreamDocumentView({
       previewStreamScript,
       gt`Browser viewer stopped unexpectedly.`,
     ),
-    baseUrl: accessOrigin
-      ? `${accessOrigin}/`
-      : Platform.OS === "android"
-        ? "https://localhost/"
-        : "file:///",
+    baseUrl: gatewayBaseUrl ?? (Platform.OS === "android" ? "https://localhost/" : "file:///"),
   };
   useImperativeHandle(ref, () => ({
     command,

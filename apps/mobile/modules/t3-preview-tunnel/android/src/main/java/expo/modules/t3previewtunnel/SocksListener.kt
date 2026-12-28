@@ -1,7 +1,5 @@
 package expo.modules.t3previewtunnel
 
-import android.webkit.CookieManager
-import com.facebook.react.modules.network.OkHttpClientProvider
 import java.io.DataInputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -10,8 +8,6 @@ import java.net.Socket
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.CookieJar
-import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -43,19 +39,8 @@ internal enum class TunnelFailure(val cause: String) {
   }
 }
 
-// fork(gateway-auth): share the app's TLS policy while preserving the explicit tunnel cookie.
-private val client by lazy {
-  OkHttpClientProvider.createClient().newBuilder()
-    .cookieJar(CookieJar.NO_COOKIES)
-    .cache(null)
-    .connectTimeout(HANDSHAKE_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
-    .writeTimeout(HANDSHAKE_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
-    .readTimeout(0, TimeUnit.MILLISECONDS)
-    .build()
-}
-private val accessClient by lazy {
-  client.newBuilder().followRedirects(false).followSslRedirects(false).build()
-}
+// fork(gateway-auth): The gateway adapter owns tunnel authentication and transport.
+private val gatewayTunnelRequest = GatewayTunnelRequest(HANDSHAKE_TIMEOUT_MS)
 
 // The webview names the host as typed, so IP literals can also arrive as domain names.
 private fun isLoopbackName(name: String): Boolean {
@@ -233,16 +218,8 @@ internal class SocksListener(private val requestAccess: () -> String?) {
         output.write(bytes)
       }.onFailure { webSocket.cancel() }
     }
-    val request = Request.Builder().url(url)
-    val cookie = if (url.isHttps) {
-      CookieManager.getInstance().getCookie(url.toString())
-        ?.split(';')
-        ?.firstOrNull { it.trimStart().startsWith("CF_Authorization=") }
-        ?.trim()
-    } else null
-    if (cookie != null) request.header("Cookie", cookie)
-    val webSocket = (if (cookie == null) client else accessClient).newWebSocket(
-      request.build(),
+    val webSocket = gatewayTunnelRequest.open(
+      url,
       object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
           opened.complete(true)

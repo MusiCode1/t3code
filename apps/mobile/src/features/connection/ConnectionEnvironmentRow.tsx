@@ -20,12 +20,11 @@ import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
-import { preparedGatewayUrl } from "../../connection/gateway/environment";
-import { useAccessReconnect } from "../../connection/useAccessReconnect";
+// fork(gateway-auth): Show the active gateway route and its reconnect action.
+import { useGatewayEnvironmentRow } from "../../connection/gateway/useGatewayEnvironmentRow";
 import { environmentPresentations } from "../../state/presentation";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
 import { serverEnvironment } from "../../state/server";
-import { environmentSession } from "../../state/session";
 import { ConnectionDiagnosisDetails, useConnectionDiagnosis } from "./ConnectionDiagnosisDetails";
 import { ConnectionFormField } from "./ConnectionFormField";
 import { ConnectionStatusDot } from "./ConnectionStatusDot";
@@ -89,18 +88,12 @@ export function ConnectionEnvironmentRow(props: {
   const statusLabel = connectionStatusLabel(props.environment, m);
   const statusTraceId = enabled ? props.environment.connectionErrorTraceId : null;
   const hasConnectionFailure = enabled && props.environment.connectionError !== null;
-  const connectedUrl = useAtomValue(
-    environmentSession.preparedConnectionValueAtom(props.environment.environmentId),
-    preparedGatewayUrl,
-  );
-  const gateway = useAccessReconnect(
+  const { displayUrl, reconnectBadge } = useGatewayEnvironmentRow(
+    props.environment,
     presentation?.entry ?? null,
-    props.environment.connectionState === "connected",
-    connectedUrl,
-    enabled && (hasConnectionFailure || props.environment.connectionState === "error"),
+    enabled,
+    props.onReconnect,
   );
-  const needsAccessReconnect = enabled && gateway?.required === true;
-  const displayUrl = gateway?.url ?? props.environment.displayUrl;
   const freeze = enabled
     ? hostFreezeNotice(props.environment.environmentLabel, serverConfig?.lastEventLoopStall, m)
     : null;
@@ -161,7 +154,7 @@ export function ConnectionEnvironmentRow(props: {
               {props.environment.environmentLabel}
             </Text>
           </View>
-          {(gateway !== null || !props.environment.isRelayManaged) && displayUrl.trim() ? (
+          {displayUrl.trim() ? (
             <Text className="text-xs text-foreground-muted" numberOfLines={1}>
               {displayUrl}
             </Text>
@@ -261,15 +254,7 @@ export function ConnectionEnvironmentRow(props: {
         ) : null}
       </View>
 
-      {needsAccessReconnect ? (
-        <View className="items-start px-4 pb-3">
-          <Button
-            label={gt`Reconnect environment`}
-            tone="secondary"
-            onPress={() => props.onReconnect(props.environment.environmentId)}
-          />
-        </View>
-      ) : null}
+      {reconnectBadge}
 
       {/* Opens in place without a resize or fade: those animations held the details back for
           about half a second on slower Android phones. */}

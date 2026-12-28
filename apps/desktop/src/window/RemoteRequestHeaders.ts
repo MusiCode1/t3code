@@ -2,6 +2,12 @@ import * as NetAddress from "effect/net/NetAddress";
 import * as Result from "effect/Result";
 import type * as Electron from "electron";
 
+// fork(gateway-auth): Apply Access headers inside the existing session listener.
+import {
+  makeGatewayRemoteHeaderResolver,
+  type GatewayRemoteHeaderPolicy,
+} from "./gatewayRemoteHeaders.ts";
+
 // `*://` matches only http and https, so WebSocket schemes are listed separately.
 const REMOTE_REQUEST_URL_PATTERNS = ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"];
 
@@ -115,29 +121,14 @@ export function stripDesktopOriginHeaders(
 export function installMainWindowRemoteRequestHeaderPolicy(
   session: Pick<Electron.Session, "webRequest">,
   policy: MainWindowRequestHeaderPolicy,
-  gateway?: {
-    readonly ownsContents: (id: number) => boolean;
-    readonly requestHeaders: (
-      url: string,
-      headers: Record<string, string>,
-    ) => Record<string, string> | undefined;
-  },
+  gateway?: GatewayRemoteHeaderPolicy,
 ): () => void {
+  const accessHeaders = makeGatewayRemoteHeaderResolver(gateway, policy.desktopOrigin, isSubframe);
   session.webRequest.onBeforeSendHeaders(
     { urls: REMOTE_REQUEST_URL_PATTERNS },
     (details, callback) => {
       const originHeaders = stripDesktopOriginHeaders(policy, details);
-      const accessHeaders =
-        gateway !== undefined &&
-        details.webContentsId !== undefined &&
-        gateway.ownsContents(details.webContentsId) &&
-        details.resourceType !== "mainFrame" &&
-        details.resourceType !== "subFrame" &&
-        !isSubframe(details) &&
-        (details.initiatorOrigin === undefined || details.initiatorOrigin === policy.desktopOrigin)
-          ? gateway.requestHeaders(details.url, originHeaders ?? details.requestHeaders)
-          : undefined;
-      const requestHeaders = accessHeaders ?? originHeaders;
+      const requestHeaders = accessHeaders(details, originHeaders) ?? originHeaders;
       callback(requestHeaders === undefined ? {} : { requestHeaders });
     },
   );

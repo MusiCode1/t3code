@@ -2,15 +2,8 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { ChevronsLeftRightEllipsisIcon, PlusIcon, TerminalIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-} from "react";
-import { T, useGT, useMessages, Var, useLocale } from "gt-react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import type { DesktopDiscoveredSshHost, DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
 import {
   RelayConnectionRegistration,
@@ -72,8 +65,7 @@ import {
 } from "./ConnectionsSettings.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 // fork(gateway-auth): Offer Access alongside pairing by code.
-import { GatewayAccessAction } from "@t3tools/gateway-auth-electron/renderer";
-import { gatewayAccess } from "../../connection/gatewayAccess";
+import { ConnectionGatewayAccessAction } from "./ConnectionGatewayAccessAction";
 
 const SSH_PROTOCOL_NAME = "SSH";
 const EMPTY_DISCOVERED_SSH_HOSTS: ReadonlyArray<DesktopDiscoveredSshHost> = [];
@@ -81,12 +73,6 @@ const EMPTY_DISCOVERED_SSH_HOSTS: ReadonlyArray<DesktopDiscoveredSshHost> = [];
 // host's port separate from the address; no portless known_hosts entry has that form.
 const sshHostSuggestionValue = (target: DesktopDiscoveredSshHost) =>
   target.port === null ? target.alias : `[${target.alias}]:${target.port}`;
-
-function GatewayActionButton(
-  props: Pick<ComponentProps<typeof Button>, "children" | "disabled" | "onClick">,
-) {
-  return <Button variant="outline" size="xs" {...props} />;
-}
 
 export function AddEnvironmentDialog({
   open,
@@ -108,7 +94,6 @@ export function AddEnvironmentDialog({
 }) {
   const m = useMessages();
   const gt = useGT();
-  const locale = useLocale();
   const desktopBridge = window.desktopBridge;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const connectPairing = useAtomCommand(connectPairingAtom, { reportFailure: false });
@@ -536,12 +521,9 @@ export function AddEnvironmentDialog({
         </div>
       ) : null}
       {renderRemoteFields()}
-      <GatewayAccessAction
-        access={gatewayAccess()}
-        locale={locale}
+      <ConnectionGatewayAccessAction
         url={savedBackendHost}
         disabled={isAddingSavedBackend}
-        button={GatewayActionButton}
         onConnect={async (id) => (await handleAddSavedBackend(id)) === true}
       />
       {error ? <p className="text-xs text-destructive">{error}</p> : null}

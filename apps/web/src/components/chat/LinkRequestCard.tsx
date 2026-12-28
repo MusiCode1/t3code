@@ -15,8 +15,8 @@ import {
   linkRequestTarget,
   linkRequestTargetName,
   rankMachinesByHint,
-  peerLinkGatewayAddress,
 } from "@t3tools/client-runtime/link-request";
+import { linkRequestGatewayTarget } from "@t3tools/client-runtime/peer-link-gateway";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -54,7 +54,7 @@ import { Radio, RadioGroup } from "../ui/radio-group";
 import { WizardFooter, WizardHeader, WizardPanel, WizardPopup, WizardSteps } from "../ui/wizard";
 import { WorkLogRow } from "./WorkLog";
 import type { PeerLinkGateway } from "@t3tools/contracts/peerLink";
-import { PeerLinkGatewayPicker } from "../settings/PeerLinkGatewayPicker";
+import { LinkRequestGatewayPanel } from "./LinkRequestGatewayPanel";
 import { useServerConfigs } from "../../state/entities";
 
 /** Whether the agent left the machine for the user to pick. */
@@ -211,7 +211,6 @@ function LinkRequestDialog(props: {
   const [gateway, setGateway] = useState<PeerLinkGateway>(item.gateway ?? "direct");
   const source = useServerConfigs().get(props.environmentId)?.environment;
   const gatewaySupported = source?.capabilities.peerLinkGateway === true;
-  const gatewaySelected = gateway === "cloudflare-access";
   // Kept with the target it was pasted for, so it never goes to another machine or address.
   const [pasted, setPasted] = useState({ key: "", code: "" });
   // The target the user chose to paste a code for while this app could not create one.
@@ -244,13 +243,10 @@ function LinkRequestDialog(props: {
   const prepared = usePreparedConnection(targetId);
   const mayMint = useEnvironmentScope(targetId, AuthAccessWriteScope);
   const mintDenied = useEnvironmentScopeDenied(targetId, AuthAccessWriteScope);
-  const knownGatewayAddress = target.kind === "machine" ? peerLinkGatewayAddress(target.urls) : "";
-  const needsAddress =
-    target.kind === "address" ||
-    (target.kind === "machine" &&
-      (gatewaySelected ? knownGatewayAddress === "" : target.urls.length === 0));
+  // fork(peer-link-gateway): Direct and Access links resolve the selected target differently.
+  const { gatewaySelected, needsAddress, gatewayAddress, useExisting, linkTarget } =
+    linkRequestGatewayTarget(target, address, gateway);
   const machine = machines.find((candidate) => candidate.environmentId === targetId);
-  const gatewayAddress = needsAddress ? address : knownGatewayAddress;
   const targetKey = `${targetId ?? target.kind}\n${needsAddress ? address.trim() : ""}`;
   const pairingCode = pasted.key === targetKey ? pasted.code : "";
   const failedHere = targetId !== null && mintFailed.has(targetId);
@@ -275,7 +271,6 @@ function LinkRequestDialog(props: {
   const waiting = pairing.kind === "checking" || pairing.kind === "unavailable" ? pairing : null;
   // An address the agent gave is already filled in; only one the user must type is asked for.
   const asksAddress = needsAddress && item.url === undefined;
-  const useExisting = !gatewaySelected && target.kind === "machine" && target.linked;
   // A named machine with an address it answers at has nothing to choose before access.
   const steps: ReadonlyArray<LinkStep> =
     pickMachine || asksAddress ? ["machine", "access"] : ["access"];
@@ -326,12 +321,7 @@ function LinkRequestDialog(props: {
     }
     return linkRequestAnswerInput(item, {
       type: "link",
-      target:
-        target.kind === "machine" && gatewaySelected
-          ? { ...target, urls: [gatewayAddress] }
-          : target.kind === "machine" && target.urls.length > 0
-            ? target
-            : { url: address },
+      target: linkTarget,
       ...(gatewaySelected ? { gateway } : {}),
       access,
       pairingCode: code,
@@ -462,24 +452,20 @@ function LinkRequestDialog(props: {
                 ) : null}
                 {useExisting ? null : (
                   <>
-                    <PeerLinkGatewayPicker
+                    <LinkRequestGatewayPanel
                       value={gateway}
                       supported={gatewaySupported}
                       disabled={busy || item.gateway === "cloudflare-access"}
+                      needsAddress={needsAddress}
+                      address={gatewayAddress}
+                      sourceLabel={source?.label}
+                      renderAddress={(url) => <LinkAddressWarning address={url} />}
                       onChange={(next) => {
                         setGateway(next);
                         setPasted({ key: "", code: "" });
                         setError(null);
                       }}
                     />
-                    {gatewaySelected && source ? (
-                      <p className="text-xs text-muted-foreground">
-                        {gt`Link from ${{ environment: source.label }}`}
-                      </p>
-                    ) : null}
-                    {gatewaySelected && !needsAddress ? (
-                      <LinkAddressWarning address={gatewayAddress} />
-                    ) : null}
                     {needsAddress ? <LinkAddressWarning address={address} /> : null}
                     {canMint ? null : waiting !== null && machine !== undefined ? (
                       <LinkPairingWait

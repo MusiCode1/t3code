@@ -2,8 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   linkRequestFailureMessage,
   offersLinkedEnvironments,
-  peerLinkGatewayCode,
 } from "@t3tools/client-runtime/link-request";
+import { peerLinkGatewayCode } from "@t3tools/client-runtime/peer-link-gateway";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";

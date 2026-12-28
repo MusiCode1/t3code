@@ -1,12 +1,7 @@
 import * as Haptics from "expo-haptics";
 import { CameraView } from "expo-camera";
 import { useCameraPermissions } from "expo-camera";
-import {
-  extractPairingUrlFromQrPayload,
-  buildPairingUrl,
-  parsePairingUrl,
-  pairingServerUrl,
-} from "./pairing";
+import { extractPairingUrlFromQrPayload, buildPairingUrl, parsePairingUrl } from "./pairing";
 
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useMessages, T, useGT } from "gt-react-native";
@@ -44,15 +39,11 @@ import { linkedEnvironmentPrefillAtom } from "./linkedEnvironmentPrefill";
 import { splitEnvironmentSections } from "./environmentSections";
 
 import { openAccount } from "../layout/account-presentation";
-// fork(gateway-auth): Resolve the gateway sign-in hint using the interface locale.
-import { gatewaySignInRequired } from "@t3tools/gateway-auth-react-native/messages";
-import { secureOrigin } from "../../connection/gateway/GatewayAuth";
-import type { GatewayAuth } from "../../connection/gateway/GatewayAuth";
-import { probeGatewayForPairing } from "../../lib/gateway";
+// fork(gateway-auth): Detect protected pairing routes and offer certificate enrollment.
+import { GatewayPairingActions, useGatewayPairing } from "./useGatewayPairing";
 import { ConnectionInputRow } from "./ConnectionInputRow";
 import { ConnectionMethodFlow } from "./ConnectionMethodFlow";
 import type { PairingFormProps } from "./ConnectionMethodFlow";
-import { GatewayClientCertificateActions } from "./GatewayClientCertificateActions";
 
 type ConnectionsNewRouteParams = {
   readonly mode?: string;
@@ -116,7 +107,7 @@ function PairingForm({
   const { onChangeConnectionPairingUrl, onConnectPress } = useRemoteConnections();
   const insets = useSafeAreaInsets();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [suggestedGateway, setSuggestedGateway] = useState<GatewayAuth | null>(null);
+  const gatewayPairing = useGatewayPairing();
   const [submitError, setSubmitError] = useState<string | null>(null);
   // The user's own edit or submit dismisses the dev auto-connect report.
   const [ownAttempt, setOwnAttempt] = useState(false);
@@ -148,17 +139,9 @@ function PairingForm({
   const headerIconColor = useUniwindTheme()["--color-icon"];
 
   const connectDisabled = connecting || !hostInput.trim() || !codeInput.trim();
-  const certificateOrigin = (() => {
-    try {
-      return secureOrigin(pairingServerUrl(hostInput.trim()).href);
-    } catch {
-      return null;
-    }
-  })();
-
   const clearError = () => {
     setSubmitError(null);
-    setSuggestedGateway(null);
+    gatewayPairing.clearSuggestion();
     setOwnAttempt(true);
   };
 
@@ -231,25 +214,22 @@ function PairingForm({
     clearError();
     setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
-    const connect = async () => {
-      const gateway = await probeGatewayForPairing(pairingUrl);
-      if (!mountedRef.current) return;
-      if (gateway) {
-        setSuggestedGateway(gateway);
-        return;
-      }
-      const result = await onConnectPress(pairingUrl, routeFor);
-      if (!mountedRef.current) return;
-      setSubmitError(result.error);
-      if (!navigation.isFocused()) return;
-      void Haptics.notificationAsync(
-        result.ok
-          ? Haptics.NotificationFeedbackType.Success
-          : Haptics.NotificationFeedbackType.Error,
-      );
-      if (result.ok) onSuccess();
-    };
-    await connect()
+    await gatewayPairing
+      .connect(
+        pairingUrl,
+        mountedRef,
+        () => onConnectPress(pairingUrl, routeFor),
+        (result) => {
+          setSubmitError(result.error);
+          if (!navigation.isFocused()) return;
+          void Haptics.notificationAsync(
+            result.ok
+              ? Haptics.NotificationFeedbackType.Success
+              : Haptics.NotificationFeedbackType.Error,
+          );
+          if (result.ok) onSuccess();
+        },
+      )
       .catch(() => {
         if (mountedRef.current) setSubmitError(gt`Failed to pair with the environment.`);
       })
@@ -357,17 +337,12 @@ function PairingForm({
             </Text>
           </View>
 
-          {suggestedGateway ? (
-            <ListRow
-              label={resolve(suggestedGateway.messages.title)}
-              description={resolve(gatewaySignInRequired)}
-              onPress={() => onChooseGateway(suggestedGateway)}
-            />
-          ) : null}
-          <GatewayClientCertificateActions
-            origin={certificateOrigin}
-            disabled={connecting}
-            onChange={clearError}
+          <GatewayPairingActions
+            host={hostInput}
+            connecting={connecting}
+            suggestion={gatewayPairing.suggestion}
+            onChooseGateway={onChooseGateway}
+            onCertificateChange={clearError}
           />
           {onChooseMethod ? (
             <ListRow
