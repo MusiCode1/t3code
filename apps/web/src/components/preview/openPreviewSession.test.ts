@@ -70,6 +70,31 @@ describe("openPreviewSession", () => {
       }),
     );
   });
+
+  it("attaches the selected Chrome tab through the server using its owning thread", async () => {
+    const openPreview = vi.fn(async () => AsyncResult.success(snapshot));
+    await openPreviewSession({
+      threadRef,
+      openPreview,
+      remoteTabRef: "available-tab",
+      profileId: "work",
+      runtime: "desktop",
+    });
+
+    expect(openPreview).toHaveBeenCalledExactlyOnceWith({
+      environmentId: threadRef.environmentId,
+      input: {
+        threadId: threadRef.threadId,
+        remoteTabRef: "available-tab",
+        runtime: "server",
+        viewport: { _tag: "fill" },
+        zoomFactor: 1,
+        colorScheme: "system",
+      },
+    });
+    expect(readThreadPreviewState(threadRef).activeTabId).toBe(snapshot.tabId);
+  });
+
   it("duplicates a browser beside its source using its URL, profile, viewport and runtime", async () => {
     const source: PreviewSessionSnapshot = {
       ...snapshot,

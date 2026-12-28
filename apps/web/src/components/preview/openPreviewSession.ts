@@ -16,7 +16,7 @@ import { resolveBrowserDefaults } from "~/browser/browserDefaults";
 import { BrowserSettingsReadError, isBrowserSettingsReadError } from "~/browser/openFileInPreview";
 import { previewRuntimeFor } from "~/browser/previewRuntime";
 import { applyPreviewServerSnapshot, rememberPreviewUrl } from "~/previewStateStore";
-import { REMOTE_BROWSER_PROFILE } from "@t3tools/contracts/browserProfile";
+import { remotePreviewPolicy } from "@t3tools/client-runtime/state/preview";
 
 interface OpenPreviewSessionInput<E> {
   openPreview: (input: {
@@ -43,9 +43,10 @@ export async function openPreviewSession<E>(
   if (isBrowserSettingsReadError(defaults)) {
     return AsyncResult.failure(Cause.fail(defaults));
   }
+  // fork(remote-preview)
   const profileId = input.profileId ?? defaults.profileId;
   const runtime =
-    input.remoteTabRef !== undefined || profileId === REMOTE_BROWSER_PROFILE.id
+    input.remoteTabRef !== undefined || remotePreviewPolicy.isRemoteProfile(profileId)
       ? "server"
       : (input.runtime ?? previewRuntimeFor(input.threadRef.environmentId));
   const result = await input.openPreview({

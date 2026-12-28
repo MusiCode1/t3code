@@ -1,8 +1,5 @@
-import {
-  BUILT_IN_BROWSER_PROFILES,
-  REMOTE_BROWSER_PROFILE,
-} from "@t3tools/contracts/browserProfile";
 import { useAtomValue } from "@effect/atom-react";
+import { remotePreviewPolicy } from "@t3tools/client-runtime/state/preview";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import {
@@ -1299,18 +1296,12 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
+  // fork(remote-preview)
   const configs = useServerConfigs();
-  const localProfiles = useBrowserDefaults().profiles.filter(
-    (profile) => profile.id !== REMOTE_BROWSER_PROFILE.id,
+  const browserProfiles = remotePreviewPolicy.profiles(
+    props.environmentId ? configs.get(props.environmentId)?.environment.capabilities : undefined,
+    useBrowserDefaults().profiles,
   );
-  const capabilities = props.environmentId
-    ? configs.get(props.environmentId)?.environment.capabilities
-    : undefined;
-  const browserProfiles = capabilities?.remoteBrowserOnly
-    ? BUILT_IN_BROWSER_PROFILES
-    : capabilities?.remoteBrowserProfile
-      ? [...localProfiles, REMOTE_BROWSER_PROFILE]
-      : localProfiles;
   const { resolvedTheme } = useTheme();
   const tabListRef = useRef<HTMLDivElement>(null);
   const addSurfaceTriggerRef = useRef<HTMLButtonElement>(null);
