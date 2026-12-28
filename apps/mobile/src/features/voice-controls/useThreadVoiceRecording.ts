@@ -28,7 +28,7 @@ import { playButtonCue, reserveRecordingFocus } from "./io/androidMediaButtons";
 import { TRANSIENT_MIN_DISPLAY_MS } from "@t3tools/client-runtime/voice-controls/voiceState";
 import { playSavedRecording } from "./io/playSavedRecording";
 
-import type { ThreadVoiceControlsOptions } from "./useThreadVoiceControls";
+import type { ThreadVoiceControlsOptions } from "./threadVoiceControlsOptions";
 
 interface RecordingContext {
   readonly options: ThreadVoiceControlsOptions;

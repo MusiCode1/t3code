@@ -79,6 +79,7 @@
   "apps/mobile/src/features/settings/AndroidVoiceSettingsLayout",
   "apps/mobile/src/features/settings/readAloudSettingsSections",
   "apps/mobile/src/features/voice-controls/ThreadVoiceSlot",
+  "apps/mobile/src/features/voice-controls/threadVoiceControlsOptions",
   "apps/mobile/src/features/voice-controls/VoiceFeed",
   "apps/mobile/src/features/voice-controls/assistant/AndroidAssistantHost",
   "apps/mobile/src/features/voice-controls/assistant/AssistantSurface",

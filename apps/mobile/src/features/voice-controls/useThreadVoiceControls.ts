@@ -2,8 +2,6 @@ import { useVoicePresentation } from "./useVoicePresentation";
 import { useThreadVoiceRecording } from "./useThreadVoiceRecording";
 import { extractFeedVoiceContext } from "@t3tools/client-runtime/voice-controls/feed";
 import { setAudioModeAsync } from "expo-audio";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { useGT } from "gt-react-native";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
@@ -37,7 +35,6 @@ import {
   type VoiceEvent,
   type VoiceMode,
   resolveVoiceDispatchMode,
-  type VoiceDispatchContext,
   type VoiceControlAction,
 } from "@t3tools/client-runtime/voice-controls/voiceControls";
 import {
@@ -61,9 +58,7 @@ import {
 import { sendOverlayText } from "./io/sendVoiceTranscript";
 import { useAtomValue } from "@effect/atom-react";
 import { READ_ALOUD_SPEEDS } from "@t3tools/contracts/readAloud";
-import type { VoiceTransport } from "@t3tools/contracts/voice";
 import type { PhoneAssistantContext } from "@t3tools/contracts/composerContext";
-import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import * as Dialog from "../../components/ui/Dialog";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { environmentProjects } from "../../state/projects";
@@ -81,28 +76,7 @@ import {
 } from "@t3tools/client-runtime/voice-controls/messagePlayback";
 import type { VoiceTransportAction } from "@t3tools/client-runtime/voice-controls/voiceState";
 import { phoneDisconnected, usePhoneShare } from "./io/sharePhone";
-
-export interface ThreadVoiceControlsOptions extends VoiceDispatchContext {
-  readonly surface?: string;
-  readonly phoneControl?: boolean;
-  readonly phoneAssistant?: boolean;
-  readonly thread: EnvironmentThreadShell;
-  readonly threadRef: ScopedThreadRef;
-  readonly feed?: ReadonlyArray<ThreadFeedEntry>;
-  readonly canOperate: boolean;
-  readonly canRead: boolean;
-  readonly liveTransport: VoiceTransport | undefined;
-  readonly connected: boolean;
-  readonly blocked: boolean;
-  readonly liveBlocked: boolean;
-  readonly pendingRequest: boolean;
-  readonly pendingRequestLabel?: string;
-  readonly activeWorkStartedAt?: string | null;
-  readonly windowsDrivePaths?: boolean;
-  readonly onStartNewThread?: () => void;
-  readonly onModeChange: (mode: VoiceMode) => void;
-  readonly dismissKeyboard: () => void;
-}
+import type { ThreadVoiceControlsOptions } from "./threadVoiceControlsOptions";
 
 export function useThreadVoiceControls(
   options: ThreadVoiceControlsOptions,

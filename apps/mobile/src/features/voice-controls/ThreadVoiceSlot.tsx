@@ -2,10 +2,18 @@ import { CodexRealtimeVoicePane } from "../threads/CodexRealtimeVoicePane";
 import { AndroidThreadVoiceControls } from "./AndroidThreadVoiceControls";
 import type { VoiceMode } from "./AndroidThreadVoiceControls";
 import { startNewVoiceThreadInProject } from "./assistant/createAssistantThread";
+import type { VoiceDispatchContext } from "@t3tools/client-runtime/voice-controls/voiceControls";
 import { resolveLiveVoiceTransport } from "@t3tools/client-runtime/voice-controls/voiceCall";
 import { hasAndroidPcmVoice } from "./io/androidPcmVoice";
 
-import type { ThreadDetailScreenProps } from "../threads/ThreadDetailScreen";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ServerConfig } from "@t3tools/contracts/server";
+import type {
+  PendingApproval,
+  PendingUserInput,
+} from "@t3tools/client-runtime/work-log/thread-feed";
+import type { ThreadVoiceControlsOptions } from "./threadVoiceControlsOptions";
 import { useState } from "react";
 import { Platform, type LayoutChangeEvent } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
@@ -30,12 +38,29 @@ export function useThreadVoiceLayout(hasReadAloudControls: boolean, availableHei
   };
 }
 
+/** The conversation screen imports this slot, so its props are described here, not imported. */
+interface VoiceScreenProps extends VoiceDispatchContext {
+  readonly environmentId: EnvironmentId;
+  readonly serverConfig: ServerConfig | null;
+  readonly selectedThread: ThreadVoiceControlsOptions["thread"];
+  readonly selectedThreadDetailRef: ScopedThreadRef | null;
+  readonly selectedThreadFeed?: ThreadVoiceControlsOptions["feed"];
+  readonly selectedThreadQueueCount: number;
+  readonly activeWorkStartedAt: string | null;
+  readonly canOperateThread: boolean;
+  readonly connectionStateLabel: string;
+  readonly activePendingApproval: PendingApproval | null;
+  readonly activePendingUserInput: PendingUserInput | null;
+  readonly queuedRunEdit: object | null;
+  readonly missingWorkspace?: object | null | undefined;
+}
+
 interface VoiceScreen {
-  readonly screen: ThreadDetailScreenProps;
+  readonly screen: VoiceScreenProps;
   readonly driver: string | undefined;
 }
 
-function transport(props: ThreadDetailScreenProps, driver: string | undefined) {
+function transport(props: VoiceScreenProps, driver: string | undefined) {
   return resolveLiveVoiceTransport(
     props.serverConfig?.environment.capabilities ?? {},
     driver ?? "",

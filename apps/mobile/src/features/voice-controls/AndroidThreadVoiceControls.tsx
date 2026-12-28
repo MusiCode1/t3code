@@ -47,7 +47,8 @@ import type {
 import IconDeviceMobile from "@tabler/icons-react-native/IconDeviceMobile";
 import { liveClockNow } from "./io/androidVoiceOverlay";
 import { SavedRecordingCard } from "./SavedRecordingCard";
-import { useThreadVoiceControls, type ThreadVoiceControlsOptions } from "./useThreadVoiceControls";
+import type { ThreadVoiceControlsOptions } from "./threadVoiceControlsOptions";
+import { useThreadVoiceControls } from "./useThreadVoiceControls";
 import { voicePanelPalette, voicePanelSurface } from "./voicePanelTheme";
 
 export type { VoiceMode } from "@t3tools/client-runtime/voice-controls/voiceControls";

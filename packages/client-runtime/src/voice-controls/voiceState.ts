@@ -468,10 +468,6 @@ export const TRANSIENT_MIN_DISPLAY_MS = 600;
 
 export type TransientDeliveryPhase = "transcribing" | "sending";
 
-export function isTransientDeliveryKind(kind: VoiceDisplayKind): kind is TransientDeliveryPhase {
-  return kind === "transcribing" || kind === "sending";
-}
-
 /**
  * Holds brief "transcribing" / "sending" phases for at least 600ms so they do not flicker,
  * while immediately yielding to user actions (recording) or failures.

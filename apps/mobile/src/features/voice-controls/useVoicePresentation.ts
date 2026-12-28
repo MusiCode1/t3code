@@ -42,7 +42,7 @@ import type {
 } from "@t3tools/client-runtime/voice-controls/voiceState";
 import type { usePhoneShare } from "./io/sharePhone";
 
-import type { ThreadVoiceControlsOptions } from "./useThreadVoiceControls";
+import type { ThreadVoiceControlsOptions } from "./threadVoiceControlsOptions";
 const EMPTY_STREAMING_REPLY_ATOM = Atom.make<string | null>(null);
 
 function workStartTime(iso: string | null | undefined) {

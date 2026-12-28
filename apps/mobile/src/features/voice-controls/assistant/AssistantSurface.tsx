@@ -22,7 +22,8 @@ import { appAtomRegistry } from "../../../state/atom-registry";
 import { assistantRecovery, useAssistantRecovery } from "../io/savedRecordingStore";
 import { bindInstantLaunch } from "./instantLaunch";
 import { cancelAssistantVoice, requestAssistantVoice, ExternalLaunch } from "./androidAssistant";
-import { useThreadVoiceControls, type ThreadVoiceControlsOptions } from "../useThreadVoiceControls";
+import type { ThreadVoiceControlsOptions } from "../threadVoiceControlsOptions";
+import { useThreadVoiceControls } from "../useThreadVoiceControls";
 import { resolveLiveVoiceTransport } from "@t3tools/client-runtime/voice-controls/voiceCall";
 import { hasAndroidPcmVoice } from "../io/androidPcmVoice";
 
