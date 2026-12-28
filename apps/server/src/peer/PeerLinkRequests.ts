@@ -39,7 +39,8 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "./PeerLinks.ts";
-import { peerLinkGatewayOrigin } from "./PeerLinkGateway.ts";
+// fork(peer-link-gateway): preserve the requested route through retries and approval.
+import * as GatewayRequest from "./gatewayRequest.ts";
 
 type LinkRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "link_request" }>;
 
@@ -218,17 +219,7 @@ const make = Effect.gen(function* () {
             "Pass either environmentId or url, not both. Pass neither to let the user pick the machine.",
         });
       }
-      const requestedUrl =
-        input.gateway === "cloudflare-access" && input.url !== undefined
-          ? peerLinkGatewayOrigin(input.url)
-          : input.url;
-      if (requestedUrl === null) {
-        return yield* new OrchestratorMcpFailure({
-          code: "invalid_request",
-          message:
-            "Give a single HTTPS address without credentials, query, or fragment for Cloudflare Access.",
-        });
-      }
+      const requestedUrl = yield* GatewayRequest.requestTarget(input);
       // A machine already linked needs no card: the agent can use it now.
       if (input.environmentId !== undefined && input.gateway !== "cloudflare-access") {
         const linked = yield* usableLink(input.environmentId).pipe(
@@ -267,12 +258,7 @@ const make = Effect.gen(function* () {
       if (input.clientRequestId !== undefined) {
         const existing = yield* readCard(threadId, turnItemId).pipe(Effect.mapError(unreadable));
         if (existing !== undefined) {
-          if ((existing.gateway ?? "direct") !== (input.gateway ?? "direct")) {
-            return yield* new OrchestratorMcpFailure({
-              code: "invalid_request",
-              message: "Use a new clientRequestId to ask for a different gateway.",
-            });
-          }
+          yield* GatewayRequest.checkRetry(existing.gateway, input.gateway);
           return resultOf(existing);
         }
       }
@@ -368,16 +354,7 @@ const make = Effect.gen(function* () {
           })
           .pipe(
             Effect.map(linkedOutcome),
-            Effect.catch((error): Effect.Effect<LinkRequestOutcome, PeerLinkRequestError> =>
-              answer.gateway === "cloudflare-access"
-                ? Effect.fail(
-                    new PeerLinkRequestError({
-                      reason: "gateway_link_failed",
-                      detail: error.message,
-                    }),
-                  )
-                : Effect.succeed({ linkStatus: "failed", failure: error.message }),
-            ),
+            Effect.catch((error) => GatewayRequest.linkFailure(answer.gateway, error.message)),
           );
       }
     }
@@ -406,13 +383,7 @@ const make = Effect.gen(function* () {
           return { ...card, runId: card.runId, nodeId: card.nodeId };
         }),
       );
-      if (
-        card.gateway === "cloudflare-access" &&
-        (input.answer.type === "use-existing" ||
-          (input.answer.type === "link" && input.answer.gateway !== card.gateway))
-      ) {
-        return yield* new PeerLinkRequestError({ reason: "gateway_confirmation_required" });
-      }
+      yield* GatewayRequest.checkAnswer(card.gateway, input.answer);
       // An id beside an address is what answered there, recorded by an older
       // server. Linking that machine could send its pairing code to the address.
       const outcome: LinkRequestOutcome =

@@ -1,9 +1,12 @@
 import { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contracts/environment";
-import { PeerLinkError, PeerLinkGateway, peerLinkFailureKind } from "@t3tools/contracts/peerLink";
-import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
-import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
+import {
+  PeerLinkError,
+  peerLinkFailureKind,
+  type PeerLinkGateway,
+  type PeerLinkSummary,
+} from "@t3tools/contracts/peerLink";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -19,7 +22,8 @@ import * as CliError from "effect/cli/CliError";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import * as GlobalFlag from "effect/cli/GlobalFlag";
-import * as Prompt from "effect/cli/Prompt";
+// fork(peer-link-gateway): confirm the selected route before linking.
+import * as GatewayLink from "./gatewayLink.ts";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -45,20 +49,13 @@ import { readSettingsObject, resolveSettingsPaths, updateSettingsFile } from "./
  */
 const runWithPeerLinks = Effect.fn("environment.runWithPeerLinks")(function* <A, E, R>(
   flags: CliAuthLocationFlags,
-  run: (
-    links: PeerLinks.PeerLinks["Service"],
-    source: Effect.Effect<ExecutionEnvironmentDescriptor>,
-  ) => Effect.Effect<A, E, R>,
+  run: (links: PeerLinks.PeerLinks["Service"]) => Effect.Effect<A, E, R>,
   options?: { readonly quietLogs?: boolean },
 ) {
   const logLevel = yield* GlobalFlag.LogLevel;
   const config = yield* resolveCliAuthConfig(flags, logLevel, options);
   return yield* PeerLinks.PeerLinks.pipe(
-    Effect.flatMap((links) =>
-      Effect.flatMap(ServerEnvironment.ServerEnvironment, (environment) =>
-        run(links, environment.getDescriptor),
-      ),
-    ),
+    Effect.flatMap(run),
     // A refused or unreachable link is an expected outcome: print its message, not a stack.
     Effect.catchIf(Schema.is(PeerLinkError), (error) =>
       Effect.fail(new CliError.UserError({ cause: error, userMessage: error.message })),
@@ -102,7 +99,7 @@ const formatLinks = (links: ReadonlyArray<PeerLinkSummary>) =>
     : `${links
         .map(
           (link) =>
-            `${link.label} (${link.environmentId})\n  ${link.status}, access ${link.access}, expires ${DateTime.formatIso(link.expiresAt)}${link.gateway === "cloudflare-access" ? ", Cloudflare Access" : ""}\n  ${link.urls.join(", ")}${link.lastError === null ? "" : `\n  last error: ${link.lastError}`}`,
+            `${link.label} (${link.environmentId})\n  ${link.status}, access ${link.access}, expires ${DateTime.formatIso(link.expiresAt)}${GatewayLink.label(link.gateway)}\n  ${link.urls.join(", ")}${link.lastError === null ? "" : `\n  last error: ${link.lastError}`}`,
         )
         .join("\n\n")}\n`;
 
@@ -215,29 +212,7 @@ const readLinkBatch = Effect.fn("environment.readLinkBatch")(function* (from: st
   return yield* fs.readFileString(yield* expandHomePath(from));
 });
 
-const confirmGatewayLink = Effect.fn("environment.confirmGatewayLink")(function* (
-  source: Effect.Effect<ExecutionEnvironmentDescriptor>,
-  targets: ReadonlyArray<string>,
-  access: AuthMcpClientAccess,
-  yes: boolean,
-  readsStdin: boolean,
-) {
-  const local = yield* source;
-  yield* Console.log(
-    `Grant ${local.label} (${local.environmentId}) ${access} access via Cloudflare Access to ${targets.join(", ")}.`,
-  );
-  if (yes) return true;
-  if (readsStdin || !process.stdin.isTTY || !process.stdout.isTTY) {
-    return yield* new EnvironmentLinkUsageError({
-      detail: "Review the server, targets, and access above, then rerun with --yes to approve.",
-    });
-  }
-  const confirmed = yield* Prompt.run(
-    Prompt.Confirm({ message: "Approve this link?", initial: false }),
-  ).pipe(Effect.catchTags({ QuitError: () => Effect.succeed(false) }));
-  if (!confirmed) yield* Console.log("Link cancelled.");
-  return confirmed;
-});
+const confirm = GatewayLink.makeConfirm(linkBatchEntryName);
 
 const environmentLinkCommand = Command.make("link", {
   ...authLocationFlags,
@@ -247,16 +222,7 @@ const environmentLinkCommand = Command.make("link", {
     ),
     Argument.optional,
   ),
-  gateway: Flag.Literals("gateway", PeerLinkGateway.literals).pipe(
-    Flag.withDescription(
-      "How the linking server reaches the target. Cloudflare Access requires server authorization.",
-    ),
-    Flag.withDefault("direct" as const),
-  ),
-  yes: Flag.Boolean("yes").pipe(
-    Flag.withDescription("Approve a Cloudflare Access link without prompting."),
-    Flag.withDefault(false),
-  ),
+  ...GatewayLink.flags,
   alternateUrl: Flag.String("url").pipe(
     Flag.withDescription(
       "Another address for the same environment. An encrypted one is used instead of a plain http LAN address.",
@@ -297,21 +263,9 @@ const environmentLinkCommand = Command.make("link", {
         }
         const from = flags.from.value;
         const entries = parseLinkBatch(yield* readLinkBatch(from));
-        return yield* runWithPeerLinks(flags, (links, source) =>
+        return yield* runWithPeerLinks(flags, (links) =>
           Effect.gen(function* () {
-            if (
-              flags.gateway === "cloudflare-access" &&
-              entries.length > 0 &&
-              !(yield* confirmGatewayLink(
-                source,
-                entries.map(linkBatchEntryName),
-                flags.access,
-                flags.yes,
-                from === "-",
-              ))
-            ) {
-              return;
-            }
+            if (!(yield* confirm(entries, flags, from === "-"))) return;
             return yield* linkBatch(links, entries, flags.access, flags.gateway);
           }),
         );
@@ -323,20 +277,9 @@ const environmentLinkCommand = Command.make("link", {
       }
       const url = flags.url.value;
       const pairingCode = flags.pairingCode.value;
-      return yield* runWithPeerLinks(flags, (links, source) =>
+      return yield* runWithPeerLinks(flags, (links) =>
         Effect.gen(function* () {
-          if (
-            flags.gateway === "cloudflare-access" &&
-            !(yield* confirmGatewayLink(
-              source,
-              [linkBatchEntryName({ line: 1, url })],
-              flags.access,
-              flags.yes,
-              false,
-            ))
-          ) {
-            return;
-          }
+          if (!(yield* confirm(url, flags))) return;
           const linked = yield* links.link({
             url,
             alternateUrls: flags.alternateUrl,
@@ -349,7 +292,11 @@ const environmentLinkCommand = Command.make("link", {
           );
         }),
       );
-    }),
+    }).pipe(
+      Effect.catchTags({
+        ApprovalRequired: ({ detail }) => Effect.fail(new EnvironmentLinkUsageError({ detail })),
+      }),
+    ),
   ),
 );
 

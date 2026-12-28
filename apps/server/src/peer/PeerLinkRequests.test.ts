@@ -686,10 +686,17 @@ it.effect("an explicit gateway request needs a matching approval and can be decl
     Effect.gen(function* () {
       yield* seedThread(a);
       const url = "https://peer.example";
-      const asked = yield* a.call({ url, gateway: "cloudflare-access" });
+      const clientRequestId = "gateway-choice";
+      const asked = yield* a.call({ url, gateway: "cloudflare-access", clientRequestId });
       const card = yield* pendingCard(a);
       expect(asked.structuredContent).toEqual({ status: "pending", turnItemId: card.id });
       expect(card.gateway).toBe("cloudflare-access");
+      const changed = yield* a.call({ url, gateway: "direct", clientRequestId });
+      expect(errorOf(changed)).toMatchObject({
+        code: "invalid_request",
+        message: "Use a new clientRequestId to ask for a different gateway.",
+      });
+      expect(yield* pendingCard(a)).toMatchObject({ id: card.id, gateway: card.gateway });
       const rejected = yield* a.requests
         .answer({
           threadId,
