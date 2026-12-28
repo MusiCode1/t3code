@@ -7,7 +7,7 @@ import {
   primaryButtonKeyCodes,
   type ButtonPress,
   type PrimaryButton,
-} from "../core/primaryButton";
+} from "@t3tools/client-runtime/voice-controls/primaryButton";
 
 type ButtonRoute = "basic" | "screen" | "full";
 

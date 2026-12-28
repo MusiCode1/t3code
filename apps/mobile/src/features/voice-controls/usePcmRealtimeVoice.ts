@@ -1,8 +1,11 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useEffect, useEffectEvent, useReducer } from "react";
 import type { VoiceCaption } from "../threads/codexRealtimeVoiceEvents";
-import { initialPcmVoiceState, reducePcmVoice } from "./core/pcmRealtimeVoice";
-import type { VoiceCallFailure } from "./core/voiceCall";
+import {
+  initialPcmVoiceState,
+  reducePcmVoice,
+} from "@t3tools/client-runtime/voice-controls/pcmRealtimeVoice";
+import type { VoiceCallFailure } from "@t3tools/client-runtime/voice-controls/voiceCall";
 import { createVoiceCall, useVoiceCallSession, type VoiceCall } from "./useVoiceCallSession";
 import {
   androidPcmVoice,

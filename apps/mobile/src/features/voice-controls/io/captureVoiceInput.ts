@@ -6,7 +6,7 @@ import {
   type VoiceInputSession,
 } from "../../voice-input/voiceInputSession";
 import type { SavedRecordings } from "./savedRecordings";
-import type { CapturedRecording } from "./voiceRecording";
+import type { CapturedRecording } from "@t3tools/client-runtime/voice-controls/voiceRecording";
 import type { PhoneAssistantContext } from "@t3tools/contracts/composerContext";
 
 /** Records one voice message for `target`. Only cancelling it deletes the audio. */

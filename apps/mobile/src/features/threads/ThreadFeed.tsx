@@ -1,4 +1,3 @@
-import { ContentText } from "../../components/ui/AppText";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
 import { Image as ExpoImage } from "expo-image";
@@ -17,9 +16,17 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { readAloudController } from "../read-aloud/playback";
 // fork(voice-controls) retain playback managed by the app-level reader
-import { activeGlobalReadAloud } from "../read-aloud/globalReadAloud";
+import {
+  type FeedReadAloud,
+  LiveMessage,
+  VoiceHandoff,
+  stopFeedPlayback,
+} from "../voice-controls/VoiceFeed";
 // fork(read-aloud) scope the one-shot playback identifier to the exact conversation
-import { messagePlaybackId } from "../voice-controls/core/messagePlayback";
+import {
+  messagePlaybackId,
+  playbackPrefix,
+} from "@t3tools/client-runtime/voice-controls/messagePlayback";
 import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
 import { ReadAloudMarkdownText } from "../read-aloud/ReadAloudMarkdownText";
 import {
@@ -176,7 +183,7 @@ import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { textDirection } from "@t3tools/shared/textDirection";
-import { startsWithRtlLetter } from "@t3tools/client-runtime/markdown-direction";
+
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType } from "../../native/native-layout-metrics";
 import { useStableCallback } from "../../lib/useStableCallback";
@@ -1670,16 +1677,7 @@ function AssistantMarkdownBlocks(props: {
   readonly renderImage: MarkdownImageRenderer;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill> | undefined;
   readonly models: ReturnType<typeof useModelMentions>;
-  readonly readAloud?:
-    | {
-        readonly id: string;
-        readonly environmentId: EnvironmentId;
-        // fork(read-aloud) scope selection to the automatic reading session
-        readonly threadId: ThreadId | undefined;
-        readonly markdown: string;
-        readonly readable: boolean;
-      }
-    | undefined;
+  readonly readAloud?: FeedReadAloud | undefined;
 }) {
   const m = useMessages();
   const { blocks, definitions } = useMemo(() => {
@@ -2288,10 +2286,7 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
   // Android does not reposition children after maxWidth clamps bubbles; definite width prevents wide-block overlap.
   const hasWideBlock = hasWideMarkdownBlock(renderedText, WIDE_MARKDOWN_BLOCK_OPTIONS);
   // fork(read-aloud) keep message playback identity consistent with the voice controls
-  const readAloudId = messagePlaybackId(
-    { environmentId: props.environmentId, threadId: props.threadId },
-    message.id,
-  );
+  const readAloudId = messagePlaybackId(props, message.id);
   const enterAnimated = MESSAGE_ENTRY_ANIMATIONS_ENABLED && isFreshTimestamp(message.createdAt);
   const content = (
     <Animated.View
@@ -2764,31 +2759,9 @@ function renderFeedEntry(
   if (entry.type === "message") {
     const { message } = entry;
     const isUser = message.role === "user";
-    if (message.voiceSource === "conversation") {
-      // Same word-vote rule as the web composer, so a Hebrew line led by an English term stays RTL.
-      const direction = textDirection(message.text);
-      // Android's Text resolves paragraph direction from the first strong letter; a leading
-      // mark makes it follow the vote, as markdownWithNativeDirections does for Markdown.
-      const directionMark =
-        direction && (direction === "rtl") !== startsWithRtlLetter(message.text)
-          ? direction === "rtl"
-            ? "\u200f"
-            : "\u200e"
-          : "";
-      return (
-        <View className={cn("mb-2 gap-1 px-2", isUser && "items-end")}>
-          <Text className="text-start text-2xs font-t3-medium text-foreground-muted">
-            {isUser ? m(msg("You · Live")) : m(msg("Live"))}
-          </Text>
-          <ContentText
-            className="text-sm"
-            style={direction ? { direction, writingDirection: direction } : undefined}
-          >
-            {directionMark + message.text}
-          </ContentText>
-        </View>
-      );
-    }
+    // fork(voice-controls) live-message
+    if (message.voiceSource === "conversation")
+      return <LiveMessage text={message.text} isUser={isUser} />;
     const presentation = resolveUserMessagePresentation(message);
     const styles = isUser ? markdownStyles.user : markdownStyles.assistant;
     const attachments = message.attachments ?? [];
@@ -2991,11 +2964,8 @@ function renderFeedEntry(
           {presentation.guestName !== undefined ? (
             <GuestMessageName name={presentation.guestName} />
           ) : null}
-          {message.voiceSource === "handoff" ? (
-            <Text className="mb-1 pe-1 font-t3-medium text-2xs text-foreground-muted">
-              {m(msg("Voice request"))}
-            </Text>
-          ) : null}
+          {/* fork(voice-controls) handoff */}
+          {message.voiceSource === "handoff" ? <VoiceHandoff /> : null}
           {mediaAttachments.length + pendingMedia.length > 0 ? (
             <View
               className={hasBubble ? "mb-2" : undefined}
@@ -3789,31 +3759,24 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const locale = useLocale();
   const m = useMessages();
   const formatMessageTime = useMessageTimeFormatter();
-  // The global reader owns playback on routes with voice controls.
+  // Reading stops on leaving the thread: when another thread shows, or this one closes. Screens
+  // opened over it, such as a file preview, keep it reading.
   const readsHere = useCallback(
     () =>
       readAloudController
         .getSnapshot()
-        .id?.startsWith(
-          messagePlaybackId({ environmentId: props.environmentId, threadId: props.threadId }, ""),
-        ) === true,
+        .id?.startsWith(playbackPrefix(props.environmentId, props.threadId)) === true,
     [props.environmentId, props.threadId],
   );
   useFocusEffect(
     useCallback(() => {
-      if (
-        !activeGlobalReadAloud.getSnapshot()?.readingMessage() &&
-        readAloudController.getSnapshot().id &&
-        !readsHere()
-      )
-        readAloudController.stop();
+      if (readAloudController.getSnapshot().id && !readsHere()) stopFeedPlayback();
     }, [readsHere]),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Closing the thread stops its reading, which outlives the screen otherwise.
   useEffect(
     () => () => {
-      if (!activeGlobalReadAloud.getSnapshot()?.readingMessage() && readsHere())
-        readAloudController.stop();
+      if (readsHere()) stopFeedPlayback();
     },
     [readsHere],
   );

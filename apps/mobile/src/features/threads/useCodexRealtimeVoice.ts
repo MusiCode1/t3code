@@ -7,8 +7,10 @@ import {
   type VoiceCaption,
 } from "./codexRealtimeVoiceEvents";
 // fork(realtime-voice) shared-call-session
-import type { VoiceCallEnd } from "../voice-controls/core/voiceCall";
-import type { VoiceCallFailure } from "../voice-controls/core/voiceCall";
+import type {
+  VoiceCallEnd,
+  VoiceCallFailure,
+} from "@t3tools/client-runtime/voice-controls/voiceCall";
 import { createVoiceCall, useVoiceCallSession } from "../voice-controls/useVoiceCallSession";
 import type { VoiceCall } from "../voice-controls/useVoiceCallSession";
 

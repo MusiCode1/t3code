@@ -38,15 +38,19 @@ import Animated, {
 
 import { AppText, ContentText } from "../../components/ui/AppText";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { formatLiveDuration } from "./core/voiceControls";
-import type { VoiceDisplayIcon, VoiceTransportIcon, VoiceTransportSlot } from "./core/voiceState";
+import { formatLiveDuration } from "@t3tools/client-runtime/voice-controls/voiceControls";
+import type {
+  VoiceDisplayIcon,
+  VoiceTransportIcon,
+  VoiceTransportSlot,
+} from "@t3tools/client-runtime/voice-controls/voiceState";
 import IconDeviceMobile from "@tabler/icons-react-native/IconDeviceMobile";
 import { liveClockNow } from "./io/androidVoiceOverlay";
 import { SavedRecordingCard } from "./SavedRecordingCard";
 import { useThreadVoiceControls, type ThreadVoiceControlsOptions } from "./useThreadVoiceControls";
 import { voicePanelPalette, voicePanelSurface } from "./voicePanelTheme";
 
-export type { VoiceMode } from "./core/voiceControls";
+export type { VoiceMode } from "@t3tools/client-runtime/voice-controls/voiceControls";
 
 const LIVE_WAVE_BARS = 36;
 const LIVE_WAVE_IDS = Array.from({ length: LIVE_WAVE_BARS }, (_, i) => `lw-${i}`);

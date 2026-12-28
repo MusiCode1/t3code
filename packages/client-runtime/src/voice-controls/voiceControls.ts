@@ -1,12 +1,12 @@
-import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import { resolveComposerDispatchMode } from "../state/composerDispatch.ts";
 
-import type { FollowUpBehavior } from "../../../lib/followUpBehavior";
+import type { ActiveTurnComposerAction } from "../state/composerDispatch.ts";
 
 export interface VoiceDispatchContext {
   readonly activeThreadBusy: boolean;
   readonly setupRunning: boolean;
   readonly canSteerActiveTurn: boolean;
-  readonly followUpBehavior: FollowUpBehavior;
+  readonly followUpBehavior: Extract<ActiveTurnComposerAction, "queue" | "steer">;
 }
 
 export function resolveVoiceDispatchMode(current: VoiceDispatchContext) {
@@ -318,4 +318,18 @@ export function formatLiveDuration(startedAtMs: number, nowMs: number): string {
 
 export function overlayNeedsMicrophone(mode: VoiceMode, recording: boolean): boolean {
   return mode === "live" || recording;
+}
+
+export function resolveVoiceStarts(state: VoiceControlState) {
+  return {
+    canRecordNow:
+      state.permitted &&
+      state.canRecord &&
+      !state.blocked &&
+      !state.recordingBusy &&
+      !state.audioInputBusy,
+    canStartLiveNow:
+      state.mode === "live" &&
+      voiceButtons(state).some((control) => control.action === "liveStart" && control.enabled),
+  };
 }

@@ -59,7 +59,7 @@ import {
   matchesAssistantModel,
 } from "./createAssistantThread";
 
-import { primaryButtonKeyCodes } from "../core/primaryButton";
+import { primaryButtonKeyCodes } from "@t3tools/client-runtime/voice-controls/primaryButton";
 import { assistantDestinationsAtom } from "./assistantDestinations";
 import "../io/assistantPanelRefresh";
 

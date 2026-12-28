@@ -10,25 +10,23 @@
       "preserve-unfinished-spoken-token"
     ],
     "apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx": [
-      "import-android-read-aloud-section",
-      "primary-button-settings"
+      "Android voice settings tabs and reader clearance"
     ],
     "apps/mobile/src/features/threads/CodexRealtimeVoicePane.tsx": ["show-live-loading"],
     "apps/mobile/src/features/threads/ThreadComposer.tsx": [
+      "import-composer-height",
       "composer-height-prop",
       "measure-composer-chrome",
       "reserve-voice-controls-height",
-      "measure-composer-root",
       "measure-composer-editor"
     ],
     "apps/mobile/src/features/threads/ThreadDetailScreen.tsx": [
       "import-conversation-controls",
       "conversation-controls-prop",
-      "controls-inset",
       "conversation-layout-state",
-      "feed-controls-inset",
       "question-controls-inset",
-      "codex-live-capability",
+      "feed-controls-inset",
+      "voice-screen",
       "legacy-live-fallback",
       "mount-conversation-controls",
       "hide-legacy-reader",
@@ -48,21 +46,13 @@
       "limit-live-start"
     ],
     "apps/mobile/src/features/voice-input/VoiceInputProvider.tsx": [
-      "preserve-leased-dictation",
-      "select-recording-route",
-      "choose-overlay-recording-destination",
-      "create-overlay-eligible-recorder",
-      "check-leased-microphone-permission",
-      "import-saved-recordings",
-      "record-crash-safe-audio",
-      "keep-saved-recordings",
-      "reserve-dictation-focus",
+      "import-dictation-recorder",
+      "attach-dictation-recorder",
       "acquire-before-audio-session",
       "cancel-failed-reservation",
       "release-unused-reservation",
       "stop-dictation-with-assigned-button",
-      "release-disposed-reservation",
-      "apply-voice-message-focus"
+      "release-disposed-reservation"
     ],
     "apps/mobile/src/features/voice-input/lazyVoiceRecorder.ts": [
       "distinguish-overlay-recorder",
@@ -74,9 +64,10 @@
     ],
     "apps/mobile/src/features/voice-input/voiceInputSession.ts": [
       "accept-dictation-lease",
-      "expose-dictation-lease",
       "keep-voice-message-audio",
-      "start-saved-recording"
+      "start-saved-recording",
+      "expose-dictation-lease",
+      "Native ticks continue when Android suspends JS timers."
     ],
     "apps/mobile/src/i18n/intl-polyfills.test.ts": [
       "import-isolated-bootstrap-test",
@@ -89,21 +80,20 @@
     "apps/server/src/provider/Drivers/CodexDriver.ts": ["lazy-codex-voice"],
     "apps/server/src/provider/Drivers/CodexManagedProvider.ts": ["lazy-managed-codex-voice"],
     "apps/mobile/src/lib/audioSession.ts": [
-      "read-playback-platform",
+      "select-spoken-playback-mode",
       "track-background-playback",
       "allow-android-spoken-playback",
-      "clear-background-mode-for-video",
-      "select-spoken-playback-mode",
-      "apply-background-playback",
-      "remember-background-playback",
-      "clear-background-mode-on-release"
+      "clear-background-mode-for-video"
     ],
     "packages/client-runtime/src/readAloud.ts": [
-      "retain-message-position",
+      "resolve synthesis limits after buffering",
       "expose-message-position",
       "keep-paused-seek-position"
     ],
-    "apps/mobile/src/features/read-aloud/ReadAloudBar.tsx": ["import-voice-catalog-selection"],
+    "apps/mobile/src/features/read-aloud/ReadAloudBar.tsx": [
+      "import-voice-catalog-selection",
+      "match-message-playback-id"
+    ],
     "apps/mobile/src/features/read-aloud/ReadAloudButton.tsx": [
       "import-use-thread-read-aloud-settings"
     ],
@@ -111,31 +101,36 @@
       "import-use-thread-read-aloud-settings"
     ],
     "apps/mobile/src/features/read-aloud/playback.ts": [
-      "import-voice-catalog-selection",
-      "import-voice-catalog-transport",
-      "import-voice-catalog-playback",
-      "navigate-android-speech"
+      "Android media controls and catalog routing"
     ],
     "apps/mobile/src/features/read-aloud/useReadAloudSettings.ts": [
       "import-voice-catalog-selection"
     ],
     "apps/mobile/src/features/settings/ReadAloudSection.test.tsx": ["import-voice-catalog-editor"],
-    "apps/mobile/src/features/settings/ReadAloudSection.tsx": ["import-voice-catalog-selection"],
+    "apps/mobile/src/features/settings/ReadAloudSection.tsx": [
+      "environment-scoped selection and playback preferences"
+    ],
     "apps/mobile/src/persistence/mobile-preferences.ts": [
-      "import-voice-catalog-selection",
-      "store-primary-voice-button",
-      "remember-read-mode-thread",
-      "store-read-aloud-music-mode"
+      "shared project validator and flat preference extensions"
     ],
     "apps/mobile/src/features/threads/thread-list-items.tsx": [
       "import-saved-recording",
       "read-saved-recording",
       "show-saved-recording"
     ],
-    "apps/mobile/src/features/threads/ThreadFeed.tsx": ["read-with-project-voice"],
+    "apps/mobile/src/features/threads/ThreadFeed.tsx": [
+      "retain playback managed by the app-level reader",
+      "read-with-project-voice",
+      "live-message",
+      "handoff"
+    ],
     "apps/mobile/src/features/settings/SettingsProjectOverviewRouteScreen.tsx": [
       "import-project-voice",
       "mount-project-voice"
+    ],
+    "packages/client-runtime/src/voice-input/environment.ts": [
+      "voice-http-groups",
+      "share-voice-request"
     ]
   }
 }

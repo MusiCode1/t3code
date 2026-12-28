@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { initialPcmVoiceState, reducePcmVoice } from "./pcmRealtimeVoice";
+import { initialPcmVoiceState, reducePcmVoice } from "./pcmRealtimeVoice.ts";
 
 describe("pcmRealtimeVoice", () => {
   it("transitions cleanly through start, connect, mute, and stop", () => {

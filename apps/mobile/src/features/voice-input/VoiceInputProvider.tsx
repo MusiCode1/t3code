@@ -1,15 +1,9 @@
-import { useMessages, getMessages, msg } from "gt-react-native";
+import { useMessages } from "gt-react-native";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
-import {
-  AudioModule,
-  getRecordingPermissionsAsync,
-  RecordingPresets,
-  type RecordingStatus,
-} from "expo-audio";
-import { File } from "expo-file-system";
+import { RecordingPresets, type RecordingStatus } from "expo-audio";
 import { useCallback, useSyncExternalStore } from "react";
-import { Platform, ToastAndroid } from "react-native";
+import { Platform } from "react-native";
 import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -23,7 +17,6 @@ import {
   rememberMicrophones,
 } from "../../lib/microphonePriority";
 import { getLocalVoiceTranscriber } from "../../native/voiceTranscription";
-import { createVoiceRecorder } from "../../native/voiceRecorder";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { getNativeShowcaseScene } from "../showcase/nativeShowcaseScene";
 import {
@@ -31,12 +24,11 @@ import {
   voiceInputBlocksSubmission,
   type VoiceTranscriber,
 } from "@t3tools/client-runtime/voice-input";
-// fork(voice-controls) import-saved-recordings
-import { savedRecordings } from "../voice-controls/io/savedRecordingStore";
+// fork(voice-controls) import-dictation-recorder
+import { createDictationRecorder } from "../voice-controls/io/dictationRecorder";
 import { createLazyVoiceRecorder } from "./lazyVoiceRecorder";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
 import { VoiceInputSession } from "./voiceInputSession";
-import { createVoiceRecordingPermission } from "./voiceRecordingPermission";
 import {
   cloudVoiceKeysAtom,
   voiceGrantAtom,
@@ -52,7 +44,6 @@ import {
   activateAudioSession,
   releaseAudioSession,
 } from "../../lib/audioSession";
-import { reserveRecordingFocus } from "../voice-controls/io/androidMediaButtons";
 import { observeDictationButton } from "../voice-controls/primary-button/observeDictationButton";
 
 // The native constructor expects platform-flattened options, as built by useAudioRecorder.
@@ -65,15 +56,6 @@ const VOICE_RECORDING_OPTIONS = {
   bitRate: RecordingPresets.HIGH_QUALITY.bitRate,
   isMeteringEnabled: true,
   ...(Platform.OS === "ios" ? IOS_RECORDING_OPTIONS : ANDROID_RECORDING_OPTIONS),
-};
-
-// fork(voice-controls) record-crash-safe-audio
-// An MPEG-4 file is unreadable until the recorder closes it; ADTS stays playable if the app dies.
-const SAVED_RECORDING_OPTIONS = {
-  ...VOICE_RECORDING_OPTIONS,
-  extension: ".aac",
-  outputFormat: "aac_adts" as const,
-  directory: "document" as const,
 };
 
 export const deviceMicrophoneOrder = (saved?: ReadonlyArray<MicrophoneEntry>) =>
@@ -144,40 +126,15 @@ export const voiceInputAtom = Atom.make((get) => {
   );
   let keepAwakeSequence = 0;
   let audioToken: ReturnType<typeof acquireAudioSession> | null = null;
-  // fork(voice-controls) reserve-dictation-focus
-  let cancelReservation: (() => void) | undefined;
   let recordingMicrophoneOrder: ReadonlyArray<MicrophoneEntry> | null = null;
-  const permission = createVoiceRecordingPermission(() => {
-    // fork(voice-controls) preserve-leased-dictation
-    if (!session.allowsBackground()) void session.controller.appMovedToBackground();
-  });
+  // fork(voice-controls) attach-dictation-recorder
+  const dictation = createDictationRecorder(
+    VOICE_RECORDING_OPTIONS,
+    () => session,
+    () => registry.get(voiceRouteAtom) !== null,
+  );
   const recorder = createLazyVoiceRecorder({
-    // fork(voice-controls) apply-voice-message-focus
-    focusDenied: () => {
-      void getMessages().then((m) =>
-        ToastAndroid.show(m(msg("Could not pause music during recording.")), ToastAndroid.SHORT),
-      );
-    },
-    // fork(voice-controls) select-recording-route
-    getDestination: () => {
-      if (!session.getSnapshot().rawAudio && registry.get(voiceRouteAtom) === null) return "local";
-      // fork(voice-controls) choose-overlay-recording-destination
-      return session.supportsOverlayRecording() ? "overlay-environment" : "environment";
-    },
-    // fork(voice-controls) create-overlay-eligible-recorder
-    create: (destination) => {
-      if (destination === "local") return createVoiceRecorder(VOICE_RECORDING_OPTIONS);
-      const recorder = new AudioModule.AudioRecorder(
-        destination === "overlay-environment" ? SAVED_RECORDING_OPTIONS : VOICE_RECORDING_OPTIONS,
-      );
-      if (destination === "overlay-environment") {
-        const overlayRecorder = recorder as typeof recorder & {
-          setVoiceOverlayEligible?(eligible: boolean): void;
-        };
-        overlayRecorder.setVoiceOverlayEligible?.(true);
-      }
-      return recorder;
-    },
+    ...dictation.recorder,
     onStatus: (status: RecordingStatus) => {
       session.controller.handleRecorderStatus({
         isFinished: status.isFinished,
@@ -211,12 +168,10 @@ export const voiceInputAtom = Atom.make((get) => {
       const transcriber = registry.get(localVoiceTranscriberAtom);
       return transcriber === "checking" ? null : transcriber;
     },
-    // fork(voice-controls) check-leased-microphone-permission
-    requestPermission: () =>
-      session.allowsBackground() ? getRecordingPermissionsAsync() : permission.requestPermission(),
+    requestPermission: dictation.requestPermission,
     configureRecording: async () => {
       // fork(voice-controls) acquire-before-audio-session
-      cancelReservation = reserveRecordingFocus();
+      dictation.reserveFocus();
       const token = acquireAudioSession("recording");
       audioToken = token;
       try {
@@ -240,22 +195,18 @@ export const voiceInputAtom = Atom.make((get) => {
         });
       } catch (error) {
         // fork(voice-controls) cancel-failed-reservation
-        cancelReservation?.();
+        dictation.releaseFocus();
         await releaseAudioSession(token).catch(() => {});
         throw error;
       }
     },
     releaseRecording: async () => {
       // fork(voice-controls) release-unused-reservation
-      cancelReservation?.();
-      cancelReservation = undefined;
+      dictation.releaseFocus();
       if (audioToken) await releaseAudioSession(audioToken);
       audioToken = null;
     },
-    // fork(voice-controls) keep-saved-recordings
-    deleteRecording: (uri) => {
-      if (!savedRecordings.owns(uri)) new File(uri).delete();
-    },
+    deleteRecording: dictation.deleteRecording,
     sampleRecording: () => {
       const status = recorder.getStatus();
       return status?.isRecording
@@ -287,8 +238,7 @@ export const voiceInputAtom = Atom.make((get) => {
   });
   get.addFinalizer(() => {
     // fork(voice-controls) release-disposed-reservation
-    cancelReservation?.();
-    permission.dispose();
+    dictation.dispose();
     session.dispose();
     recorder.release();
   });

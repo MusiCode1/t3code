@@ -3,8 +3,11 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { AppState } from "react-native";
 
 import { useAppActive } from "../../../lib/appState";
-import { decidePrimaryPress } from "../core/primaryButton";
-import type { VoiceControlState, VoiceEvent } from "../core/voiceControls";
+import { decidePrimaryPress } from "@t3tools/client-runtime/voice-controls/primaryButton";
+import type {
+  VoiceControlState,
+  VoiceEvent,
+} from "@t3tools/client-runtime/voice-controls/voiceControls";
 import { claimMediaButtons, mediaButtonsAvailable, playButtonCue } from "../io/androidMediaButtons";
 import { primaryButtonAtom } from "./primaryButtonPreference";
 

@@ -1,6 +1,6 @@
-import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-list";
+import type { ThreadListStatus } from "../state/threadList.ts";
 
-import type { VoiceMode } from "./voiceControls";
+import type { VoiceMode } from "./voiceControls.ts";
 
 export type VoiceTone = "idle" | "rec" | "work" | "speak" | "need" | "listen";
 
@@ -499,4 +499,16 @@ export function resolveTransientHold(input: {
   const elapsed = input.nowMs - input.shownAtMs;
   if (elapsed >= minMs) return { effective: input.actual, remainingMs: 0 };
   return { effective: input.shown, remainingMs: minMs - elapsed };
+}
+
+export function isoToElapsedRealtimeMs(
+  iso: string | null | undefined,
+  wallNow: number,
+  elapsedNow: number,
+): number | undefined {
+  if (!iso) return undefined;
+  const wallMs = Date.parse(iso);
+  if (!Number.isFinite(wallMs)) return undefined;
+  const elapsed = Math.max(0, wallNow - wallMs);
+  return Math.max(0, elapsedNow - elapsed);
 }

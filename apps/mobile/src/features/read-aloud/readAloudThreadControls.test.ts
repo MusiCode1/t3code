@@ -1,7 +1,7 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 
-import { messagePlaybackId } from "../voice-controls/core/messagePlayback";
+import { messagePlaybackId } from "@t3tools/client-runtime/voice-controls/messagePlayback";
 import { createGlobalReadAloud } from "./globalReadAloud";
 import type { ReadAloudSessionState } from "./readAloudSession";
 import { createReadAloudThreadControls } from "./readAloudThreadControls";

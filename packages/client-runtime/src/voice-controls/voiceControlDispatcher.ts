@@ -3,7 +3,7 @@ import {
   type VoiceControlState,
   type VoiceEffect,
   type VoiceEvent,
-} from "./core/voiceControls";
+} from "./voiceControls.ts";
 
 export function dispatchVoiceEvent(
   state: VoiceControlState,

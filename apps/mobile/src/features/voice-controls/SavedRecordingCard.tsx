@@ -6,7 +6,7 @@ import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import type { SavedRecording } from "./core/savedRecording";
-import { formatLiveDuration } from "./core/voiceControls";
+import { formatLiveDuration } from "@t3tools/client-runtime/voice-controls/voiceControls";
 import { playSavedRecording } from "./io/playSavedRecording";
 
 export function SavedRecordingCard(props: {

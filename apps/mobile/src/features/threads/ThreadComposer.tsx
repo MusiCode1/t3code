@@ -1,3 +1,5 @@
+// fork(voice-controls) import-composer-height
+import { useVoiceComposerHeight } from "../voice-controls/useVoiceComposerHeight";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { Button } from "../../components/ui/Button";
@@ -688,15 +690,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const compactAttachmentLimit = compactRowWidth >= 500 ? 3 : 1;
   const [editorEnlarged, setEditorEnlarged] = useState(false);
   // fork(voice-controls) measure-composer-chrome
-  // Everything around the editor row; the row is the only part that shrinks under maxHeight.
-  const layoutHeights = useRef({ root: 0, row: 0 });
-  const [chromeHeight, setChromeHeight] = useState(0);
-  const measureChrome = (part: "root" | "row", height: number) => {
-    layoutHeights.current[part] = height;
-    const { root, row } = layoutHeights.current;
-    if (props.maxHeight === undefined || root === 0 || row === 0) return;
-    setChromeHeight((current) => (Math.abs(current - (root - row)) < 1 ? current : root - row));
-  };
+  const voiceHeight = useVoiceComposerHeight(props.maxHeight, props.onHeightChange);
   // Animate only while typing; a thread switch or restored draft lands in place.
   const compactEditor = useCompactComposerEditor(
     bodyText,
@@ -706,7 +700,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       expanded: isExpanded,
       maxLines: editorEnlarged ? 12 : 6,
       // fork(voice-controls) reserve-voice-controls-height
-      maxRowHeight: props.maxHeight === undefined ? undefined : props.maxHeight - chromeHeight,
+      maxRowHeight: voiceHeight.maxRowHeight,
     },
   );
   useAnimatedReaction(
@@ -1016,11 +1010,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
 
   return (
     <Animated.View
-      onLayout={(event) => {
-        props.onHeightChange?.(event.nativeEvent.layout.height);
-        // fork(voice-controls) measure-composer-root
-        measureChrome("root", event.nativeEvent.layout.height);
-      }}
+      onLayout={(event) => voiceHeight.measureRoot(event.nativeEvent.layout.height)}
       className="px-[12px]"
       style={{
         paddingTop: 6,
@@ -1153,7 +1143,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             onLayout={(event) => {
               compactEditor.onRowLayout(event);
               // fork(voice-controls) measure-composer-editor
-              measureChrome("row", event.nativeEvent.layout.height);
+              voiceHeight.measureRow(event.nativeEvent.layout.height);
               setCompactRowWidth(event.nativeEvent.layout.width);
             }}
           >

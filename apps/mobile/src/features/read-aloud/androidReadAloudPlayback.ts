@@ -13,7 +13,10 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { uuidv4 } from "../../lib/uuid";
 import { readOverlayPlaybackTarget } from "../voice-controls/io/voiceOverlayPlayback";
-import { messageInThread, messageSegments } from "../voice-controls/core/messagePlayback";
+import {
+  messageInThread,
+  messageSegments,
+} from "@t3tools/client-runtime/voice-controls/messagePlayback";
 import { requireOptionalNativeModule } from "expo";
 
 export type PlaybackController = Pick<

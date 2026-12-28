@@ -5,7 +5,7 @@ import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 
 import type { AssistantAudio } from "./savedRecordings";
-import type { OverlayFailure } from "../core/voiceControls";
+import type { OverlayFailure } from "@t3tools/client-runtime/voice-controls/voiceControls";
 import type {
   VoiceDisplayIcon,
   VoiceDisplayKind,
@@ -13,7 +13,7 @@ import type {
   VoiceTransportAction,
   VoiceTransportIcon,
   VoiceTransportSlotId,
-} from "../core/voiceState";
+} from "@t3tools/client-runtime/voice-controls/voiceState";
 
 export interface OverlaySlot {
   readonly slot: VoiceTransportSlotId;

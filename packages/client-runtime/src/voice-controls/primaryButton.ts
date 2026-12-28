@@ -1,4 +1,4 @@
-import { voiceButtons, type VoiceControlAction, type VoiceControlState } from "./voiceControls";
+import { voiceButtons, type VoiceControlAction, type VoiceControlState } from "./voiceControls.ts";
 
 // Android key codes. Headsets alternate between play and pause for one physical button.
 const KEY_CODES = {

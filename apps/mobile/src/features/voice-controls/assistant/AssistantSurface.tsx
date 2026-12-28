@@ -23,11 +23,15 @@ import { assistantRecovery, useAssistantRecovery } from "../io/savedRecordingSto
 import { bindInstantLaunch } from "./instantLaunch";
 import { cancelAssistantVoice, requestAssistantVoice, ExternalLaunch } from "./androidAssistant";
 import { useThreadVoiceControls, type ThreadVoiceControlsOptions } from "../useThreadVoiceControls";
-import { resolveLiveVoiceTransport } from "../core/voiceCall";
+import { resolveLiveVoiceTransport } from "@t3tools/client-runtime/voice-controls/voiceCall";
 import { hasAndroidPcmVoice } from "../io/androidPcmVoice";
 
 const native = androidVoiceOverlay;
 const surfaceFocus = { isFocused: () => true };
+function sameCapture(old: InstantRequest | null, next: InstantRequest | null) {
+  return old?.id === next?.id && old?.captured === next?.captured;
+}
+
 export function AssistantSurface() {
   useAssistantRecovery();
   const prefs = useAtomValue(mobilePreferencesAtom);
@@ -56,7 +60,8 @@ export function AssistantSurface() {
         setRequest((old) => (old?.id === cancelled ? null : old));
         setSelection((old) => (old?.launch.id === cancelled ? null : old));
       }
-      const version = ++revision;
+      revision += 1;
+      const version = revision;
       void native?.instantRequest().then((next) => {
         if (version !== revision || (next && !native?.instantCurrent(next.id))) return;
         if (!next) {
@@ -64,15 +69,13 @@ export function AssistantSurface() {
           cancelAssistantVoice(started.current);
           setSelection(null);
         }
-        setRequest((old) =>
-          old?.id === next?.id && old?.captured === next?.captured ? old : next,
-        );
+        setRequest((old) => (sameCapture(old, next) ? old : next));
       });
     };
     const listener = native?.addListener("onInstantAssistant", refresh);
     refresh();
     return () => {
-      revision++;
+      revision += 1;
       binding.current?.abort();
       cancelAssistantVoice(started.current);
       listener?.remove();

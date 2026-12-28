@@ -1,7 +1,7 @@
 import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 
-import type { VoiceTarget } from "./voiceControls";
+import type { VoiceTarget } from "@t3tools/client-runtime/voice-controls/voiceControls";
 import { PhoneAssistantContext } from "@t3tools/contracts/composerContext";
 
 export const SavedRecording = Schema.Struct({

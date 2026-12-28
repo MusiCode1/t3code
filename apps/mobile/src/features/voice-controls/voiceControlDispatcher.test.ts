@@ -5,7 +5,7 @@ import {
   messagePlayback,
   messagePlaybackId,
   messageSegments,
-} from "./core/messagePlayback";
+} from "@t3tools/client-runtime/voice-controls/messagePlayback";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -13,10 +13,16 @@ import {
   voiceButtons,
   type VoiceControlState,
   type VoiceEffect,
-} from "./core/voiceControls";
+} from "@t3tools/client-runtime/voice-controls/voiceControls";
 import { createVoiceOverlayLease } from "./io/voiceOverlayLease";
-import { createVoiceRecording, type CapturedRecording } from "./io/voiceRecording";
-import { dispatchVoiceCommand, dispatchVoiceEvent } from "./voiceControlDispatcher";
+import {
+  createVoiceRecording,
+  type CapturedRecording,
+} from "@t3tools/client-runtime/voice-controls/voiceRecording";
+import {
+  dispatchVoiceCommand,
+  dispatchVoiceEvent,
+} from "@t3tools/client-runtime/voice-controls/voiceControlDispatcher";
 
 const ready: VoiceControlState = {
   mode: "live",
@@ -338,6 +344,42 @@ describe("shared conversation voice controls", () => {
     await controller.deliver(ports, "saved");
     expect(ports.sent).toHaveBeenCalledExactlyOnceWith("saved");
   });
+
+  it.each(["capture", "resume"] as const)(
+    "cancels during %s without sending or reopening audio",
+    async (step) => {
+      const { ports, controller, events } = fakeRecording();
+      const entered = Promise.withResolvers<void>();
+      const pending = Promise.withResolvers<void>();
+      const wait = async () => {
+        entered.resolve();
+        await pending.promise;
+      };
+      const run = controller.start({
+        ...ports,
+        capture: async (signal) => {
+          if (step === "capture") await wait();
+          return ports.capture(signal);
+        },
+        resume: step === "resume" ? wait : ports.resume,
+      });
+      await entered.promise;
+      controller.cancel();
+      pending.resolve();
+      await run;
+      expect(events).toEqual([
+        "focus",
+        "stop",
+        "suspend",
+        "capture",
+        "release unused reservation",
+        ...(step === "resume" ? ["transcribe"] : []),
+        "finish",
+      ]);
+      expect(ports.send).not.toHaveBeenCalled();
+      expect(controller.phase()).toBe("idle");
+    },
+  );
 
   it("ignores a transcript arriving after cancellation and holds a single capture until cleanup", async () => {
     const { ports, controller } = fakeRecording();
