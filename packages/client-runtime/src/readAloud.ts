@@ -1,6 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  SPEECH_SYNTHESIS_MAX_TEXT,
   speechSpeedAppliedByProvider,
   type ReadAloudSettings,
   type SpeechSynthesisCatalog,
@@ -32,6 +31,8 @@ import {
   type ReadAloudWords,
   type SpeakMath,
 } from "@t3tools/shared/read-aloud";
+// fork(voice-controls) resolve synthesis limits after buffering
+import { readAloudTextLimit } from "./readAloudQueue.ts";
 import { prepareReadAloudEmoji } from "./readAloudEmoji.ts";
 import { mSource, msg, type M } from "gt-i18n";
 
@@ -652,13 +653,7 @@ export function createReadAloudController<Settings extends ReadAloudSettings = R
         bufferedSize = await platform.bufferedChunkSize(settings, owner.signal);
         if (active !== owner) return;
       }
-      const limit =
-        bufferedSize ??
-        (platform.maxText
-          ? platform.maxText(settings)
-          : settings.provider === "system"
-            ? undefined
-            : SPEECH_SYNTHESIS_MAX_TEXT);
+      const limit = readAloudTextLimit(settings, bufferedSize, platform.maxText);
       const chunks = splitReadAloudSpans(speech.text.slice(leadIn), limit)
         .map((chunk) => ({ ...chunk, start: leadIn + chunk.start }))
         .filter((chunk) => chunk.start + chunk.text.length > offset);

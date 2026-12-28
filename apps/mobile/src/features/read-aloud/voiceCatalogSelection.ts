@@ -1,4 +1,7 @@
-import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
+import {
+  DEFAULT_READ_ALOUD_SETTINGS,
+  SPEECH_SYNTHESIS_MAX_TEXT,
+} from "@t3tools/contracts/readAloud";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import * as Schema from "effect/Schema";
@@ -50,6 +53,11 @@ export type MobileReadAloudSettings = ReadAloudSettings & {
   readonly legacyServerVoice?: string;
   readonly projectId?: ProjectId;
 };
+
+export function playbackTextLimit(settings: MobileReadAloudSettings) {
+  if (settings.catalogVoice || settings.legacyServerVoice) return 5_000;
+  return settings.provider === "system" ? undefined : SPEECH_SYNTHESIS_MAX_TEXT;
+}
 
 export function catalogVoice(selection: VoiceCatalogSelection): CatalogVoice | undefined {
   if (

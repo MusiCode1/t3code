@@ -122,14 +122,7 @@ export function ReadAloudMarkdownText(
                 const from = readAloudSelectionSource(readAloud.markdown, shown, selection, {
                   math,
                 });
-                if (
-                  readAloud.threadId !== undefined &&
-                  enqueueReadAloudSelection(
-                    { environmentId: readAloud.environmentId, threadId: readAloud.threadId },
-                    { markdown: readAloud.markdown, from, skipCodeBlocks: settings.skipCodeBlocks },
-                  )
-                )
-                  return;
+                if (enqueueReadAloudSelection(readAloud, from, settings.skipCodeBlocks)) return;
                 withVoice((voice) => {
                   void readAloudController
                     .start(

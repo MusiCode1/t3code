@@ -56,7 +56,8 @@ export function useThreadReadAloudSettings(
     };
   }, [environmentId, preferences, legacy, selection, serverVoice, projectId]);
 
-  const withVoice = (start: (voice: MobileReadAloudSettings) => void) => {
+  const withVoice = (start: (voice: MobileReadAloudSettings) => void, reading = false) => {
+    if (reading) return start(settings);
     const conflict =
       Platform.OS === "android" && messageVoiceConflict(legacy, selection, serverVoice);
     if (!conflict) return start(settings);

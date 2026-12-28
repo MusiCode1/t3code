@@ -1,5 +1,6 @@
-// fork(voice-controls) read-playback-platform
+// fork(voice-controls) select-spoken-playback-mode
 import { Platform } from "react-native";
+import { spokenPlaybackInBackground } from "./spokenPlayback";
 import { AudioModule, setAudioModeAsync, setIsAudioActiveAsync } from "expo-audio";
 
 type AudioSessionToken = {
@@ -13,6 +14,11 @@ let owner: AudioSessionToken | null = null;
 let pending = Promise.resolve();
 // fork(voice-controls) track-background-playback
 let backgroundPlayback = false;
+
+async function clearBackgroundPlayback() {
+  await setAudioModeAsync({ shouldPlayInBackground: false });
+  backgroundPlayback = false;
+}
 
 // Native session calls are async. Finish an old activation before releasing it
 // or configuring its successor, so it cannot reactivate a released session.
@@ -80,16 +86,10 @@ export function activateAudioSession(
     // Video configures and activates its own native session, including moviePlayback on iOS.
     // fork(voice-controls) clear-background-mode-for-video
     if (options.nativePlayback) {
-      if (backgroundPlayback) {
-        await setAudioModeAsync({ shouldPlayInBackground: false });
-        backgroundPlayback = false;
-      }
+      if (backgroundPlayback) await clearBackgroundPlayback();
       return isAudioSessionOwner(token);
     }
-    // fork(voice-controls) select-spoken-playback-mode
-    const readAloud =
-      Platform.OS === "android" && token.kind === "playback" && options.androidReadAloud === true;
-    const playInBackground = options.backgroundPlayback ?? readAloud;
+    const playInBackground = spokenPlaybackInBackground(Platform.OS, token.kind, options);
     await setAudioModeAsync({
       allowsRecording: token.kind === "recording",
       ...(token.kind === "recording" && options.allowBluetoothRecording === false
@@ -97,10 +97,8 @@ export function activateAudioSession(
         : {}),
       interruptionMode: options.mixWithOthers ? "mixWithOthers" : "doNotMix",
       playsInSilentMode: true,
-      // fork(voice-controls) apply-background-playback
       shouldPlayInBackground: playInBackground,
     });
-    // fork(voice-controls) remember-background-playback
     backgroundPlayback = playInBackground;
     if (!isAudioSessionOwner(token)) return false;
     await setIsAudioActiveAsync(true);
@@ -112,12 +110,8 @@ export function releaseAudioSession(token: AudioSessionToken): Promise<void> {
   token.released = true;
   return enqueue(async () => {
     if (owner !== token) return;
-    // fork(voice-controls) clear-background-mode-on-release
     try {
-      if (backgroundPlayback) {
-        await setAudioModeAsync({ shouldPlayInBackground: false });
-        backgroundPlayback = false;
-      }
+      if (backgroundPlayback) await clearBackgroundPlayback();
       if (token.kind === "recording") await setAudioModeAsync({ allowsRecording: false });
     } finally {
       if (owner === token) {

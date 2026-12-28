@@ -28,7 +28,11 @@ import {
   useVoiceCatalogSettings,
   type VoiceCatalogSelection,
 } from "../read-aloud/voiceCatalogSettings";
-import { inheritedSelection, serverSelection } from "../read-aloud/voiceCatalogSelection";
+import {
+  inheritedSelection,
+  playbackOptions,
+  serverSelection,
+} from "../read-aloud/voiceCatalogSelection";
 import { rememberReadingEnvironment, useReadingScope } from "../read-aloud/readingEnvironment";
 import { ReadAloudSection } from "./ReadAloudSection";
 import { VoiceCatalogEditor, isCatalogSource } from "./VoiceCatalogEditor";
@@ -186,6 +190,7 @@ function EnvironmentReadAloud({
   const gt = useGT();
   const id = environment.environmentId;
   const legacy = useReadAloudSettings();
+  const savePreferences = useAtomCommand(saveMobilePreferences);
   const {
     selection: environmentSelection,
     projectSelection,
@@ -341,6 +346,16 @@ function EnvironmentReadAloud({
         environmentSource={{
           environmentId: id,
           selection: catalogSource || active?.provider === "gemini" ? undefined : active,
+          savePlayback: (patch) =>
+            void savePreferences({
+              transform: (current) => ({
+                readAloudPlayback: playbackOptions({
+                  ...legacy,
+                  ...current.readAloudPlayback,
+                  ...patch,
+                }),
+              }),
+            }),
           saveSelection: (value) =>
             void save(
               value.provider === "elevenlabs"

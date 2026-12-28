@@ -1,7 +1,18 @@
+import {
+  BearerConnectionTarget,
+  type PreparedConnection,
+} from "@t3tools/client-runtime/connection";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Option from "effect/Option";
+import { appAtomRegistry as registry } from "../../state/atom-registry";
+import { playbackSettings } from "./voiceCatalogSelection";
+import { voiceCatalogCredentialRevision } from "./voiceCatalogTransport";
+
 import { startSpeechSynthesis } from "@t3tools/client-runtime/voice-input";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
-import { expect, it, vi } from "vite-plus/test";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import * as Speech from "expo-speech";
 import { AppState, Platform } from "react-native";
 import {
@@ -27,7 +38,33 @@ vi.mock("react-native", () => ({
     },
   },
 }));
-vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
+const native = vi.hoisted(() => ({
+  listen:
+    vi.fn<
+      (event: string, listener: (event: { kind: "navigation"; direction: 1 }) => void) => void
+    >(),
+  send: vi.fn<() => Response>(),
+  authorize: vi.fn<() => Promise<void>>(),
+  checked: vi.fn(),
+  detach: vi.fn<() => Promise<void>>(),
+  remove: vi.fn(),
+  begin: vi.fn<() => Promise<boolean>>(),
+  end: vi.fn(),
+  controls: false,
+  unsubscribe: vi.fn(),
+}));
+vi.mock("expo", () => ({
+  requireOptionalNativeModule: (name: string) =>
+    native.controls && name === "T3MediaButtons"
+      ? {
+          beginSpeech: native.begin,
+          endSpeech: native.end,
+          speechState() {},
+          addListener: () => ({ remove: native.unsubscribe }),
+        }
+      : null,
+}));
+
 vi.mock("expo-speech", () => ({
   getAvailableVoicesAsync: vi.fn(async () => []),
   speak: vi.fn(),
@@ -55,41 +92,88 @@ vi.mock("expo-file-system", () => ({
     }
   },
 }));
-vi.mock("expo-crypto", () => ({ randomUUID: () => "uuid" }));
-vi.mock("../../state/atom-registry", async () => {
-  const Option = await import("effect/Option");
-  return {
-    appAtomRegistry: {
-      subscribe: () => () => {},
-      get: () => Option.some({ environmentId: "host" }),
-    },
-  };
-});
-vi.mock("../../state/preferences", () => ({ mobilePreferencesAtom: {} }));
+vi.mock("expo-crypto", () => ({
+  randomUUID: () => (native.controls ? "12345678-1234-4234-8234-123456789abc" : "uuid"),
+}));
+vi.mock("../voice-input/voiceGrantStorage", () => ({ readVoiceGrant: async () => null }));
+vi.mock("../../state/presentation", () => ({}));
+vi.mock("../../connection/runtime", async () => ({
+  connectionAtomRuntime: Atom.runtime((await import("effect/http")).FetchHttpClient.layer),
+}));
+vi.mock("../../lib/gateway", () => ({
+  downloadEnvironmentFile: (url: string, file: File, signal: AbortSignal) =>
+    File.downloadFileAsync(url, file, { signal }),
+  gatewayFetch: async (_url: unknown, _options: unknown, beforeSend: () => void) => {
+    await native.authorize();
+    try {
+      beforeSend();
+    } finally {
+      native.checked();
+    }
+    return native.send();
+  },
+}));
+vi.mock("./readAloudStreamFile", () => ({
+  readAloudStreamFileFactory: () => async () => ({
+    uri: "file:///audio",
+    append: async () => {},
+    finish: async () => {},
+    remove: native.remove,
+  }),
+}));
+const host = EnvironmentId.make("host");
+const project = ProjectId.make("demo");
+const prepared: PreparedConnection = {
+  environmentId: host,
+  label: "Host",
+  socketUrl: "wss://host.test",
+  target: new BearerConnectionTarget({
+    environmentId: host,
+    label: "Host",
+    connectionId: "fixture",
+  }),
+  httpBaseUrl: "https://host.test",
+  httpAuthorization: { _tag: "Bearer", token: "fixture" },
+};
+const connection = Atom.make(Option.some(prepared)).pipe(Atom.keepAlive);
+const permission = Atom.make(true).pipe(Atom.keepAlive);
+const choice = { provider: "elevenlabs", credential: "tts", voice: "reader", model: "" } as const;
+const selected = { projectVoiceSelections: { [host]: { [project]: choice } } };
+const preferences = Atom.make(AsyncResult.success<Partial<typeof selected>>(selected)).pipe(
+  Atom.keepAlive,
+);
+vi.mock("../../state/preferences", () => ({
+  get mobilePreferencesAtom() {
+    return preferences;
+  },
+}));
 vi.mock("../../state/session", () => ({
-  environmentSession: { preparedConnectionValueAtom: () => null },
+  environmentSession: {
+    preparedConnectionValueAtom: () => connection,
+    sessionStateAtom: () => permission,
+  },
+  readEnvironmentScope: () => registry.get(permission),
 }));
-vi.mock("@t3tools/client-runtime/voice-input", () => ({
-  startSpeechSynthesis: vi.fn(() => ({ kind: "audio" })),
-  getSpeechSynthesisTimings: vi.fn(() => ({ kind: "timings" })),
-  getSpeechSynthesisModels: vi.fn((_prepared: unknown, provider: string) => ({
-    kind: "catalog",
-    provider,
-  })),
-}));
-vi.mock("../voice-input/voiceDestination", async () => {
+vi.mock("@t3tools/client-runtime/voice-input", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@t3tools/client-runtime/voice-input")>();
   const { EMPTY_SPEECH_SYNTHESIS_CATALOG } = await import("@t3tools/contracts/readAloud");
+  const Effect = await import("effect/Effect");
   return {
-    runSpeech: async (operation: { kind: string; provider?: string }) =>
-      operation.kind === "catalog"
-        ? {
-            ...EMPTY_SPEECH_SYNTHESIS_CATALOG,
-            defaultModel: "server-model",
-            speedAppliedByProvider: operation.provider !== "openrouter",
-          }
-        : operation.kind === "timings"
-          ? { words: [], done: true }
-          : { url: "https://host.test/api/voice/synthesis/audio?token=stream", token: "stream" },
+    ...original,
+    startSpeechSynthesis: vi.fn(() =>
+      Effect.succeed({
+        url: "https://host.test/api/voice/synthesis/audio?token=stream",
+        token: "stream",
+      }),
+    ),
+    getSpeechSynthesisTimings: vi.fn(() => Effect.succeed({ words: [], done: true })),
+    getSpeechSynthesisModels: vi.fn((_prepared: unknown, provider: string) =>
+      Effect.succeed({
+        ...EMPTY_SPEECH_SYNTHESIS_CATALOG,
+        defaultModel: "server-model",
+        speedAppliedByProvider: provider !== "openrouter",
+      }),
+    ),
   };
 });
 
@@ -136,7 +220,9 @@ it.each([
 
 function mockSpeechPlaylist(started: () => void) {
   let revision = 0;
-  type Intent = { kind: "intent"; revision: number; requested: boolean };
+  type Intent =
+    | { kind: "intent"; revision: number; requested: boolean }
+    | { kind: "navigation"; direction: 1 };
   const listeners = new Set<(event: Intent) => void>();
   const playlist = {
     playbackRate: 1,
@@ -148,9 +234,10 @@ function mockSpeechPlaylist(started: () => void) {
     setReadAloudDucking: vi.fn(),
     armReadAloud: vi.fn(),
     setReadAloudNavigation: vi.fn(),
-    detachReadAloud: async () => {},
+    detachReadAloud: native.detach.mockResolvedValue(undefined),
     release() {},
     addListener(event: string, listener: (event: Intent) => void) {
+      native.listen(event, listener);
       if (event === "readAloudStatus") listeners.add(listener);
       return { remove: () => listeners.delete(listener) };
     },
@@ -415,9 +502,10 @@ it("reads an iOS stream again from the current word at a new speed", async () =>
       environmentId: EnvironmentId.make("host"),
     });
     await playing.promise;
+    const synthesize = vi.mocked(startSpeechSynthesis).getMockImplementation()!;
     vi.mocked(startSpeechSynthesis).mockImplementationOnce((_prepared, _provider, request) => {
       restarted.resolve(request);
-      return { kind: "audio" } as unknown as ReturnType<typeof startSpeechSynthesis>;
+      return synthesize(_prepared, _provider, request);
     });
     void readAloudController.setSpeed(1.5);
     expect(await restarted.promise).toMatchObject({ speed: 1.5 });
@@ -476,4 +564,163 @@ it("keeps its place on a speed change when the Android engine reports no word ra
     vi.mocked(Speech.stop).mockReset().mockResolvedValue(undefined);
     vi.useRealTimers();
   }
+});
+
+describe("Android speech ownership", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(Platform, "OS", "get").mockReturnValue("android");
+    native.controls = true;
+  });
+  afterEach(() => {
+    readAloudController.stop();
+    native.controls = false;
+    registry.reset();
+    vi.restoreAllMocks();
+  });
+  const changes = {
+    connection: () => registry.set(connection, Option.some({ ...prepared })),
+    permission: () => registry.set(permission, false),
+    credential: () => registry.set(voiceCatalogCredentialRevision(host), 1),
+    preferences: () => registry.set(preferences, AsyncResult.success({})),
+  };
+  const settings = { ...playbackSettings(host, undefined, choice), projectId: project };
+  it.each(Object.entries(changes))(
+    "blocks a send when %s changes during gateway authentication",
+    async (_, revoke) => {
+      const entered = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<void>();
+      const checked = Promise.withResolvers<void>();
+      native.authorize.mockImplementationOnce(() => {
+        entered.resolve();
+        return gate.promise;
+      });
+      native.checked.mockImplementationOnce(checked.resolve);
+      const run = readAloudController.start("item", "Read me", settings);
+      await entered.promise;
+      revoke();
+      gate.resolve();
+      await checked.promise;
+      await run;
+      expect(native.send).not.toHaveBeenCalled();
+      expect(native.remove).toHaveBeenCalledOnce();
+      expect(readAloudController.getSnapshot().status).toBe("error");
+    },
+  );
+  it.each(Object.entries(changes))(
+    "revokes a playing stream on %s change and detaches before deletion",
+    async (_, revoke) => {
+      const playing = Promise.withResolvers<void>();
+      const detach = Promise.withResolvers<void>();
+      const removed = Promise.withResolvers<void>();
+      native.authorize.mockResolvedValueOnce(undefined);
+      native.send.mockImplementationOnce(
+        () =>
+          new Response(
+            new ReadableStream({
+              start(stream) {
+                stream.enqueue(new Uint8Array([1]));
+              },
+            }),
+            { headers: { "content-type": "audio/mpeg" } },
+          ),
+      );
+      mockSpeechPlaylist(playing.resolve);
+      native.detach.mockReturnValueOnce(detach.promise);
+      native.remove.mockImplementationOnce(removed.resolve);
+      const run = readAloudController.start("item", "Read me", settings);
+      await playing.promise;
+      revoke();
+      await run;
+      expect(readAloudController.getSnapshot().status).toBe("error");
+      expect(native.detach).toHaveBeenCalledOnce();
+      expect(native.remove).not.toHaveBeenCalled();
+      detach.resolve();
+      await removed.promise;
+    },
+  );
+  it("ignores focus granted after system speech has stopped", async () => {
+    const entered = Promise.withResolvers<void>();
+    const focus = Promise.withResolvers<boolean>();
+    native.begin.mockImplementationOnce(() => {
+      entered.resolve();
+      return focus.promise;
+    });
+    const run = readAloudController.start(
+      "item",
+      "Read me",
+      playbackSettings(host, undefined, { provider: "system", voice: "", model: "" }),
+    );
+    await entered.promise;
+    readAloudController.stop();
+    focus.resolve(true);
+    await run;
+    expect(vi.mocked(Speech.speak)).not.toHaveBeenCalled();
+    expect(native.end).toHaveBeenCalledOnce();
+    expect(native.unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it("previews an unsaved voice but rejects a replaced connection and stale navigation", async () => {
+    changes.preferences();
+    const playing = Promise.withResolvers<void>();
+    native.authorize.mockResolvedValueOnce(undefined);
+    native.send.mockImplementationOnce(
+      () => new Response(new Uint8Array([1]), { headers: { "content-type": "audio/mpeg" } }),
+    );
+    mockSpeechPlaylist(playing.resolve);
+    native.detach.mockResolvedValueOnce(undefined);
+    const run = readAloudController.start("item", "Read me. Next sentence.", {
+      ...settings,
+      previewConnection: prepared,
+    });
+    await playing.promise;
+    const listeners = native.listen.mock.calls.filter(([name]) => name === "readAloudStatus");
+    changes.connection();
+    await run;
+    expect(readAloudController.getSnapshot().status).toBe("error");
+    using seek = vi.spyOn(readAloudController, "seek");
+    const started = Promise.withResolvers<void>();
+    native.begin.mockResolvedValueOnce(true);
+    vi.mocked(Speech.speak).mockImplementationOnce(() => started.resolve());
+    const replacement = readAloudController.start(
+      "item",
+      "Different. New.",
+      playbackSettings(host, undefined, { provider: "system", voice: "", model: "" }),
+    );
+    await started.promise;
+    for (const [, listener] of listeners) listener({ kind: "navigation", direction: 1 });
+    expect(seek).not.toHaveBeenCalled();
+    readAloudController.stop();
+    await replacement;
+  });
+  it("checks a legacy server voice before sending any text", async () => {
+    changes.preferences();
+    native.authorize.mockResolvedValueOnce(undefined);
+    native.send.mockImplementationOnce(() =>
+      Response.json({
+        provider: "elevenlabs",
+        configured: true,
+        voiceId: "replaced",
+      }),
+    );
+    await readAloudController.start(
+      "legacy",
+      "Read me",
+      playbackSettings(host, undefined, undefined, "original"),
+    );
+    expect(native.send).toHaveBeenCalledOnce();
+    expect(readAloudController.getSnapshot().status).toBe("error");
+    expect(startSpeechSynthesis).not.toHaveBeenCalled();
+  });
+
+  it("does not start a disabled voice", async () => {
+    await readAloudController.start(
+      "item",
+      "Read me",
+      playbackSettings(host, undefined, { provider: "off", voice: "", model: "" }),
+    );
+    expect(readAloudController.getSnapshot().status).toBe("idle");
+    expect(native.authorize).not.toHaveBeenCalled();
+    expect(native.begin).not.toHaveBeenCalled();
+  });
 });

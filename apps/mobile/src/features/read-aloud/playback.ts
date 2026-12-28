@@ -10,7 +10,7 @@ import { markdownMathRanges } from "@t3tools/shared/markdownMath";
 import type { SpeakMath } from "@t3tools/shared/read-aloud";
 import { getLocale, getMessages } from "gt-react-native";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { createAudioPlayer, createAudioPlaylist, type AudioPlaylist } from "expo-audio";
+import { createAudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import * as Speech from "expo-speech";
 import * as Option from "effect/Option";
@@ -19,37 +19,19 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
-import { environmentSession, readEnvironmentScope } from "../../state/session";
+import { environmentSession } from "../../state/session";
 import { createAudioPlaybackSession, disposeAudioPlayer } from "../../lib/audioSession";
 import { uuidv4 } from "../../lib/uuid";
 import { runSpeech } from "../voice-input/voiceDestination";
-import { readOverlayPlaybackTarget } from "../voice-controls/io/voiceOverlayPlayback";
-import { messageInThread, messageSegments } from "../voice-controls/core/messagePlayback";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { SPEECH_SYNTHESIS_MAX_TEXT } from "@t3tools/contracts/readAloud";
-import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import { downloadEnvironmentFile } from "../../lib/gateway";
-// fork(voice-controls) import-voice-catalog-playback
-import { prepareCatalogPlayback } from "./voiceCatalogPlayback";
-// fork(voice-controls) import-voice-catalog-transport
-import { voiceCatalogCredentialRevision } from "./voiceCatalogTransport";
-// fork(voice-controls) import-voice-catalog-selection
-import { catalogVoice } from "./voiceCatalogSelection";
-import { voiceSelection } from "./voiceCatalogSelection";
-import type { MobileReadAloudSettings } from "./voiceCatalogSelection";
-import { requireOptionalNativeModule } from "expo";
+// fork(voice-controls) Android media controls and catalog routing
+import { playbackTextLimit } from "./voiceCatalogSelection";
+import { androidReadAloudPlayback } from "./androidReadAloudPlayback";
+import { catalogPlaybackRoute, type PlaybackSettings } from "./readAloudPlaybackRouting";
 
-type PlaybackSettings = MobileReadAloudSettings & {
-  readonly previewConnection?: PreparedConnection;
-};
-
-function backgroundReadingAllowed(settings: ReadAloudSettings): boolean {
-  const ref = readOverlayPlaybackTarget();
-  return (
-    settings.backgroundPlayback ||
-    (ref !== null && messageInThread(ref, readAloudController.getSnapshot()) !== undefined)
-  );
-}
+const controller = () => readAloudController;
+const android = androidReadAloudPlayback(controller, pauseInBackground, watchForeground);
+const { backgroundReadingAllowed } = android;
 
 function pauseInBackground(settings: ReadAloudSettings) {
   const shouldPause = !backgroundReadingAllowed(settings) && AppState.currentState !== "active";
@@ -64,163 +46,6 @@ function watchForeground(settings: ReadAloudSettings) {
   return () => subscription.remove();
 }
 
-// fork(voice-controls) navigate-android-speech
-function bindMessageNavigation(update: (previous: boolean, next: boolean) => void) {
-  const id = readAloudController.getSnapshot().id;
-  const speech = id ? readAloudController.getReadingSpeech(id) : undefined;
-  const segments = speech ? messageSegments(speech) : [];
-  const index = () => {
-    const at = id ? readAloudController.getSpokenOffset(id) : undefined;
-    return at === undefined
-      ? -1
-      : Math.max(
-          0,
-          segments.findLastIndex((segment) => segment.at <= at),
-        );
-  };
-  let last = -2;
-  const refresh = () => {
-    const current = index();
-    if (last === current) return;
-    last = current;
-    update(current > 0, current >= 0 && current + 1 < segments.length);
-  };
-  refresh();
-  return {
-    navigate(direction: -1 | 1) {
-      if (!id || readAloudController.getReadingSpeech(id) !== speech) return;
-      const segment = segments[index() + direction];
-      if (segment) void readAloudController.seek(id, segment.source);
-    },
-    remove: readAloudController.subscribeHighlight(refresh),
-  };
-}
-
-function duckMusic() {
-  const preferences = appAtomRegistry.get(mobilePreferencesAtom);
-  return !AsyncResult.isSuccess(preferences) || preferences.value.readAloudMusicMode !== "pause";
-}
-
-type SystemSpeechControls = {
-  beginSpeech(owner: string, duck: boolean): Promise<boolean>;
-  speechState(owner: string, playing: boolean, previous: boolean, next: boolean): Promise<void>;
-  endSpeech(owner: string): Promise<void>;
-  addListener(
-    event: "onSpeechCommand",
-    callback: (event: { owner: string; action: string }) => void,
-  ): { remove(): void };
-};
-
-function bindPlaylistNavigation(playlist: AudioPlaylist) {
-  playlist.armReadAloud(false, 0);
-  const updateMusic = () => playlist.setReadAloudDucking(duckMusic());
-  updateMusic();
-  const unsubscribe = appAtomRegistry.subscribe(mobilePreferencesAtom, updateMusic);
-  const target = bindMessageNavigation((previous, next) =>
-    playlist.setReadAloudNavigation(previous, next, true),
-  );
-  const subscription = playlist.addListener("readAloudStatus", (event) => {
-    if (event.kind === "navigation") target.navigate(event.direction);
-  });
-  return () => {
-    unsubscribe();
-    subscription.remove();
-    target.remove();
-  };
-}
-
-function androidEnvironmentPlayback(
-  speech: Awaited<ReturnType<typeof environmentReadAloud.start>>,
-  settings: ReadAloudSettings,
-): SpeechPlayback {
-  const playlist = createAudioPlaylist({
-    sources: [{ uri: speech.url }],
-    updateInterval: 300,
-    loop: "none",
-  });
-  playlist.playbackRate = speech.rate(settings.speed);
-  const unbind = bindPlaylistNavigation(playlist);
-  const stopWatching = watchForeground(settings);
-  let revision = 0;
-  let opensAt = 0;
-  const session = createAudioPlaybackSession(
-    {
-      play: () => {
-        if (!pauseInBackground(settings)) playlist.setReadAloudPlayback(true, ++revision);
-      },
-      pause: () => playlist.setReadAloudPlayback(false, ++revision),
-    },
-    false,
-    (requested, reason) => {
-      if (!requested) {
-        if (reason !== "pause") playlist.setActiveForLockScreen(false);
-        readAloudController.pause();
-      }
-    },
-    settings.backgroundPlayback,
-    settings.backgroundPlayback,
-  );
-  const timed = speech.timedWords(
-    () => ({
-      seconds: opensAt + playlist.currentTime,
-      rate: playlist.playbackRate,
-      playing: playlist.playing,
-    }),
-    true,
-  );
-  const done = Promise.withResolvers<void>();
-  const status = playlist.addListener("playlistStatusUpdate", () => timed.refresh());
-  const intent = playlist.addListener("readAloudStatus", (event) => {
-    if (event.revision !== revision) return;
-    if (event.kind === "intent") {
-      if (event.requested) void readAloudController.resume();
-      else readAloudController.pause();
-    } else if (event.kind === "state") {
-      if (event.failed) done.reject(new Error("Could not play the generated speech."));
-      else if (event.ended) done.resolve();
-    }
-  });
-  return {
-    async play() {
-      if (pauseInBackground(settings)) return;
-      if (settings.backgroundPlayback)
-        playlist.setActiveForLockScreen(
-          true,
-          { title: "T3 Code" },
-          { showPreviousTrack: true, showNextTrack: true },
-        );
-      if (!(await session.play())) throw new Error("Finish recording before reading aloud.");
-    },
-    pause: () => session.pause(),
-    stop() {
-      unbind();
-      timed.stop();
-      stopWatching();
-      status.remove();
-      intent.remove();
-      session.stop();
-      void playlist.detachReadAloud().finally(() => playlist.release());
-      done.resolve();
-    },
-    finished: done.promise,
-    words: timed.subscribe,
-    setSpeed(speed) {
-      playlist.playbackRate = speech.rate(speed);
-    },
-    seek(at) {
-      const seconds = timed.secondsAt(at);
-      if (seconds === undefined) return false;
-      opensAt = seconds;
-      playlist.clear();
-      playlist.add({ uri: speech.urlAt(seconds) });
-      playlist.selectReadAloud(0, 0);
-      playlist.continueReadAloudPlayback();
-      timed.refresh();
-      return true;
-    },
-  };
-}
-
 function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayback {
   const speech = createSystemSpeech({
     text,
@@ -231,55 +56,14 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
         ...(settings.language !== "auto" ? { language: settings.language } : {}),
         rate: Platform.OS === "ios" ? appleSystemSpeechRate(settings.speed) : settings.speed,
         useApplicationAudioSession: true,
-        onStart: () => {
-          if (!owner || interrupted) return;
-          playing = true;
-          refresh();
-        },
+        onStart: bridge.onStart,
         onBoundary: (event: { charIndex: number }) => onWord(event.charIndex),
         onDone,
         onError,
       }),
   });
   let started = false;
-  const controls =
-    Platform.OS === "android"
-      ? requireOptionalNativeModule<SystemSpeechControls>("T3MediaButtons")
-      : null;
-  let owner: string | undefined;
-  let navigation: ReturnType<typeof bindMessageNavigation> | undefined;
-  let playing = false;
-  let previous = false;
-  let next = false;
-  let interrupted = false;
-  const refresh = () => {
-    if (owner) void controls?.speechState(owner, playing, previous, next);
-  };
-  const release = () => {
-    navigation?.remove();
-    navigation = undefined;
-    if (owner) void controls?.endSpeech(owner);
-    owner = undefined;
-    playing = false;
-    interrupted = false;
-  };
-  const commands = controls?.addListener("onSpeechCommand", (event) => {
-    if (event.owner !== owner) return;
-    if (event.action === "previous" || event.action === "next")
-      navigation?.navigate(event.action === "previous" ? -1 : 1);
-    else if (event.action === "pause") readAloudController.pause();
-    else if (event.action === "interrupt") {
-      interrupted = true;
-      playing = false;
-      speech.interrupt();
-      refresh();
-      void Speech.stop().catch(speech.fail);
-    } else if (event.action === "gain" && interrupted) {
-      interrupted = false;
-      speech.speak();
-    }
-  });
-  void speech.finished.then(release, release);
+  const bridge = android.createAndroidSystemSpeechBridge(speech, Speech.stop);
   const player = {
     play() {
       if (pauseInBackground(settings)) return;
@@ -288,30 +72,13 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
         return;
       }
       started = true;
-      if (!controls) return speech.speak();
-      const token = uuidv4();
-      owner = token;
-      void controls
-        .beginSpeech(token, duckMusic())
-        .then((granted) => {
-          if (owner !== token || interrupted) return;
-          if (!granted) {
-            readAloudController.pause();
-            return;
-          }
-          navigation = bindMessageNavigation((prev, following) => {
-            previous = prev;
-            next = following;
-            refresh();
-          });
-          speech.speak();
-        })
-        .catch(speech.fail);
+      if (bridge.tryPlay()) return;
+      speech.speak();
     },
     pause() {
       if (Platform.OS === "ios") void Speech.pause().catch(speech.fail);
       else {
-        release();
+        bridge.release();
         speech.interrupt();
         void Speech.stop().catch(speech.fail);
       }
@@ -333,8 +100,7 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
     },
     pause: () => session.pause(),
     stop: () => {
-      commands?.remove();
-      release();
+      bridge.dispose();
       stopWatching();
       session.pause();
       speech.interrupt();
@@ -400,59 +166,13 @@ function prepareReadAloudMath(
   );
 }
 
+const catalogPlayback = catalogPlaybackRoute(connection, android, controller);
+
 export const readAloudController = createReadAloudController<PlaybackSettings>(
   async (text, settings, signal, from) => {
     // fork(voice-catalog) selected catalog voice or an untouched server-only setup
-    if ((settings.catalogVoice || settings.legacyServerVoice) && settings.environmentId) {
-      const prepared = settings.previewConnection ?? connection(settings.environmentId);
-      if (!prepared) throw new Error("Connect to the read-aloud environment.");
-      const id = prepared.environmentId;
-      const credentialRevision = voiceCatalogCredentialRevision(id);
-      const initialCredentialRevision = appAtomRegistry.get(credentialRevision);
-      const allowed = () => {
-        if (
-          connection(id) !== prepared ||
-          !readEnvironmentScope(id, AuthOrchestrationOperateScope) ||
-          appAtomRegistry.get(credentialRevision) !== initialCredentialRevision
-        )
-          return false;
-        if (settings.previewConnection) return true;
-        const preferences = appAtomRegistry.get(mobilePreferencesAtom);
-        if (!AsyncResult.isSuccess(preferences) || preferences.waiting) return false;
-        const selection = voiceSelection(
-          preferences.value,
-          prepared.environmentId,
-          settings.projectId,
-        );
-        if (!selection) return !preferences.value.readAloud && Boolean(settings.legacyServerVoice);
-        return JSON.stringify(catalogVoice(selection)) === JSON.stringify(settings.catalogVoice);
-      };
-      return prepareCatalogPlayback({
-        bindNavigation: bindPlaylistNavigation,
-        prepared,
-        text,
-        settings,
-        signal,
-        allowed,
-        watch(listener) {
-          const cleanups = [
-            appAtomRegistry.subscribe(mobilePreferencesAtom, listener),
-            appAtomRegistry.subscribe(credentialRevision, listener),
-            appAtomRegistry.subscribe(environmentSession.preparedConnectionValueAtom(id), listener),
-            appAtomRegistry.subscribe(environmentSession.sessionStateAtom(id), listener),
-          ];
-          return () => {
-            for (const cleanup of cleanups) cleanup();
-          };
-        },
-        ...(from === undefined ? {} : { from }),
-        backgroundAllowed: () => backgroundReadingAllowed(settings),
-        paused: () => readAloudController.pause(),
-        resume: () => {
-          void readAloudController.resume();
-        },
-      });
-    }
+    const catalog = catalogPlayback(text, settings, signal, from);
+    if (catalog) return catalog;
     if (settings.provider === "system") {
       const voices =
         settings.voice || Platform.OS === "android" ? await Speech.getAvailableVoicesAsync() : [];
@@ -463,7 +183,7 @@ export const readAloudController = createReadAloudController<PlaybackSettings>(
       });
     }
     const speech = await environmentReadAloud.start(text, settings, signal, from);
-    if (Platform.OS === "android") return androidEnvironmentPlayback(speech, settings);
+    if (Platform.OS === "android") return android.androidEnvironmentPlayback(speech, settings);
     const rate = speech.rate(settings.speed);
     // AVPlayer needs a finite file to play at a rate other than 1×.
     const file =
@@ -572,13 +292,7 @@ export const readAloudController = createReadAloudController<PlaybackSettings>(
   getMessages,
   prepareReadAloudMath,
   {
-    // fork(cloud-tts-catalog): Catalog voices take longer text than one environment request.
-    maxText: (settings) =>
-      settings.catalogVoice || settings.legacyServerVoice
-        ? 5_000
-        : settings.provider === "system"
-          ? undefined
-          : SPEECH_SYNTHESIS_MAX_TEXT,
+    maxText: playbackTextLimit,
     bufferedChunkSize: async (settings, signal) =>
       Platform.OS === "ios" && (await environmentReadAloud.usesPlayerSpeed(settings, signal))
         ? 200

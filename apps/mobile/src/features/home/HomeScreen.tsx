@@ -156,7 +156,7 @@ import {
   type BulkThreadListHandlers,
 } from "../threads/ThreadListSelectionBar";
 import type { HomeEnvironmentGroupingInput } from "./home-environment-grouping";
-import type { ThreadListEnvironmentGrouping } from "../../persistence/mobile-preferences";
+import type { ThreadListEnvironmentGrouping } from "../../persistence/fork-mobile-preferences";
 
 interface HomeScreenProps {
   /** Whether this list is the one on screen; see `useHomeRouteVisible`. */

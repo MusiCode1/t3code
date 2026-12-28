@@ -1,4 +1,16 @@
+import { SPEECH_SYNTHESIS_MAX_TEXT, type ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import type { ReadAloudSpeech } from "@t3tools/shared/read-aloud";
+
+export function readAloudTextLimit<Settings extends ReadAloudSettings>(
+  settings: Settings,
+  bufferedSize: number | undefined,
+  maxText?: (settings: Settings) => number | undefined,
+) {
+  if (bufferedSize !== undefined) return bufferedSize;
+  if (maxText) return maxText(settings);
+  return settings.provider === "system" ? undefined : SPEECH_SYNTHESIS_MAX_TEXT;
+}
+
 export function segmentNavigation(
   cursor: number,
   count: number,

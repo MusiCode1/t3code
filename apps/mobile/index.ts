@@ -53,7 +53,8 @@ function LaunchRoot() {
 }
 
 registerRootComponent(LaunchRoot);
+// fork(android-assistant) load app services before mounting the assistant
 AppRegistry.registerComponent("AssistantVoice", () => {
   loadApp();
-  return require("./src/App").AssistantVoice;
+  return require("./src/AssistantVoiceRoot").AssistantVoice;
 });
