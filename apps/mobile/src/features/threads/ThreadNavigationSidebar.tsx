@@ -99,9 +99,10 @@ import {
   ThreadListShowMoreRow,
   ThreadListSnoozedShelfHeader,
   ThreadListWorkingShelfHeader,
-  ThreadListEnvironmentHeader,
   ThreadListActiveShelfHeader,
 } from "./thread-list-items";
+// fork(environment-grouping)
+import { ThreadListEnvironmentHeader } from "./ThreadListEnvironmentHeader";
 import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance";
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
 import type { GroupedThreadListRowItem } from "./threadList";
@@ -559,10 +560,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       case "list-environment-header":
         return (
           <ThreadListEnvironmentHeader
-            label={item.label}
-            count={item.count}
-            expanded={item.expanded}
-            connected={item.connected}
+            item={item}
             onToggle={() => toggleGrouping("collapsed", item.environmentId)}
           />
         );

@@ -26,10 +26,14 @@ vi.mock("../../state/threads", () => ({
   threadFamilies: { mountRows: vi.fn(() => () => {}) },
 }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: undefined }));
+const shellGeneration = await vi.hoisted(async () => {
+  const Atom = await import("effect/reactivity/Atom");
+  return Atom.make(1);
+});
 vi.mock("../../state/shell", async () => {
   const Atom = await import("effect/reactivity/Atom");
   const Option = await import("effect/Option");
-  const state = Atom.make({ snapshot: Option.none(), generation: 1 });
+  const state = Atom.make((get) => ({ snapshot: Option.none(), generation: get(shellGeneration) }));
   return { environmentShell: { stateValueAtom: () => state } };
 });
 
@@ -326,7 +330,8 @@ it("pages and retries one environment and keeps its page registered after discon
     return entry.pages === 0 ? first : response;
   });
   const mounted = vi.mocked(threadFamilies.mountRows);
-  mounted.mockClear();
+  mounted.mockClear().mockImplementation(() => vi.fn());
+  using _mount = { [Symbol.dispose]: () => mounted.mockImplementation(() => () => {}) };
   const retry = vi.mocked(olderSettledThreads.retryPages);
   retry.mockClear().mockImplementation(() => {
     registry.set(failed, registry.get(loaded));
@@ -472,8 +477,45 @@ it("pages and retries one environment and keeps its page registered after discon
   });
   expect(threadRows().some((row) => row.item.thread.id === older.id)).toBe(true);
   const lastMount = mounted.mock.lastCall!;
+  const releaseOfflineMount = mounted.mock.results.at(-1)!.value;
   expect(lastMount[1]).toBe(a);
   expect(registry.get(lastMount[3])).toEqual(reads);
+  const offlineThreadKeys = threadRows().map((item) => item.key);
+  const oldRowIndex = threadRows().findIndex((row) => row.item.thread.id === older.id);
+  const withOlderThread = { ...opened, threads: [...subjects, presentThreadShell(a, older)] };
+  response = failed;
+  await act(async () =>
+    registry.set(failed, registry.get(pane({ frontier: null, status: "pending", reads: [] }))),
+  );
+  await render(withOlderThread);
+  expect(query).toHaveBeenCalledWith([{ scope, pages: 1 }]);
+  expect(releaseOfflineMount).toHaveBeenCalledTimes(1);
+  expect(registry.get(mounted.mock.lastCall![3])).toEqual(reads);
+  expect(threadRows().map((item) => item.key)).toEqual(offlineThreadKeys);
+  expect(threadRows().findIndex((row) => row.item.thread.id === older.id)).toBe(oldRowIndex);
+
+  // A fresh generation may use the same scope and page without inheriting the old rows.
+  await act(async () => registry.set(shellGeneration, 2));
+  expect(registry.get(mounted.mock.lastCall![3])).toEqual([]);
+  await render({
+    ...opened,
+    threads: [...subjects, presentThreadShell(b, older)],
+    environmentGrouping: {
+      environments,
+      collapsed: new Set(),
+      preferences: { settledExpanded: [a, b] },
+    },
+  });
+  const shelves = items().filter((item) => item.type === "list-settled-shelf");
+  expect(shelves.map((item) => item.environmentId)).toEqual([a, b]);
+  expect(query).toHaveBeenCalledWith([
+    { scope: { environmentId: b, projectIds: [projectId] }, pages: 0 },
+  ]);
+  expect(mounted.mock.calls.every(([, id]) => id === a)).toBe(true);
+  await act(async () => root.render(null));
+  for (const { value: release } of mounted.mock.results) {
+    expect(release).toHaveBeenCalledTimes(1);
+  }
 });
 
 it("keeps list layout, resolvers, and unaffected rows stable across 12 hosts becoming ready while updating real changes", async () => {

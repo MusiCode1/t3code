@@ -119,9 +119,10 @@ import {
   ThreadListShowMoreRow,
   ThreadListSnoozedShelfHeader,
   ThreadListWorkingShelfHeader,
-  ThreadListEnvironmentHeader,
   ThreadListActiveShelfHeader,
 } from "../threads/thread-list-items";
+// fork(environment-grouping)
+import { ThreadListEnvironmentHeader } from "../threads/ThreadListEnvironmentHeader";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 
 import type { GroupedThreadListRowItem } from "../threads/threadList";
@@ -763,10 +764,7 @@ export function HomeScreen(props: HomeScreenProps) {
     if (item.type === "list-environment-header") {
       return (
         <ThreadListEnvironmentHeader
-          label={item.label}
-          count={item.count}
-          connected={item.connected}
-          expanded={item.expanded}
+          item={item}
           onToggle={() =>
             props.onToggleEnvironmentGroupingPreference("collapsed", item.environmentId)
           }

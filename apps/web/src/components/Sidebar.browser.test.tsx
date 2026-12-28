@@ -24,7 +24,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
-import * as shelfHooks from "../state/olderSettledShelf";
+import * as shelfHooks from "../state/groupedOlderSettledShelf";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -88,7 +88,7 @@ vi.mock(import("../connection/catalog"), async (original) => {
   };
 });
 
-vi.mock(import("../state/olderSettledShelf"), async (original) => {
+vi.mock(import("../state/groupedOlderSettledShelf"), async (original) => {
   const actual = await original();
   return { ...actual, useOlderSettledShelves: vi.fn(actual.useOlderSettledShelves) };
 });
@@ -1576,6 +1576,10 @@ describe("sidebar settled pagination", () => {
 
     await expect.element(moreButton).toBeInTheDocument();
     expect(settledRows()).toBe(10);
+    const firstRow = screen.getByText("Settled thread 0", { exact: true }).element();
+    expect((moreButton.element() as HTMLElement).getAttribute("data-sidebar-parent")).toBe(
+      "shelf:settled",
+    );
 
     failing = true;
     await act(() => (moreButton.element() as HTMLButtonElement).click());
@@ -1584,6 +1588,7 @@ describe("sidebar settled pagination", () => {
     await act(() => (retryButton.element() as HTMLButtonElement).click());
     await expect.element(moreButton).toBeInTheDocument();
     expect(settledRows()).toBe(35);
+    expect(screen.getByText("Settled thread 0", { exact: true }).element()).toBe(firstRow);
   });
 
   // regression: #55393 one offline environment's failed page blocked revealing rows other environments already loaded

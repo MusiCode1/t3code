@@ -206,6 +206,7 @@ it("keeps a legacy cross-environment project filter until a scoped project is pi
     selectedProjectKey: legacyKey,
   });
   expect(grouped.selected?.projectRefs).toHaveLength(2);
+  expect(grouped.options[0]?.key).toBe(legacyKey);
   expect(grouped.scopes.map((scope) => scope.title.replace(/[\u2068\u2069]/g, ""))).toEqual([
     "demo · A",
     "demo · B",
@@ -219,4 +220,13 @@ it("keeps a legacy cross-environment project filter until a scoped project is pi
   expect(picked.selected?.projectRefs).toEqual([{ environmentId: "B", projectId: "shared" }]);
   const ungrouped = buildHomeProjectFilterModel({ ...input, selectedProjectKey: scopedKey });
   expect(ungrouped.selected?.projectRefs).toEqual(picked.selected?.projectRefs);
+  expect(ungrouped.options[0]?.key).toBe(scopedKey);
+  const otherEnvironment = buildHomeProjectFilterModel({
+    ...input,
+    grouped: true,
+    environmentId: environments[0]!.environmentId,
+    selectedProjectKey: scopedKey,
+  });
+  expect(otherEnvironment.selected).toBeNull();
+  expect(otherEnvironment.options.map(({ key }) => key)).toEqual([grouped.scopes[0]!.key]);
 });

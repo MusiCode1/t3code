@@ -1,4 +1,10 @@
 // oxlint-disable effecttsgo/global-date -- list rows read the wall clock for labels and snooze menus.
+// fork(environment-grouping)
+import {
+  activeThreadsWhenCollapsed,
+  buildActiveThreadShelfRows,
+  type ActiveThreadShelf,
+} from "./environmentGrouping.ts";
 import {
   threadGroupRows,
   groupRowsEqual,
@@ -36,7 +42,6 @@ import { canMarkThreadUnread } from "./threadSelection.ts";
 import { threadLimitRecoveryOwnsSnooze } from "./threadExecution.ts";
 import { threadHandoffClosesComposer } from "./peerLinks.ts";
 import {
-  activeThreadsWhenCollapsed,
   createMemoizedSectionThreadSorters,
   createMemoizedSettledThreadSorter,
   deriveThreadListShelves,
@@ -847,12 +852,7 @@ export interface ThreadListItem {
 
 export interface ThreadListLayout {
   readonly items: ThreadListItem[];
-  readonly activeShelf?: {
-    readonly headerIndex: number;
-    readonly count: number;
-    readonly expanded: boolean;
-    readonly environmentId?: EnvironmentId;
-  };
+  readonly activeShelf?: ActiveThreadShelf;
   readonly projectFolders?: ReadonlyArray<ThreadListProjectFolder> | null;
   readonly hiddenSettledCount: number;
   readonly nonSettledCount: number;
@@ -1329,21 +1329,7 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
   // Folders list only the active section, whose rows have no headings.
   const pinnedEnd = folders?.[0]?.startIndex ?? activeEnd;
   const activeShelf = input.activeShelf;
-  const activeShelfItems: ThreadListRowItem<P>[] =
-    activeShelf === undefined
-      ? []
-      : [
-          {
-            type: "list-active-shelf",
-            key: "list-active-shelf",
-            count: activeShelf.count,
-            expanded: activeShelf.expanded,
-            disabled: shelfDisabled,
-            ...(activeShelf.environmentId === undefined
-              ? {}
-              : { environmentId: activeShelf.environmentId }),
-          },
-        ];
+  const activeShelfItems = buildActiveThreadShelfRows(activeShelf, shelfDisabled);
   const result: ThreadListRowItem<P>[] = [
     ...pendingItems,
     ...(folders != null

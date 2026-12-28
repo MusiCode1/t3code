@@ -16,10 +16,10 @@ import type { HomeEnvironmentGroupingInput } from "../home/home-environment-grou
 import {
   groupedOlderSettledPresentation,
   groupedSettledScopeKey,
-  showMoreOlderSettled,
   useGroupedOlderSettledShelfGrowth,
   useGroupedOlderSettledShelves,
-} from "../../state/olderSettledShelf";
+} from "../../state/groupedOlderSettledShelf";
+import { showMoreOlderSettled } from "../../state/olderSettledShelf";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import type { GroupedThreadListRowItem } from "./threadList";
 
