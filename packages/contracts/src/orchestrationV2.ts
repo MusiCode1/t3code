@@ -1,6 +1,9 @@
 import { OrchestrationMessageContext } from "./composerContext.ts";
-// fork(read-aloud) import-prompt-prefix
-import { voicePromptPrefix } from "./readAloud.ts";
+import {
+  DICTATED_PROMPT_NOTE,
+  PHONE_ASSISTANT_PROMPT_NOTE,
+  READ_ALOUD_PROMPT_NOTE,
+} from "./readAloud.ts";
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
 import { withCompactShellWire } from "./orchestrationV2ShellWire.ts";
 import * as DateTime from "effect/DateTime";
@@ -812,19 +815,17 @@ export function withMessageSenderNote(
   return text === "" ? note : `${note}\n\n${text}`;
 }
 
-// fork(read-aloud) prompt-prefix
+// fork(read-aloud)
 export function withVoicePromptNotes(
   message: { readonly context?: OrchestrationMessageContext | undefined },
   text: string,
 ): string {
   if (LEADING_COMMAND.test(text)) return text;
-  return (
-    voicePromptPrefix({
-      dictated: message.context?.dictated === true,
-      readAloud: message.context?.readAloud === true,
-      assistant: Boolean(message.context?.assistant),
-    }) + text
-  );
+  const dictated = message.context?.dictated === true ? DICTATED_PROMPT_NOTE : "";
+  const readAloud = message.context?.readAloud === true ? READ_ALOUD_PROMPT_NOTE : "";
+  // A wake word comes from an arbitrary Android caller. Never interpolate it into instructions.
+  const assistant = message.context?.assistant ? PHONE_ASSISTANT_PROMPT_NOTE : "";
+  return readAloud + dictated + assistant + text;
 }
 
 export type OrchestrationV2GoalCommand =
