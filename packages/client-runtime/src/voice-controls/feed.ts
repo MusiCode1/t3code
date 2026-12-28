@@ -1,3 +1,6 @@
+import type { M } from "gt-i18n";
+import { latestRunningWork } from "../work-log/presentation.ts";
+import { buildThreadFeed, workEntryRowLabel } from "../work-log/threadFeed.ts";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import type { ThreadFeedEntry } from "../work-log/threadFeed.ts";
 
@@ -46,4 +49,40 @@ export function extractFeedVoiceContext(
     if (latestUserPrompt && latestAssistantMessage) break;
   }
   return { latestUserPrompt, latestAssistantMessage, latestStreamingAssistantItemId };
+}
+
+export function runningToolLabel(
+  feed: ReadonlyArray<ThreadFeedEntry> | undefined,
+  timeline: OrchestrationV2ThreadProjection["visibleTurnItems"] | undefined,
+  runId: string | undefined,
+  resolve: M,
+) {
+  // The timeline is ungrouped. Only materialize the running tool, never the whole history.
+  if (!feed) {
+    const row = timeline?.findLast(
+      ({ item }) =>
+        item.status === "running" &&
+        (!runId || item.runId === runId) &&
+        (item.type === "command_execution" ||
+          item.type === "file_change" ||
+          item.type === "file_search" ||
+          item.type === "web_search" ||
+          item.type === "dynamic_tool" ||
+          item.type === "approval_request"),
+    );
+    if (!row) return;
+    feed = buildThreadFeed([row], { resolve });
+  }
+  for (let i = feed.length - 1; i >= 0; i--) {
+    const entry = feed[i];
+    if (entry?.type !== "activity-group" || (runId && entry.runId !== runId)) continue;
+    const activity = latestRunningWork(entry.activities, (item) =>
+      item.toolLike &&
+      item.projectedItem.item.type !== "reasoning" &&
+      item.projectedItem.item.status === "running"
+        ? item.workEntry
+        : null,
+    );
+    if (activity) return workEntryRowLabel(activity.workEntry, false, resolve);
+  }
 }

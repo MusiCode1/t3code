@@ -319,3 +319,17 @@ export function formatLiveDuration(startedAtMs: number, nowMs: number): string {
 export function overlayNeedsMicrophone(mode: VoiceMode, recording: boolean): boolean {
   return mode === "live" || recording;
 }
+
+export function resolveVoiceStarts(state: VoiceControlState) {
+  return {
+    canRecordNow:
+      state.permitted &&
+      state.canRecord &&
+      !state.blocked &&
+      !state.recordingBusy &&
+      !state.audioInputBusy,
+    canStartLiveNow:
+      state.mode === "live" &&
+      voiceButtons(state).some((control) => control.action === "liveStart" && control.enabled),
+  };
+}

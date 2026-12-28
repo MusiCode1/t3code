@@ -500,3 +500,15 @@ export function resolveTransientHold(input: {
   if (elapsed >= minMs) return { effective: input.actual, remainingMs: 0 };
   return { effective: input.shown, remainingMs: minMs - elapsed };
 }
+
+export function isoToElapsedRealtimeMs(
+  iso: string | null | undefined,
+  wallNow: number,
+  elapsedNow: number,
+): number | undefined {
+  if (!iso) return undefined;
+  const wallMs = Date.parse(iso);
+  if (!Number.isFinite(wallMs)) return undefined;
+  const elapsed = Math.max(0, wallNow - wallMs);
+  return Math.max(0, elapsedNow - elapsed);
+}
