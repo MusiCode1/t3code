@@ -23,12 +23,14 @@ import {
   ACP_LITERAL_EMPTY_OPTION_VALUE,
 } from "@t3tools/provider-acp/server/sessionConfig";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { AcpProviderCapabilities } from "@t3tools/provider-acp/server/capabilities";
+import type {
+  AcpAdapterExtensionContext,
+  AcpAdapterFlavor,
+  AcpAdapterOptions,
+  AcpPromptBackgroundActivity,
+} from "@t3tools/provider-acp/server/adapter";
 import {
-  AcpProviderCapabilities,
-  type AcpAdapterExtensionContext,
-  type AcpAdapterFlavor,
-  type AcpAdapterOptions,
-  type AcpPromptBackgroundActivity,
   acpPerTurnPromptUsage,
   acpScopedNativeId,
   acpToolCallDiffPatch,
@@ -5544,6 +5546,9 @@ describe("AcpAdapter", () => {
             ...(outcome === "refused" ? [["Also say PINEAPPLE", undefined]] : []),
           ],
         );
+        // Declined, not failed: the server then runs the late message as its own turn.
+        const late = yield* t1.steer("Too late").pipe(Effect.flip);
+        assert.equal(late._tag, "ProviderAdapterSteerDeclinedError");
       }).pipe(Effect.provide(layerTest)),
   );
 
