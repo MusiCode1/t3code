@@ -1824,9 +1824,34 @@ vi.mock(import("~/components/ChatView.logic"), async (original) => {
 it("a tool call's start and finish reach the timeline without rendering the chat screen", async () => {
   const history = threadWithHistory("tools", 1);
   const run = { ...history.runs[0]!, status: "running" as const, completedAt: null };
+  const linkedAt = DateTime.formatIso(run.requestedAt);
   const thread = {
     ...history,
     runs: [run],
+    // With an active run, the chat derives watches from the detail rather than the shell.
+    pullRequests: [
+      {
+        host: "github.com",
+        repository: "example/repo",
+        number: 1,
+        url: "https://github.com/example/repo/pull/1",
+        source: "manual" as const,
+        linkedAt,
+        snapshot: null,
+        stack: null,
+        watch: {
+          startedAt: linkedAt,
+          headSha: null,
+          failedChecks: [],
+          passed: false,
+          passedChecks: [],
+          remarksThrough: linkedAt,
+          remarkIds: [],
+          conflicting: false,
+          wakes: 0,
+        },
+      },
+    ],
     pendingBackgroundTasks: [
       {
         kind: "monitor" as const,
