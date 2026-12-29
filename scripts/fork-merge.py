@@ -4,7 +4,8 @@
 Run during a conflicted merge, from a trusted copy with python3 -I. A file whose conflicts are all
 mechanical is staged. In other files the imports are resolved and the real conflicts stay marked.
 Prints the paths that still need a person. `--modules` also rewrites imports of names their package
-entry point does not export, in every file that differs from the incoming side.
+entry point does not export, in every file that differs from the incoming side. Exit 2 reports
+ambiguous imports, including files Git merged without conflicts.
 """
 
 import json
@@ -13,6 +14,8 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections import defaultdict
+from fnmatch import fnmatchcase
 
 CATALOG = re.compile(r"(apps|packages)/[^/]+/src/(i18n/)?translations/[a-z]{2}(-[A-Z]{2})?\.json")
 CODE = re.compile(r"\.[cm]?[jt]sx?$")
@@ -22,8 +25,15 @@ class Manual(Exception):
     pass
 
 
-def git(*args, data=None, ok=(0,)):
-    run = subprocess.run(["git", *args], input=data, stdout=subprocess.PIPE)
+class AmbiguousImport(Manual):
+    pass
+
+
+def git(*args, data=None, ok=(0,), quiet=False):
+    run = subprocess.run(
+        ["git", *args], input=data, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL if quiet else None,
+    )
     if run.returncode not in ok:
         raise subprocess.CalledProcessError(run.returncode, args)
     return run.stdout
@@ -98,20 +108,57 @@ SHAPE = re.compile(
     r"import\s+(?:(type)\s+)?(?:(.*?)\s*\bfrom\s*)?([\"'])([^\"']+)\3\s*(with\s*\{[^}]*\})?\s*;\s*$",
     re.S,
 )
+DECLARATION = re.compile(
+    r"^export\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?"
+    r"(const\s+enum|const|let|var|function\*?|class|interface|type|enum|namespace)"
+    r"\s+([\w$]+)",
+    re.M,
+)
+EXPORT_LIST = re.compile(r"^export\s+(?:(type)\s+)?\{([^}]*)\}", re.M)
+NAMESPACE_EXPORT = re.compile(r"^export\s+(?:(type)\s+)?\*\s+as\s+([\w$]+)", re.M)
+STAR_EXPORT = re.compile(r"^export\s+(?:(type)\s+)?\*\s+from\b", re.M)
+
+
+def exported_names(source, is_type):
+    names, uncertain = set(), set()
+    for kind, name in DECLARATION.findall(source):
+        if kind in ("interface", "type"):
+            matches = is_type
+        elif kind.split()[-1] in ("class", "enum", "namespace"):
+            matches = True
+        else:
+            matches = not is_type
+        if matches:
+            names.add(name)
+    for type_only, block in EXPORT_LIST.findall(source):
+        for part in block.split(","):
+            words = part.split()
+            if not words:
+                continue
+            only_type = bool(type_only or (words[0] == "type" and len(words) in (2, 4)))
+            if only_type == is_type:
+                names.add(words[-1])
+            elif is_type:
+                # A plain named re-export may carry a type as well as a value.
+                uncertain.add(words[-1])
+    for type_only, name in NAMESPACE_EXPORT.findall(source):
+        if is_type or not type_only:
+            names.add(name)
+    return names, uncertain - names
 
 
 class Modules:
     """Finds the module that exports a name once a workspace package drops an entry point."""
 
     def __init__(self, ref, strict=False):
-        self.ref, self.packages, self.names, self.declared = ref, {}, {}, {}
+        self.ref, self.packages, self.names, self.opaque = ref, {}, {}, {}
         # Also corrects names an entry point does not declare: git joins one side's new name
         # to the other side's narrower import without a conflict.
         self.strict = strict
 
     def text(self, path):
         spec = f"{self.ref}:{path}" if self.ref else f":{path}"
-        return git("show", spec, ok=(0, 128)).decode("utf-8")
+        return git("show", spec, ok=(0, 128), quiet=True).decode("utf-8")
 
     def exports(self, package):
         if package not in self.packages:
@@ -120,44 +167,62 @@ class Modules:
             self.packages[package] = exports if isinstance(exports, dict) else None
         return self.packages[package]
 
-    def owner(self, package, name):
+    def candidates(self, package, name, is_type):
         if package not in self.names:
-            found, self.declared[package] = {}, {}
+            found, opaque = defaultdict(set), defaultdict(set)
+            sources = {}
             for entry, target in self.exports(package).items():
-                target = target if isinstance(target, str) else target.get("types", "")
-                if "*" in entry or not CODE.search(target):
+                if "*" in entry:
+                    opaque[None, False].add(entry)
+                    opaque[None, True].add(entry)
                     continue
-                source = self.text(os.path.normpath(f"packages/{package}/{target}"))
-                declared = re.findall(
-                    r"^export\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?"
-                    r"(?:const|let|function\*?|class|interface|type|enum|namespace)\s+(\w+)",
-                    source,
-                    re.M,
-                )
-                for block in re.findall(r"^export\s+(?:type\s+)?\{([^}]*)\}", source, re.M):
-                    for part in block.split(","):
-                        words = part.replace("type ", "").split()
-                        if words:
-                            declared.append(words[-1])
-                if not re.search(r"^export\s+(?:type\s+)?\*", source, re.M):
-                    self.declared[package][entry] = set(declared)
-                for item in declared:
-                    found.setdefault(item, entry)
+                runtime = target.get("import", target.get("default")) if isinstance(target, dict) else target
+                types = target.get("types", runtime) if isinstance(target, dict) else target
+                for kind, source_path in ((False, runtime), (True, types)):
+                    if not isinstance(source_path, str) or not CODE.search(source_path):
+                        opaque[None, kind].add(entry)
+                        continue
+                    if source_path not in sources:
+                        sources[source_path] = self.text(os.path.normpath(f"packages/{package}/{source_path}"))
+                    source = sources[source_path]
+                    if not source or any(kind or not only_types for only_types in STAR_EXPORT.findall(source)):
+                        opaque[None, kind].add(entry)
+                    declared, uncertain = exported_names(source, kind)
+                    for exported in declared:
+                        found[exported, kind].add(entry)
+                    for exported in uncertain:
+                        opaque[exported, kind].add(entry)
             self.names[package] = found
-        return self.names[package].get(name)
+            self.opaque[package] = opaque
+        opaque = self.opaque[package]
+        return (
+            self.names[package].get((name, is_type), set()),
+            opaque[None, is_type] | opaque.get((name, is_type), set()),
+        )
 
-    def resolve(self, module, name):
+    def resolve(self, module, name, is_type):
         match = re.fullmatch(r"@t3tools/([^/]+)(/.+)?", module)
         exports = match and self.exports(match[1])
-        if not exports or any("*" in key for key in exports):
+        if not exports:
             return module
-        entry = self.owner(match[1], name)
+        package = match[1]
         current = "." + (match[2] or "")
-        if current in exports:
-            declared = self.declared[match[1]].get(current)
-            if not self.strict or declared is None or name in declared:
-                return module
-        return f"@t3tools/{match[1]}{entry[1:]}" if entry else module
+        if current in exports and not self.strict:
+            return module
+        if current not in exports and any("*" in entry and fnmatchcase(current, entry) for entry in exports):
+            return module
+        candidates, opaque = self.candidates(package, name, is_type)
+        if current in candidates or current in opaque:
+            return module
+        if is_type and current in self.candidates(package, name, False)[0]:
+            # A type-only import of a value can be used in a typeof query.
+            return module
+        possible = candidates | opaque
+        if candidates and len(possible) > 1:
+            choices = ", ".join(f"@t3tools/{package}{entry[1:]}" for entry in sorted(possible))
+            kind = "type" if is_type else "value"
+            raise AmbiguousImport(f"ambiguous {kind} import {name} from {module}; candidates: {choices}")
+        return f"@t3tools/{package}{next(iter(candidates))[1:]}" if candidates else module
 
 
 def parse(statement, modules):
@@ -177,7 +242,7 @@ def parse(statement, modules):
             is_type = bool(type_only) or (words[0] == "type" and len(words) in (2, 4))
             if words[0] == "type" and len(words) in (2, 4):
                 words = words[1:]
-            source = modules.resolve(module, words[0])
+            source = modules.resolve(module, words[0], is_type)
             result[words[-1]] = (source, words[0], is_type, attributes)
         clause = clause[: braces.start()] + clause[braces.end() :]
     for part in filter(None, (item.strip() for item in clause.split(","))):
@@ -370,10 +435,16 @@ def move_modules():
     linter asks for, where another file already imports that module.
     """
     modules = Modules("", strict=True)
-    effect = set(re.findall(r"effect/[\w/]+", git("grep", "--cached", "-hoE", "from \"effect/[A-Za-z0-9_/]+\"").decode()))
-    unmerged = {line.split("\t")[1] for line in git("ls-files", "-u").decode().splitlines()}
-    changed = []
-    for path in git("diff", "--cached", "--name-only", "--diff-filter=d", os.environ.get("FORK_MERGE_INCOMING", "MERGE_HEAD")).decode().split():
+    effect_imports = git("grep", "--cached", "-hoE", 'from "effect/[A-Za-z0-9_/]+"', ok=(0, 1))
+    effect = set(re.findall(r"effect/[\w/]+", effect_imports.decode()))
+    unmerged = {
+        os.fsdecode(line.split(b"\t", 1)[1])
+        for line in git("ls-files", "-u", "-z").split(b"\0") if line
+    }
+    changed, ambiguous = [], {}
+    incoming = os.environ.get("FORK_MERGE_INCOMING", "MERGE_HEAD")
+    paths = git("diff", "--cached", "--name-only", "-z", "--diff-filter=d", incoming)
+    for path in map(os.fsdecode, filter(None, paths.split(b"\0"))):
         if path in unmerged or not CODE.search(path):
             continue
         with open(path, encoding="utf-8", newline="") as file:
@@ -385,6 +456,8 @@ def move_modules():
             try:
                 found = parse(match[0], modules)
                 module = SHAPE.fullmatch(match[0])[4]
+            except AmbiguousImport:
+                raise
             except Manual:
                 return match[0]
             for local, value in found.items():
@@ -398,13 +471,17 @@ def move_modules():
                 groups.setdefault((value[0], value[2]), {})[local] = value
             return "".join(render(group) for group in groups.values())
 
-        result = STATEMENT.sub(replace, text)
+        try:
+            result = STATEMENT.sub(replace, text)
+        except AmbiguousImport as error:
+            ambiguous[path] = str(error)
+            continue
         if result != text:
             with open(path, "w", encoding="utf-8", newline="") as file:
                 file.write(result)
             git("add", "--", path)
             changed.append(path)
-    return changed
+    return changed, ambiguous
 
 
 def main():
@@ -415,6 +492,7 @@ def main():
             stages.setdefault(path, {})[meta.split()[2]] = meta.split()[1]
     modules = Modules("MERGE_HEAD")
     manual = {}
+    ambiguous = False
     for path, blobs in stages.items():
         try:
             if set(blobs) != {"1", "2", "3"}:
@@ -430,6 +508,7 @@ def main():
                 raise Manual("needs a person")
         except (Manual, UnicodeDecodeError) as error:
             manual[path] = str(error)
+            ambiguous |= isinstance(error, AmbiguousImport)
             continue
         with open(path, "w", encoding="utf-8", newline="") as file:
             file.write(result)
@@ -437,12 +516,13 @@ def main():
             manual[path] = f"{conflicts} conflicts"
         else:
             git("add", "--", path)
-    moved = move_modules() if "--modules" in sys.argv else []
+    moved, blocked = move_modules() if "--modules" in sys.argv else ([], {})
     [print(f"moved\t{path}") for path in moved]
     print(f"Resolved {len(stages) - len(manual)} of {len(stages)}, moved imports in {len(moved)}")
-    for path, reason in sorted(manual.items()):
+    for path, reason in sorted((manual | blocked).items()):
         print(f"{path}\t{reason}")
+    return 2 if ambiguous or blocked else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

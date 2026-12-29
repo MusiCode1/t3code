@@ -1,113 +1,1392 @@
 {
-  ".github/workflows/fork-android.yml": 85,
-  ".github/workflows/fork-build.yml": 55,
-  "apps/desktop/src/window/DesktopWindow.ts": 14,
-  "apps/mobile-nitro/src/features/browser/BrowserTabMenu.tsx": 16,
-  "apps/mobile-nitro/src/features/thread/McpApp.tsx": 261,
-  "apps/mobile-nitro/src/features/thread/mcpAppRelayDocument.ts": 76,
-  "apps/mobile/src/components/ComposerSurface.tsx": 25,
-  "apps/mobile/src/features/agent-awareness/androidNotifications.ts": 19,
-  "apps/mobile/src/features/browser/BrowserTabMenu.tsx": 22,
-  "apps/mobile/src/features/browser/PreviewStreamWebView.tsx": 14,
-  "apps/mobile/src/features/connection/ConnectionEnvironmentRow.tsx": 14,
-  "apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx": 163,
-  "apps/mobile/src/features/connection/pairing.ts": 22,
-  "apps/mobile/src/features/home/HomeRouteScreen.tsx": 65,
-  "apps/mobile/src/features/home/HomeScreen.tsx": 215,
-  "apps/mobile/src/features/home/homeThreadList.ts": 19,
-  "apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx": 47,
-  "apps/mobile/src/features/read-aloud/ReadAloudBar.tsx": 17,
-  "apps/mobile/src/features/read-aloud/ReadAloudButton.tsx": 20,
-  "apps/mobile/src/features/read-aloud/ReadAloudMarkdownText.tsx": 17,
-  "apps/mobile/src/features/read-aloud/playback.ts": 55,
-  "apps/mobile/src/features/read-aloud/useReadAloudSettings.ts": 13,
-  "apps/mobile/src/features/settings/ReadAloudSection.tsx": 79,
-  "apps/mobile/src/features/settings/SettingsAppearanceRouteScreen.tsx": 14,
-  "apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx": 28,
-  "apps/mobile/src/features/threads/LinkRequestCard.tsx": 35,
-  "apps/mobile/src/features/threads/McpAppWebView.tsx": 279,
-  "apps/mobile/src/features/threads/ThreadComposer.tsx": 20,
-  "apps/mobile/src/features/threads/ThreadDetailScreen.tsx": 48,
-  "apps/mobile/src/features/threads/ThreadFeed.tsx": 36,
-  "apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx": 181,
-  "apps/mobile/src/features/threads/mcpAppRelayDocument.ts": 67,
-  "apps/mobile/src/features/threads/thread-list-items.tsx": 40,
-  "apps/mobile/src/features/threads/use-thread-list-shelf-preferences.ts": 24,
-  "apps/mobile/src/features/threads/useThreadList.ts": 155,
-  "apps/mobile/src/features/voice-input/VoiceInputProvider.tsx": 50,
-  "apps/mobile/src/features/voice-input/voiceDestination.ts": 24,
-  "apps/mobile/src/features/voice-input/voiceInputSession.ts": 24,
-  "apps/mobile/src/lib/audioSession.ts": 23,
-  "apps/server/src/auth/EnvironmentAuth.ts": 18,
-  "apps/server/src/cli/environment.ts": 38,
-  "apps/server/src/environment/ServerEnvironment.ts": 17,
-  "apps/server/src/htmlRender/HtmlRender.ts": 37,
-  "apps/server/src/htmlRender/headlessChrome.ts": 77,
-  "apps/server/src/http.ts": 13,
-  "apps/server/src/mcp/McpHttpServer.ts": 27,
-  "apps/server/src/mcp/OrchestratorMcpService.ts": 14,
-  "apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts": 44,
-  "apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts": 459,
-  "apps/server/src/orchestration-v2/Orchestrator.ts": 45,
-  "apps/server/src/orchestration-v2/ProjectionStore.ts": 17,
-  "apps/server/src/orchestration-v2/ProviderSessionManager.ts": 129,
-  "apps/server/src/orchestration-v2/RunExecutionService.ts": 21,
-  "apps/server/src/orchestration-v2/TurnItemPositionStore.ts": 16,
-  "apps/server/src/orchestration-v2/restartSteerPrompt.ts": 19,
-  "apps/server/src/orchestration-v2/runtimeLayer.ts": 14,
-  "apps/server/src/peer/PeerLinkRequests.ts": 25,
-  "apps/server/src/peer/PeerLinks.ts": 49,
-  "apps/server/src/peer/PeerMcpClient.ts": 26,
-  "apps/server/src/persistence/Migrations.ts": 29,
-  "apps/server/src/preview/Manager.ts": 23,
-  "apps/server/src/preview/ServerBrowser.ts": 175,
-  "apps/server/src/preview/ServerBrowserContexts.ts": 15,
-  "apps/server/src/provider/Drivers/AntigravityDriver.ts": 18,
-  "apps/server/src/server.ts": 35,
-  "apps/server/src/speech/CloudSpeech.ts": 36,
-  "apps/server/src/ws.ts": 20,
-  "apps/web/src/components/CommandPalette.logic.ts": 13,
-  "apps/web/src/components/Sidebar.drag.ts": 50,
-  "apps/web/src/components/Sidebar.logic.ts": 82,
-  "apps/web/src/components/Sidebar.tsx": 1532,
-  "apps/web/src/components/chat/LinkRequestCard.tsx": 40,
-  "apps/web/src/components/chat/McpAppFrame.tsx": 162,
-  "apps/web/src/components/chat/mcpAppDocumentLink.ts": 41,
-  "apps/web/src/components/preview/PreviewView.tsx": 14,
-  "apps/web/src/components/settings/AddEnvironmentDialog.tsx": 26,
-  "apps/web/src/components/settings/AppearanceSettingsPanel.tsx": 17,
-  "apps/web/src/components/settings/LinkedEnvironmentsSettings.tsx": 98,
-  "apps/web/src/components/settings/SavedEnvironmentRows.tsx": 13,
-  "apps/web/src/components/settings/SettingsPanels.tsx": 13,
-  "apps/web/src/components/settings/settingsSearch.ts": 17,
-  "apps/web/src/components/sidebar/SidebarDraftBlock.tsx": 13,
-  "apps/web/src/components/sidebar/SidebarListMarkers.tsx": 44,
-  "apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx": 20,
-  "apps/web/src/components/sidebar/SidebarSearchResults.tsx": 40,
-  "apps/web/src/components/sidebar/SidebarThreadGroup.tsx": 37,
-  "apps/web/src/hooks/useSidebarProjectGroups.ts": 39,
-  "apps/web/src/sidebarProjectGrouping.ts": 16,
-  "apps/web/src/state/olderSettledShelf.ts": 101,
-  "evals/mcp-tool-use/run.ts": 16,
-  "packages/client-runtime/package.json": 13,
-  "packages/client-runtime/src/mcpApps/host.ts": 13,
-  "packages/client-runtime/src/readAloud.ts": 35,
-  "packages/client-runtime/src/state/environmentThreads.ts": 54,
-  "packages/client-runtime/src/state/threadListLayout.ts": 112,
-  "packages/client-runtime/src/voice-input/controller.ts": 47,
-  "packages/contracts/src/environment.ts": 13,
-  "packages/contracts/src/environmentHttp.ts": 22,
-  "packages/contracts/src/orchestrationV2.ts": 37,
-  "packages/contracts/src/peerLink.ts": 14,
-  "packages/contracts/src/preview.ts": 27,
-  "packages/contracts/src/previewAutomation.ts": 24,
-  "packages/contracts/src/rpc.ts": 21,
-  "packages/contracts/src/settings.ts": 34,
-  "packages/provider-acp/src/server/adapter.ts": 100,
-  "packages/provider-core/src/server/ProviderAdapter.ts": 14,
-  "patches/expo-audio@58.0.12.patch": 1703,
-  "patches/expo-video@58.0.14.patch": 22,
-  "patches/react-native-webview@14.0.1.patch": 129,
-  "scripts/i18n-check.ts": 19,
-  "vite.config.ts": 18
+  ".gitattributes": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 1
+  },
+  ".github/scripts/ci-changes.cjs": {
+    "added": 1,
+    "removed": 1,
+    "hunks": 1
+  },
+  ".github/workflows/ci.yml": {
+    "added": 4,
+    "removed": 0,
+    "hunks": 1
+  },
+  ".github/workflows/fork-android.yml": {
+    "added": 79,
+    "removed": 10,
+    "hunks": 5
+  },
+  ".github/workflows/fork-build.yml": {
+    "added": 48,
+    "removed": 15,
+    "hunks": 9
+  },
+  "apps/desktop/package.json": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/desktop/src/ipc/DesktopIpcHandlers.ts": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/desktop/src/ipc/channels.ts": {
+    "added": 2,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/desktop/src/ipc/methods/window.ts": {
+    "added": 3,
+    "removed": 1,
+    "hunks": 3
+  },
+  "apps/desktop/src/main.ts": {
+    "added": 7,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/desktop/src/preload.ts": {
+    "added": 11,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/desktop/src/preview/LoopbackTunnel.ts": {
+    "added": 6,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/desktop/src/window/DesktopWindow.ts": {
+    "added": 7,
+    "removed": 7,
+    "hunks": 5
+  },
+  "apps/desktop/src/window/RemoteRequestHeaders.ts": {
+    "added": 10,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/mobile-nitro/src/App.tsx": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/mobile-nitro/src/features/browser/BrowserPreviewScreen.tsx": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile-nitro/src/features/browser/BrowserTabMenu.tsx": {
+    "added": 15,
+    "removed": 1,
+    "hunks": 6
+  },
+  "apps/mobile-nitro/src/features/settings/AppearanceScreen.tsx": {
+    "added": 11,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile-nitro/src/features/settings/SettingsScreen.tsx": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile-nitro/src/features/thread/McpApp.tsx": {
+    "added": 57,
+    "removed": 204,
+    "hunks": 15
+  },
+  "apps/mobile-nitro/src/features/thread/mcpAppRelayDocument.ts": {
+    "added": 10,
+    "removed": 66,
+    "hunks": 1
+  },
+  "apps/mobile-nitro/src/features/voice/voiceSession.ts": {
+    "added": 5,
+    "removed": 2,
+    "hunks": 4
+  },
+  "apps/mobile-nitro/src/i18n/messages.ts": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile-nitro/src/routes.ts": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile-nitro/src/state/preferences.logic.ts": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 3
+  },
+  "apps/mobile/app.config.ts": {
+    "added": 11,
+    "removed": 1,
+    "hunks": 3
+  },
+  "apps/mobile/index.ts": {
+    "added": 6,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/mobile/modules/t3-agent-notifications/android/src/main/java/expo/modules/t3agentnotifications/AgentNotifications.kt": {
+    "added": 4,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/mobile/modules/t3-agent-notifications/android/src/main/java/expo/modules/t3agentnotifications/T3AgentNotificationsModule.kt": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile/modules/t3-composer-editor/android/src/main/java/expo/modules/t3composereditor/T3ChipIcons.kt": {
+    "added": 2,
+    "removed": 3,
+    "hunks": 3
+  },
+  "apps/mobile/modules/t3-preview-tunnel/android/build.gradle": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/SocksListener.kt": {
+    "added": 4,
+    "removed": 5,
+    "hunks": 3
+  },
+  "apps/mobile/modules/t3-voice-transcription/android/src/main/java/expo/modules/t3voicetranscription/LiveVoiceRecorder.kt": {
+    "added": 11,
+    "removed": 0,
+    "hunks": 6
+  },
+  "apps/mobile/modules/t3-voice-transcription/android/src/main/java/expo/modules/t3voicetranscription/T3VoiceTranscriptionModule.kt": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile/package.json": {
+    "added": 7,
+    "removed": 0,
+    "hunks": 3
+  },
+  "apps/mobile/src/App.tsx": {
+    "added": 11,
+    "removed": 1,
+    "hunks": 5
+  },
+  "apps/mobile/src/Stack.tsx": {
+    "added": 5,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/mobile/src/components/ComposerSurface.tsx": {
+    "added": 16,
+    "removed": 9,
+    "hunks": 3
+  },
+  "apps/mobile/src/components/ProviderIcon.tsx": {
+    "added": 4,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/mobile/src/components/ui/ListRow.tsx": {
+    "added": 11,
+    "removed": 1,
+    "hunks": 3
+  },
+  "apps/mobile/src/components/ui/SegmentedControl.shared.tsx": {
+    "added": 2,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile/src/components/ui/SegmentedControl.types.ts": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile/src/connection/catalog.ts": {
+    "added": 7,
+    "removed": 1,
+    "hunks": 1
+  },
+  "apps/mobile/src/features/agent-awareness/androidNotifications.ts": {
+    "added": 12,
+    "removed": 13,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/agent-awareness/localCompletionRuntime.ts": {
+    "added": 9,
+    "removed": 0,
+    "hunks": 4
+  },
+  "apps/mobile/src/features/browser/BrowserPreviewRouteScreen.tsx": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile/src/features/browser/BrowserTabMenu.tsx": {
+    "added": 20,
+    "removed": 2,
+    "hunks": 8
+  },
+  "apps/mobile/src/features/browser/PreviewStreamWebView.tsx": {
+    "added": 12,
+    "removed": 2,
+    "hunks": 7
+  },
+  "apps/mobile/src/features/browser/TunnelWebView.tsx": {
+    "added": 8,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/cloud/cloud-drafts.ts": {
+    "added": 3,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/connection/ConnectionEnvironmentRow.tsx": {
+    "added": 12,
+    "removed": 2,
+    "hunks": 4
+  },
+  "apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx": {
+    "added": 77,
+    "removed": 86,
+    "hunks": 16
+  },
+  "apps/mobile/src/features/connection/ConnectionsRouteScreen.tsx": {
+    "added": 6,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/connection/LinkedEnvironmentsSection.tsx": {
+    "added": 9,
+    "removed": 1,
+    "hunks": 3
+  },
+  "apps/mobile/src/features/connection/pairing.ts": {
+    "added": 21,
+    "removed": 1,
+    "hunks": 4
+  },
+  "apps/mobile/src/features/devices/DeviceStreamWebView.tsx": {
+    "added": 9,
+    "removed": 1,
+    "hunks": 3
+  },
+  "apps/mobile/src/features/files/ZipArchiveView.tsx": {
+    "added": 3,
+    "removed": 3,
+    "hunks": 3
+  },
+  "apps/mobile/src/features/home/HomeRouteScreen.tsx": {
+    "added": 15,
+    "removed": 50,
+    "hunks": 7
+  },
+  "apps/mobile/src/features/home/HomeScreen.tsx": {
+    "added": 125,
+    "removed": 90,
+    "hunks": 29
+  },
+  "apps/mobile/src/features/home/ThreadListFilters.tsx": {
+    "added": 9,
+    "removed": 2,
+    "hunks": 3
+  },
+  "apps/mobile/src/features/home/homeThreadList.ts": {
+    "added": 18,
+    "removed": 1,
+    "hunks": 1
+  },
+  "apps/mobile/src/features/keyboard/threadKeyboardShortcuts.ts": {
+    "added": 2,
+    "removed": 2,
+    "hunks": 1
+  },
+  "apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx": {
+    "added": 27,
+    "removed": 20,
+    "hunks": 13
+  },
+  "apps/mobile/src/features/pull-requests/PullRequestMedia.tsx": {
+    "added": 2,
+    "removed": 2,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/read-aloud/ReadAloudBar.tsx": {
+    "added": 13,
+    "removed": 4,
+    "hunks": 4
+  },
+  "apps/mobile/src/features/read-aloud/ReadAloudButton.tsx": {
+    "added": 13,
+    "removed": 7,
+    "hunks": 5
+  },
+  "apps/mobile/src/features/read-aloud/ReadAloudMarkdownText.tsx": {
+    "added": 14,
+    "removed": 3,
+    "hunks": 3
+  },
+  "apps/mobile/src/features/read-aloud/playback.ts": {
+    "added": 36,
+    "removed": 19,
+    "hunks": 13
+  },
+  "apps/mobile/src/features/read-aloud/useReadAloudSettings.ts": {
+    "added": 10,
+    "removed": 3,
+    "hunks": 1
+  },
+  "apps/mobile/src/features/settings/EnvironmentRoutesSection.tsx": {
+    "added": 10,
+    "removed": 2,
+    "hunks": 6
+  },
+  "apps/mobile/src/features/settings/ReadAloudSection.tsx": {
+    "added": 56,
+    "removed": 23,
+    "hunks": 14
+  },
+  "apps/mobile/src/features/settings/SettingsAppearanceRouteScreen.tsx": {
+    "added": 13,
+    "removed": 1,
+    "hunks": 3
+  },
+  "apps/mobile/src/features/settings/SettingsProjectGroupingRouteScreen.tsx": {
+    "added": 6,
+    "removed": 0,
+    "hunks": 3
+  },
+  "apps/mobile/src/features/settings/SettingsProjectOverviewRouteScreen.tsx": {
+    "added": 4,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx": {
+    "added": 15,
+    "removed": 13,
+    "hunks": 7
+  },
+  "apps/mobile/src/features/settings/settings-navigation.ts": {
+    "added": 5,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile/src/features/settings/settings-search.ts": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile/src/features/threads/LinkRequestCard.tsx": {
+    "added": 29,
+    "removed": 6,
+    "hunks": 7
+  },
+  "apps/mobile/src/features/threads/McpAppFullscreenScreen.tsx": {
+    "added": 2,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/threads/McpAppWebView.tsx": {
+    "added": 60,
+    "removed": 219,
+    "hunks": 16
+  },
+  "apps/mobile/src/features/threads/NewTaskDraftScreen.tsx": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile/src/features/threads/ThreadComposer.tsx": {
+    "added": 17,
+    "removed": 3,
+    "hunks": 6
+  },
+  "apps/mobile/src/features/threads/ThreadDetailScreen.tsx": {
+    "added": 44,
+    "removed": 4,
+    "hunks": 12
+  },
+  "apps/mobile/src/features/threads/ThreadFeed.tsx": {
+    "added": 29,
+    "removed": 7,
+    "hunks": 8
+  },
+  "apps/mobile/src/features/threads/ThreadMarkdownImage.tsx": {
+    "added": 2,
+    "removed": 2,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx": {
+    "added": 98,
+    "removed": 83,
+    "hunks": 26
+  },
+  "apps/mobile/src/features/threads/ThreadRouteScreen.tsx": {
+    "added": 9,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/threads/ThreadSettingsSheet.tsx": {
+    "added": 5,
+    "removed": 0,
+    "hunks": 5
+  },
+  "apps/mobile/src/features/threads/mcpAppRelayDocument.ts": {
+    "added": 10,
+    "removed": 57,
+    "hunks": 1
+  },
+  "apps/mobile/src/features/threads/thread-list-items.tsx": {
+    "added": 30,
+    "removed": 10,
+    "hunks": 8
+  },
+  "apps/mobile/src/features/threads/thread-list-scroll-anchor.ts": {
+    "added": 2,
+    "removed": 5,
+    "hunks": 1
+  },
+  "apps/mobile/src/features/threads/thread-work-log.tsx": {
+    "added": 0,
+    "removed": 1,
+    "hunks": 1
+  },
+  "apps/mobile/src/features/threads/threadList.ts": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 3
+  },
+  "apps/mobile/src/features/threads/use-thread-list-shelf-preferences.ts": {
+    "added": 24,
+    "removed": 0,
+    "hunks": 4
+  },
+  "apps/mobile/src/features/threads/useThreadList.ts": {
+    "added": 93,
+    "removed": 62,
+    "hunks": 8
+  },
+  "apps/mobile/src/features/voice-input/ComposerDictationControl.tsx": {
+    "added": 1,
+    "removed": 1,
+    "hunks": 1
+  },
+  "apps/mobile/src/features/voice-input/VoiceInputProvider.tsx": {
+    "added": 24,
+    "removed": 26,
+    "hunks": 11
+  },
+  "apps/mobile/src/features/voice-input/lazyVoiceRecorder.ts": {
+    "added": 8,
+    "removed": 1,
+    "hunks": 4
+  },
+  "apps/mobile/src/features/voice-input/voiceDestination.ts": {
+    "added": 16,
+    "removed": 8,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/voice-input/voiceInputSession.ts": {
+    "added": 27,
+    "removed": 2,
+    "hunks": 5
+  },
+  "apps/mobile/src/i18n/initializeI18n.ts": {
+    "added": 4,
+    "removed": 2,
+    "hunks": 3
+  },
+  "apps/mobile/src/i18n/intl-polyfills.ts": {
+    "added": 4,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile/src/lib/appLinking.ts": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/mobile/src/lib/attachmentDocument.ts": {
+    "added": 2,
+    "removed": 2,
+    "hunks": 2
+  },
+  "apps/mobile/src/lib/attachmentDownload.ts": {
+    "added": 5,
+    "removed": 6,
+    "hunks": 5
+  },
+  "apps/mobile/src/lib/audioSession.ts": {
+    "added": 21,
+    "removed": 2,
+    "hunks": 5
+  },
+  "apps/mobile/src/lib/runtime.ts": {
+    "added": 10,
+    "removed": 1,
+    "hunks": 3
+  },
+  "apps/mobile/src/native/nativeWebSocket.ts": {
+    "added": 3,
+    "removed": 2,
+    "hunks": 1
+  },
+  "apps/mobile/src/persistence/mobile-preferences.ts": {
+    "added": 5,
+    "removed": 6,
+    "hunks": 3
+  },
+  "apps/mobile/src/state/preferences.ts": {
+    "added": 6,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/mobile/src/state/use-remote-environment-registry.ts": {
+    "added": 6,
+    "removed": 2,
+    "hunks": 3
+  },
+  "apps/mobile/src/state/use-thread-composer-state.ts": {
+    "added": 4,
+    "removed": 3,
+    "hunks": 3
+  },
+  "apps/mobile/vite.config.ts": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/server/package.json": {
+    "added": 4,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/server/src/auth/EnvironmentAuth.ts": {
+    "added": 12,
+    "removed": 6,
+    "hunks": 5
+  },
+  "apps/server/src/auth/RpcAuthorization.ts": {
+    "added": 2,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/server/src/auth/http.ts": {
+    "added": 11,
+    "removed": 0,
+    "hunks": 3
+  },
+  "apps/server/src/cli/config.ts": {
+    "added": 8,
+    "removed": 0,
+    "hunks": 4
+  },
+  "apps/server/src/cli/environment.ts": {
+    "added": 29,
+    "removed": 9,
+    "hunks": 11
+  },
+  "apps/server/src/cloud/pinnedRuntime.ts": {
+    "added": 7,
+    "removed": 3,
+    "hunks": 4
+  },
+  "apps/server/src/config.ts": {
+    "added": 4,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/server/src/device/DeviceService.ts": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 3
+  },
+  "apps/server/src/environment/ServerEnvironment.ts": {
+    "added": 21,
+    "removed": 0,
+    "hunks": 5
+  },
+  "apps/server/src/htmlRender/HtmlRender.ts": {
+    "added": 23,
+    "removed": 14,
+    "hunks": 6
+  },
+  "apps/server/src/htmlRender/headlessChrome.ts": {
+    "added": 41,
+    "removed": 36,
+    "hunks": 7
+  },
+  "apps/server/src/http.ts": {
+    "added": 12,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/server/src/mcp/McpHttpServer.ts": {
+    "added": 34,
+    "removed": 2,
+    "hunks": 5
+  },
+  "apps/server/src/mcp/OrchestratorMcpService.ts": {
+    "added": 14,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/server/src/mcp/toolkits/device/handlers.ts": {
+    "added": 9,
+    "removed": 1,
+    "hunks": 3
+  },
+  "apps/server/src/mcp/toolkits/device/tools.ts": {
+    "added": 4,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/server/src/mcp/toolkits/preview/handlers.ts": {
+    "added": 8,
+    "removed": 2,
+    "hunks": 2
+  },
+  "apps/server/src/mcp/toolkits/preview/tools.ts": {
+    "added": 10,
+    "removed": 2,
+    "hunks": 3
+  },
+  "apps/server/src/observability/RpcInstrumentation.ts": {
+    "added": 5,
+    "removed": 0,
+    "hunks": 3
+  },
+  "apps/server/src/orchestration-v2/Adapters/AntigravityAdapter.ts": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts": {
+    "added": 39,
+    "removed": 5,
+    "hunks": 12
+  },
+  "apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts": {
+    "added": 385,
+    "removed": 74,
+    "hunks": 40
+  },
+  "apps/server/src/orchestration-v2/Orchestrator.ts": {
+    "added": 38,
+    "removed": 9,
+    "hunks": 16
+  },
+  "apps/server/src/orchestration-v2/ProjectionStore.ts": {
+    "added": 12,
+    "removed": 5,
+    "hunks": 4
+  },
+  "apps/server/src/orchestration-v2/ProviderSessionManager.ts": {
+    "added": 125,
+    "removed": 4,
+    "hunks": 8
+  },
+  "apps/server/src/orchestration-v2/ProviderTurnControlService.ts": {
+    "added": 3,
+    "removed": 9,
+    "hunks": 4
+  },
+  "apps/server/src/orchestration-v2/RunExecutionService.ts": {
+    "added": 16,
+    "removed": 5,
+    "hunks": 5
+  },
+  "apps/server/src/orchestration-v2/ThreadImportService.ts": {
+    "added": 9,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/server/src/orchestration-v2/ThreadLaunchService.ts": {
+    "added": 5,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/server/src/orchestration-v2/ThreadManagementService.ts": {
+    "added": 2,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/server/src/orchestration-v2/ThreadMessageIntake.ts": {
+    "added": 4,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/server/src/orchestration-v2/TurnItemPositionStore.ts": {
+    "added": 13,
+    "removed": 3,
+    "hunks": 4
+  },
+  "apps/server/src/orchestration-v2/restartSteerPrompt.ts": {
+    "added": 5,
+    "removed": 14,
+    "hunks": 2
+  },
+  "apps/server/src/orchestration-v2/runtimeLayer.ts": {
+    "added": 14,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/server/src/peer/PeerClientPairing.ts": {
+    "added": 1,
+    "removed": 1,
+    "hunks": 1
+  },
+  "apps/server/src/peer/PeerLinkRequests.ts": {
+    "added": 17,
+    "removed": 8,
+    "hunks": 10
+  },
+  "apps/server/src/peer/PeerLinks.ts": {
+    "added": 37,
+    "removed": 12,
+    "hunks": 18
+  },
+  "apps/server/src/peer/PeerMcpClient.ts": {
+    "added": 12,
+    "removed": 14,
+    "hunks": 4
+  },
+  "apps/server/src/peer/PeerThreadRelay.ts": {
+    "added": 2,
+    "removed": 2,
+    "hunks": 2
+  },
+  "apps/server/src/persistence/Migrations.ts": {
+    "added": 24,
+    "removed": 5,
+    "hunks": 7
+  },
+  "apps/server/src/persistence/Sqlite.ts": {
+    "added": 8,
+    "removed": 4,
+    "hunks": 3
+  },
+  "apps/server/src/persistence/databaseMigrationHead.ts": {
+    "added": 5,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/server/src/policy/fixtures/current.json": {
+    "added": 4,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/server/src/preview/Manager.ts": {
+    "added": 21,
+    "removed": 2,
+    "hunks": 5
+  },
+  "apps/server/src/preview/PreviewBrowser.ts": {
+    "added": 4,
+    "removed": 1,
+    "hunks": 1
+  },
+  "apps/server/src/preview/ServerBrowser.ts": {
+    "added": 136,
+    "removed": 39,
+    "hunks": 40
+  },
+  "apps/server/src/preview/ServerBrowserContexts.ts": {
+    "added": 14,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/server/src/provider/Drivers/AntigravityDriver.ts": {
+    "added": 17,
+    "removed": 1,
+    "hunks": 4
+  },
+  "apps/server/src/provider/Drivers/CodexDriver.ts": {
+    "added": 3,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/server/src/provider/Drivers/CodexManagedProvider.ts": {
+    "added": 3,
+    "removed": 1,
+    "hunks": 3
+  },
+  "apps/server/src/server.ts": {
+    "added": 34,
+    "removed": 1,
+    "hunks": 8
+  },
+  "apps/server/src/settingsSecrets.ts": {
+    "added": 8,
+    "removed": 0,
+    "hunks": 3
+  },
+  "apps/server/src/speech/CloudSpeech.ts": {
+    "added": 30,
+    "removed": 6,
+    "hunks": 8
+  },
+  "apps/server/src/ws.ts": {
+    "added": 19,
+    "removed": 1,
+    "hunks": 7
+  },
+  "apps/server/testkit/ProviderReplayHarness.ts": {
+    "added": 4,
+    "removed": 1,
+    "hunks": 3
+  },
+  "apps/web/package.json": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/web/src/browser/previewRuntime.ts": {
+    "added": 5,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/web/src/components/CommandPalette.logic.ts": {
+    "added": 0,
+    "removed": 13,
+    "hunks": 1
+  },
+  "apps/web/src/components/CommandPalette.tsx": {
+    "added": 0,
+    "removed": 12,
+    "hunks": 2
+  },
+  "apps/web/src/components/CommandPaletteAddProject.tsx": {
+    "added": 0,
+    "removed": 1,
+    "hunks": 1
+  },
+  "apps/web/src/components/CommandPaletteContent.tsx": {
+    "added": 4,
+    "removed": 2,
+    "hunks": 2
+  },
+  "apps/web/src/components/RightPanelTabs.tsx": {
+    "added": 7,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/web/src/components/Sidebar.drag.ts": {
+    "added": 43,
+    "removed": 7,
+    "hunks": 10
+  },
+  "apps/web/src/components/Sidebar.logic.ts": {
+    "added": 75,
+    "removed": 7,
+    "hunks": 9
+  },
+  "apps/web/src/components/Sidebar.tsx": {
+    "added": 488,
+    "removed": 1048,
+    "hunks": 58
+  },
+  "apps/web/src/components/chat/ChatComposer.tsx": {
+    "added": 2,
+    "removed": 1,
+    "hunks": 1
+  },
+  "apps/web/src/components/chat/LinkRequestCard.tsx": {
+    "added": 33,
+    "removed": 7,
+    "hunks": 8
+  },
+  "apps/web/src/components/chat/McpAppFrame.tsx": {
+    "added": 65,
+    "removed": 97,
+    "hunks": 15
+  },
+  "apps/web/src/components/chat/mcpAppDocumentLink.ts": {
+    "added": 25,
+    "removed": 23,
+    "hunks": 4
+  },
+  "apps/web/src/components/device/deviceHubApi.ts": {
+    "added": 5,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/web/src/components/files/LargeTextViewer.tsx": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/web/src/components/files/largeText.worker.ts": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/web/src/components/files/largeTextProtocol.ts": {
+    "added": 2,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/web/src/components/preview/PreviewMoreMenu.tsx": {
+    "added": 9,
+    "removed": 2,
+    "hunks": 4
+  },
+  "apps/web/src/components/preview/PreviewView.tsx": {
+    "added": 12,
+    "removed": 2,
+    "hunks": 5
+  },
+  "apps/web/src/components/preview/openPreviewSession.ts": {
+    "added": 9,
+    "removed": 2,
+    "hunks": 3
+  },
+  "apps/web/src/components/search/ProjectContentSearchDialog.tsx": {
+    "added": 1,
+    "removed": 2,
+    "hunks": 2
+  },
+  "apps/web/src/components/settings/AddEnvironmentDialog.tsx": {
+    "added": 17,
+    "removed": 9,
+    "hunks": 6
+  },
+  "apps/web/src/components/settings/AppearanceSettingsPanel.tsx": {
+    "added": 17,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/web/src/components/settings/LinkedEnvironmentsSettings.tsx": {
+    "added": 80,
+    "removed": 18,
+    "hunks": 19
+  },
+  "apps/web/src/components/settings/SavedEnvironmentRows.tsx": {
+    "added": 12,
+    "removed": 1,
+    "hunks": 3
+  },
+  "apps/web/src/components/settings/SettingsPanels.tsx": {
+    "added": 13,
+    "removed": 0,
+    "hunks": 4
+  },
+  "apps/web/src/components/settings/SpeechProviderIcon.tsx": {
+    "added": 4,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/web/src/components/settings/VoiceSettingsPanel.tsx": {
+    "added": 5,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/web/src/components/settings/settingsSearch.ts": {
+    "added": 17,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/web/src/components/sidebar/SidebarDraftBlock.tsx": {
+    "added": 11,
+    "removed": 2,
+    "hunks": 7
+  },
+  "apps/web/src/components/sidebar/SidebarListMarkers.tsx": {
+    "added": 33,
+    "removed": 11,
+    "hunks": 9
+  },
+  "apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx": {
+    "added": 2,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx": {
+    "added": 13,
+    "removed": 7,
+    "hunks": 4
+  },
+  "apps/web/src/components/sidebar/SidebarSearchResults.tsx": {
+    "added": 29,
+    "removed": 11,
+    "hunks": 4
+  },
+  "apps/web/src/components/sidebar/SidebarThreadGroup.tsx": {
+    "added": 18,
+    "removed": 19,
+    "hunks": 8
+  },
+  "apps/web/src/components/sidebar/SidebarThreadRow.tsx": {
+    "added": 6,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/web/src/components/ui/collapsible-section-header.tsx": {
+    "added": 5,
+    "removed": 2,
+    "hunks": 2
+  },
+  "apps/web/src/connection/onboarding.ts": {
+    "added": 4,
+    "removed": 5,
+    "hunks": 2
+  },
+  "apps/web/src/connection/storage.ts": {
+    "added": 8,
+    "removed": 1,
+    "hunks": 5
+  },
+  "apps/web/src/hooks/useSidebarProjectGroups.ts": {
+    "added": 36,
+    "removed": 3,
+    "hunks": 5
+  },
+  "apps/web/src/index.css": {
+    "added": 10,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/web/src/lib/attachmentUploadQueue.ts": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/web/src/main.tsx": {
+    "added": 4,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/web/src/routes/__root.tsx": {
+    "added": 2,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/web/src/sidebarProjectGrouping.ts": {
+    "added": 16,
+    "removed": 0,
+    "hunks": 2
+  },
+  "apps/web/src/speech/browserVoiceInput.ts": {
+    "added": 6,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/web/src/speech/readAloud.ts": {
+    "added": 3,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/web/src/state/olderSettledShelf.ts": {
+    "added": 2,
+    "removed": 99,
+    "hunks": 1
+  },
+  "apps/web/test/fakeEnvironment.ts": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "evals/mcp-tool-use/cases/visual-preview.ndjson": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "evals/mcp-tool-use/run.ts": {
+    "added": 14,
+    "removed": 2,
+    "hunks": 6
+  },
+  "knip.jsonc": {
+    "added": 6,
+    "removed": 0,
+    "hunks": 2
+  },
+  "oxlint-plugin-t3code/index.ts": {
+    "added": 2,
+    "removed": 0,
+    "hunks": 2
+  },
+  "package.json": {
+    "added": 1,
+    "removed": 1,
+    "hunks": 1
+  },
+  "packages/client-runtime/package.json": {
+    "added": 12,
+    "removed": 1,
+    "hunks": 5
+  },
+  "packages/client-runtime/src/linkRequest.ts": {
+    "added": 11,
+    "removed": 1,
+    "hunks": 5
+  },
+  "packages/client-runtime/src/mcpApps/host.ts": {
+    "added": 11,
+    "removed": 2,
+    "hunks": 5
+  },
+  "packages/client-runtime/src/readAloud.ts": {
+    "added": 21,
+    "removed": 16,
+    "hunks": 10
+  },
+  "packages/client-runtime/src/rpc/client.ts": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "packages/client-runtime/src/state/environmentThreads.ts": {
+    "added": 52,
+    "removed": 2,
+    "hunks": 21
+  },
+  "packages/client-runtime/src/state/orchestrationV2Projection.ts": {
+    "added": 5,
+    "removed": 1,
+    "hunks": 1
+  },
+  "packages/client-runtime/src/state/preview.ts": {
+    "added": 6,
+    "removed": 0,
+    "hunks": 2
+  },
+  "packages/client-runtime/src/state/server.ts": {
+    "added": 4,
+    "removed": 0,
+    "hunks": 1
+  },
+  "packages/client-runtime/src/state/threadListLayout.ts": {
+    "added": 102,
+    "removed": 10,
+    "hunks": 16
+  },
+  "packages/client-runtime/src/state/threads.ts": {
+    "added": 9,
+    "removed": 0,
+    "hunks": 1
+  },
+  "packages/client-runtime/src/voice-input/controller.ts": {
+    "added": 41,
+    "removed": 6,
+    "hunks": 7
+  },
+  "packages/client-runtime/src/voice-input/environment.ts": {
+    "added": 9,
+    "removed": 2,
+    "hunks": 4
+  },
+  "packages/client-runtime/src/voice-input/index.ts": {
+    "added": 11,
+    "removed": 0,
+    "hunks": 2
+  },
+  "packages/client-runtime/src/work-log/threadFeed.ts": {
+    "added": 2,
+    "removed": 0,
+    "hunks": 2
+  },
+  "packages/contracts/package.json": {
+    "added": 5,
+    "removed": 0,
+    "hunks": 3
+  },
+  "packages/contracts/src/browserProfile.ts": {
+    "added": 7,
+    "removed": 0,
+    "hunks": 1
+  },
+  "packages/contracts/src/clientRpcPermissions.ts": {
+    "added": 5,
+    "removed": 0,
+    "hunks": 2
+  },
+  "packages/contracts/src/composerContext.ts": {
+    "added": 9,
+    "removed": 0,
+    "hunks": 1
+  },
+  "packages/contracts/src/environment.ts": {
+    "added": 13,
+    "removed": 0,
+    "hunks": 3
+  },
+  "packages/contracts/src/environmentHttp.ts": {
+    "added": 22,
+    "removed": 0,
+    "hunks": 3
+  },
+  "packages/contracts/src/ipc.ts": {
+    "added": 8,
+    "removed": 0,
+    "hunks": 1
+  },
+  "packages/contracts/src/orchestrationV2.ts": {
+    "added": 37,
+    "removed": 0,
+    "hunks": 12
+  },
+  "packages/contracts/src/orchestratorMcp.ts": {
+    "added": 6,
+    "removed": 0,
+    "hunks": 2
+  },
+  "packages/contracts/src/peerLink.ts": {
+    "added": 13,
+    "removed": 1,
+    "hunks": 7
+  },
+  "packages/contracts/src/preview.ts": {
+    "added": 27,
+    "removed": 0,
+    "hunks": 3
+  },
+  "packages/contracts/src/previewAutomation.ts": {
+    "added": 24,
+    "removed": 0,
+    "hunks": 4
+  },
+  "packages/contracts/src/rpc.ts": {
+    "added": 21,
+    "removed": 0,
+    "hunks": 7
+  },
+  "packages/contracts/src/server.ts": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "packages/contracts/src/settings.ts": {
+    "added": 33,
+    "removed": 1,
+    "hunks": 7
+  },
+  "packages/contracts/src/speech.ts": {
+    "added": 11,
+    "removed": 1,
+    "hunks": 2
+  },
+  "packages/provider-acp/package.json": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "packages/provider-acp/src/server/adapter.ts": {
+    "added": 100,
+    "removed": 1,
+    "hunks": 8
+  },
+  "packages/provider-core/src/server/ProviderAdapter.ts": {
+    "added": 14,
+    "removed": 0,
+    "hunks": 5
+  },
+  "packages/provider-core/src/server/failure.ts": {
+    "added": 2,
+    "removed": 0,
+    "hunks": 1
+  },
+  "packages/provider-core/src/server/instanceEnvironment.ts": {
+    "added": 5,
+    "removed": 1,
+    "hunks": 1
+  },
+  "packages/provider-core/src/server/orchestrationInstructions.ts": {
+    "added": 8,
+    "removed": 2,
+    "hunks": 3
+  },
+  "packages/shared/src/cliRelease.ts": {
+    "added": 1,
+    "removed": 1,
+    "hunks": 1
+  },
+  "packages/shared/src/t3McpToolPresentation.ts": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "packages/shared/src/testing/providerEnv.ts": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "packages/shared/src/toolActivity.ts": {
+    "added": 9,
+    "removed": 1,
+    "hunks": 2
+  },
+  "patches/expo-audio@58.0.12.patch": {
+    "added": 1688,
+    "removed": 15,
+    "hunks": 18
+  },
+  "patches/expo-video@58.0.14.patch": {
+    "added": 22,
+    "removed": 0,
+    "hunks": 1
+  },
+  "patches/react-native-webview@14.0.1.patch": {
+    "added": 128,
+    "removed": 1,
+    "hunks": 2
+  },
+  "pnpm-workspace.yaml": {
+    "added": 3,
+    "removed": 0,
+    "hunks": 1
+  },
+  "scripts/build-npm-platform-packages.ts": {
+    "added": 2,
+    "removed": 2,
+    "hunks": 2
+  },
+  "scripts/i18n-check.ts": {
+    "added": 16,
+    "removed": 3,
+    "hunks": 3
+  },
+  "scripts/install.ps1": {
+    "added": 1,
+    "removed": 1,
+    "hunks": 1
+  },
+  "scripts/install.sh": {
+    "added": 11,
+    "removed": 1,
+    "hunks": 4
+  },
+  "scripts/mobile-native-static-check.ts": {
+    "added": 6,
+    "removed": 4,
+    "hunks": 2
+  },
+  "scripts/smoke-cli-archive.ts": {
+    "added": 4,
+    "removed": 1,
+    "hunks": 1
+  },
+  "t3.json": {
+    "added": 1,
+    "removed": 0,
+    "hunks": 1
+  },
+  "third-party-licenses.config.json": {
+    "added": 7,
+    "removed": 0,
+    "hunks": 1
+  },
+  "vite.config.ts": {
+    "added": 17,
+    "removed": 1,
+    "hunks": 4
+  }
 }
