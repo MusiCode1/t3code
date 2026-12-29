@@ -1,0 +1,35 @@
+{
+  "id": "bun-aot",
+  "title": "Bun AOT",
+  "status": "stable",
+  "branch": "fork/main",
+  "summary": "Builds, validates, installs and updates standalone Linux x64 CLI archives.",
+  "markerTags": ["bun-aot"],
+  "packages": [],
+  "paths": [
+    ".github/actions/bun-aot/action.yml",
+    ".github/actions/bun-aot/build.mjs",
+    ".github/actions/bun-aot/bun-pty.mjs",
+    ".github/actions/bun-aot/bun-t3.d.mts",
+    ".github/actions/bun-aot/bun-t3.mjs",
+    ".github/actions/bun-aot/t3",
+    "apps/server/src/cloud/bunAotRuntime.ts",
+    "scripts/check-bun-aot.test.ts",
+    "scripts/check-bun-aot.ts",
+    "scripts/lib/bun-aot-smoke.ts",
+    "scripts/lib/server-build-defines.ts"
+  ],
+  "pureCorePaths": [],
+  "migrations": [],
+  "patches": [],
+  "workflows": [],
+  "upstreamHooks": [
+    ".github/workflows/fork-build.yml",
+    "apps/server/src/cloud/pinnedRuntime.ts",
+    "apps/server/vite.config.ts",
+    "scripts/build-npm-platform-packages.ts",
+    "scripts/install.sh",
+    "scripts/smoke-cli-archive.ts"
+  ],
+  "crossModuleHooks": []
+}

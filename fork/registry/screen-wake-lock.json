@@ -1,0 +1,40 @@
+{
+  "id": "screen-wake-lock",
+  "title": "Screen Wake Lock",
+  "status": "stable",
+  "branch": "fork/main",
+  "summary": "Keeps the foreground screen awake during playback, live voice or by preference.",
+  "markerTags": ["screen-wake-lock"],
+  "packages": [],
+  "paths": [
+    "apps/mobile-nitro/src/platform/screenWakeLock.ts",
+    "apps/mobile/src/features/read-aloud/screenWakeLock.ts",
+    "apps/mobile/src/lib/keepScreenAwake.ts",
+    "apps/web/src/components/ScreenWakeLock.tsx",
+    "apps/web/src/lib/screenWakeLock.ts"
+  ],
+  "pureCorePaths": [],
+  "migrations": [],
+  "patches": [],
+  "workflows": [],
+  "upstreamHooks": [
+    "apps/mobile-nitro/src/App.tsx",
+    "apps/mobile-nitro/src/features/settings/AppearanceScreen.tsx",
+    "apps/mobile-nitro/src/features/settings/SettingsScreen.tsx",
+    "apps/mobile-nitro/src/features/voice/voiceSession.ts",
+    "apps/mobile-nitro/src/state/preferences.logic.ts",
+    "apps/mobile/src/App.tsx",
+    "apps/mobile/src/features/settings/SettingsAppearanceRouteScreen.tsx",
+    "apps/mobile/src/features/settings/settings-search.ts",
+    "apps/mobile/src/state/preferences.ts",
+    "apps/web/src/components/settings/AppearanceSettingsPanel.tsx",
+    "apps/web/src/components/settings/settingsSearch.ts",
+    "apps/web/src/routes/__root.tsx",
+    "packages/contracts/src/settings.ts"
+  ],
+  "crossModuleHooks": [
+    "apps/mobile/src/features/voice-controls/useThreadVoiceControls.ts",
+    "apps/mobile/src/features/voice-controls/useVoiceCallSession.ts",
+    "apps/mobile/src/persistence/fork-mobile-preferences.ts"
+  ]
+}

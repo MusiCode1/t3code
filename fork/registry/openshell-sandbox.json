@@ -7,12 +7,12 @@
   "markerTags": ["openshell-sandbox"],
   "packages": [],
   "paths": [
-    "apps/server/src/sandboxPermissions",
     "apps/server/src/mcp/toolkits/sandboxPermissions",
     "apps/server/src/process/sandboxAgentScope.ts",
     "apps/server/src/process/sandboxOpenCode.ts",
-    "packages/contracts/src/sandboxPermissions.ts",
+    "apps/server/src/sandboxPermissions",
     "packages/client-runtime/src/state/sandboxPermissions.ts",
+    "packages/contracts/src/sandboxPermissions.ts",
     "packages/provider-cursor/src/server/CursorSandboxRunner.ts",
     "packages/provider-opencode/src/server/OpenCodeSandbox.ts"
   ],
@@ -21,5 +21,6 @@
   "migrations": [],
   "retainedMigrations": ["apps/server/src/persistence/ForkMigrations/001_SandboxPermissions.ts"],
   "patches": [],
-  "workflows": []
+  "workflows": [],
+  "crossModuleHooks": []
 }

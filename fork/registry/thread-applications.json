@@ -1,0 +1,23 @@
+{
+  "id": "thread-applications",
+  "title": "Thread Applications",
+  "status": "stable",
+  "branch": "fork/main",
+  "summary": "Projects thread events and text deltas into shared application facts for consumers including read-aloud.",
+  "markerTags": ["thread-applications"],
+  "packages": [],
+  "paths": [
+    "packages/client-runtime/src/state/threadApplicationFacts.ts",
+    "packages/client-runtime/src/state/threadApplications.ts",
+    "packages/client-runtime/src/state/threadTextDeltaApplications.ts"
+  ],
+  "pureCorePaths": [],
+  "migrations": [],
+  "patches": [],
+  "workflows": [],
+  "upstreamHooks": [
+    "packages/client-runtime/src/state/environmentThreads.ts",
+    "packages/client-runtime/src/state/threads.ts"
+  ],
+  "crossModuleHooks": []
+}
