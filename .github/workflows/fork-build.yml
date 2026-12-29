@@ -1,8 +1,8 @@
-name: Build patched T3
+name: Build fork/main T3
 
 on:
   push:
-    branches: [patched]
+    branches: [fork/main]
   workflow_dispatch:
 
 permissions:

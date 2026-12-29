@@ -18,7 +18,7 @@ on:
         type: string
       base:
         description: Check what changed since the merge base with this branch or commit
-        default: patched
+        default: fork/main
         type: string
       full_tests:
         description: Also run the whole test suite, in shards
