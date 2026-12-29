@@ -116,6 +116,10 @@ class ForkSyncTest(unittest.TestCase):
         incoming = self.commit_file(self.upstream, "upstream.txt", "upstream\n")
         self.assertIn("Prepared sync/auto", self.sync())
         candidate = self.remote("sync/auto")
+        self.assertEqual(self.git("rev-parse", f"{candidate}^2", cwd=self.fork), incoming)
+        trailer = self.git("show", "-s", "--format=%(trailers:key=Fork-Upstream,valueonly)",
+                           candidate, cwd=self.fork)
+        self.assertEqual(trailer, incoming)
         self.assertIn(f"run {RUN_ID}", self.sync())
         self.assertEqual(self.remote("fork/main"), self.main)
         self.assertEqual([path.read_text().strip() for path in self.state.glob("fork-sync/*/runs/*")],

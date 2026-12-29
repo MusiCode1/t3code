@@ -176,7 +176,7 @@ stop_merge() {
 
 $1
 
-Resolve the merge in a separate worktree starting from $start. Integrate both tips and preserve the existing sync/auto history. Use python3 -I scripts/fork-merge.py --modules from $fork_branch for the upstream merge, inspect the result, and resolve outstanding conflicts by hand. Commit the upstream merge with a message that starts with \"chore: merge ${upstream##*github.com/}\" and push it to sync/auto. The timer runs the check before moving $fork_branch."
+Resolve the merge in a separate worktree starting from $start. Integrate both tips and preserve the existing sync/auto history. Use python3 -I scripts/fork-merge.py --modules from $fork_branch for the upstream merge, inspect the result, and resolve outstanding conflicts by hand. On the merge with $incoming as its second parent, include the trailer \"Fork-Upstream: $incoming\". Push to sync/auto. The timer runs the check before moving $fork_branch."
   exit 0
 }
 
@@ -224,7 +224,8 @@ $details"
     stop_merge "These files still conflict:
 $left"
   fi
-  git commit -q -m "chore: merge ${upstream##*github.com/} $branch ($(git rev-parse --short "$incoming"))"
+  git commit -q -m "chore: merge ${upstream##*github.com/} $branch ($(git rev-parse --short "$incoming"))" \
+    -m "Fork-Upstream: $incoming"
 fi
 
 next=$(git rev-parse HEAD)
