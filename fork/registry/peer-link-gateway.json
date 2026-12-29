@@ -4,9 +4,7 @@
   "status": "stable",
   "branch": "fork/main",
   "summary": "Enables environment-to-environment peer links, CLI approval prompts, and client pickers to traverse gateway-protected routes.",
-  "markerTags": [
-    "peer-link-gateway"
-  ],
+  "markerTags": ["peer-link-gateway"],
   "packages": [],
   "paths": [
     "apps/server/src/peer/PeerLinkGateway.ts",
@@ -22,9 +20,7 @@
     "apps/mobile/src/features/connection/PeerLinkGatewayPicker.tsx"
   ],
   "pureCorePaths": [],
-  "migrations": [
-    "apps/server/src/persistence/ForkMigrations/002_PeerLinkGateway.ts"
-  ],
+  "migrations": ["apps/server/src/persistence/ForkMigrations/002_PeerLinkGateway.ts"],
   "patches": [],
   "workflows": [],
   "upstreamHooks": [

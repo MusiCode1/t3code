@@ -210,9 +210,7 @@ for (const mod of modules) {
       if (forbiddenCoreImport.test(content)) {
         failures.push(`[${mod.id}] pureCore file imports I/O or app code: ${file}`);
       }
-      const stripped = content
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/\/\/[^\n]*/g, "");
+      const stripped = content.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
       const tokenMatch = forbiddenCoreToken.exec(stripped);
       if (tokenMatch) {
         failures.push(`[${mod.id}] pureCore file uses impure API "${tokenMatch[0]}": ${file}`);

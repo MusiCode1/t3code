@@ -4,9 +4,7 @@
   "status": "experimental",
   "branch": "feature/openshell-sandbox",
   "summary": "Experimental provider sandbox isolation via OpenShell and interactive sandbox permission requests. Kept off fork/main until mature; migration 001 is retained on fork/main only for existing database history compatibility.",
-  "markerTags": [
-    "openshell-sandbox"
-  ],
+  "markerTags": ["openshell-sandbox"],
   "packages": [],
   "paths": [
     "apps/server/src/sandboxPermissions",
@@ -21,9 +19,7 @@
   "pureCorePaths": [],
   "upstreamHooks": [],
   "migrations": [],
-  "retainedMigrations": [
-    "apps/server/src/persistence/ForkMigrations/001_SandboxPermissions.ts"
-  ],
+  "retainedMigrations": ["apps/server/src/persistence/ForkMigrations/001_SandboxPermissions.ts"],
   "patches": [],
   "workflows": []
 }

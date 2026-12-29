@@ -4,9 +4,7 @@
   "status": "stable",
   "branch": "fork/main",
   "summary": "Cloudflare Access sign-in, mTLS client certificates, and authenticated HTTP/WebSocket/WebView transports across server, web, desktop, and Android.",
-  "markerTags": [
-    "gateway-auth"
-  ],
+  "markerTags": ["gateway-auth"],
   "packages": [
     "packages/gateway-auth-client-cert",
     "packages/gateway-auth-cloudflare",
@@ -49,9 +47,7 @@
     "packages/gateway-auth-client-cert/src/core"
   ],
   "migrations": [],
-  "patches": [
-    "patches/react-native-webview@14.0.1.patch"
-  ],
+  "patches": ["patches/react-native-webview@14.0.1.patch"],
   "workflows": [],
   "upstreamHooks": [
     "apps/desktop/src/ipc/DesktopIpcHandlers.ts",

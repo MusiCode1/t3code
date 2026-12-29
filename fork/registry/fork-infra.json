@@ -4,11 +4,7 @@
   "status": "stable",
   "branch": "fork/main",
   "summary": "Isolated fork database migration history, fork RPC method definitions, Linux x64 Bun AOT packaging/updater, automated upstream sync, footprint guard, and fork CI workflows.",
-  "markerTags": [
-    "migrations",
-    "fork-rpc",
-    "bun-aot"
-  ],
+  "markerTags": ["migrations", "fork-rpc", "bun-aot"],
   "packages": [],
   "paths": [
     "apps/server/src/persistence/ForkMigrations.ts",

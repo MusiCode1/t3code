@@ -4,12 +4,7 @@
   "status": "stable",
   "branch": "fork/main",
   "summary": "Android floating voice controls, default digital assistant integration, durable assistant audio recovery, media button controls, screen wake-lock, Claude tool summaries, and voice prompt notes.",
-  "markerTags": [
-    "voice-controls",
-    "android-assistant",
-    "provider-voice-notes",
-    "tool-titles"
-  ],
+  "markerTags": ["voice-controls", "android-assistant", "provider-voice-notes", "tool-titles"],
   "packages": [],
   "paths": [
     "apps/mobile/modules/t3-voice-overlay",

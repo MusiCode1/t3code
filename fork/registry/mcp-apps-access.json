@@ -4,9 +4,7 @@
   "status": "stable",
   "branch": "fork/main",
   "summary": "Shared load-attempt state machine and UI notices for loading MCP App frames and WebViews through authenticated gateways across web, mobile, and mobile-nitro.",
-  "markerTags": [
-    "mcp-app-load"
-  ],
+  "markerTags": ["mcp-app-load"],
   "packages": [],
   "paths": [
     "packages/client-runtime/src/mcpApps/load",

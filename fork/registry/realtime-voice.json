@@ -4,10 +4,7 @@
   "status": "stable",
   "branch": "fork/main",
   "summary": "Bidirectional live voice conversations over WebRTC (Codex) and PCM WebSocket (Antigravity) with turn handoff adoption and server audio routing.",
-  "markerTags": [
-    "realtime-voice",
-    "antigravity-live"
-  ],
+  "markerTags": ["realtime-voice", "antigravity-live"],
   "packages": [],
   "paths": [
     "apps/server/src/voice-controls",
@@ -29,10 +26,7 @@
     "apps/mobile/modules/t3-voice-overlay/android/src/main/java/expo/modules/t3voiceoverlay/PcmVoiceCallEngine.kt",
     "apps/mobile/modules/t3-voice-overlay/android/src/main/java/expo/modules/t3voiceoverlay/T3PcmVoiceModule.kt"
   ],
-  "pureCorePaths": [
-    "apps/server/src/voice-controls/core",
-    "apps/server/src/antigravity/live/core"
-  ],
+  "pureCorePaths": ["apps/server/src/voice-controls/core", "apps/server/src/antigravity/live/core"],
   "migrations": [],
   "patches": [],
   "workflows": [],

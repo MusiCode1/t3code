@@ -13,10 +13,7 @@
     "voice-catalog",
     "web-dictation"
   ],
-  "packages": [
-    "packages/cloud-speech-gemini",
-    "packages/voice-kit"
-  ],
+  "packages": ["packages/cloud-speech-gemini", "packages/voice-kit"],
   "paths": [
     "apps/server/src/speech/catalog",
     "apps/server/src/speech/CloudTts.ts",
@@ -69,9 +66,7 @@
   ],
   "pureCorePaths": [],
   "migrations": [],
-  "patches": [
-    "patches/expo-audio@58.0.12.patch"
-  ],
+  "patches": ["patches/expo-audio@58.0.12.patch"],
   "workflows": [],
   "upstreamHooks": [
     "apps/mobile/modules/t3-agent-notifications/android/src/main/java/expo/modules/t3agentnotifications/AgentNotifications.kt",

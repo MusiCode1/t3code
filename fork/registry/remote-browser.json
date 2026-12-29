@@ -4,10 +4,7 @@
   "status": "stable",
   "branch": "fork/main",
   "summary": "Connects preview automation and headless HTML rendering to a remote Chrome CDP instance with remote tab discovery and client tab menus.",
-  "markerTags": [
-    "remote-browser",
-    "remote-preview"
-  ],
+  "markerTags": ["remote-browser", "remote-preview"],
   "packages": [],
   "paths": [
     "apps/server/src/preview/RemoteBrowser.ts",
@@ -22,9 +19,7 @@
   ],
   "pureCorePaths": [],
   "migrations": [],
-  "patches": [
-    "patches/playwright-core@1.64.1.patch"
-  ],
+  "patches": ["patches/playwright-core@1.64.1.patch"],
   "workflows": [],
   "upstreamHooks": [
     "apps/mobile-nitro/src/features/browser/BrowserTabMenu.tsx",

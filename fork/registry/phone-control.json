@@ -4,9 +4,7 @@
   "status": "stable",
   "branch": "fork/main",
   "summary": "MCP device toolkit for Android phone actions (notifications, apps, media, messages) with server-enforced requirement for a new human chat turn before reply_send.",
-  "markerTags": [
-    "phone-control"
-  ],
+  "markerTags": ["phone-control"],
   "packages": [],
   "paths": [
     "apps/server/src/device/phoneControl.ts",

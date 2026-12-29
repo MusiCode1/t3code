@@ -4,10 +4,7 @@
   "status": "stable",
   "branch": "fork/main",
   "summary": "Groups sidebar and mobile thread lists by environment with per-environment shelves, custom ordering, and shared thread application state.",
-  "markerTags": [
-    "environment-grouping",
-    "thread-applications"
-  ],
+  "markerTags": ["environment-grouping", "thread-applications"],
   "packages": [],
   "paths": [
     "packages/client-runtime/src/state/environmentGrouping.ts",
