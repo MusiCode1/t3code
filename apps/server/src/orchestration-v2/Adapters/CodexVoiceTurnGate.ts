@@ -1,10 +1,65 @@
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import type { CodexAppServerClient } from "effect-codex-app-server/client";
+import type * as CodexRpc from "effect-codex-app-server/rpc";
+import type * as CodexSchema from "effect-codex-app-server/schema";
+import type * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 
+import { parseCodexVoiceHandoff } from "./CodexVoiceHandoff.ts";
+
+type UserMessageText = (content: ReadonlyArray<CodexSchema.V2UserInput>) => string;
+
 interface VoiceHandoffItem {
   readonly id: string;
   readonly text: string;
+}
+
+// A tail flush rules out adoption. An unrelated item leaves ownership undecided.
+export function handoffEvidence(
+  item: CodexSchema.V2ThreadItem,
+  userMessageText: UserMessageText,
+): VoiceHandoffItem | null | undefined {
+  if (item.type !== "userMessage") return;
+  const parsed = parseCodexVoiceHandoff(userMessageText(item.content));
+  if (parsed?.kind === "tail-flush") return null;
+  if (parsed?.kind === "handoff") return { id: item.id, text: parsed.text };
+}
+
+type TurnNotification = {
+  readonly threadId: string;
+  readonly turnId?: string | null;
+  readonly turn?: { readonly id: string };
+};
+
+type ItemNotification = CodexRpc.ServerNotificationParamsByMethod[
+  | "item/started"
+  | "item/completed"];
+type NotificationHandler = CodexAppServerClient["Service"]["handleServerNotification"];
+
+export function routeTurnNotifications(
+  handle: NotificationHandler,
+  gate: ReturnType<typeof makeCodexVoiceTurnGate>,
+  userMessageText: UserMessageText,
+): NotificationHandler {
+  return (method, handler) =>
+    handle(method, (payload) => {
+      const notification = payload as TurnNotification;
+      const nativeTurnId = notification.turnId ?? notification.turn?.id;
+      if (nativeTurnId === undefined) return handler(payload);
+      const evidence =
+        method === "item/started" || method === "item/completed"
+          ? handoffEvidence((payload as ItemNotification).item, userMessageText)
+          : undefined;
+      return gate.route({
+        nativeThreadId: notification.threadId,
+        nativeTurnId,
+        deliver: handler(payload).pipe(Effect.ignore),
+        ...(evidence === undefined ? {} : { evidence }),
+        ...(method === "turn/completed" ? { terminal: true } : {}),
+      });
+    });
 }
 
 interface Candidate {
@@ -119,6 +174,48 @@ export function makeCodexVoiceTurnGate(scope: Scope.Scope) {
 
   return {
     begin,
+    beginHandoff: (input: {
+      readonly nativeThreadId: string;
+      readonly nativeTurnId: string;
+      readonly startedAt: DateTime.Utc;
+      readonly textStartDone: Deferred.Deferred<void> | undefined;
+      readonly adoptHandoff:
+        | Parameters<ProviderAdapter.ProviderAdapterRealtimeVoice["start"]>[0]["adoptHandoff"]
+        | undefined;
+      readonly register: (turn: {
+        readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
+        readonly nativeTurnId: string;
+        readonly firstVoiceItemId: string;
+        readonly startedAt: DateTime.Utc;
+      }) => Effect.Effect<void, ProviderAdapter.ProviderAdapterError>;
+      readonly isRegistered: Effect.Effect<boolean>;
+      readonly reject: Effect.Effect<void>;
+    }) =>
+      begin({
+        nativeThreadId: input.nativeThreadId,
+        nativeTurnId: input.nativeTurnId,
+        ...(input.textStartDone === undefined ? {} : { textStartDone: input.textStartDone }),
+        reject: input.reject,
+        adopt: (item, isCurrent) =>
+          input.adoptHandoff === undefined
+            ? Effect.succeed(false)
+            : input
+                .adoptHandoff({
+                  nativeTurnId: input.nativeTurnId,
+                  nativeItemId: item.id,
+                  text: item.text,
+                  startedAt: input.startedAt,
+                  isCurrent,
+                  register: (turnInput) =>
+                    input.register({
+                      turnInput,
+                      nativeTurnId: input.nativeTurnId,
+                      firstVoiceItemId: item.id,
+                      startedAt: input.startedAt,
+                    }),
+                })
+                .pipe(Effect.andThen(input.isRegistered)),
+      }),
     claimText: (nativeTurnId: string, register: Effect.Effect<void>) =>
       Effect.suspend(() => {
         const candidate = handoff(nativeTurnId);

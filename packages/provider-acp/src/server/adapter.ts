@@ -193,7 +193,7 @@ import {
 } from "@t3tools/provider-core/server/subagentProjection";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type { AcpRealtimeVoice } from "./realtimeVoice.ts";
-import { makeAcpVoiceTurnEmitter, makeVoiceOwner } from "./realtimeVoice.ts";
+import { makeAcpRealtimeVoice, makeVoiceOwner } from "./realtimeVoice.ts";
 
 export const ACP_PROTOCOL = "acp.ndjson-jsonrpc" as const;
 
@@ -13679,13 +13679,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           return false;
         });
         const sessionHasPendingBackgroundWork = pendingBackgroundWork();
-        // fork(realtime-voice) start-voice
-        const startVoice = Effect.fn("AcpAdapter.realtimeVoice.start")(function* (
-          voice: AcpRealtimeVoice,
-          voiceInput: Parameters<ProviderAdapter.ProviderAdapterRealtimeVoice["start"]>[0],
-        ) {
-          const sessionId = yield* nativeThreadId(driver, voiceInput.providerThread);
-          const scope = yield* voiceOwner
+        // fork(realtime-voice) take the conversation under the same permits as a runtime restart.
+        const takeVoiceSession = (sessionId: string) =>
+          voiceOwner
             .take({
               isBusy: Effect.gen(function* () {
                 return (
@@ -13710,60 +13706,23 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               }),
             })
             .pipe(runtimeTransitionPermit.withPermit);
-          const { processEnvironment } = yield* readSessionMcpContext(
-            voiceInput.providerThread.appThreadId,
-          );
-          const turnEmitter = makeAcpVoiceTurnEmitter({
+        yield* Effect.addFinalizer(() => voiceOwner.release);
+        const sessionRuntime: ProviderAdapter.ProviderAdapterSessionRuntime = {
+          ...makeAcpRealtimeVoice(flavor.realtimeVoice, {
             driver,
+            nativeThreadId,
+            takeVoiceSession,
+            readSessionMcpContext,
+            cwd: input.runtimePolicy.cwd,
             emitProviderEvent,
             deriveTurnId: (nativeTurnId) =>
               idAllocator.derive.providerTurn({ driver, nativeTurnId }),
             deriveTurnItemId: providerTurnItemId,
             deriveMessageId: providerMessageId,
-            buildToolTurnItem: (base, toolCall) =>
-              Effect.map(isSearchedFile(toolCall), (searchedFile) => {
-                const rawOutput = toolCall.data.rawOutput ?? toolCall.data.content;
-                const rawInputRecord = unknownRecord(toolCall.data.rawInput);
-                const rawOutputRecord = unknownRecord(rawOutput);
-                const mcpIdentity = extractMcpToolCallIdentity(toolCall);
-                return mcpIdentity !== undefined
-                  ? {
-                      ...base,
-                      ...mcpToolPresentation({
-                        serverName: mcpIdentity.server,
-                        toolName: mcpIdentity.tool,
-                        source: unknownRecord(
-                          (unknownRecord(rawOutputRecord?.result) ?? rawOutputRecord)?._meta,
-                        )?.source,
-                      }),
-                      type: "dynamic_tool",
-                      toolName: `${mcpIdentity.server}.${mcpIdentity.tool}`,
-                      input:
-                        mcpIdentity.input ??
-                        unknownRecord(rawInputRecord?.arguments) ??
-                        rawInputRecord ??
-                        {},
-                      ...(rawOutput === undefined
-                        ? {}
-                        : { output: acpMcpToolCallOutput(rawOutput) }),
-                    }
-                  : buildAcpStandardToolTurnItem({ base, toolCall, searchedFile });
-              }),
-          });
-          return yield* voice({
-            sessionId,
-            cwd: input.runtimePolicy.cwd ?? process.cwd(),
-            processEnvironment,
-            call: voiceInput,
-            turnEmitter,
-          }).pipe(Scope.provide(scope));
-        });
-        yield* Effect.addFinalizer(() => voiceOwner.release);
-        const { realtimeVoice } = flavor;
-        const sessionRuntime: ProviderAdapter.ProviderAdapterSessionRuntime = {
-          ...(realtimeVoice === undefined
-            ? {}
-            : { realtimeVoice: { start: (voiceInput) => startVoice(realtimeVoice, voiceInput) } }),
+            isSearchedFile,
+            acpMcpToolCallOutput,
+            buildAcpStandardToolTurnItem,
+          }),
           instanceId: options.instanceId,
           driver,
           providerSessionId: input.providerSessionId,
