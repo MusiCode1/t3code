@@ -15,7 +15,7 @@
     "hunks": 1
   },
   ".github/workflows/fork-android.yml": {
-    "added": 79,
+    "added": 76,
     "removed": 10,
     "hunks": 5
   },

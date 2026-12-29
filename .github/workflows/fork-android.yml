@@ -122,13 +122,14 @@ jobs:
         run: vp exec expo prebuild --clean --platform android --no-install
 
       # fork(voice-controls)
-      - name: Test gateway installation and assistant recording recovery
+      - name: Test gateway installation, assistant recovery and Expo Audio
         if: inputs.publish_release == false
         working-directory: apps/mobile/android
         timeout-minutes: 20
         run: |
           ./gradlew projects :t3tools-gateway-auth-react-native:testReleaseUnitTest --tests 'expo.modules.t3accesshandoff.Gateway*Test' \
             :t3-voice-overlay:testReleaseUnitTest --tests 'expo.modules.t3voiceoverlay.AssistantAudioTest' \
+            :expo-audio:testReleaseUnitTest --tests 'expo.modules.audio.*Test' \
             -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false -PreactNativeArchitectures="$ANDROID_ARCHITECTURE" \
             --no-daemon --max-workers=2 --stacktrace
           report=../modules/t3-voice-overlay/android/build/test-results/testReleaseUnitTest/TEST-expo.modules.t3voiceoverlay.AssistantAudioTest.xml
@@ -136,15 +137,11 @@ jobs:
             grep -F "testcase name=\"$test\"" "$report"
           done
 
-      - name: Test progressive Android audio source
-        if: inputs.publish_release == false && inputs.read_aloud_diagnostics
-        working-directory: apps/mobile/android
-        timeout-minutes: 20
-        run: >-
-          ./gradlew :expo-audio:testReleaseUnitTest --tests 'expo.modules.audio.ReadAloudSpoolTest'
-          -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false
-          -PreactNativeArchitectures="$ANDROID_ARCHITECTURE"
-          --no-daemon --max-workers=2 --stacktrace
+          for test in ReadAloudFocusTest ReadAloudSpoolTest RecordingInputIdentityTest; do
+            report=../node_modules/expo-audio/android/build/test-results/testReleaseUnitTest/TEST-expo.modules.audio.$test.xml
+            grep -F '<testcase ' "$report"
+            if grep -q '<skipped' "$report"; then exit 1; fi
+          done
 
       - name: Build standalone release APK
         working-directory: apps/mobile/android

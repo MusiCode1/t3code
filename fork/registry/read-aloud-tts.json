@@ -89,6 +89,7 @@
   "workflows": [],
   "upstreamHooks": [
     ".gitattributes",
+    ".github/workflows/fork-android.yml",
     "apps/mobile/modules/t3-agent-notifications/android/src/main/java/expo/modules/t3agentnotifications/AgentNotifications.kt",
     "apps/mobile/modules/t3-agent-notifications/android/src/main/java/expo/modules/t3agentnotifications/T3AgentNotificationsModule.kt",
     "apps/mobile/package.json",
