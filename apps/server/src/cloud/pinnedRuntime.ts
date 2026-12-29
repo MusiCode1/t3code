@@ -32,6 +32,7 @@ import {
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as HttpObservability from "@t3tools/shared/httpObservability";
 
+import { selectDistribution } from "./bunAotRuntime.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { windowsPowerShellPath } from "@t3tools/shared/windowsSystem";
 import {
@@ -41,8 +42,6 @@ import {
   SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_STATE_FILE,
 } from "./serviceProtocol.ts";
-
-import { hasBunAot, usesBunAot } from "./bunAotRuntime.ts";
 
 const PINNED_RUNTIME_DIR = "runtime";
 const PINNED_RUNTIME_INSTALL_TIMEOUT = Duration.minutes(10);
@@ -130,7 +129,8 @@ export type PinnedRuntimeProgress =
 
 /** Tar writes the executable before native packages; only a validated install gets a sentinel. */
 
-interface PinnedRuntimeInstallInput {
+export interface PinnedRuntimeInstallInput {
+  readonly archiveName?: string;
   readonly baseDir: string;
   readonly version: string;
   readonly fs: FileSystem.FileSystem;
@@ -449,7 +449,7 @@ const fetchNamedReleaseAsset = Effect.fn("cloud.pinned_runtime.fetch_named_relea
 );
 
 const downloadArchive = Effect.fn("cloud.pinned_runtime.download_archive")(function* (
-  input: PinnedRuntimeInstallInput & { readonly bunAot: boolean },
+  input: PinnedRuntimeInstallInput,
 ) {
   const platformKey = cliArchivePlatformKey(input.platform, input.arch);
   if (platformKey === undefined) {
@@ -522,13 +522,10 @@ const installFromArchive = Effect.fn("cloud.pinned_runtime.install_archive")(fun
 
 /** The release's archive for this machine and its checksum; fails when the release lists none. */
 const publishedArchive = Effect.fn("cloud.pinned_runtime.published_archive")(function* (
-  input: PinnedRuntimeInstallInput & { readonly bunAot: boolean },
+  input: PinnedRuntimeInstallInput,
   platformKey: CliArchivePlatformKey,
 ) {
-  // fork(bun-aot): the checksum and the download must select the same distribution.
-  const fileName = input.bunAot
-    ? `t3-${input.version}-linux-x64-bun-aot.tar.gz`
-    : cliArchiveFileName(input.version, platformKey);
+  const fileName = input.archiveName ?? cliArchiveFileName(input.version, platformKey);
   const canUseGithubApi = input.releaseBaseUrl === undefined && input.githubToken !== undefined;
   let releaseAssets: ReadonlyMap<string, string> | undefined;
   const fetchChecksumsFromApi = Effect.gen(function* () {
@@ -582,8 +579,10 @@ export const isUnpublishedRelease = (error: unknown): error is PinnedRuntimeInst
       error.cause.response?.status === 404));
 
 const installPinnedRuntime = Effect.fn("cloud.pinned_runtime.ensure_installed")(function* (
-  input: PinnedRuntimeInstallInput,
+  request: PinnedRuntimeInstallInput,
 ) {
+  // fork(bun-aot): select once under the install lock, including cache and rename races.
+  const input = yield* selectDistribution(request, PinnedRuntimeInstallError);
   const { fs } = input;
   const paths = pinnedRuntimePaths(input.path, input.baseDir, input.version, input.platform);
   const [versionDirExists, entryExists, sentinel] = yield* Effect.all([
@@ -595,32 +594,9 @@ const installPinnedRuntime = Effect.fn("cloud.pinned_runtime.ensure_installed")(
       (cause) => new PinnedRuntimeInstallError({ step: "checking the pinned runtime", cause }),
     ),
   );
-  // fork(bun-aot): version directories are shared with the regular CLI.
-  const bunAot = yield* usesBunAot(input).pipe(
-    Effect.mapError(
-      (cause) => new PinnedRuntimeInstallError({ step: "reading the service runtime", cause }),
-    ),
-  );
-  if (bunAot && (input.platform !== "linux" || input.arch !== "x64")) {
-    return yield* new PinnedRuntimeInstallError({ step: "selecting a Linux x64 Bun AOT runtime" });
-  }
-  const distribution = { ...input, bunAot };
-  const checkRuntime = Effect.fn("pinnedRuntime.checkRuntime")(function* (directory: string) {
-    const actual = yield* hasBunAot(input, directory).pipe(
-      Effect.mapError(
-        (cause) => new PinnedRuntimeInstallError({ step: "reading the runtime type", cause }),
-      ),
-    );
-    if (actual !== bunAot) {
-      return yield* new PinnedRuntimeInstallError({
-        step: "matching the installed runtime type (Bun AOT or native)",
-      });
-    }
-  });
   const alreadyPinned =
     entryExists && Option.isSome(sentinel) && sentinel.value.trim() === input.version;
   if (alreadyPinned) {
-    yield* checkRuntime(paths.versionDir);
     if (input.requirePublishedRelease === true) {
       const platformKey = cliArchivePlatformKey(input.platform, input.arch);
       if (platformKey === undefined) {
@@ -628,7 +604,7 @@ const installPinnedRuntime = Effect.fn("cloud.pinned_runtime.ensure_installed")(
           step: `selecting a t3 release archive for ${input.platform}-${input.arch}`,
         });
       }
-      yield* publishedArchive(distribution, platformKey);
+      yield* publishedArchive(input, platformKey);
     }
     input.onProgress?.({ stage: "cached" });
     yield* input.validate(paths);
@@ -668,7 +644,7 @@ const installPinnedRuntime = Effect.fn("cloud.pinned_runtime.ensure_installed")(
   );
   // Downloads are buffered in memory and can take hours; staging only once they finish keeps a
   // staging directory's age a sign of abandonment for prunes in other processes.
-  const archive = yield* downloadArchive(distribution);
+  const archive = yield* downloadArchive(input);
   const stagingDir = yield* fs
     .makeTempDirectory({
       directory: versionsDir,
@@ -693,7 +669,6 @@ const installPinnedRuntime = Effect.fn("cloud.pinned_runtime.ensure_installed")(
     yield* installFromArchive(input, stagingDir, archive);
 
     input.onProgress?.({ stage: "validate" });
-    yield* checkRuntime(stagingDir);
     yield* input.validate(stagingPaths);
     yield* fs
       .writeFileString(stagingPaths.sentinelPath, `${input.version}\n`)
@@ -732,10 +707,7 @@ const installPinnedRuntime = Effect.fn("cloud.pinned_runtime.ensure_installed")(
         ),
       ),
     );
-    if (!published) {
-      yield* checkRuntime(paths.versionDir);
-      yield* input.validate(paths);
-    }
+    if (!published) yield* input.validate(paths);
     return paths;
   }).pipe(
     Effect.ensuring(fs.remove(stagingDir, { recursive: true, force: true }).pipe(Effect.ignore)),
