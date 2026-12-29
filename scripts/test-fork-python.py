@@ -85,6 +85,10 @@ class FootprintTests(GitFixture):
         self.assertEqual(automatic.returncode, 0, automatic.stderr)
         self.assertIn(self.base[:12], automatic.stdout)
         self.assertEqual(automatic.stdout, explicit.stdout)
+        self.assertEqual(self.footprint("--print-upstream").stdout, self.base + "\n")
+        self.assertEqual(self.footprint("--print-upstream", "--upstream", self.base).stdout,
+                         self.base + "\n")
+        self.assertEqual(self.footprint("--print-upstream", "--upstream", incoming).returncode, 1)
         self.assertEqual(self.footprint("--upstream", incoming).returncode, 1)
 
     def test_trailer_identifies_second_parent_and_rejects_mismatch(self):

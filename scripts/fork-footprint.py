@@ -145,10 +145,15 @@ def lower_ceilings(recorded, sizes):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--upstream", metavar="COMMIT", help="upstream commit already in HEAD")
-    parser.add_argument("--update", action="store_true", help="record metrics without raising ceilings")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--update", action="store_true", help="record metrics without raising ceilings")
+    mode.add_argument("--print-upstream", action="store_true", help="print the verified registry and footprint base")
     args = parser.parse_args()
     try:
         upstream = upstream_base(args.upstream)
+        if args.print_upstream:
+            print(upstream)
+            return 0
         sizes = measure(upstream)
         recorded = read_record()
         if args.update:
