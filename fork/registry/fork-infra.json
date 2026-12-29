@@ -11,6 +11,13 @@
     "apps/server/src/persistence/ForkMigrations",
     "apps/server/src/cloud/bunAotRuntime.ts",
     "packages/contracts/src/forkRpc.ts",
+    ".github/scripts/check-fork-patches.py",
+    "scripts/check-bun-aot.ts",
+    "scripts/check-bun-aot.test.ts",
+    "scripts/lib/bun-aot-smoke.ts",
+    "scripts/lib/server-build-defines.ts",
+    "scripts/fork-sync.test.py",
+    "scripts/test-fork-python.py",
     "scripts/check-fork-registry.ts",
     "scripts/fork-footprint.py",
     "scripts/fork-footprint.json",
@@ -36,6 +43,7 @@
     "apps/server/src/persistence/Sqlite.ts",
     "apps/server/src/persistence/databaseMigrationHead.ts",
     "packages/contracts/src/rpc.ts",
+    "apps/server/vite.config.ts",
     "scripts/smoke-cli-archive.ts"
   ]
 }
