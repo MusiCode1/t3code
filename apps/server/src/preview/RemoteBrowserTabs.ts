@@ -54,6 +54,16 @@ export const makeRemoteBrowserTabs = (
   };
 
   return {
+    async withRemoteTabs<T>(
+      status: T,
+      threadId: ThreadId,
+      discoverRemoteTabs: boolean | undefined,
+      profileStatus: () => ProfileStatus,
+    ) {
+      if (!discoverRemoteTabs) return status;
+      const remoteTabs = (await browser?.list(threadId)) ?? [];
+      return { ...status, ...profileStatus(), remoteTabs };
+    },
     only,
     browser,
     profileId,

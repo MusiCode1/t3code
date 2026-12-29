@@ -50,3 +50,7 @@ export function dispatchProvenance(
         : "unknown";
   return { commandId: command.commandId, messageId: command.messageId, kind };
 }
+
+export const createdThreadOrigin = (
+  command: Extract<OrchestrationV2Command, { type: "thread.create" }>,
+) => (command.importedNativeThread === undefined ? "fresh" : "import");

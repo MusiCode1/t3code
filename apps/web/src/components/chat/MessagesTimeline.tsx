@@ -1076,9 +1076,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
       onAnchorSizeChanged(anchorMessageId, size);
     }
   };
+  // Rows that are not loaded may hold the thread's first message, so a message sent below them is
+  // a follow-up. Remembered per message: loading that history later must not pin it after all.
+  const [followUpAnchorId, setFollowUpAnchorId] = useState<MessageId | null>(null);
+  const anchorIsFollowUp =
+    anchorMessageId !== null &&
+    (followUpAnchorId === anchorMessageId || historyControls?.hasMoreHistory === true);
+  if (anchorIsFollowUp && followUpAnchorId !== anchorMessageId) {
+    setFollowUpAnchorId(anchorMessageId);
+  }
   const anchoredEndSpaceConfig = resolveChatListAnchoredEndSpace(
     rows,
-    anchorMessageId,
+    anchorIsFollowUp ? null : anchorMessageId,
     (row) => (row.kind === "message" && row.message.role === "user" ? row.message.id : null),
     { anchorOffset: CHAT_TIMELINE_ANCHOR_OFFSET },
   );
@@ -1402,9 +1411,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
       laneProbeRef.current ??
       viewportElement.querySelector<HTMLElement>("[data-timeline-root]");
     // ChatCanvas can shift the lane off center, so measure the gutter the minimap sits in.
-    const sideGutter = lane
-      ? lane.getBoundingClientRect().left - viewportElement.getBoundingClientRect().left
-      : 0;
+    const laneBounds = lane?.getBoundingClientRect();
+    const viewportBounds = viewportElement.getBoundingClientRect();
+    const sideGutter = !laneBounds
+      ? 0
+      : viewportElement.matches(":dir(rtl)")
+        ? viewportBounds.right - laneBounds.right
+        : laneBounds.left - viewportBounds.left;
     const nextHasPersistentGutter = resolveTimelineMinimapHasPersistentGutter(sideGutter);
     setMinimapHasPersistentGutter((current) =>
       current === nextHasPersistentGutter ? current : nextHasPersistentGutter,
@@ -2033,6 +2046,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 hasPersistentGutter={minimapHasPersistentGutter}
                 hitStrip={minimapHitStrip}
                 stripMap={minimapStripMap}
+                onMarksRegroup={scheduleMinimapRefresh}
                 onSelect={(item) => {
                   navigateTimeline();
                   void listRef.current?.scrollToIndex({

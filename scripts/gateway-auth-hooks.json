@@ -18,6 +18,7 @@
     }
   },
   "$wiring": {
+    "apps/web/src/components/settings/SavedEnvironmentRows.tsx": "Mount the gateway actions for saved environments.",
     "apps/desktop/src/ipc/DesktopIpcHandlers.ts": "Register the Access operation with the desktop IPC router.",
     "apps/desktop/src/ipc/channels.ts": "Declare the dedicated Access IPC channel.",
     "apps/desktop/src/preload.ts": "Expose gateway operations without exposing the Access token.",
@@ -58,7 +59,7 @@
   "apps/web/src/components/device/deviceHubApi.ts": "Send the gateway cookie with device event streams.",
   "apps/web/src/components/files/LargeTextViewer.tsx": "Tell the text preview worker which sources need the gateway cookie.",
   "apps/web/src/components/settings/AddEnvironmentDialog.tsx": "Render the package's Access sign-in action beside direct pairing.",
-  "apps/web/src/components/settings/SavedEnvironmentRows.tsx": "Render gateway reauthentication for saved HTTPS routes.",
+  "apps/web/src/components/settings/SavedGatewayActions.tsx": "Render gateway reauthentication for saved HTTPS routes.",
   "apps/web/src/connection/gatewayAccess.ts": "Choose the desktop bridge or the browser sign-in.",
   "apps/web/src/connection/onboarding.ts": "Complete the Access handoff through the application's normal T3 pairing flow.",
   "apps/web/src/lib/attachmentUploadQueue.ts": "Send the gateway cookie with attachment uploads.",

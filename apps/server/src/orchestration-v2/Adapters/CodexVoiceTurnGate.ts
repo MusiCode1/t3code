@@ -1,3 +1,4 @@
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
@@ -117,7 +118,48 @@ export function makeCodexVoiceTurnGate(scope: Scope.Scope) {
       ? Effect.void
       : Deferred.await(candidate.registered).pipe(Effect.timeout(deadline), Effect.ignore);
 
+  const beginHandoff = (input: {
+    readonly root: boolean;
+    readonly nativeThreadId: string;
+    readonly nativeTurnId: string;
+    readonly textStartDone: Deferred.Deferred<void> | undefined;
+    readonly voiceInput:
+      | Parameters<ProviderAdapter.ProviderAdapterRealtimeVoice["start"]>[0]
+      | undefined;
+    readonly startedAt: ProviderAdapter.ProviderAdapterVoiceHandoff["startedAt"];
+    readonly register: (
+      turn: ProviderAdapter.ProviderAdapterTurnInput,
+      itemId: string,
+    ) => ReturnType<ProviderAdapter.ProviderAdapterVoiceHandoff["register"]>;
+    readonly isActive: Effect.Effect<boolean>;
+    readonly reject: Effect.Effect<void>;
+  }) => {
+    const { voiceInput, nativeThreadId, nativeTurnId, startedAt, textStartDone, reject } = input;
+    if (textStartDone === undefined && (!input.root || voiceInput === undefined))
+      return Effect.succeed(false);
+    return begin({
+      nativeThreadId,
+      nativeTurnId,
+      reject,
+      ...(textStartDone === undefined ? {} : { textStartDone }),
+      adopt: (item, isCurrent) =>
+        voiceInput === undefined
+          ? Effect.succeed(false)
+          : voiceInput
+              .adoptHandoff({
+                nativeTurnId,
+                nativeItemId: item.id,
+                text: item.text,
+                startedAt,
+                isCurrent,
+                register: (turn) => input.register(turn, item.id),
+              })
+              .pipe(Effect.andThen(input.isActive)),
+    });
+  };
+
   return {
+    beginHandoff,
     begin,
     claimText: (nativeTurnId: string, register: Effect.Effect<void>) =>
       Effect.suspend(() => {

@@ -1,3 +1,5 @@
+import type { DraftId, DraftThreadState } from "../../composerDraftStore";
+import type { useSidebarOutlines } from "./SidebarThreadGroup";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentGrouping } from "@t3tools/client-runtime/state/environment-grouping";
 import {
@@ -64,6 +66,11 @@ export type SidebarOptimisticDrop = {
   readonly group?: { readonly from: string | null; readonly to: ThreadGroup | null };
 };
 
+interface SidebarRenamingRow {
+  readonly key: string;
+  readonly section: SidebarSection;
+}
+
 interface SidebarThreadPartitionInput {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly scopedProjectKeys: ReadonlySet<string> | null;
@@ -72,6 +79,7 @@ interface SidebarThreadPartitionInput {
   readonly serverConfigs: ReadonlySet<EnvironmentId>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
+  readonly renamingRow: SidebarRenamingRow | null;
   readonly workingShelfEnabled: boolean;
   /** Boring mode: folders list active threads by the user's latest message. */
   readonly sortActiveBySend: boolean;
@@ -174,6 +182,7 @@ export function useSidebarThreads(input: {
   readonly serverConfigs: ReadonlySet<EnvironmentId>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
+  readonly renamingRow: SidebarRenamingRow | null;
   readonly threads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly routeRowThreadKey: string | null;
@@ -521,6 +530,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     isWorking: inboxObservation.isWorking,
     inboxReturnAt: inboxObservation.returnedAt,
     sortSettled,
+    heldRow: input.renamingRow,
     overrideThread:
       optimisticDrop === null
         ? undefined
@@ -596,4 +606,63 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     inboxReturnAt: inboxObservation.returnedAt,
     snoozeNow: preciseNow,
   };
+}
+
+const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
+
+export function visibleSidebarRows(
+  sections: ReturnType<typeof useSidebarThreads>["sections"],
+  outlines: ReturnType<typeof useSidebarOutlines>["outlines"],
+  routeRowThreadKey: string | null,
+  draftIds: readonly DraftId[],
+  draftSessions: Readonly<Record<string, DraftThreadState>>,
+  showThreadList: boolean,
+  searchKeys: readonly string[] | null,
+) {
+  const visibleSections = sections.map((section) => ({
+    ...section,
+    items: section.items.flatMap((item): SidebarListItem[] => {
+      if (item.kind !== "thread") return [item];
+      const outline = outlines.get(item.key);
+      if (outline === undefined) return [item];
+      const group = outline.group.id;
+      return [
+        ...(threadShellKey(outline.members[0]!) === item.key
+          ? [
+              {
+                kind: "group" as const,
+                key: outline.id,
+                section: item.section,
+                group,
+                ...(outline.collapsed ? { collapsed: true as const } : {}),
+              },
+            ]
+          : []),
+        {
+          ...item,
+          group,
+          ...(outline.collapsed && item.key !== routeRowThreadKey ? { hidden: true as const } : {}),
+        },
+      ];
+    }),
+    draftIds:
+      !showThreadList || section.collapsed
+        ? EMPTY_DRAFT_IDS
+        : draftIds.filter(
+            (id) => section.id === null || draftSessions[id]?.environmentId === section.id,
+          ),
+  }));
+  const listedDraftIds = visibleSections.flatMap((section) => section.draftIds);
+  const draftIdByRowKey = new Map<string, DraftId>(listedDraftIds.map((id) => [`draft:${id}`, id]));
+
+  const orderedRowKeys =
+    searchKeys ??
+    visibleSections.flatMap((section) => [
+      ...section.draftIds.map((id) => `draft:${id}`),
+      ...section.items.flatMap((item) =>
+        item.kind === "thread" && !item.hidden ? [item.key] : [],
+      ),
+    ]);
+  const orderedThreadKeys = orderedRowKeys.filter((key) => !draftIdByRowKey.has(key));
+  return { visibleSections, listedDraftIds, draftIdByRowKey, orderedRowKeys, orderedThreadKeys };
 }

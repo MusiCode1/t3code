@@ -1,4 +1,5 @@
 [
+  "apps/mobile/src/features/read-aloud/androidAudioSession.testkit",
   "apps/mobile/src/features/read-aloud/readAloudController",
   "apps/mobile/src/features/read-aloud/readAloudController.test",
   "apps/mobile/src/features/read-aloud/readAloudDiagnostic",

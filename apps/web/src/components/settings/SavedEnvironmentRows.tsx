@@ -11,7 +11,7 @@ import {
   RouteIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import { useEffect, useEffectEvent, useState, type ComponentProps } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { AuthRelayWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
@@ -27,10 +27,9 @@ import {
   environmentMcpUrl,
   localEnvironmentMcpUrl,
   type ConnectionCatalogEntry,
-  routeHttpBaseUrl,
 } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
-import { mSource, msg, T, useGT, useMessages, plural, part, useLocale } from "gt-react";
+import { mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -82,10 +81,9 @@ import {
 } from "../ServerUpdateAction";
 import { CloudEnvironmentConnectRows } from "../cloud/CloudEnvironmentConnectList";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
+
 // fork(gateway-auth): Renew Access for saved HTTPS routes.
-import { GatewayAccessAction } from "@t3tools/gateway-auth-electron/renderer";
-import { gatewayAccess } from "../../connection/gatewayAccess";
-import { connectPairing } from "~/connection/onboarding";
+import { SavedGatewayActions } from "./SavedGatewayActions";
 
 type SavedBackendListRowProps = {
   environment: EnvironmentPresentation;
@@ -97,12 +95,6 @@ type SavedBackendListRowProps = {
   /** The map's details open on a machine's routes; the list keeps them folded. */
   initialRoutesOpen?: boolean;
 };
-
-function GatewayActionButton(
-  props: Pick<ComponentProps<typeof Button>, "children" | "disabled" | "onClick">,
-) {
-  return <Button variant="outline" size="xs" {...props} />;
-}
 
 export function savedBackendStatus(
   environment: EnvironmentPresentation,
@@ -240,9 +232,6 @@ export function SavedBackendListRow({
     setLastRelayHttpBaseUrl(discoveredRelayHttpBaseUrl);
   }
   const retryNow = useAtomCommand(environmentCatalog.retryNow);
-  const gatewayPairing = useAtomCommand(connectPairing, { reportFailure: false });
-  const locale = useLocale();
-  const access = gatewayAccess();
   const {
     diagnosis: currentDiagnosis,
     state: connectionState,
@@ -260,23 +249,14 @@ export function SavedBackendListRow({
     environment.serverConfig ??
       (lastDescriptor === undefined ? null : { environment: lastDescriptor }),
   );
-  const routes = connectionRoutes(environment.entry);
-  const routeCount = routes.length;
-  const gatewayUrls =
-    access === undefined || !enabled
-      ? []
-      : Array.from(
-          new Set(
-            routes.flatMap((route) =>
-              route.target._tag === "BearerConnectionTarget" ? (routeHttpBaseUrl(route) ?? []) : [],
-            ),
-          ),
-        );
+  const routeCount = connectionRoutes(environment.entry).length;
+  const lastKnownVersion =
+    serverVersion === null ? null : gt`Last known host version ${{ version: serverVersion }}`;
   const subtitleText = [
     environmentTransportLabel(environment, connectedTarget, messages),
     // The headline below names the failure in full.
     diagnosis ? null : resumingServerUpdate ? gt`Restarting` : status.text,
-    enabled && versionMismatch ? serverVersion : null,
+    enabled && versionMismatch ? (isConnected ? serverVersion : lastKnownVersion) : null,
   ]
     .filter((value): value is string => value !== null)
     .join(" · ");
@@ -295,7 +275,7 @@ export function SavedBackendListRow({
         : gt`Switched off`
   }${
     versionMismatch
-      ? `\n${gt`Update available: ${{ serverVersion: versionMismatch.serverVersion }} → ${{ clientVersion: versionMismatch.clientVersion }}`}`
+      ? `\n${isConnected ? gt`Update available: ${{ serverVersion: versionMismatch.serverVersion }} → ${{ clientVersion: versionMismatch.clientVersion }}` : lastKnownVersion}`
       : ""
   }`;
 
@@ -379,27 +359,10 @@ export function SavedBackendListRow({
       }
       below={
         <>
-          {gatewayUrls.map((url) => (
-            <GatewayAccessAction
-              key={url}
-              access={access}
-              locale={locale}
-              url={url}
-              reconnect
-              connected={isConnected}
-              authenticationFailed={connectionState.lastFailure?.reason === "authentication"}
-              button={GatewayActionButton}
-              onConnect={async (gatewayAttemptId) => {
-                const result = await gatewayPairing({
-                  gatewayAttemptId,
-                  expectedEnvironmentId: environmentId,
-                });
-                if (result._tag === "Failure") return false;
-                await retryNow(environmentId);
-                return true;
-              }}
-            />
-          ))}
+          <SavedGatewayActions
+            environment={environment}
+            authenticationFailed={connectionState.lastFailure?.reason === "authentication"}
+          />
           {diagnosis ? (
             <ConnectionDiagnosisSummary
               diagnosis={diagnosis}
