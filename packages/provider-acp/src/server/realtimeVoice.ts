@@ -102,7 +102,7 @@ interface VoiceEventOptions {
   readonly deriveMessageId: (nativeItemId: string) => MessageId;
 }
 
-export function makeAcpVoiceTurnEmitter(
+function makeAcpVoiceTurnEmitter(
   deps: VoiceEventOptions & {
     readonly buildToolTurnItem: (
       base: AcpVoiceToolBase,
