@@ -76,7 +76,16 @@ export function SidebarThreadSection({
   onDropProject: Parameters<typeof SidebarProjectFolderHeader>[0]["onDropProject"];
 }) {
   const gt = useGT();
-  const nextSortableIds = section.items.map(sidebarListItemId);
+  const sortableItems =
+    section.projectFolders !== null && from === "pinned"
+      ? section.items.slice(
+          0,
+          section.items.findIndex(
+            (item) => item.kind === "marker" && item.marker === "pinned-divider",
+          ) + 1,
+        )
+      : section.items;
+  const nextSortableIds = sortableItems.map(sidebarListItemId);
   const [sortableIds, setSortableIds] = useState(nextSortableIds);
   // SortableContext invalidates every row when the items array changes identity.
   if (!arrayElementsEqual(sortableIds, nextSortableIds)) {
@@ -102,7 +111,7 @@ export function SidebarThreadSection({
   const environmentId = environment?.environmentId;
   const sortingStrategy = dragging
     ? createSidebarSortingStrategy({
-        items: section.items,
+        items: sortableItems,
         enabled: sortDrag !== null,
         ...(environmentId === undefined ? {} : { environmentId }),
         settledOrder: sortDrag?.settledOrder ?? [],
@@ -305,7 +314,7 @@ export function SidebarThreadSection({
             )}
             label={gt({ context: "sidebar section" })`Settled`}
             count={settledCount}
-            dragging={from !== null}
+            dragging={from !== null && projectFolders === null}
             isDropTarget={targetSection === "settled"}
             toggle={settled}
           />,
@@ -319,6 +328,7 @@ export function SidebarThreadSection({
             marker="settled-placeholder"
             label={gt({ context: "sidebar section" })`Settled`}
             showHint={
+              projectFolders === null &&
               from !== null &&
               (renderedSettledThreads.length === 0 ||
                 (from === "settled" &&
