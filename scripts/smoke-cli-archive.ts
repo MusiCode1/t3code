@@ -41,7 +41,7 @@ const collect = <E>(stream: Stream.Stream<Uint8Array, E>) =>
     ),
   );
 
-const runExecutable = Effect.fn("runExecutable")(function* (
+export const runExecutable = Effect.fn("runExecutable")(function* (
   executable: string,
   args: ReadonlyArray<string>,
   cwd: string,
@@ -101,6 +101,7 @@ const smokeCliArchive = Effect.fn("smokeCliArchive")(function* (input: {
   }
   const contentDir = path.join(scratch, root);
   const executable = path.join(contentDir, platform === "win32" ? "t3.exe" : "t3");
+  const bunAot = input.archive.endsWith("-bun-aot.tar.gz");
   const bundledLibatomic = path.join(contentDir, "lib/libatomic.so.1");
   for (const required of [
     executable,
@@ -120,7 +121,7 @@ const smokeCliArchive = Effect.fn("smokeCliArchive")(function* (input: {
   if (platform === "linux") {
     // fork(bun-aot): the shell entry delegates service supervision to the native binary.
     const launcher = path.join(contentDir, "t3-launcher");
-    const binary = input.archive.endsWith("-bun-aot.tar.gz") ? launcher : executable;
+    const binary = bunAot ? launcher : executable;
     const ldd = yield* spawner.string(ChildProcess.make("ldd", [binary]));
     // Older glibc prints the path as given, newer prints it resolved; compare both resolved.
     const loaded = /libatomic\.so\.1 => (\/.*) \(0x[0-9a-f]+\)/.exec(ldd)?.[1];
@@ -196,6 +197,11 @@ const smokeCliArchive = Effect.fn("smokeCliArchive")(function* (input: {
     Effect.timeout(Duration.seconds(30)),
     Effect.orElseSucceed(() => false),
   );
+  // fork(bun-aot): exercise the archived process through its own HTTP and terminal RPC handlers.
+  if (ready && bunAot) {
+    const { smokeBunArchive } = yield* Effect.promise(() => import("./lib/bun-aot-smoke.ts"));
+    yield* smokeBunArchive({ port, home, contentDir, pid: server.pid }, runExecutable);
+  }
   yield* server.kill({ killSignal: "SIGTERM" }).pipe(Effect.ignore);
   yield* server.exitCode.pipe(Effect.timeout(Duration.seconds(10)), Effect.ignore);
   const [stdout, stderr] = yield* Fiber.join(output).pipe(
