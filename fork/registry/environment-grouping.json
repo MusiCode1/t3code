@@ -11,6 +11,8 @@
     "apps/mobile/src/features/home/home-new-task-project.ts",
     "apps/mobile/src/features/settings/EnvironmentGroupingSettings.tsx",
     "apps/mobile/src/features/threads/ThreadListEnvironmentHeader.tsx",
+    "apps/mobile/src/features/threads/flat-thread-list.ts",
+    "apps/mobile/src/features/threads/thread-list-shelf-commands.ts",
     "apps/mobile/src/features/threads/useGroupedThreadList.ts",
     "apps/mobile/src/state/groupedOlderSettledShelf.ts",
     "apps/web/src/components/settings/SidebarEnvironmentOrderSettings.tsx",

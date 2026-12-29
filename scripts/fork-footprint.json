@@ -291,7 +291,7 @@
   },
   "apps/mobile/src/features/home/HomeScreen.tsx": {
     "added": 125,
-    "removed": 90,
+    "removed": 111,
     "hunks": 29
   },
   "apps/mobile/src/features/home/ThreadListFilters.tsx": {
@@ -425,9 +425,9 @@
     "hunks": 2
   },
   "apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx": {
-    "added": 98,
-    "removed": 83,
-    "hunks": 26
+    "added": 89,
+    "removed": 101,
+    "hunks": 25
   },
   "apps/mobile/src/features/threads/ThreadRouteScreen.tsx": {
     "added": 9,
@@ -471,7 +471,7 @@
   },
   "apps/mobile/src/features/threads/useThreadList.ts": {
     "added": 93,
-    "removed": 62,
+    "removed": 59,
     "hunks": 8
   },
   "apps/mobile/src/features/voice-input/ComposerDictationControl.tsx": {
