@@ -1,0 +1,117 @@
+import { it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import { describe, expect } from "vite-plus/test";
+import { checkOwnership, inventory } from "./forkRegistry.ts";
+import { coreImportAllowed, inspectSource } from "./forkSource.ts";
+
+const entry = {
+  id: "feature",
+  status: "stable",
+  title: "Feature",
+  summary: "Example",
+  branch: "fork/main",
+  paths: ["app/feature"],
+  markerTags: [],
+  packages: [],
+  migrations: [],
+  patches: [],
+  workflows: [],
+  upstreamHooks: ["app/index.ts"],
+  crossModuleHooks: [],
+  pureCorePaths: [],
+} as const;
+
+describe("fork ownership", () => {
+  const changes = inventory(
+    ["A", "app/feature/core.ts", "M", "app/index.ts", "M", "docs/index.md"],
+    new Set(["app/feature/core.test.ts"]),
+  );
+  const files = new Set([...changes.added, ...changes.modified]);
+  it("counts untracked tests and requires one owner even without markers", () => {
+    expect(checkOwnership([entry], files, changes).failures).toEqual([]);
+    const failures = checkOwnership(
+      [{ ...entry, paths: ["app/feature/core.ts"], upstreamHooks: [] }],
+      files,
+      changes,
+    ).failures;
+    expect(failures).toContain("app/feature/core.test.ts: no fork owner");
+    expect(failures).toContain("app/index.ts: unregistered upstream change");
+    expect(
+      checkOwnership([entry, { ...entry, id: "duplicate" }], files, changes).failures.join(),
+    ).toContain("multiple owners");
+  });
+  it("rejects broad ownership, experimental leakage and misclassified hooks", () => {
+    const { failures } = checkOwnership(
+      [
+        {
+          ...entry,
+          paths: ["app"],
+          crossModuleHooks: ["app/index.ts"],
+          upstreamHooks: ["app/feature/core.ts"],
+        },
+        { ...entry, id: "sandbox", status: "experimental", branch: "feature/sandbox" },
+      ],
+      files,
+      changes,
+    );
+    expect(failures.join()).toContain("ownership includes upstream file");
+    expect(failures.join()).toContain("experimental path present");
+    expect(failures.join()).toContain("invalid cross-module hook");
+    expect(failures.join()).toContain("stale upstream hook");
+  });
+});
+
+describe("fork AST boundaries", () => {
+  it.effect("rejects non-core imports, re-exports, clocks and ambient I/O", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const file = "app/core/file.ts";
+      const errors: string[] = [];
+      const inspect = (code: string) =>
+        inspectSource(
+          file,
+          code,
+          true,
+          (spec) => {
+            if (!coreImportAllowed(spec, file, "app/core", [], path)) errors.push(spec);
+          },
+          (message) => errors.push(message),
+        );
+      inspect(
+        'import { join } from "./bytes.ts"; type T = Promise<string>; const o = {document: "fetch()"}; o.document; // Math.random()',
+      );
+      expect(errors).toEqual([]);
+      for (const code of [
+        'import "../io";',
+        'export * from "../io.ts";',
+        'import("node:fs")',
+        'require("../io")',
+        "import(target)",
+        "Date.now()",
+        'Math["random"]()',
+        "const {random} = Math",
+        "fetch(url)",
+        "globalThis.process.env",
+        "async () => 1",
+        "new Promise(f)",
+        'import "node:util"',
+      ]) {
+        errors.length = 0;
+        inspect(code);
+        expect(errors.length, code).toBeGreaterThan(0);
+      }
+    }).pipe(Effect.provide(Path.layer)),
+  );
+  it("visits aliases even when the file contains no package name", () => {
+    const imports: string[] = [];
+    inspectSource(
+      "adapter.ts",
+      'export { x } from "~/adapter"; type T = import("./types").T; import("./" + "driver");',
+      false,
+      (spec) => imports.push(spec),
+      () => {},
+    );
+    expect(imports).toEqual(["~/adapter", "./types", "./driver"]);
+  });
+});

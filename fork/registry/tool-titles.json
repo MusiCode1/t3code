@@ -1,0 +1,19 @@
+{
+  "id": "tool-titles",
+  "title": "Tool Titles",
+  "status": "stable",
+  "branch": "fork/main",
+  "summary": "Summarizes Claude tool activity for display in the work log.",
+  "markerTags": ["tool-titles"],
+  "packages": [],
+  "paths": ["apps/server/src/orchestration-v2/Adapters/ClaudeToolSummaries.ts"],
+  "pureCorePaths": [],
+  "migrations": [],
+  "patches": [],
+  "workflows": [],
+  "upstreamHooks": [
+    "apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts",
+    "packages/shared/src/toolActivity.ts"
+  ],
+  "crossModuleHooks": []
+}

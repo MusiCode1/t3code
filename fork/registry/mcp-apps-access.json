@@ -7,17 +7,21 @@
   "markerTags": ["mcp-app-load"],
   "packages": [],
   "paths": [
-    "packages/client-runtime/src/mcpApps/load",
+    "apps/mobile-nitro/src/features/thread/McpAppLoadNotice.tsx",
+    "apps/mobile-nitro/src/features/thread/McpAppLoadSlot.tsx",
+    "apps/mobile-nitro/src/features/thread/useMcpAppLoadAttempt.ts",
+    "apps/mobile/src/features/threads/McpAppLoadNotice.tsx",
+    "apps/mobile/src/features/threads/McpAppLoadSlot.tsx",
+    "apps/mobile/src/features/threads/mcpAppRelaySource.test.tsx",
+    "apps/mobile/src/features/threads/mcpAppRelaySource.ts",
+    "apps/mobile/src/features/threads/useMcpAppLoadAttempt.ts",
     "apps/web/src/components/chat/McpAppLoadNotice.tsx",
     "apps/web/src/components/chat/McpAppLoadSlot.tsx",
     "apps/web/src/components/chat/mcpAppDocumentWatch.ts",
     "apps/web/src/components/chat/useMcpAppLoadAttempt.ts",
-    "apps/mobile/src/features/threads/useMcpAppLoadAttempt.ts",
-    "apps/mobile-nitro/src/features/thread/McpAppLoadNotice.tsx",
-    "apps/mobile-nitro/src/features/thread/McpAppLoadSlot.tsx",
-    "apps/mobile-nitro/src/features/thread/useMcpAppLoadAttempt.ts"
+    "packages/client-runtime/src/mcpApps/load"
   ],
-  "pureCorePaths": [],
+  "pureCorePaths": ["packages/client-runtime/src/mcpApps/load/core.ts"],
   "migrations": [],
   "patches": [],
   "workflows": [],
@@ -31,5 +35,6 @@
     "apps/web/src/components/chat/McpAppFrame.tsx",
     "apps/web/src/components/chat/mcpAppDocumentLink.ts",
     "packages/client-runtime/src/mcpApps/host.ts"
-  ]
+  ],
+  "crossModuleHooks": []
 }

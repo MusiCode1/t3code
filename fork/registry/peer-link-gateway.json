@@ -7,17 +7,18 @@
   "markerTags": ["peer-link-gateway"],
   "packages": [],
   "paths": [
+    "apps/mobile/src/features/connection/GatewayPeerLinkActions.tsx",
+    "apps/mobile/src/features/connection/LinkEnvironmentAction.tsx",
+    "apps/mobile/src/features/connection/PeerLinkGatewayPicker.tsx",
+    "apps/mobile/src/features/threads/LinkRequestGatewayPanel.tsx",
+    "apps/server/src/cli/gatewayLink.ts",
     "apps/server/src/peer/PeerLinkGateway.ts",
     "apps/server/src/peer/gatewayRequest.ts",
-    "apps/server/src/cli/gatewayLink.ts",
-    "packages/contracts/src/peerLinkGateway.ts",
-    "packages/client-runtime/src/peerLinkGateway.ts",
     "apps/web/src/components/chat/LinkRequestGatewayPanel.tsx",
     "apps/web/src/components/settings/LinkedGatewayActions.tsx",
     "apps/web/src/components/settings/PeerLinkGatewayPicker.tsx",
-    "apps/mobile/src/features/connection/GatewayPeerLinkActions.tsx",
-    "apps/mobile/src/features/connection/LinkEnvironmentAction.tsx",
-    "apps/mobile/src/features/connection/PeerLinkGatewayPicker.tsx"
+    "packages/client-runtime/src/peerLinkGateway.ts",
+    "packages/contracts/src/peerLinkGateway.ts"
   ],
   "pureCorePaths": [],
   "migrations": ["apps/server/src/persistence/ForkMigrations/002_PeerLinkGateway.ts"],
@@ -30,9 +31,11 @@
     "apps/server/src/cli/environment.ts",
     "apps/server/src/environment/ServerEnvironment.ts",
     "apps/server/src/orchestration-v2/Orchestrator.ts",
+    "apps/server/src/peer/PeerClientPairing.ts",
     "apps/server/src/peer/PeerLinkRequests.ts",
     "apps/server/src/peer/PeerLinks.ts",
-    "apps/server/src/persistence/ForkMigrations.ts",
+    "apps/server/src/peer/PeerMcpClient.ts",
+    "apps/server/src/peer/PeerThreadRelay.ts",
     "apps/web/src/components/chat/LinkRequestCard.tsx",
     "apps/web/src/components/settings/LinkedEnvironmentsSettings.tsx",
     "packages/client-runtime/src/linkRequest.ts",
@@ -40,5 +43,6 @@
     "packages/contracts/src/orchestrationV2.ts",
     "packages/contracts/src/orchestratorMcp.ts",
     "packages/contracts/src/peerLink.ts"
-  ]
+  ],
+  "crossModuleHooks": ["apps/server/src/persistence/ForkMigrations.ts"]
 }
