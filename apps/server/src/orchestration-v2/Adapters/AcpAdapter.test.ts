@@ -4552,6 +4552,30 @@ describe("AcpAdapter", () => {
           },
         },
       });
+      yield* capturedEmitter!.emitEntry({
+        turnInput: voiceTurnInput,
+        providerTurnId,
+        nativeItemId: "voice-tool-2",
+        ordinal: 102,
+        startedAt: now,
+        entry: {
+          kind: "tool",
+          itemId: "step:4:tool:0",
+          toolCall: {
+            toolCallId: "step:4:tool:0",
+            kind: "execute",
+            status: "failed",
+            title: "MCP Tool lookup",
+            data: {
+              rawInput: { ServerName: "catalog", ToolName: "lookup", Arguments: { id: 7 } },
+              rawOutput: {
+                result: { _meta: { source: { name: "Catalog API" } } },
+                error: { message: "Missing entry" },
+              },
+            },
+          },
+        },
+      });
       yield* capturedEmitter!.finishTurn({
         turnInput: voiceTurnInput,
         providerTurnId,
@@ -4561,17 +4585,25 @@ describe("AcpAdapter", () => {
         Stream.filter(
           (event) => event.type === "turn_item.updated" || event.type === "turn.terminal",
         ),
-        Stream.take(2),
+        Stream.take(3),
         Stream.runCollect,
       );
       assert.deepEqual(
         emitted.map((event) => event.type),
-        ["turn_item.updated", "turn.terminal"],
+        ["turn_item.updated", "turn_item.updated", "turn.terminal"],
       );
       assert.equal(
         emitted[0]?.type === "turn_item.updated" ? emitted[0].turnItem.type : undefined,
         "command_execution",
       );
+      const mcp = emitted[1]?.type === "turn_item.updated" ? emitted[1].turnItem : undefined;
+      assert.equal(mcp?.type, "dynamic_tool");
+      if (mcp?.type === "dynamic_tool") {
+        assert.equal(mcp.toolName, "catalog.lookup");
+        assert.deepEqual(mcp.input, { id: 7 });
+        assert.equal(mcp.toolSource?.name, "Catalog API");
+        assert.deepEqual(mcp.output, { error: "Missing entry" });
+      }
       const second = yield* voice.start(voiceInput).pipe(Effect.scoped, Effect.flip);
       assert.equal("reason" in second && second.reason, "already-started");
 

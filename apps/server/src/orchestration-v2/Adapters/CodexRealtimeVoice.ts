@@ -1,13 +1,144 @@
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ProviderTurnId } from "@t3tools/contracts/baseSchemas";
 import { VoiceOperationError } from "@t3tools/contracts/voice";
+import type { IdAllocatorV2Derive } from "@t3tools/provider-core/server/IdAllocator";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type { CodexAppServerClient } from "effect-codex-app-server/client";
 import type * as CodexSchema from "effect-codex-app-server/schema";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Clock from "effect/Clock";
+import type * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import { CODEX_DRIVER_KIND as driver } from "./CodexAdapterSupport.ts";
+import { handoffEvidence } from "./CodexVoiceTurnGate.ts";
+
+type VoiceInput = Parameters<ProviderAdapter.ProviderAdapterRealtimeVoice["start"]>[0];
+type RuntimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy;
+type TurnInput = ProviderAdapter.ProviderAdapterTurnInput;
+
+interface RootContext {
+  readonly projectionThreadId: TurnInput["threadId"];
+  readonly projectionRunId: TurnInput["runId"] | null;
+  readonly rootNodeId: TurnInput["rootNodeId"];
+  readonly providerThread: TurnInput["providerThread"];
+  readonly providerTurnId: ProviderTurnId;
+  readonly subagent: object | null;
+  voiceInputItems?: Set<string>;
+}
+
+interface ItemPosition {
+  readonly ordinal: number;
+  readonly startedAt: DateTime.Utc;
+}
+
+function handoffEvents(
+  context: RootContext,
+  runId: TurnInput["runId"],
+  item: { readonly id: string; readonly text: string },
+  { ordinal, startedAt }: ItemPosition,
+  { messageId, turnItemId }: ProviderAdapter.VoiceTranscriptIdentity,
+): readonly [ProviderAdapter.ProviderAdapterEvent, ProviderAdapter.ProviderAdapterEvent] {
+  const common = {
+    threadId: context.projectionThreadId,
+    runId,
+    nodeId: context.rootNodeId,
+    createdBy: "user" as const,
+    creationSource: "provider" as const,
+    text: item.text,
+    attachments: [],
+    voiceSource: "handoff" as const,
+    updatedAt: startedAt,
+  };
+  return [
+    {
+      type: "message.updated",
+      driver,
+      message: { ...common, id: messageId, role: "user", streaming: false, createdAt: startedAt },
+    },
+    {
+      type: "turn_item.updated",
+      driver,
+      turnItem: {
+        ...common,
+        id: turnItemId,
+        type: "user_message",
+        inputIntent: "steer",
+        messageId,
+        providerThreadId: context.providerThread.id,
+        providerTurnId: context.providerTurnId,
+        nativeItemRef: { driver, nativeId: item.id, strength: "strong" },
+        parentItemId: null,
+        ordinal,
+        status: "completed",
+        title: null,
+        startedAt,
+        completedAt: startedAt,
+      },
+    },
+  ];
+}
+
+export function makeRootInputEmitter<C extends RootContext>(deps: {
+  readonly voice: { readonly inputFor: (threadId: string) => VoiceInput | undefined } | undefined;
+  readonly userMessageText: (content: ReadonlyArray<CodexSchema.V2UserInput>) => string;
+  readonly resolveItemPosition: (
+    context: C,
+    id: string,
+    startedAt?: DateTime.Utc,
+  ) => Effect.Effect<ItemPosition>;
+  readonly derive: Pick<
+    IdAllocatorV2Derive,
+    "messageFromProviderItem" | "turnItemFromProviderItem"
+  >;
+  readonly emitProviderEvent: (event: ProviderAdapter.ProviderAdapterEvent) => Effect.Effect<void>;
+}) {
+  // Both item notifications share the adapter's event span and may describe the same input.
+  return Effect.fnUntraced(function* (
+    context: C,
+    item: Extract<CodexSchema.V2ThreadItem, { type: "userMessage" }>,
+    nativeStartedAt?: DateTime.Utc,
+  ) {
+    const threadId = context.providerThread.nativeThreadRef?.nativeId;
+    const runId = context.projectionRunId;
+    if (context.subagent !== null || runId === null || threadId == null) return;
+    if (context.voiceInputItems === undefined && deps.voice?.inputFor(threadId) === undefined)
+      return;
+    if (context.voiceInputItems?.has(item.id)) return;
+    const handoff = handoffEvidence(item, deps.userMessageText);
+    if (!handoff) return;
+    const position = yield* deps.resolveItemPosition(context, item.id, nativeStartedAt);
+    const write = Effect.fnUntraced(function* (existing?: ProviderAdapter.VoiceTranscriptIdentity) {
+      const ref = { driver, nativeItemId: item.id };
+      const [message, turnItem] = handoffEvents(
+        context,
+        runId,
+        handoff,
+        position,
+        existing ?? {
+          messageId: deps.derive.messageFromProviderItem(ref),
+          turnItemId: deps.derive.turnItemFromProviderItem(ref),
+        },
+      );
+      yield* deps.emitProviderEvent(message);
+      yield* deps.emitProviderEvent(turnItem);
+    });
+    const reconcile = deps.voice?.inputFor(threadId)?.reconcileUserTranscript;
+    yield* reconcile ? reconcile(handoff.text, write, () => true) : write();
+    (context.voiceInputItems ??= new Set()).add(item.id);
+  });
+}
+
+export function policyChanged(current: RuntimePolicy, next: RuntimePolicy) {
+  return (
+    next.runtimeMode !== current.runtimeMode ||
+    next.interactionMode !== current.interactionMode ||
+    !Equal.equals(next.approvalPolicy, current.approvalPolicy) ||
+    !Equal.equals(next.sandboxPolicy, current.sandboxPolicy) ||
+    next.cwd !== current.cwd
+  );
+}
 
 export interface CodexVoiceThreadPolicy {
   readonly approvalPolicy: CodexSchema.V2AskForApproval;
@@ -15,11 +146,30 @@ export interface CodexVoiceThreadPolicy {
   readonly sandboxPolicy: CodexSchema.V2SandboxPolicy;
 }
 
+interface VoiceSession<InitError, ReadError> {
+  readonly getNativeThreadId: (
+    thread: VoiceInput["providerThread"],
+  ) => Effect.Effect<string, ProviderAdapter.ProviderAdapterError>;
+  readonly ensureInitialized: Effect.Effect<void, InitError>;
+  readonly permissions: (policy: RuntimePolicy) => Effect.Effect<
+    {
+      readonly approvalPolicy: CodexSchema.V2AskForApproval | null;
+      readonly approvalsReviewer: CodexSchema.V2ApprovalsReviewer;
+      readonly sandboxPolicy: CodexSchema.V2SandboxPolicy | null;
+    },
+    Schema.SchemaError
+  >;
+  readonly defaults: (mode: RuntimePolicy["runtimeMode"]) => CodexVoiceThreadPolicy;
+  readonly readPolicy: (threadId: string) => Effect.Effect<unknown, ReadError>;
+  readonly clearApprovals: (threadId: string) => void;
+  readonly findActiveTurn: (threadId: string) => Effect.Effect<object | undefined>;
+}
+
 interface PendingCall {
   readonly answer: Deferred.Deferred<string>;
   readonly terminal: Deferred.Deferred<"closed" | "error">;
   readonly closed: Deferred.Deferred<void>;
-  readonly input?: Parameters<ProviderAdapter.ProviderAdapterRealtimeVoice["start"]>[0];
+  readonly input?: VoiceInput;
   stopping?: Deferred.Deferred<void>;
   answerSdp?: string;
   nextTranscriptSequence: number;
@@ -35,7 +185,7 @@ const lateNotificationWindowMs = 15_000;
 
 const protocolError = (detail: string) =>
   new ProviderAdapter.ProviderAdapterProtocolError({
-    driver: ProviderDriverKind.make("codex"),
+    driver,
     detail,
   });
 
@@ -257,7 +407,7 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
   const start = Effect.fn("CodexRealtimeVoice.start")(function* (
     threadId: string,
     offer: string,
-    input?: Parameters<ProviderAdapter.ProviderAdapterRealtimeVoice["start"]>[0],
+    input?: VoiceInput,
   ): Effect.fn.Return<
     ProviderAdapter.ProviderAdapterRealtimeVoiceCall,
     ProviderAdapter.ProviderAdapterError,
@@ -334,19 +484,50 @@ export const register = Effect.fn("CodexRealtimeVoice.register")(function* (
     return { answer, awaitTerminal: termination };
   });
 
+  const forSession = <InitError, ReadError>(
+    session: VoiceSession<InitError, ReadError>,
+  ): ProviderAdapter.ProviderAdapterRealtimeVoice => ({
+    start: Effect.fn("CodexAdapter.realtimeVoice.start")(function* (input) {
+      if (input.offer === undefined) return yield* new VoiceOperationError({ reason: "signaling" });
+      const threadId = yield* session.getNativeThreadId(input.providerThread);
+      yield* session.ensureInitialized.pipe(
+        Effect.mapError(() => protocolError("Codex voice initialization failed.")),
+      );
+      const execution = yield* session
+        .permissions(input.runtimePolicy)
+        .pipe(Effect.mapError((cause) => VoiceOperationError.withCause("runtime-policy", cause)));
+      const defaults = session.defaults(input.runtimePolicy.runtimeMode);
+      yield* prepareVoicePolicy(threadId, session.readPolicy(threadId), {
+        approvalPolicy: execution.approvalPolicy ?? defaults.approvalPolicy,
+        approvalsReviewer: execution.approvalsReviewer,
+        sandboxPolicy: execution.sandboxPolicy ?? defaults.sandboxPolicy,
+      });
+      session.clearApprovals(threadId);
+      if (yield* session.findActiveTurn(threadId)) {
+        return yield* new VoiceOperationError({ reason: "not-idle" });
+      }
+      return yield* start(threadId, input.offer, input);
+    }),
+  });
+
+  const beforeTurn = Effect.fnUntraced(function* (threadId: string, policy: RuntimePolicy) {
+    const call = calls.get(threadId);
+    if (call?.input === undefined || !policyChanged(call.input.runtimePolicy, policy)) return;
+    yield* stop(threadId, call);
+    if (!(yield* Deferred.isDone(call.closed))) {
+      return yield* protocolError(
+        "Codex voice must close before changing the thread's execution policy.",
+      );
+    }
+  });
+
   return {
     start,
-    prepareVoicePolicy,
+    forSession,
+    beforeTurn,
     logVoiceEvent,
     isActive: (threadId: string) => calls.has(threadId),
     inputFor: (threadId: string) => calls.get(threadId)?.input,
-    closeForPolicyChange: (threadId: string) =>
-      Effect.suspend(() => {
-        const call = calls.get(threadId);
-        return call === undefined
-          ? Effect.succeed(true)
-          : stop(threadId, call).pipe(Effect.andThen(Deferred.isDone(call.closed)));
-      }),
   };
 });
 

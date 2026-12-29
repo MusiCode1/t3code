@@ -1,4 +1,6 @@
 import { expect, it } from "@effect/vitest";
+import { ProviderThreadId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -7,6 +9,7 @@ import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 import { CodexAppServerClient } from "effect-codex-app-server/client";
 import * as Replay from "effect-codex-app-server/replay";
+import { makeProviderThread } from "../../../testkit/PersistenceFixtures.ts";
 import * as Voice from "./CodexRealtimeVoice.ts";
 
 const threadId = "test-thread";
@@ -53,6 +56,89 @@ const setup = (
     const voice = yield* Voice.register(client);
     return { voice, driver };
   });
+
+it("distinguishes execution policy changes from equivalent overrides", () => {
+  const policy = {
+    runtimeMode: "auto",
+    interactionMode: "default",
+    approvalPolicy: { granular: { sandbox_approval: true } },
+    sandboxPolicy: { type: "workspaceWrite", writableRoots: ["/work"] },
+    cwd: "/work",
+  } as const;
+  expect(Voice.policyChanged(policy, structuredClone(policy))).toBe(false);
+  for (const change of [
+    { runtimeMode: "full-access" },
+    { interactionMode: "plan" },
+    { approvalPolicy: { granular: { sandbox_approval: false } } },
+    { sandboxPolicy: { ...policy.sandboxPolicy, writableRoots: ["/other"] } },
+    { cwd: "/other" },
+  ] as const) {
+    expect(Voice.policyChanged(policy, { ...policy, ...change })).toBe(true);
+  }
+});
+
+it.effect("blocks a policy change when Codex acknowledges stop without closing voice", () =>
+  Effect.gen(function* () {
+    const stopAck = yield* Deferred.make<void>();
+    const { voice, driver } = yield* setup(
+      [
+        expectOutbound({
+          ...start.frame,
+          params: {
+            ...start.frame.params,
+            prompt:
+              "Speak only when the user addresses you in this voice conversation, or when answering a request they made by voice. " +
+              "Do not greet proactively, narrate background activity, or speak responses to unrelated typed messages. " +
+              "Use the language the user speaks. Delegate work requiring Codex tools to the backing agent and use its result to answer the voice request.",
+            delegationAckFiller: false,
+          },
+        }),
+        ack,
+        sdp,
+        stop[0]!,
+        { ...stop[2]!, label: "unconfirmed" },
+        expectOutbound({ id: 3, method: "thread/realtime/stop", params: { threadId } }),
+        closed,
+        inbound({ id: 3, result: {} }),
+      ],
+      {
+        beforeEmitInbound: (entry) =>
+          entry.label === "unconfirmed"
+            ? Deferred.succeed(stopAck, undefined).pipe(Effect.asVoid)
+            : Effect.void,
+      },
+    );
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const runtimePolicy = {
+          runtimeMode: "auto",
+          interactionMode: "default",
+          cwd: "/work",
+        } as const;
+        yield* voice.start(threadId, "test-offer", {
+          callId: "call",
+          providerThread: makeProviderThread(
+            ThreadId.make("app"),
+            ProviderThreadId.make("provider"),
+            yield* DateTime.now,
+          ),
+          runtimePolicy,
+          persistTranscript: () => Effect.void,
+          adoptHandoff: () => Effect.succeed(false),
+        });
+        yield* voice.beforeTurn(threadId, { ...runtimePolicy });
+        expect((yield* Ref.get(driver.state)).cursor).toBe(3);
+        const change = yield* voice
+          .beforeTurn(threadId, { ...runtimePolicy, runtimeMode: "full-access" })
+          .pipe(Effect.flip, Effect.forkScoped);
+        yield* Deferred.await(stopAck);
+        yield* TestClock.adjust("4 seconds");
+        expect((yield* Fiber.join(change))._tag).toBe("ProviderAdapterProtocolError");
+      }),
+    );
+    expect(yield* Ref.get(driver.state)).toEqual({ cursor: 8, failure: null });
+  }),
+);
 
 it.effect.each([
   { label: "SDP then ACK", signaling: [sdp, ack] },

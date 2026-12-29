@@ -5,17 +5,22 @@ import type {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2ProviderThread,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { VoiceOperationError } from "@t3tools/contracts/voice";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import type { AcpSubagentTranscriptEntry } from "./adapter.ts";
-import type { AcpToolCallState } from "./runtimeModel.ts";
+import { unknownRecord } from "./clientPolicy.ts";
+import { extractMcpToolCallIdentity, type AcpToolCallState } from "./runtimeModel.ts";
 
 export interface AcpVoiceToolBase {
   readonly id: TurnItemId;
@@ -52,17 +57,59 @@ export interface AcpVoiceTurnEmitter {
   }) => Effect.Effect<void>;
 }
 
-export function makeAcpVoiceTurnEmitter(deps: {
+interface VoiceToolOptions {
+  readonly acpMcpToolCallOutput: (rawOutput: unknown) => unknown;
+  readonly buildAcpStandardToolTurnItem: (input: {
+    readonly base: AcpVoiceToolBase;
+    readonly toolCall: AcpToolCallState;
+    readonly searchedFile: boolean;
+  }) => OrchestrationV2TurnItem;
+}
+
+function voiceToolTurnItem(
+  deps: VoiceToolOptions,
+  base: AcpVoiceToolBase,
+  toolCall: AcpToolCallState,
+  searchedFile: boolean,
+): OrchestrationV2TurnItem {
+  const rawOutput = toolCall.data.rawOutput ?? toolCall.data.content;
+  const rawInputRecord = unknownRecord(toolCall.data.rawInput);
+  const rawOutputRecord = unknownRecord(rawOutput);
+  const mcpIdentity = extractMcpToolCallIdentity(toolCall);
+  return mcpIdentity !== undefined
+    ? {
+        ...base,
+        ...mcpToolPresentation({
+          serverName: mcpIdentity.server,
+          toolName: mcpIdentity.tool,
+          source: unknownRecord((unknownRecord(rawOutputRecord?.result) ?? rawOutputRecord)?._meta)
+            ?.source,
+        }),
+        type: "dynamic_tool",
+        toolName: `${mcpIdentity.server}.${mcpIdentity.tool}`,
+        input:
+          mcpIdentity.input ?? unknownRecord(rawInputRecord?.arguments) ?? rawInputRecord ?? {},
+        ...(rawOutput === undefined ? {} : { output: deps.acpMcpToolCallOutput(rawOutput) }),
+      }
+    : deps.buildAcpStandardToolTurnItem({ base, toolCall, searchedFile });
+}
+
+interface VoiceEventOptions {
   readonly driver: ProviderDriverKind;
   readonly emitProviderEvent: (event: ProviderAdapter.ProviderAdapterEvent) => Effect.Effect<void>;
   readonly deriveTurnId: (nativeTurnId: string) => ProviderTurnId;
   readonly deriveTurnItemId: (nativeItemId: string) => TurnItemId;
   readonly deriveMessageId: (nativeItemId: string) => MessageId;
-  readonly buildToolTurnItem: (
-    base: AcpVoiceToolBase,
-    toolCall: AcpToolCallState,
-  ) => Effect.Effect<OrchestrationV2TurnItem>;
-}): AcpVoiceTurnEmitter {
+}
+
+export function makeAcpVoiceTurnEmitter(
+  deps: VoiceEventOptions & {
+    readonly buildToolTurnItem: (
+      base: AcpVoiceToolBase,
+      toolCall: AcpToolCallState,
+    ) => Effect.Effect<OrchestrationV2TurnItem>;
+  },
+): AcpVoiceTurnEmitter {
   const { driver, emitProviderEvent } = deps;
   const mapToolStatus = (
     status: AcpToolCallState["status"],
@@ -249,6 +296,51 @@ export type AcpRealtimeVoice = (input: {
   VoiceOperationError,
   Scope.Scope
 >;
+
+export function makeAcpRealtimeVoice(
+  voice: AcpRealtimeVoice | undefined,
+  deps: VoiceEventOptions &
+    VoiceToolOptions & {
+      readonly cwd: string | null;
+      readonly isSearchedFile: (toolCall: AcpToolCallState) => Effect.Effect<boolean>;
+      readonly nativeThreadId: (
+        driver: ProviderDriverKind,
+        thread: OrchestrationV2ProviderThread,
+      ) => Effect.Effect<string, ProviderAdapter.ProviderAdapterProtocolError>;
+      readonly takeVoiceSession: (
+        sessionId: string,
+      ) => Effect.Effect<Scope.Scope, VoiceOperationError, Scope.Scope>;
+      readonly readSessionMcpContext: (threadId: ThreadId | null) => Effect.Effect<{
+        readonly processEnvironment?: NodeJS.ProcessEnv;
+      }>;
+    },
+): Pick<ProviderAdapter.ProviderAdapterSessionRuntime, "realtimeVoice"> {
+  if (voice === undefined) return {};
+  return {
+    realtimeVoice: {
+      start: Effect.fn("AcpAdapter.realtimeVoice.start")(function* (call) {
+        const sessionId = yield* deps.nativeThreadId(deps.driver, call.providerThread);
+        const scope = yield* deps.takeVoiceSession(sessionId);
+        const { processEnvironment } = yield* deps.readSessionMcpContext(
+          call.providerThread.appThreadId,
+        );
+        return yield* voice({
+          sessionId,
+          cwd: deps.cwd ?? process.cwd(),
+          processEnvironment,
+          call,
+          turnEmitter: makeAcpVoiceTurnEmitter({
+            ...deps,
+            buildToolTurnItem: (base, toolCall) =>
+              Effect.map(deps.isSearchedFile(toolCall), (searchedFile) =>
+                voiceToolTurnItem(deps, base, toolCall, searchedFile),
+              ),
+          }),
+        }).pipe(Scope.provide(scope));
+      }),
+    },
+  };
+}
 
 /** Lets one voice call at a time take a session's conversation from its ACP process. */
 export function makeVoiceOwner(driver: ProviderDriverKind) {
