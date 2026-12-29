@@ -16,7 +16,7 @@ runs:
         VERSION: ${{ inputs.version }}
       run: |
         set -euo pipefail
-        bun "$GITHUB_ACTION_PATH/build.mjs"
+        bun --no-env-file "$GITHUB_ACTION_PATH/build.mjs"
         stem="t3-$VERSION-linux-x64"
         out="$RUNNER_TEMP/$stem-bun-aot"
         mkdir "$out"
