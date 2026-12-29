@@ -179,6 +179,9 @@
     "apps/mobile/src/features/read-aloud/readAloudPlaybackRouting.ts",
     "apps/mobile/src/features/read-aloud/readAloudText.ts",
     "apps/mobile/src/features/threads/CodexRealtimeVoicePane.tsx",
-    "apps/mobile/src/features/threads/useCodexRealtimeVoice.ts"
+    "apps/mobile/src/features/threads/useCodexRealtimeVoice.ts",
+    "fork/patches/expo-audio/hooks.patch",
+    "fork/patches/expo-audio/main/MediaButtonInterceptor.kt",
+    "fork/patches/expo-audio/main/VoiceOverlayRecordingLease.kt"
   ]
 }

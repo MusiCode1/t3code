@@ -12,7 +12,8 @@
     "cloud-speech-gemini",
     "voice-catalog",
     "web-dictation",
-    "provider-voice-notes"
+    "provider-voice-notes",
+    "expo-audio"
   ],
   "packages": ["packages/cloud-speech-gemini", "packages/voice-kit"],
   "paths": [
@@ -72,6 +73,7 @@
     "apps/server/src/speech/cloudTtsRequestAdmission.ts",
     "apps/server/src/speech/ttsHttp.test.ts",
     "apps/server/src/speech/ttsHttp.ts",
+    "fork/patches/expo-audio",
     "packages/client-runtime/src/readAloudQueue.ts",
     "packages/client-runtime/src/voice-input/cloudTts.ts",
     "packages/client-runtime/src/voice-input/cloudTtsCatalog.ts",
@@ -80,6 +82,8 @@
     "packages/contracts/src/cloudTtsHttp.ts",
     "packages/contracts/src/voicePromptNotes.ts",
     "packages/provider-core/src/server/voicePromptNotes.ts",
+    "scripts/build-expo-audio-patch.py",
+    "scripts/build-expo-audio-patch.test.py",
     "scripts/sync-voice-kit.mjs",
     "scripts/sync-voice-kit.sh"
   ],
@@ -118,6 +122,7 @@
     "apps/web/src/components/settings/VoiceSettingsPanel.tsx",
     "apps/web/src/speech/browserVoiceInput.ts",
     "evals/mcp-tool-use/run.ts",
+    "package.json",
     "knip.jsonc",
     "packages/client-runtime/src/state/environmentThreads.ts",
     "packages/client-runtime/src/voice-input/index.ts",
@@ -133,6 +138,8 @@
     "third-party-licenses.config.json"
   ],
   "crossModuleHooks": [
+    ".github/scripts/check-fork-patches.py",
+    ".github/workflows/fork-check.yml",
     "apps/mobile/src/features/voice-controls/useThreadVoiceControls.ts",
     "packages/client-runtime/src/state/threadApplications.ts"
   ]

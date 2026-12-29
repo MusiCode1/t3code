@@ -62,7 +62,7 @@ def generate(package, rtl, sources):
         return subprocess.check_output(["git", *args], cwd=package, input=data, env=env)
 
     def stage():
-        git("add", "--force", "--", *(p.name for p in package.iterdir() if p.name != ".git"))
+        git("-c", f"core.excludesFile={os.devnull}", "add", "--", *(p.name for p in package.iterdir() if p.name != ".git"))
 
     git("init", "--quiet", "--object-format=sha1")
     stage()

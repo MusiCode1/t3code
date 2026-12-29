@@ -114,7 +114,8 @@
   ],
   "crossModuleHooks": [
     "apps/mobile/modules/t3-voice-overlay/android/src/main/java/expo/modules/t3voiceoverlay/PcmVoiceCallEngine.kt",
-    "apps/server/src/peer/PeerLinkGateway.ts"
+    "apps/server/src/peer/PeerLinkGateway.ts",
+    "fork/patches/expo-audio/hooks.patch"
   ],
   "androidTransports": {
     "covered": {

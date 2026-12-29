@@ -1330,9 +1330,9 @@
     "hunks": 2
   },
   "patches/expo-audio@58.0.12.patch": {
-    "added": 1688,
-    "removed": 15,
-    "hunks": 18
+    "added": 1702,
+    "removed": 17,
+    "hunks": 19
   },
   "patches/expo-video@58.0.14.patch": {
     "added": 22,
