@@ -30,6 +30,7 @@ import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { resolveThreadListSnoozePresetsByEnvironment } from "./threadList";
+import { flatThreadListShowMore, unloadedFlatSettledCount } from "./flat-thread-list";
 import type { HomeEnvironmentGroupingInput } from "../home/home-environment-grouping";
 import { useGroupedThreadList } from "./useGroupedThreadList";
 import { computeThreadMoveAvailability } from "./threadOrder";
@@ -346,27 +347,22 @@ export function useThreadList(input: {
   );
   const layout = useMemo(
     () =>
-      buildThreadListItems({
-        ...layoutInput,
-        threads: grouped ? [] : layoutInput.threads,
-        isListedSettled: isListed,
-        unloadedSettledCount: grouped
-          ? 0
-          : unloadedCount(
-              layoutInput.threads.filter((thread) =>
-                scopes.some(
-                  (scope) =>
-                    scope.environmentId === thread.environmentId &&
-                    (scope.projectIds === null || scope.projectIds.includes(thread.projectId)),
-                ),
-              ),
+      grouped
+        ? null
+        : buildThreadListItems({
+            ...layoutInput,
+            isListedSettled: isListed,
+            unloadedSettledCount: unloadedFlatSettledCount(
+              layoutInput.threads,
+              scopes,
+              unloadedCount,
             ),
-      }),
+          }),
     [grouped, layoutInput, isListed, unloadedCount, scopes],
   );
   const olderSettledFailed = useOlderSettledShelfGrowth(
     olderSettledShelf,
-    layout.listedSettledThreads,
+    layout?.listedSettledThreads ?? [],
   );
   const pendingTasks = useMemo(() => {
     const scopedProjectKeys =
@@ -393,7 +389,6 @@ export function useThreadList(input: {
       queuedThreadKeys: input.queuedThreadKeys,
       moveAvailability,
       shelfPreferencesLoading: !input.shelfPreferencesLoaded,
-      groupHeadings: layout.groupHeadings,
       resolve: messages,
     }),
     [
@@ -402,16 +397,18 @@ export function useThreadList(input: {
       input.queuedThreadKeys,
       moveAvailability,
       input.shelfPreferencesLoaded,
-      layout.groupHeadings,
       messages,
     ],
   );
-  const visibleReorderMask = visibleReorderSupportMask(
-    layout.items,
-    input.pinReorderEnvironmentIds,
-    input.activeReorderEnvironmentIds,
-    activeReorderDisabled,
-  );
+  const visibleReorderMask =
+    layout === null
+      ? ""
+      : visibleReorderSupportMask(
+          layout.items,
+          input.pinReorderEnvironmentIds,
+          input.activeReorderEnvironmentIds,
+          activeReorderDisabled,
+        );
   const groupedList = useGroupedThreadList({
     grouping: input.environmentGrouping ?? null,
     activeCollapsedScopes: input.activeCollapsedScopes,
@@ -422,37 +419,43 @@ export function useThreadList(input: {
     activeReorderEnvironmentIds: input.activeReorderEnvironmentIds,
     workingShelfEnabled: activeReorderDisabled,
   });
-  const items = useMemo(
-    () =>
-      buildThreadListRowItems({
-        ...rowInput,
-        ...layout,
-        ...visibleReorderEnvironmentIdsForMask(layout.items, visibleReorderMask),
-        workingShelfEnabled: activeReorderDisabled,
-        workingShelfExpanded: input.workingShelfExpanded,
-        snoozedShelfExpanded: input.snoozedShelfExpanded,
-        settledShelfExpanded: input.settledShelfExpanded,
-      }),
-    [
-      rowInput,
-      layout,
-      visibleReorderMask,
-      activeReorderDisabled,
-      input.workingShelfExpanded,
-      input.snoozedShelfExpanded,
-      input.settledShelfExpanded,
-    ],
-  );
-  const searchKeys = grouped ? groupedList.contentOnlyThreadKeys : layout.contentOnlyThreadKeys;
-  const contentOnlyThreadKeys = useKeySet([...searchKeys].sort().join("\n"));
-  return {
+  const items = useMemo(() => {
+    if (layout === null) return [];
+    return buildThreadListRowItems({
+      ...rowInput,
+      ...layout,
+      ...visibleReorderEnvironmentIdsForMask(layout.items, visibleReorderMask),
+      workingShelfEnabled: activeReorderDisabled,
+      workingShelfExpanded: input.workingShelfExpanded,
+      snoozedShelfExpanded: input.snoozedShelfExpanded,
+      settledShelfExpanded: input.settledShelfExpanded,
+    });
+  }, [
+    rowInput,
     layout,
-    items,
-    contentOnlyThreadKeys,
-    olderSettledShelf,
-    olderSettledFailed,
-    groupedList,
-  };
+    visibleReorderMask,
+    activeReorderDisabled,
+    input.workingShelfExpanded,
+    input.snoozedShelfExpanded,
+    input.settledShelfExpanded,
+  ]);
+  const searchKeys = layout?.contentOnlyThreadKeys ?? groupedList.contentOnlyThreadKeys;
+  const contentOnlyThreadKeys = useKeySet([...searchKeys].sort().join("\n"));
+  return layout === null
+    ? { ...groupedList, contentOnlyThreadKeys }
+    : {
+        kind: "flat" as const,
+        layout,
+        items,
+        contentOnlyThreadKeys,
+        showMore: flatThreadListShowMore(
+          input.settledShelfExpanded ? layout.hiddenSettledCount : 0,
+          olderSettledShelf.loading,
+          olderSettledFailed,
+        ),
+        olderSettledShelf,
+        olderSettledFailed,
+      };
 }
 
 const EMPTY_PROJECT_SCOPES: ReadonlyMap<string, HomeProjectScope> = new Map();

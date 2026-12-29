@@ -10,6 +10,7 @@ import {
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 import { useMemo, useState } from "react";
 
 import type { HomeEnvironmentGroupingInput } from "../home/home-environment-grouping";
@@ -22,6 +23,16 @@ import {
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import type { GroupedThreadListRowItem } from "./threadList";
+
+const NO_LISTED_COUNTS: ReadonlyMap<EnvironmentId, number> = new Map();
+const EMPTY_GROUPED_LIST = {
+  kind: "grouped" as const,
+  items: [] as ReadonlyArray<GroupedThreadListRowItem>,
+  hasMatches: false,
+  hasUngroupedRows: false,
+  contentOnlyThreadKeys: new Set<string>(),
+  showMoreByEnvironment: new Map<EnvironmentId, () => void>(),
+};
 
 export function useGroupedThreadList(input: {
   readonly grouping: HomeEnvironmentGroupingInput | null;
@@ -82,7 +93,8 @@ export function useGroupedThreadList(input: {
     [sections, grouping, settlementEnvironmentIds, layout.projectRefs, searching, limits],
   );
   const shelfController = useGroupedOlderSettledShelves(scopeOptions);
-  const { listedCounts, ...result } = useMemo(() => {
+  const grouped = useMemo(() => {
+    if (grouping === null) return null;
     const items: GroupedThreadListRowItem[] = [];
     const listedCounts = new Map<EnvironmentId, number>();
     const showMoreByEnvironment = new Map<EnvironmentId, () => void>();
@@ -97,12 +109,10 @@ export function useGroupedThreadList(input: {
         (entry) => entry.scope.environmentId === environmentId,
       );
       const history = groupedOlderSettledPresentation(shelf, request, threads);
-      const workingShelfExpanded =
-        grouping?.preferences.workingExpanded?.includes(environmentId) ?? false;
-      const snoozedShelfExpanded =
-        grouping?.preferences.snoozedExpanded?.includes(environmentId) ?? false;
-      const settledShelfExpanded =
-        grouping?.preferences.settledExpanded?.includes(environmentId) ?? false;
+      const { preferences } = grouping;
+      const workingShelfExpanded = preferences.workingExpanded?.includes(environmentId) ?? false;
+      const snoozedShelfExpanded = preferences.snoozedExpanded?.includes(environmentId) ?? false;
+      const settledShelfExpanded = preferences.settledExpanded?.includes(environmentId) ?? false;
       const sectionLayout = buildThreadListItems({
         ...layout,
         threads,
@@ -195,7 +205,22 @@ export function useGroupedThreadList(input: {
         }
       }
     }
-    return { items, hasMatches, contentOnlyThreadKeys, showMoreByEnvironment, listedCounts };
+    // Home's Android scroll anchor used the flat rows built from an empty thread list in this mode.
+    const hasUngroupedRows =
+      rows.pendingTasks.length > 0 ||
+      (foldSearchQuery(layout.searchQuery).length === 0 &&
+        layout.projectFolders?.groups.some((group) => group.keepEmpty) === true);
+    return {
+      listedCounts,
+      list: {
+        kind: "grouped" as const,
+        items,
+        hasMatches,
+        hasUngroupedRows,
+        contentOnlyThreadKeys,
+        showMoreByEnvironment,
+      },
+    };
   }, [
     sections,
     grouping,
@@ -210,6 +235,6 @@ export function useGroupedThreadList(input: {
     limits,
     searching,
   ]);
-  useGroupedOlderSettledShelfGrowth(shelfController, listedCounts);
-  return result;
+  useGroupedOlderSettledShelfGrowth(shelfController, grouped?.listedCounts ?? NO_LISTED_COUNTS);
+  return grouped?.list ?? EMPTY_GROUPED_LIST;
 }

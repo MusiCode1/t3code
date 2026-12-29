@@ -108,21 +108,21 @@ import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
 
 import { useWorkspaceListEmptyTopInset } from "../layout/workspace/workspace-list-insets";
-import { showMoreOlderSettled } from "../../state/olderSettledShelf";
 import { useThreadRowLayout, useThreadSwipes } from "../threads/thread-row-layout";
 import {
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
   ThreadListPendingRow,
   ThreadListRow,
+  ThreadListActiveShelfHeader,
   ThreadListSettledShelfHeader,
   ThreadListShowMoreRow,
   ThreadListSnoozedShelfHeader,
   ThreadListWorkingShelfHeader,
-  ThreadListActiveShelfHeader,
 } from "../threads/thread-list-items";
 // fork(environment-grouping)
 import { ThreadListEnvironmentHeader } from "../threads/ThreadListEnvironmentHeader";
+import { threadListShelfCommands } from "../threads/thread-list-shelf-commands";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 
 import type { GroupedThreadListRowItem } from "../threads/threadList";
@@ -417,7 +417,6 @@ export function HomeScreen(props: HomeScreenProps) {
   });
 
   const projectScopes = props.projectFilter.scopes;
-  const grouped = props.environmentGrouping !== null;
   const projectIconFallbacksByKey = useMemo(
     () => homeProjectIconFallbacksByKey(projectScopes),
     [projectScopes],
@@ -547,16 +546,10 @@ export function HomeScreen(props: HomeScreenProps) {
   } = useThreadListSnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
-  const {
-    layout: threadListLayout,
-    items: threadListItems,
-    contentOnlyThreadKeys,
-    olderSettledShelf,
-    olderSettledFailed,
-    groupedList,
-  } = useThreadList({
+  const threadList = useThreadList({
     threads: props.threads,
     environmentGrouping: props.environmentGrouping,
+    activeCollapsedScopes,
     pendingTasks: props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
     projectRefs: scopedProjectGroup === null ? null : scopedProjectGroup.projectRefs,
@@ -574,7 +567,6 @@ export function HomeScreen(props: HomeScreenProps) {
     now,
     pendingOrder,
     shelfPreferencesLoaded,
-    activeCollapsedScopes,
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
@@ -583,6 +575,16 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKey,
     toggledGroupKeys,
   });
+  const { kind, items: threadListItems, contentOnlyThreadKeys } = threadList;
+  const grouped = kind === "grouped";
+  const threadListLayout = grouped ? null : threadList.layout;
+  const showMore = grouped ? null : threadList.showMore;
+  const shelfCommands = threadListShelfCommands(
+    threadList,
+    { toggleSettledShelf, toggleSnoozedShelf, toggleWorkingShelf },
+    props.onToggleEnvironmentGroupingPreference,
+    showMoreSettled,
+  );
   const stickyEnabled =
     Platform.OS === "android" &&
     workingShelfEnabled &&
@@ -592,20 +594,13 @@ export function HomeScreen(props: HomeScreenProps) {
     stickyPreference.value;
   const { items: mainListItems, working: stickyItems } = useMemo(
     () =>
-      grouped
-        ? { items: groupedList.items, working: [] }
+      kind === "grouped"
+        ? { items: threadListItems, working: [] }
         : partitionWorkingShelf(threadListItems, stickyEnabled, {
             expanded: workingShelfExpanded,
             disabled: !shelfPreferencesLoaded,
           }),
-    [
-      grouped,
-      groupedList.items,
-      threadListItems,
-      stickyEnabled,
-      workingShelfExpanded,
-      shelfPreferencesLoaded,
-    ],
+    [kind, threadListItems, stickyEnabled, workingShelfExpanded, shelfPreferencesLoaded],
   );
   const threadJumpItems = useMemo(
     () => (stickyItems.length > 0 ? [...mainListItems, ...stickyItems] : mainListItems),
@@ -676,11 +671,11 @@ export function HomeScreen(props: HomeScreenProps) {
     grouped ||
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
-    threadListLayout.settledCount > 0 ||
+    (threadListLayout?.settledCount ?? 0) > 0 ||
     (boringSidebarEnabled &&
       (props.projects.some((project) => project.pinnedAt != null && project.archivedAt == null) ||
         scopedProjectGroup !== null ||
-        (threadListLayout.projectFolders?.length ?? 0) > 0));
+        (threadListLayout?.projectFolders?.length ?? 0) > 0));
   const listPaddingBottom = Math.max(
     hasStickyShelf ? Math.max(0, noticeClearance - stickyHeight - stickyBottom) : noticeClearance,
     Platform.OS === "ios"
@@ -689,7 +684,10 @@ export function HomeScreen(props: HomeScreenProps) {
         ? Math.max(0, bottomClearance - stickyHeight - stickyBottom)
         : bottomClearance,
   );
-  const listMounted = hasAnyThreads && (Platform.OS !== "android" || threadListItems.length > 0);
+  const listMounted =
+    hasAnyThreads &&
+    (Platform.OS !== "android" ||
+      (grouped ? threadList.hasUngroupedRows : threadListItems.length > 0));
   // Android unmounts the list for an empty search. A remount measures rows afresh, so a pixel
   // offset drifts; anchor on the row that was at the top when returning to the unfiltered list.
   const [lastListMounted, setLastListMounted] = useState(listMounted);
@@ -777,11 +775,7 @@ export function HomeScreen(props: HomeScreenProps) {
           pane={sidebarSurface ? "sidebar" : "screen"}
           hiddenCount={item.hiddenCount}
           {...(item.state === undefined ? {} : { state: item.state })}
-          onPress={() => {
-            if (item.environmentId !== undefined) {
-              groupedList.showMoreByEnvironment.get(item.environmentId)?.();
-            }
-          }}
+          onPress={() => shelfCommands.showMore(item.environmentId)}
         />
       );
     }
@@ -881,10 +875,7 @@ export function HomeScreen(props: HomeScreenProps) {
           count={item.count}
           disabled={item.disabled}
           expanded={item.expanded}
-          onToggle={() => {
-            if (item.environmentId === undefined) toggleWorkingShelf();
-            else props.onToggleEnvironmentGroupingPreference("workingExpanded", item.environmentId);
-          }}
+          onToggle={() => shelfCommands.toggle("workingExpanded", item.environmentId)}
           pane={sidebarSurface ? "sidebar" : "screen"}
         />
       );
@@ -895,10 +886,7 @@ export function HomeScreen(props: HomeScreenProps) {
           count={item.count}
           disabled={item.disabled}
           expanded={item.expanded}
-          onToggle={() => {
-            if (item.environmentId === undefined) toggleSnoozedShelf();
-            else props.onToggleEnvironmentGroupingPreference("snoozedExpanded", item.environmentId);
-          }}
+          onToggle={() => shelfCommands.toggle("snoozedExpanded", item.environmentId)}
           pane={sidebarSurface ? "sidebar" : "screen"}
         />
       );
@@ -909,10 +897,7 @@ export function HomeScreen(props: HomeScreenProps) {
           count={item.count}
           disabled={item.disabled}
           expanded={item.expanded}
-          onToggle={() => {
-            if (item.environmentId === undefined) toggleSettledShelf();
-            else props.onToggleEnvironmentGroupingPreference("settledExpanded", item.environmentId);
-          }}
+          onToggle={() => shelfCommands.toggle("settledExpanded", item.environmentId)}
           pane={sidebarSurface ? "sidebar" : "screen"}
         />
       );
@@ -1038,7 +1023,7 @@ export function HomeScreen(props: HomeScreenProps) {
     preferredFolderProjectKey,
     folderScopeByKey,
     threadSearchMatchByKey,
-    groupedShowMore: groupedList.showMoreByEnvironment,
+    groupedShowMore: grouped ? threadList.showMoreByEnvironment : undefined,
     rowLayout,
     threadSwipes,
   };
@@ -1300,27 +1285,21 @@ export function HomeScreen(props: HomeScreenProps) {
                 ListHeaderComponentStyle={{ zIndex: 1 }}
                 ListFooterComponent={
                   grouped ? (
-                    groupedList.hasMatches ? null : (
+                    threadList.hasMatches ? null : (
                       listEmpty
                     )
-                  ) : settledShelfExpanded && threadListLayout.hiddenSettledCount > 0 ? (
+                  ) : showMore !== null ? (
                     <ThreadListShowMoreRow
                       pane={sidebarSurface ? "sidebar" : "screen"}
-                      hiddenCount={threadListLayout.hiddenSettledCount}
-                      {...(olderSettledShelf.loading
-                        ? { state: "loading" as const }
-                        : olderSettledFailed
-                          ? { state: "failed" as const }
-                          : {})}
-                      onPress={() =>
-                        showMoreOlderSettled(olderSettledShelf, olderSettledFailed, showMoreSettled)
-                      }
+                      hiddenCount={showMore.hiddenCount}
+                      {...(showMore.state === undefined ? {} : { state: showMore.state })}
+                      onPress={() => shelfCommands.showMore(undefined)}
                     />
                   ) : null
                 }
                 // Rows inset their own content, so the card needs the same inset to clear the edges.
                 ListEmptyComponent={
-                  threadListLayout.workingCount > 0 ? null : (
+                  (threadListLayout?.workingCount ?? 0) > 0 ? null : (
                     <View className={sidebarSurface ? "px-3" : "px-5"}>{listEmpty}</View>
                   )
                 }
