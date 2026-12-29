@@ -675,9 +675,9 @@
     "hunks": 12
   },
   "apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts": {
-    "added": 385,
-    "removed": 74,
-    "hunks": 40
+    "added": 177,
+    "removed": 40,
+    "hunks": 39
   },
   "apps/server/src/orchestration-v2/Orchestrator.ts": {
     "added": 38,
@@ -1285,7 +1285,7 @@
     "hunks": 1
   },
   "packages/provider-acp/src/server/adapter.ts": {
-    "added": 100,
+    "added": 59,
     "removed": 1,
     "hunks": 8
   },
