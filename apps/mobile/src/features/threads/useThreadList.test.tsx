@@ -19,7 +19,17 @@ import {
   threadListRowsAreEqual,
 } from "@t3tools/client-runtime/state/thread-list";
 import { isSimpleActiveInsertion } from "./thread-list-scroll-anchor";
+import { threadListShelfCommands } from "./thread-list-shelf-commands";
 import { useThreadList, useThreadListSnoozePresets } from "./useThreadList";
+
+type ThreadList = ReturnType<typeof useThreadList>;
+type FlatThreadList = Extract<ThreadList, { kind: "flat" }>;
+
+const shelfPreferences = {
+  toggleSettledShelf: vi.fn(),
+  toggleSnoozedShelf: vi.fn(),
+  toggleWorkingShelf: vi.fn(),
+};
 
 vi.mock("../../state/threads", () => ({
   olderSettledThreads: { shelfAtom: vi.fn(), retryPages: vi.fn() },
@@ -79,7 +89,7 @@ it("reuses a large thread list across tab renders and updates when its inputs ch
     settledShelfExpanded: true,
     selectedThreadKey: null,
   };
-  const seen: Array<ReturnType<typeof useThreadList>> = [];
+  const seen: FlatThreadList[] = [];
   function Probe(props: { input: typeof input; tab: string }) {
     return (
       <RegistryContext value={registry}>
@@ -90,6 +100,7 @@ it("reuses a large thread list across tab renders and updates when its inputs ch
   function ListProbe(props: { input: typeof input; tab: string }) {
     const result = useThreadList(props.input);
     useLayoutEffect(() => {
+      if (result.kind !== "flat") throw new Error("Expected a flat list");
       seen.push(result);
     });
     return <div>{props.tab}</div>;
@@ -242,6 +253,9 @@ it("reuses a large thread list across tab renders and updates when its inputs ch
   expect(loading.layout.listedSettledThreads).toHaveLength(0);
   expect(loading.layout.items).toHaveLength(150);
   expect(loading.olderSettledShelf.isListed(threads[150]!)).toBe(false);
+  expect(loading.showMore).toMatchObject({ type: "list-show-more", hiddenCount: 1100 });
+  expect(loading.showMore?.environmentId).toBeUndefined();
+  expect(loading.items.some((item) => item.key === "list-show-more")).toBe(false);
   await act(async () => root.render(<Probe input={input} tab="settings" />));
   expect(seen.at(-1)!.items).toBe(loading.items);
 
@@ -264,6 +278,30 @@ it("reuses a large thread list across tab renders and updates when its inputs ch
   expect(loaded.layout.items).toHaveLength(160);
   expect(loaded.olderSettledShelf.isListed(threads[150]!)).toBe(true);
   expect(loaded.items).not.toBe(loading.items);
+  const toggleGrouping = vi.fn();
+  const showMoreSettled = vi.fn();
+  const retry = vi.fn();
+  const olderSettledShelf = { ...loaded.olderSettledShelf, retry };
+  const commands = threadListShelfCommands(
+    { ...loaded, olderSettledShelf },
+    shelfPreferences,
+    toggleGrouping,
+    showMoreSettled,
+  );
+  commands.toggle("workingExpanded", undefined);
+  commands.showMore(loaded.showMore?.environmentId);
+  expect(shelfPreferences.toggleWorkingShelf).toHaveBeenCalledOnce();
+  expect(toggleGrouping).not.toHaveBeenCalled();
+  expect(retry).toHaveBeenCalledOnce();
+  expect(showMoreSettled).toHaveBeenCalledOnce();
+  threadListShelfCommands(
+    { ...loaded, olderSettledShelf, olderSettledFailed: true },
+    shelfPreferences,
+    toggleGrouping,
+    showMoreSettled,
+  ).showMore(undefined);
+  expect(retry).toHaveBeenCalledTimes(2);
+  expect(showMoreSettled).toHaveBeenCalledOnce();
 });
 
 it("pages and retries one environment and keeps its page registered after disconnect", async () => {
@@ -404,11 +442,16 @@ it("pages and retries one environment and keeps its page registered after discon
       ),
     );
   await render(input);
-  const items = () => result.groupedList.items;
+  const grouped = () => {
+    if (result.kind !== "grouped") throw new Error("Expected a grouped list");
+    return result;
+  };
+  const items = () => grouped().items;
   const threadRows = () => items().filter((item) => item.type === "list-thread");
   expect(threadRows().map((row) => row.item.thread.environmentId)).toEqual([a, b]);
   expect(new Set(items().map((item) => item.key)).size).toBe(items().length);
   expect(query.mock.calls.every(([entries]) => entries.length === 0)).toBe(true);
+  expect(grouped().hasUngroupedRows).toBe(true);
 
   expect(items()).toContainEqual(
     expect.objectContaining({
@@ -423,6 +466,9 @@ it("pages and retries one environment and keeps its page registered after discon
       pendingTask: expect.objectContaining({ environmentId: b }),
     }),
   );
+  await render({ ...input, searchQuery: "No matching thread" });
+  expect(grouped().hasMatches).toBe(false);
+  expect(grouped().hasUngroupedRows).toBe(false);
   await render({
     ...input,
     environmentGrouping: {
@@ -447,12 +493,19 @@ it("pages and retries one environment and keeps its page registered after discon
   const more = () => items().find((item) => item.type === "list-show-more");
   expect(more()).toMatchObject({ environmentId: a });
   expect(more()?.state).toBeUndefined();
-  await act(async () => result.groupedList.showMoreByEnvironment.get(a)!());
+  const toggleGrouping = vi.fn();
+  const showMoreSettled = vi.fn();
+  const commands = () =>
+    threadListShelfCommands(grouped(), shelfPreferences, toggleGrouping, showMoreSettled);
+  commands().toggle("snoozedExpanded", b);
+  expect(toggleGrouping).toHaveBeenCalledExactlyOnceWith("snoozedExpanded", b);
+  await act(async () => commands().showMore(more()?.environmentId));
   expect(more()).toMatchObject({ environmentId: a, state: "failed" });
   const scope = { environmentId: a, projectIds: [projectId] };
   expect(query).toHaveBeenCalledWith([{ scope, pages: 1 }]);
-  expect(result.groupedList.showMoreByEnvironment.has(b)).toBe(false);
-  await act(async () => result.groupedList.showMoreByEnvironment.get(a)!());
+  expect(grouped().showMoreByEnvironment.has(b)).toBe(false);
+  await act(async () => commands().showMore(more()?.environmentId));
+  expect(showMoreSettled).not.toHaveBeenCalled();
   expect(retry).toHaveBeenCalledExactlyOnceWith(undefined, scope, 1);
   expect(
     query.mock.calls
@@ -512,6 +565,8 @@ it("pages and retries one environment and keeps its page registered after discon
     { scope: { environmentId: b, projectIds: [projectId] }, pages: 0 },
   ]);
   expect(mounted.mock.calls.every(([, id]) => id === a)).toBe(true);
+  await render({ ...input, environmentGrouping: null, settledShelfExpanded: false });
+  expect(result.kind).toBe("flat");
   await act(async () => root.render(null));
   for (const { value: release } of mounted.mock.results) {
     expect(release).toHaveBeenCalledTimes(1);
@@ -579,7 +634,7 @@ it("keeps list layout, resolvers, and unaffected rows stable across 12 hosts bec
   const now = "2026-01-02T00:00:00.000Z";
 
   interface Seen {
-    readonly list: ReturnType<typeof useThreadList>;
+    readonly list: FlatThreadList;
     readonly snoozePresets: ReturnType<typeof useThreadListSnoozePresets>["presetsByEnvironment"];
     readonly providerResolver: ReturnType<typeof useThreadRowProviderInstanceResolver>;
     readonly firstProvider: ReturnType<ReturnType<typeof useThreadRowProviderInstanceResolver>>;
@@ -616,6 +671,7 @@ it("keeps list layout, resolvers, and unaffected rows stable across 12 hosts bec
       selectedThreadKey: null,
     });
     useLayoutEffect(() => {
+      if (list.kind !== "flat") throw new Error("Expected a flat list");
       seen.push({ list, snoozePresets, providerResolver, firstProvider });
     });
     return null;
@@ -790,7 +846,7 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
   const pendingTasks: Parameters<typeof useThreadList>[0]["pendingTasks"] = [];
   const searchMatches = new Map();
   const queuedThreadKeys = new Set<string>();
-  let latest: ReturnType<typeof useThreadList> | undefined;
+  let latest: FlatThreadList | undefined;
   function Probe(props: {
     readonly workingShelfEnabled: boolean;
     readonly environmentId: EnvironmentId | null;
@@ -820,6 +876,7 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
       selectedThreadKey: null,
     });
     useLayoutEffect(() => {
+      if (result.kind !== "flat") throw new Error("Expected a flat list");
       latest = result;
     });
     return null;

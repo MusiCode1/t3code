@@ -103,8 +103,8 @@ import {
 } from "./thread-list-items";
 // fork(environment-grouping)
 import { ThreadListEnvironmentHeader } from "./ThreadListEnvironmentHeader";
+import { threadListShelfCommands } from "./thread-list-shelf-commands";
 import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance";
-import { showMoreOlderSettled } from "../../state/olderSettledShelf";
 import type { GroupedThreadListRowItem } from "./threadList";
 import {
   insertThreadListShelfSpacer,
@@ -353,14 +353,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   } = useThreadListSnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
-  const {
-    layout: threadListLayout,
-    items: threadListItems,
-    contentOnlyThreadKeys,
-    olderSettledShelf,
-    olderSettledFailed,
-    groupedList,
-  } = useThreadList({
+  const threadList = useThreadList({
     threads: launchingThreads,
     environmentGrouping,
     pendingTasks,
@@ -389,9 +382,16 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     selectedThreadKey,
     toggledGroupKeys,
   });
-  const visibleThreads = (
-    environmentGrouping === null ? threadListItems : groupedList.items
-  ).flatMap((item) => (item.type === "list-thread" ? [item.item.thread] : []));
+  const { items: threadListItems, contentOnlyThreadKeys } = threadList;
+  const shelfCommands = threadListShelfCommands(
+    threadList,
+    { toggleSettledShelf, toggleSnoozedShelf, toggleWorkingShelf },
+    toggleGrouping,
+    showMoreSettled,
+  );
+  const visibleThreads = threadListItems.flatMap((item) =>
+    item.type === "list-thread" ? [item.item.thread] : [],
+  );
   const { selectionMode, selectedThreadKeys, startSelection, toggleSelection, selectionBar } =
     useThreadListSelection({
       selection: effectiveSelection,
@@ -407,25 +407,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       onBeforeEnterSelection: () => openSwipeableRef.current?.close(),
     });
   const baseListItems: readonly GroupedThreadListRowItem[] =
-    environmentGrouping !== null
-      ? groupedList.items
-      : settledShelfExpanded && threadListLayout.hiddenSettledCount > 0
-        ? [
-            ...threadListItems,
-            {
-              type: "list-show-more",
-              key: "list-show-more",
-              hiddenCount: threadListLayout.hiddenSettledCount,
-              ...(olderSettledShelf.loading
-                ? { state: "loading" as const }
-                : olderSettledFailed
-                  ? { state: "failed" as const }
-                  : {}),
-            },
-          ]
-        : threadListItems;
+    threadList.kind === "flat" && threadList.showMore !== null
+      ? [...threadListItems, threadList.showMore]
+      : threadListItems;
   const listItems: readonly SidebarListItem[] =
-    environmentGrouping === null ? insertThreadListShelfSpacer(baseListItems) : baseListItems;
+    threadList.kind === "flat" ? insertThreadListShelfSpacer(baseListItems) : baseListItems;
   const iosListPaddingBottom = Math.max(noticeClearance, Math.max(insets.bottom, 16) + 16);
   const androidListPaddingBottom = Math.max(
     // The list ends this inset above the bottom the notice measures from.
@@ -528,7 +514,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     snoozePresetsByEnvironmentId,
     rowPermissionsByEnvironmentId,
     threadSearchMatchByKey,
-    groupedShowMore: groupedList.showMoreByEnvironment,
+    groupedShowMore: threadList.kind === "grouped" ? threadList.showMoreByEnvironment : undefined,
     rowLayout,
     threadSwipes,
     listedThreadGroups,
@@ -749,10 +735,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             count={item.count}
             disabled={item.disabled}
             expanded={item.expanded}
-            onToggle={() => {
-              if (item.environmentId === undefined) toggleWorkingShelf();
-              else toggleGrouping("workingExpanded", item.environmentId);
-            }}
+            onToggle={() => shelfCommands.toggle("workingExpanded", item.environmentId)}
             pane="sidebar"
           />
         );
@@ -762,10 +745,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             count={item.count}
             disabled={item.disabled}
             expanded={item.expanded}
-            onToggle={() => {
-              if (item.environmentId === undefined) toggleSnoozedShelf();
-              else toggleGrouping("snoozedExpanded", item.environmentId);
-            }}
+            onToggle={() => shelfCommands.toggle("snoozedExpanded", item.environmentId)}
             pane="sidebar"
           />
         );
@@ -775,10 +755,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             count={item.count}
             disabled={item.disabled}
             expanded={item.expanded}
-            onToggle={() => {
-              if (item.environmentId === undefined) toggleSettledShelf();
-              else toggleGrouping("settledExpanded", item.environmentId);
-            }}
+            onToggle={() => shelfCommands.toggle("settledExpanded", item.environmentId)}
             pane="sidebar"
           />
         );
@@ -788,11 +765,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             pane="sidebar"
             hiddenCount={item.hiddenCount}
             {...(item.state === undefined ? {} : { state: item.state })}
-            onPress={() => {
-              if (item.environmentId === undefined)
-                showMoreOlderSettled(olderSettledShelf, olderSettledFailed, showMoreSettled);
-              else groupedList.showMoreByEnvironment.get(item.environmentId)?.();
-            }}
+            onPress={() => shelfCommands.showMore(item.environmentId)}
           />
         );
     }
@@ -1010,7 +983,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 style={styles.threadList}
                 ListHeaderComponent={filterChips}
                 ListFooterComponent={
-                  environmentGrouping !== null && !groupedList.hasMatches ? listEmpty : null
+                  threadList.kind === "grouped" && !threadList.hasMatches ? listEmpty : null
                 }
                 ListEmptyComponent={listEmpty}
               />
