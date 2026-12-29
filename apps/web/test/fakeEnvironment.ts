@@ -367,6 +367,7 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
       branch: shell.branch,
       worktreePath: shell.worktreePath,
       activeProviderThreadId: shell.activeProviderThreadId,
+      ...(shell.pullRequests === undefined ? {} : { pullRequests: shell.pullRequests }),
       lineage: shell.lineage,
       forkedFrom: null,
       ...(shell.linkOrigin === undefined ? {} : { linkOrigin: shell.linkOrigin }),
