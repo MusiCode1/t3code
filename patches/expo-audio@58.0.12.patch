@@ -4,14 +4,14 @@ index cd195cb99ade25e2234f84ca5824fd6d01e7d936..d3c97b8a326501d9ea335ca0e21ce942
 +++ b/android/build.gradle
 @@ -23,6 +23,7 @@ repositories {
  }
- 
+
  dependencies {
 +  implementation 'com.facebook.react:react-android'
    implementation 'androidx.appcompat:appcompat:1.7.1'
    implementation 'androidx.core:core-ktx:1.15.0'
- 
+
 diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d8874d078fd8 100644
+index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..05d151503566ad4e9bf9bcfed41525da6443fc44 100644
 --- a/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioModule.kt
 @@ -28,6 +28,7 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -32,7 +32,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
  import java.util.UUID
  import java.util.concurrent.ConcurrentHashMap
 +import java.util.concurrent.TimeUnit
- 
+
  @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
  class AudioModule : Module() {
    private lateinit var audioManager: AudioManager
@@ -49,7 +49,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
 +      .writeTimeout(10, TimeUnit.SECONDS)
 +      .build()
 +  }
- 
+
    private val players = ConcurrentHashMap<String, AudioPlayer>()
    private val recorders = ConcurrentHashMap<String, AudioRecorder>()
 +  // fork(read-aloud-latency) progressive-playlist-source
@@ -61,11 +61,11 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
    private var shouldRouteThroughEarpiece = false
 @@ -64,7 +78,7 @@ class AudioModule : Module() {
    private var playsInSilentMode = true
- 
+
    private val allPlayables: Sequence<Playable>
 -    get() = players.values.asSequence() + playlists.values.asSequence()
 +    get() = players.values.asSequence() + playlists.values.asSequence().filter { it.readAloudRevision == null }
- 
+
    private val allLockScreenPlayables: Sequence<LockScreenPlayable>
      get() = sequence {
 @@ -303,6 +317,10 @@ class AudioModule : Module() {
@@ -82,7 +82,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
 @@ -390,9 +408,25 @@ class AudioModule : Module() {
    override fun definition() = ModuleDefinition {
      Name("ExpoAudio")
- 
+
 +    // fork(read-aloud-latency) bridge-progressive-mp3
 +    Function("hasReadAloudStream") { uri: String -> readAloudStreams.exists(uri) }
 +    AsyncFunction("openReadAloudStream") { readAloudStreams.open() }
@@ -103,7 +103,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
 +        }?.forEach { it.delete() }
 +      }
      }
- 
+
      AsyncFunction("setAudioModeAsync") { mode: AudioMode ->
 @@ -429,6 +463,7 @@ class AudioModule : Module() {
        audioEnabled = enabled
@@ -115,7 +115,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
            allPlayables.forEach {
 @@ -476,6 +511,10 @@ class AudioModule : Module() {
      }
- 
+
      OnActivityEntersBackground {
 +      background = true
 +      appContext.mainQueue.launch {
@@ -135,7 +135,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
          }
        }
      }
- 
+
      OnActivityEntersForeground {
 +      background = false
        if (!shouldPlayInBackground) {
@@ -143,7 +143,7 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
            return@OnActivityEntersForeground
 @@ -521,6 +563,7 @@ class AudioModule : Module() {
      }
- 
+
      OnDestroy {
 +      readAloudStreams.clear()
        context.unregisterReceiver(ringerModeReceiver)
@@ -151,16 +151,16 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
          audioSessionActivityKeepers.clear()
 @@ -530,6 +573,7 @@ class AudioModule : Module() {
          }
- 
+
          playlists.values.forEach {
 +          if (it.readAloudRevision != null) it.blockSpeech()
            it.ref.stop()
          }
- 
+
 @@ -677,7 +721,7 @@ class AudioModule : Module() {
          }
        }
- 
+
 -      Function("pause") { player: AudioPlayer ->
 +      Function("pause") { player: AudioPlayer, /* deactivateSession - iOS only */ _: Boolean? ->
          runOnMain {
@@ -178,12 +178,12 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
 @@ -824,10 +868,22 @@ class AudioModule : Module() {
          return@Function recorder.getAvailableInputs(audioManager)
        }
- 
+
 -      Function("setInput") { recorder: AudioRecorder, input: String ->
 +      AsyncFunction("setInput") Coroutine { recorder: AudioRecorder, input: String ->
          recorder.setInput(input, audioManager)
        }
- 
+
 +      Function("voiceMessageFocusGranted") { recorder: AudioRecorder ->
 +        recorder.focusGranted
 +      }
@@ -219,17 +219,19 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
            playlist.onPlayRequest = { playWithAudioFocus(playlist) }
            playlists[playlist.id] = playlist
            playlist
-@@ -1096,5 +1156,5 @@ class AudioModule : Module() {
+@@ -1095,7 +1155,7 @@ class AudioModule : Module() {
+
        Function("setActiveForLockScreen") { ref: AudioPlaylist, active: Boolean, metadata: Metadata?, options: AudioLockScreenOptions? ->
          runOnMain {
 -          ref.setActiveForLockScreen(active, metadata, options)
 +          ref.configureLockScreen(active, metadata, options)
          }
        }
+
 @@ -1111,6 +1171,60 @@ class AudioModule : Module() {
          }
        }
- 
+
 +      Function("setReadAloudDucking") { playlist: AudioPlaylist, duck: Boolean ->
 +        runOnMain { playlist.duckMusic = duck }
 +      }
@@ -287,7 +289,9 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
        Function("destroy") { playlist: AudioPlaylist ->
          runOnMain {
            playlist.clearLockScreenControls()
-@@ -1209,5 +1323,5 @@ class AudioModule : Module() {
+@@ -1207,7 +1321,7 @@ class AudioModule : Module() {
+     runBlocking(appContext.mainQueue.coroutineContext) { block() }
+
    private fun checkRecordingPermission() {
 -    val permission = ContextCompat.checkSelfPermission(appContext.throwingActivity.applicationContext, Manifest.permission.RECORD_AUDIO)
 +    val permission = ContextCompat.checkSelfPermission(context.applicationContext, Manifest.permission.RECORD_AUDIO)
@@ -295,12 +299,12 @@ index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..e7d024f836e98d30db29c5451282d887
        throw AudioPermissionsException()
      }
 diff --git a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
-index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355f4a938b7 100644
+index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..1ef47b9f36663c6ccbd1cea80843d3919cfa187f 100644
 --- a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
 @@ -1,6 +1,9 @@
  package expo.modules.audio
- 
+
  import android.content.Context
 +import android.media.AudioManager
 +import android.view.KeyEvent
@@ -549,7 +553,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355
 +
    private var currentRate = 1f
    private var previousMediaItemIndex = 0
- 
+
    override var isActiveForLockScreen = false
    override var metadata: Metadata? = null
    override var lockScreenOptions: AudioLockScreenOptions? = null
@@ -566,20 +570,20 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355
 -  override val supportsPreviousTrack = true
 +  override val supportsNextTrack get() = readAloudRevision == null || nextAvailable
 +  override val supportsPreviousTrack get() = readAloudRevision == null || previousAvailable
- 
+
    val currentTrackIndex get() = ref.currentMediaItemIndex
    val trackCount get() = ref.mediaItemCount
 @@ -55,6 +299,7 @@ class AudioPlaylist(
- 
+
    init {
      installPlayerListeners()
 +    ref.addListener(readAloudListener)
      startUpdating()
    }
- 
+
 @@ -118,6 +363,7 @@ class AudioPlaylist(
    }
- 
+
    fun next() {
 +    if (readAloudRevision != null) return navigate(1, "notification")
      if (ref.hasNextMediaItem()) {
@@ -587,25 +591,26 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355
      } else if (loopMode == LoopMode.ALL && trackCount > 0) {
 @@ -126,6 +372,7 @@ class AudioPlaylist(
    }
- 
+
    fun previous() {
 +    if (readAloudRevision != null) return navigate(-1, "notification")
      if (ref.hasPreviousMediaItem()) {
        ref.seekToPreviousMediaItem()
      } else if (loopMode == LoopMode.ALL && trackCount > 0) {
-@@ -198,7 +445,7 @@ class AudioPlaylist(
- 
+@@ -197,8 +444,8 @@ class AudioPlaylist(
+   }
+
    override fun assignBasicMediaSession() {
 -    mediaSession.release()
 -    mediaSession = buildBasicMediaSession(appContext?.reactContext ?: return, ref) { requestPlay() }
 +    session?.release()
 +    session = if (MediaButtonInterceptor.keepMusicTarget) null else basicSession()
    }
- 
+
    override fun currentStatus(): Map<String, Any?> {
-@@ -248,6 +495,9 @@ class AudioPlaylist(
+@@ -248,8 +495,11 @@ class AudioPlaylist(
    }
- 
+
    override fun releasePlayer() {
 +    if (readAloudRevision != null) speechFocus.stop()
 +    if (MediaButtonInterceptor.navigation === navigation) MediaButtonInterceptor.navigation = null
@@ -614,8 +619,10 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..be4e29a9b692a68a1d661b151bd70355
 -    mediaSession.release()
 +    session?.release()
      if (isActiveForLockScreen) {
+       serviceConnection.playbackServiceBinder?.service?.unregisterPlayable()
+     }
 diff --git a/android/src/main/java/expo/modules/audio/AudioRecorder.kt b/android/src/main/java/expo/modules/audio/AudioRecorder.kt
-index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378aa5b5738 100644
+index 2ff4a474fdea3efa652436a8a3960c3669ad298b..14855eddf0732b83345c8240c62fa1ac8113c551 100644
 --- a/android/src/main/java/expo/modules/audio/AudioRecorder.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioRecorder.kt
 @@ -19,6 +19,9 @@ import expo.modules.kotlin.exception.CodedException
@@ -630,7 +637,7 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
  import java.io.File
 @@ -42,14 +45,22 @@ class AudioRecorder(
    var isPrepared = false
- 
+
    private var recorder: MediaRecorder? = null
 +  private val inputRoute = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
 +    RecordingInputRoute(context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
@@ -648,13 +655,13 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
    private var durationLimitMillis: Long? = null
    var useForegroundService = false
 +  var voiceOverlayEligible = false
- 
+
    val serviceConnection = AudioRecordingServiceConnection(WeakReference(this), appContext)
- 
+
 @@ -90,6 +101,7 @@ class AudioRecorder(
        throw AudioRecorderAlreadyPreparedException()
      }
- 
+
 +    synchronized(this) { inputSelectionCanceled = false }
      val recordingOptions = options ?: this.options
      val mediaRecorder = createRecorder(recordingOptions)
@@ -662,7 +669,7 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
 @@ -109,6 +121,32 @@ class AudioRecorder(
      }
    }
- 
+
 +  private val messageFocus = RecordingAudio.recorder {
 +    context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 +  }
@@ -695,7 +702,7 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
 @@ -122,10 +160,15 @@ class AudioRecorder(
        return
      }
- 
+
 -    if (isPaused) {
 -      recorder?.resume()
 -    } else {
@@ -723,13 +730,13 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
      isPaused = true
 @@ -245,10 +288,16 @@ class AudioRecorder(
    }
- 
+
    private fun reset() {
 +    finishMessageFocus()
 +    cancelInputSelection()
      recordingTimerJob?.cancel()
      recordingTimerJob = null
- 
+
 -    recorder?.release()
 +    try {
 +      recorder?.release()
@@ -741,7 +748,7 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
      isPaused = false
 @@ -381,6 +430,7 @@ class AudioRecorder(
    }
- 
+
    override fun onError(mr: MediaRecorder?, what: Int, extra: Int) {
 +    finishMessageFocus()
      val error = when (what) {
@@ -750,14 +757,14 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
 @@ -468,55 +518,68 @@ class AudioRecorder(
        throw DeviceInfoNotFoundException()
      }
- 
+
 -    return getMapFromDeviceInfo(deviceInfo)
 +    return getMapFromDeviceInfo(deviceInfo, recordingInputs(audioManager))
    }
- 
+
    private fun hasRecordingPermissions() =
      ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
- 
+
 -  fun getAvailableInputs(audioManager: AudioManager) =
 -    audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).mapNotNull { deviceInfo ->
 -      val type = deviceInfo.type
@@ -776,12 +783,12 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
 +    synchronized(this) {
 +      if (inputSelectionCanceled) throw CancellationException("Input selection canceled")
 +      inputSelectionJob = job
-+    }
+     }
 +    try {
 +      setInputDevice(uid, audioManager)
 +    } finally {
 +      synchronized(this) { if (inputSelectionJob === job) inputSelectionJob = null }
-     }
++    }
 +  }
 +
 +  fun cancelInputSelection() {
@@ -791,17 +798,17 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
 +    }
 +    job?.cancel()
 +  }
- 
+
    @Suppress("DEPRECATION")
 -  fun setInput(uid: String, audioManager: AudioManager) {
 -    val deviceInfo: AudioDeviceInfo? = getDeviceInfoFromUid(uid, audioManager)
 +  private suspend fun setInputDevice(uid: String, audioManager: AudioManager) {
 +    val deviceInfo = getDeviceInfoFromUid(uid, audioManager) ?: throw PreferredInputNotFoundException()
- 
+
      if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
        throw SetAudioInputNotSupportedException()
      }
- 
+
 -    if (deviceInfo != null && deviceInfo.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
 -      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
 -        audioManager.setCommunicationDevice(deviceInfo)
@@ -832,7 +839,7 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..67224e34eba238420f09a00b9a5ea378
 +      throw error
      }
    }
- 
+
    private fun getDeviceInfoFromUid(uid: String, audioManager: AudioManager): AudioDeviceInfo? {
 -    val id = uid.toInt()
 -    val audioDevices: Array<AudioDeviceInfo> = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
@@ -849,7 +856,7 @@ index 81819c1d771bdeec093bb35a65a5e1e1af0cf9d7..d23127b03e73a733076379757d3b1f97
 +++ b/android/src/main/java/expo/modules/audio/AudioUtils.kt
 @@ -1,7 +1,10 @@
  package expo.modules.audio
- 
+
  import android.content.Context
 +import android.content.Intent
  import android.media.AudioDeviceInfo
@@ -861,7 +868,7 @@ index 81819c1d771bdeec093bb35a65a5e1e1af0cf9d7..d23127b03e73a733076379757d3b1f97
 @@ -17,25 +20,64 @@ fun ensureDirExists(dir: File): File {
    return dir
  }
- 
+
 -fun getMapFromDeviceInfo(deviceInfo: AudioDeviceInfo): Bundle {
 +fun getMapFromDeviceInfo(deviceInfo: AudioDeviceInfo, inputs: List<AudioDeviceInfo>): Bundle {
    val map = Bundle()
@@ -880,7 +887,7 @@ index 81819c1d771bdeec093bb35a65a5e1e1af0cf9d7..d23127b03e73a733076379757d3b1f97
 +  map.putString("uid", recordingInputUid(deviceInfo, inputs))
    return map
  }
- 
+
 +fun recordingInputs(manager: AudioManager): List<AudioDeviceInfo> {
 +  val inputs = manager.getDevices(AudioManager.GET_DEVICES_INPUTS).filter {
 +    recordingInputType(it.type) != null
@@ -935,7 +942,7 @@ index 81819c1d771bdeec093bb35a65a5e1e1af0cf9d7..d23127b03e73a733076379757d3b1f97
  }
 diff --git a/android/src/main/java/expo/modules/audio/MediaButtonInterceptor.kt b/android/src/main/java/expo/modules/audio/MediaButtonInterceptor.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..aa1c47e9088805e43c787915e2dc40ac973f04e1
+index 0000000000000000000000000000000000000000..5b720aeda9dbc7f70447b67dceebe1e28aeb1d3c
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/MediaButtonInterceptor.kt
 @@ -0,0 +1,25 @@
@@ -1419,7 +1426,7 @@ index 0000000000000000000000000000000000000000..f1b791de0c612a7e7d1c3cd4897d23ef
 +}
 diff --git a/android/src/main/java/expo/modules/audio/SpeechAudioRequest.kt b/android/src/main/java/expo/modules/audio/SpeechAudioRequest.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..88d72626958d3de82e38b0e870ef9c1bfa29097b
+index 0000000000000000000000000000000000000000..c38dba37298c942865cbc3896bb8d488085e321f
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/SpeechAudioRequest.kt
 @@ -0,0 +1,62 @@
@@ -1522,7 +1529,7 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..e2c694e007531db431c968b8ef9d8867
    private var currentArtworkUrl: URL? = null
 @@ -68,26 +73,33 @@ class AudioControlsService : MediaSessionService() {
      ensureForegroundNotification()
- 
+
      val playable = currentPlayable
 -    val currentPlayer = playable?.player
 +    val currentPlayer = if (playable is AudioPlaylist) playable.readAloudSessionPlayer(playable.player) else playable?.player
@@ -1532,7 +1539,7 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..e2c694e007531db431c968b8ef9d8867
        stopForeground(STOP_FOREGROUND_REMOVE)
        return super.onStartCommand(intent, flags, startId)
      }
- 
+
      context.mainQueue.launch {
 +      if (currentPlayable !== playable || intent?.getIntExtra("owner", playable.hashCode()) != playable.hashCode()) return@launch
 +      val requestedPlaying = if (playable is AudioPlaylist && playable.readAloudRevision != null) {
@@ -1556,11 +1563,11 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..e2c694e007531db431c968b8ef9d8867
 -            playable.requestPlay()
 +            if (playable is AudioPlaylist) playable.requestReadAloudPlay() else playable.requestPlay()
            }
- 
+
          ACTION_SEEK_FORWARD -> seekForward()
 @@ -166,10 +178,11 @@ class AudioControlsService : MediaSessionService() {
    }
- 
+
    private fun buildActionPendingIntent(action: String): PendingIntent {
 -    val intent = Intent(this, AudioControlsService::class.java).setAction(action)
 +    val owner = currentPlayable?.hashCode() ?: 0
@@ -1582,7 +1589,7 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..e2c694e007531db431c968b8ef9d8867
            getPlaybackServiceErrorMessage("Failed to start the expo-audio foreground service for lock screen controls"),
 @@ -401,7 +415,10 @@ class AudioControlsService : MediaSessionService() {
    }
- 
+
    private fun resolveSessionPlayer(playable: LockScreenPlayable, options: AudioLockScreenOptions?): Player {
 -    val player = PlayRequestingPlayer(playable.player) { playable.requestPlay() }
 +    val source = if (playable is AudioPlaylist) playable.readAloudSessionPlayer(playable.player) else playable.player
@@ -1594,7 +1601,7 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..e2c694e007531db431c968b8ef9d8867
      val backwardMs = seekIntervalMs(options?.seekBackwardIntervalSeconds)
 @@ -450,6 +467,7 @@ class AudioControlsService : MediaSessionService() {
        sessionMetadataPlayer = null
- 
+
        appContext?.mainQueue?.launch {
 +        if (currentPlayable !== playable) return@launch
          val context = appContext?.reactContext ?: return@launch
@@ -1607,7 +1614,7 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..e2c694e007531db431c968b8ef9d8867
 +    foreground = false
      stopForeground(STOP_FOREGROUND_REMOVE)
    }
- 
+
 @@ -533,6 +552,7 @@ class AudioControlsService : MediaSessionService() {
        mediaSession?.release()
        sessionMetadataPlayer = null
@@ -1619,7 +1626,7 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..e2c694e007531db431c968b8ef9d8867
 @@ -557,6 +577,10 @@ class AudioControlsService : MediaSessionService() {
      }
    }
- 
+
 +  fun unregisterReadAloud(playable: LockScreenPlayable) {
 +    if (currentPlayable === playable) clearSessionInternal()
 +  }
@@ -1630,7 +1637,7 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..e2c694e007531db431c968b8ef9d8867
 @@ -575,6 +599,12 @@ class AudioControlsService : MediaSessionService() {
      }
    }
- 
+
 +  fun refreshNavigation(owner: AudioPlaylist) {
 +    if (currentPlayable !== owner) return
 +    updateSessionCustomLayout(owner.player.isPlaying)
@@ -1642,11 +1649,11 @@ index 53c36f7e3c0a0bcb8b4de1f5e6d2d3e214d3fbf2..e2c694e007531db431c968b8ef9d8867
    }
 @@ -644,6 +674,7 @@ class AudioControlsService : MediaSessionService() {
    }
- 
+
    override fun onDestroy() {
 +    foreground = false
      super.onDestroy()
- 
+
      removePlayerListener()
 diff --git a/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt b/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
 index ee83be1fa02e01f15d9040e6f5fedb3c7e1ac34a..af1bdaff87cd54066d1b401b00ff3447156ab865 100644
@@ -1654,7 +1661,7 @@ index ee83be1fa02e01f15d9040e6f5fedb3c7e1ac34a..af1bdaff87cd54066d1b401b00ff3447
 +++ b/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
 @@ -1,5 +1,6 @@
  package expo.modules.audio.service
- 
+
 +import android.content.Intent
  import android.os.Bundle
  import androidx.annotation.OptIn
@@ -1664,7 +1671,7 @@ index ee83be1fa02e01f15d9040e6f5fedb3c7e1ac34a..af1bdaff87cd54066d1b401b00ff3447
  import com.google.common.util.concurrent.Futures
  import com.google.common.util.concurrent.ListenableFuture
 +import expo.modules.audio.MediaButtonInterceptor
- 
+
  @OptIn(UnstableApi::class)
  class AudioMediaSessionCallback(
    private val service: AudioControlsService
@@ -1711,37 +1718,42 @@ index ee83be1fa02e01f15d9040e6f5fedb3c7e1ac34a..af1bdaff87cd54066d1b401b00ff3447
        AudioControlsService.ACTION_SEEK_FORWARD -> {
          service.seekForward()
 diff --git a/android/src/main/java/expo/modules/audio/service/AudioRecordingService.kt b/android/src/main/java/expo/modules/audio/service/AudioRecordingService.kt
+index 2c9230336efc5c2ba9d5c6e5d35bd84a02dfd369..ba68e921eaa74a4931e41b80209f1f700c5658b6 100644
 --- a/android/src/main/java/expo/modules/audio/service/AudioRecordingService.kt
 +++ b/android/src/main/java/expo/modules/audio/service/AudioRecordingService.kt
-@@ -169,11 +169,13 @@
+@@ -168,13 +168,15 @@ class AudioRecordingService : Service() {
+     }
    }
--
-+
-+  private fun finishRecorders() {
-+    val recorders = synchronized(recorderLock) {
-+      activeRecorders.mapNotNull { it.get() }.also { activeRecorders.clear() }
-+    }
-+    recorders.forEach { it.stopRecording() }
-+  }
-+
-   private fun stopRecordingAndService() {
+
+-  private fun stopRecordingAndService() {
 -    synchronized(recorderLock) {
 -      activeRecorders.forEach { weakRef ->
 -        weakRef.get()?.stopRecording()
 -      }
 -      activeRecorders.clear()
--    }
-+    finishRecorders()
--
++  private fun finishRecorders() {
++    val recorders = synchronized(recorderLock) {
++      activeRecorders.mapNotNull { it.get() }.also { activeRecorders.clear() }
+     }
++    recorders.forEach { it.stopRecording() }
++  }
 +
++  private fun stopRecordingAndService() {
++    finishRecorders()
+
      stopForegroundWithNotification()
-@@ -190,5 +192,3 @@
+     stopSelf()
+@@ -188,9 +190,7 @@ class AudioRecordingService : Service() {
+     super.onDestroy()
+     // Ensure notification is removed when service is destroyed
      stopForegroundWithNotification()
 -    synchronized(recorderLock) {
 -      activeRecorders.clear()
 -    }
 +    finishRecorders()
    }
+
+   companion object {
 diff --git a/android/src/test/java/expo/modules/audio/ReadAloudFocusTest.kt b/android/src/test/java/expo/modules/audio/ReadAloudFocusTest.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..9a7300ee5d0bfe404152e1e5e4e07aa9a130f6ff
@@ -2048,17 +2060,17 @@ index 6d26c72148005a36361168310dca6ebdeead8d85..040092bd069216bd7e55d923962e2c31
 --- a/ios/AudioModule.swift
 +++ b/ios/AudioModule.swift
 @@ -6,6 +6,7 @@ public class AudioModule: Module {
- 
+
    private let sessionQueue = DispatchQueue(label: "expo.modules.audio.session", qos: .userInitiated)
    private var sessionIsActive = false
 +  private var hasAudioSessionOwner = false
    private var audioSessionActivityKeepers = Set<String>()
    private let audioEnabled = OSAllocatedUnfairLock(initialState: true)
- 
+
 @@ -41,6 +42,16 @@ public class AudioModule: Module {
        try setIsAudioActive(isActive)
      }
- 
+
 +    // Video shares AVAudioSession but is absent from this module's registry.
 +    Function("setAudioSessionOwner") { (owned: Bool) in
 +      self.sessionQueue.sync {
@@ -2075,7 +2087,7 @@ index 6d26c72148005a36361168310dca6ebdeead8d85..040092bd069216bd7e55d923962e2c31
 @@ -259,9 +270,9 @@ public class AudioModule: Module {
          }
        }
- 
+
 -      Function("pause") { player in
 +      Function("pause") { (player: AudioPlayer, deactivateSession: Bool?) in
          player.ref.pause()
@@ -2085,7 +2097,7 @@ index 6d26c72148005a36361168310dca6ebdeead8d85..040092bd069216bd7e55d923962e2c31
          }
        }
 @@ -485,12 +496,13 @@ public class AudioModule: Module {
- 
+
        AsyncFunction("prepareToRecordAsync") { (recorder, options: RecordingOptions?) in
          try AudioRecordingRequester.requireUsageDescription()
 -        let deactivateSessionOnFailure = sessionQueue.sync {
@@ -2117,7 +2129,7 @@ index 6d26c72148005a36361168310dca6ebdeead8d85..040092bd069216bd7e55d923962e2c31
 +        }
        }
  #endif
- 
+
 @@ -960,6 +976,7 @@ public class AudioModule: Module {
      sessionQueue.asyncAfter(deadline: .now() + .milliseconds(100)) { [weak self] in
        guard let self,
@@ -2139,7 +2151,7 @@ index 198fe6dc95b564ff3916657f14ea67fc44d2e424..9e8f37a0256aaef7c0fc080caf6bbb8f
    ) throws {
      if currentState == .recording {
 @@ -92,8 +93,13 @@ class AudioRecorder: SharedRef<AVAudioRecorder>, RecordingResultHandler {
- 
+
      let session = AVAudioSession.sharedInstance()
      do {
 -      try session.setCategory(.playAndRecord, mode: .default, options: sessionOptions)
@@ -2156,7 +2168,7 @@ index 198fe6dc95b564ff3916657f14ea67fc44d2e424..9e8f37a0256aaef7c0fc080caf6bbb8f
        throw AudioRecordingException("Failed to configure audio session: \(error.localizedDescription)")
 @@ -285,16 +291,16 @@ class AudioRecorder: SharedRef<AVAudioRecorder>, RecordingResultHandler {
    }
- 
+
    func didFinish(_ recorder: AVAudioRecorder, successfully flag: Bool) {
 -    // Update internal state when recording finishes automatically (e.g., from recordForDuration)
 -    currentState = .stopped
@@ -2164,7 +2176,7 @@ index 198fe6dc95b564ff3916657f14ea67fc44d2e424..9e8f37a0256aaef7c0fc080caf6bbb8f
 +    currentState = flag ? .stopped : .error
      resetDurationTracking()
      durationLimitSeconds = nil
- 
+
      emit(event: recordingStatus, payload: [
        "id": id,
        "isFinished": true,
@@ -2186,14 +2198,14 @@ index 7b8b42175d2dceb0be8d178d91b69465c5a84c09..9caf2e2ea969943f4f40f675967e6ec1
 +  @Field var allowBluetoothRecording: Bool = true
    @Field var allowsBackgroundRecording: Bool = false
  }
- 
+
 diff --git a/ios/AudioUtils.swift b/ios/AudioUtils.swift
 index 41f63da33bd9acf0926944605fc9dfcc4721dd88..048a8f529ea6ba6e0653c8399e52d4f49222efdd 100644
 --- a/ios/AudioUtils.swift
 +++ b/ios/AudioUtils.swift
 @@ -21,6 +21,11 @@ struct RecordingUtils {
    }
- 
+
    static func setInput(_ input: String) throws {
 +    let session = AVAudioSession.sharedInstance()
 +    if session.currentRoute.inputs.first?.uid == input && session.preferredInput?.uid == input {
@@ -2230,14 +2242,14 @@ index 3194a8ebd1b91793d03a1692c563b5d2e83c2738..c11725db42cf228902430f6bf2863063
    requestRecordingPermissionsAsync(): Promise<PermissionResponse>;
    requestNotificationPermissionsAsync(): Promise<PermissionResponse>;
 @@ -175,8 +177,9 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
- 
+
    /**
     * Pauses the player.
 +   * @param deactivateSession On iOS, pass false when handing the shared session to another player.
     */
 -  pause(): void;
 +  pause(deactivateSession?: boolean): void;
- 
+
    /**
     * Replaces the current audio source with a new one.
 @@ -388,6 +391,11 @@ export type RecordingEvents = {
@@ -2254,7 +2266,7 @@ index 3194a8ebd1b91793d03a1692c563b5d2e83c2738..c11725db42cf228902430f6bf2863063
    /** Fired when the current track changes (next/previous/skip). */
 @@ -395,6 +403,17 @@ export type AudioPlaylistEvents = {
  };
- 
+
  export declare class AudioPlaylist extends SharedObject<AudioPlaylistEvents> {
 +  /** Android only. Opts this playlist into explicit playWhenReady intent events. */
 +  setReadAloudPlayback(requested: boolean, revision: number): void;

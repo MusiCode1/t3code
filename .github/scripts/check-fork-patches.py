@@ -1,6 +1,7 @@
 """Verify pnpm's patch inventory and apply each patch to the locked npm release."""
 
 import base64
+from contextlib import contextmanager
 import hashlib
 from pathlib import Path
 import subprocess
@@ -10,11 +11,17 @@ import tempfile
 import yaml
 
 
-def inventory(root):
+def lockfiles(root):
     workspace = yaml.safe_load((root / "pnpm-workspace.yaml").read_text())
     # pnpm also writes its own toolchain as a separate YAML document.
-    docs = yaml.load_all((root / "pnpm-lock.yaml").read_text(), Loader=yaml.CSafeLoader)
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    docs = yaml.load_all((root / "pnpm-lock.yaml").read_text(), Loader=loader)
     (lock,) = (doc for doc in docs if "patchedDependencies" in doc)
+    return workspace, lock
+
+
+def inventory(root):
+    workspace, lock = lockfiles(root)
     patches = workspace["patchedDependencies"]
     hashes = lock["patchedDependencies"]
     if patches.keys() != hashes.keys():
@@ -55,23 +62,30 @@ def check_patch(cwd, patch):
     subprocess.run(["git", "apply", "--check", *flags, "-"], input=data, cwd=cwd, check=True)
 
 
-def check_release(spec, patch, integrity):
+@contextmanager
+def locked_release(spec, integrity, *, archive=None, scratch=None):
     package, version = spec.rsplit("@", 1)
     name = package.split("/")[-1]
     url = f"https://registry.npmjs.org/{package}/-/{name}-{version}.tgz"
-    with tempfile.TemporaryDirectory() as tmp:
-        archive = Path(tmp) / "release.tgz"
-        subprocess.run(
-            ["curl", "-fsSL", "--retry", "3", "--max-time", "90", "-o", archive, url],
-            check=True,
-        )
+    with tempfile.TemporaryDirectory(dir=scratch) as tmp:
+        if archive is None:
+            archive = Path(tmp) / "release.tgz"
+            subprocess.run(
+                ["curl", "-fsSL", "--retry", "3", "--max-time", "90", "-o", archive, url],
+                check=True,
+            )
         with archive.open("rb") as source:
             digest = hashlib.file_digest(source, "sha512").digest()
         if integrity != "sha512-" + base64.b64encode(digest).decode():
             raise ValueError(f"{spec}: tarball does not match pnpm-lock.yaml")
         with tarfile.open(archive) as tar:
             tar.extractall(tmp, filter="data")
-        check_patch(Path(tmp) / "package", patch)
+        yield Path(tmp) / "package"
+
+
+def check_release(spec, patch, integrity):
+    with locked_release(spec, integrity) as package:
+        check_patch(package, patch)
 
 
 if __name__ == "__main__":
