@@ -29,14 +29,78 @@ type ProfileStatus = {
   readonly defaultProfileId?: string;
 };
 
+type TabSnapshot = Pick<PreviewSessionSnapshot, "threadId" | "tabId" | "profileId">;
+
+export interface RemoteBrowserPage {
+  readonly page: Page;
+  readonly kind: "borrowed" | "owned" | "scratch";
+  readonly trackSession: (cdp: CDPSession) => void;
+  readonly settled: (onFileChooser: (chooser: FileChooser) => void) => void;
+  readonly release: () => void;
+}
+
 const isRemoteName = (requested: string) =>
   requested === REMOTE_BROWSER_PROFILE.id ||
   requested.toLowerCase() === REMOTE_BROWSER_PROFILE.name.toLowerCase();
 
+/** Record listeners until setup settles so a borrowed page can be handed back without them. */
+const watchPage = (
+  browser: RemoteBrowser,
+  page: Page,
+  kind: RemoteBrowserPage["kind"],
+  rollback: Array<() => Promise<void>>,
+): RemoteBrowserPage => {
+  const cleanups: Array<() => void> = [];
+  const own = Object.getOwnPropertyDescriptor(page, "on");
+  const on = page.on as (event: string, handler: (...args: Array<never>) => void) => Page;
+  const off = page.off as typeof on;
+  const record: typeof on = (event, handler) => {
+    cleanups.push(() => void off.call(page, event, handler));
+    return on.call(page, event, handler);
+  };
+  const restoreOn = () => {
+    if (Object.getOwnPropertyDescriptor(page, "on")?.value !== record) return;
+    if (own) Object.defineProperty(page, "on", own);
+    else delete (page as { on?: unknown }).on;
+  };
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    restoreOn();
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    if (kind === "borrowed") browser.release(page);
+  };
+  rollback.push(async () => release());
+  browser.reserve(page);
+  Object.defineProperty(page, "on", { configurable: true, writable: true, value: record });
+  page.on("popup", (popup) => browser.reserve(popup));
+
+  return {
+    page,
+    kind,
+    trackSession: (cdp) => {
+      cleanups.push(() => void cdp.detach().catch(Function.constVoid));
+    },
+    // The file chooser listener comes and goes with whoever controls the tab.
+    settled: (onFileChooser) => {
+      cleanups.push(() => void page.off("filechooser", onFileChooser));
+      restoreOn();
+    },
+    release,
+  };
+};
+
 /** What the server browser does differently for tabs in an operator-configured Chrome. */
 export const makeRemoteBrowserTabs = (
-  config: ServerConfig["Service"],
-  contexts: Pick<ServerBrowserContexts, "connectRemote">,
+  config: Pick<
+    ServerConfig["Service"],
+    | "remoteBrowserOnly"
+    | "remoteBrowserEndpoint"
+    | "remoteBrowserTabOrigins"
+    | "remoteBrowserDevHost"
+  >,
+  contexts: Pick<ServerBrowserContexts, "connectRemote" | "scratchPage">,
   tabKey: (threadId: string, tabId: string) => string,
 ) => {
   const only = config.remoteBrowserOnly === true;
@@ -49,7 +113,7 @@ export const makeRemoteBrowserTabs = (
   const profileId = only ? DEFAULT_BROWSER_PROFILE_ID : REMOTE_BROWSER_PROFILE.id;
   const refs = new Map<string, string>();
   const owns = (profile: string | undefined) => only || profile === REMOTE_BROWSER_PROFILE.id;
-  const expect = (snapshot: PreviewSessionSnapshot, ref: string) => {
+  const expect = (snapshot: TabSnapshot, ref: string) => {
     refs.set(tabKey(snapshot.threadId, snapshot.tabId), ref);
   };
 
@@ -65,20 +129,35 @@ export const makeRemoteBrowserTabs = (
       return { ...status, ...profileStatus(), remoteTabs };
     },
     only,
-    browser,
     profileId,
-    owns,
     expect,
-    /** The existing remote page this tab attaches to, when it was opened for one. */
-    claim: (snapshot: PreviewSessionSnapshot) => {
-      if (owns(snapshot.profileId) && !browser) throw new Error("Remote Chrome is not configured.");
+    claim: (snapshot: TabSnapshot) => {
+      if (!owns(snapshot.profileId)) return;
+      if (!browser) throw new Error("Remote Chrome is not configured.");
       const key = tabKey(snapshot.threadId, snapshot.tabId);
       const ref = refs.get(key);
       refs.delete(key);
-      return ref;
+      return async (
+        adopted: Page | undefined,
+        isolated: boolean,
+        rollback: Array<() => Promise<void>>,
+      ) => {
+        const kind = isolated ? "scratch" : ref === undefined ? "owned" : "borrowed";
+        const page =
+          adopted ??
+          (kind === "scratch"
+            ? await browser.scratchPage()
+            : await browser.acquire(snapshot.threadId, ref));
+        if (kind !== "borrowed") rollback.push(() => page.close());
+        if (kind === "scratch") rollback.push(() => page.context().close());
+        return watchPage(browser, page, kind, rollback);
+      };
     },
+    scratchPage: (page: RemoteBrowserPage | undefined) =>
+      (page && browser ? browser : contexts).scratchPage(),
+    close: () => browser?.close(),
     /** A remote Chrome cannot reach this machine's localhost by that name. */
-    browserUrl: (url: string, remoteTab: boolean) => {
+    browserUrl: (url: string, remoteTab: RemoteBrowserPage | undefined) => {
       if (!remoteTab || !config.remoteBrowserDevHost) return url;
       const target = URL.parse(url);
       if (
@@ -90,47 +169,12 @@ export const makeRemoteBrowserTabs = (
       target.hostname = config.remoteBrowserDevHost;
       return target.href;
     },
-    devHost: (remoteTab: boolean) => {
+    devHost: (remoteTab: RemoteBrowserPage | undefined) => {
       const host = remoteTab ? config.remoteBrowserDevHost : "localhost";
       if (host) return host;
       throw new Error(
         "Remote Chrome needs a browser-reachable dev server URL or T3CODE_CDP_DEV_HOST.",
       );
-    },
-    /**
-     * Records every listener added to `page` until `settled`, so `release` hands a page the user
-     * still has open back without T3's listeners.
-     */
-    watch: (page: Page, borrowed: boolean) => {
-      browser?.reserve(page);
-      const cleanups: Array<() => void> = [];
-      const own = Object.getOwnPropertyDescriptor(page, "on");
-      const on = page.on as (event: string, handler: (...args: Array<never>) => void) => Page;
-      const off = page.off as typeof on;
-      const record: typeof on = (event, handler) => {
-        cleanups.push(() => void off.call(page, event, handler));
-        return on.call(page, event, handler);
-      };
-      Object.defineProperty(page, "on", { configurable: true, writable: true, value: record });
-      page.on("popup", (popup) => browser?.reserve(popup));
-      let released = false;
-      return {
-        detach: (cdp: CDPSession) => {
-          cleanups.push(() => void cdp.detach().catch(Function.constVoid));
-        },
-        // The file chooser listener comes and goes with whoever controls the tab.
-        settled: (onFileChooser: (chooser: FileChooser) => void) => {
-          cleanups.push(() => void page.off("filechooser", onFileChooser));
-          if (own) Object.defineProperty(page, "on", own);
-          else delete (page as { on?: unknown }).on;
-        },
-        release: () => {
-          if (released) return;
-          released = true;
-          for (const cleanup of cleanups.splice(0)) cleanup();
-          if (borrowed) browser?.release(page);
-        },
-      };
     },
     withProfileStatus: (local: () => ProfileStatus) => (): ProfileStatus => {
       if (only) {

@@ -41,6 +41,7 @@ import * as Broker from "../mcp/PreviewAutomationBroker.ts";
 import * as DesktopChannel from "./DesktopBrowserChannel.ts";
 import * as Manager from "./Manager.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
+import { makeRemoteBrowserTabs } from "./RemoteBrowserTabs.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import { ServerBrowserContexts } from "./ServerBrowserContexts.ts";
@@ -87,7 +88,7 @@ const fakeContextsLayer = Layer.succeed(ServerBrowser.ServerBrowserContextsProvi
           return fresh.page;
         },
         reserve: () => {},
-        release: () => {},
+        release: releaseRemotePage,
         close: async () => {},
       } as unknown as ReturnType<ServerBrowserContexts["connectRemote"]>;
     },
@@ -211,6 +212,7 @@ function makeContext(onClose?: (context: BrowserContext) => void, initialUrl = "
     on: (name: string, callback: (...args: unknown[]) => void) => events.on(name, callback),
     once: (name: string, callback: (...args: unknown[]) => void) => events.once(name, callback),
     off: (name: string, callback: (...args: unknown[]) => void) => events.off(name, callback),
+    listenerCount: (name: string) => events.listenerCount(name),
     emit: (name: string, ...args: unknown[]) => events.emit(name, ...args),
     emitAsync: (name: string, ...args: unknown[]) =>
       Promise.all(events.listeners(name).map((listener) => listener(...args))),
@@ -440,6 +442,7 @@ const desktopConnections: Array<{
   browser: { close: ReturnType<typeof vi.fn> };
 }> = [];
 const liveRemoteEndpoint = process.env.T3CODE_TEST_DEDICATED_CDP_ENDPOINT;
+const releaseRemotePage = vi.fn();
 let remoteForm: ReturnType<typeof makeContext> | undefined;
 const testThread = {
   threadId: ThreadId.make("browser-test-thread"),
@@ -609,6 +612,7 @@ beforeEach(() => {
   desktopReleased = Promise.withResolvers<void>();
   releasedDesktopTabs.length = 0;
   desktopConnections.length = 0;
+  releaseRemotePage.mockClear();
 });
 
 it.effect("attaches to the existing remote document and releases it without unloading", () =>
@@ -645,6 +649,91 @@ it.effect("attaches to the existing remote document and releases it without unlo
   ).pipe(Effect.provide(remoteLayer)),
 );
 
+it.effect("restores a borrowed remote page when creating its CDP session fails", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      yield* ServerBrowser.ServerBrowser;
+      const broker = yield* Broker.PreviewAutomationBroker;
+      yield* Effect.yieldNow;
+      const form = makeContext(undefined, "https://preview.example/form");
+      remoteForm = form;
+      const originalOn = form.page.on;
+      const originalPopup = vi.fn();
+      form.page.on("popup", originalPopup);
+      const createSession = vi
+        .spyOn(form, "newCDPSession")
+        .mockRejectedValueOnce(new Error("CDP session unavailable"));
+      const open = broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "open",
+        input: { remoteTabRef: "shared-form", show: false },
+      });
+
+      expect(yield* Effect.exit(open)).toMatchObject({ _tag: "Failure" });
+      expect(createSession).toHaveBeenCalledExactlyOnceWith(form.page);
+      expect(releaseRemotePage).toHaveBeenCalledExactlyOnceWith(form.page);
+      expect(form.page.on).toBe(originalOn);
+      expect(form.page.listenerCount("popup")).toBe(1);
+      expect(form.page.close).not.toHaveBeenCalled();
+
+      const opened = yield* open;
+      yield* broker.invoke({
+        scope,
+        operation: "close",
+        tabId: PreviewTabId.make(opened.tabId!),
+        input: {},
+      });
+      expect(releaseRemotePage).toHaveBeenCalledTimes(2);
+      expect(form.page.on).toBe(originalOn);
+      expect(form.page.listenerCount("popup")).toBe(1);
+      expect(form.page.close).not.toHaveBeenCalled();
+      expect(form.sessions[0]?.detach).toHaveBeenCalledTimes(1);
+      form.page.emit("popup", makeContext().page);
+      expect(originalPopup).toHaveBeenCalledTimes(1);
+    }),
+  ).pipe(Effect.provide(remoteLayer)),
+);
+
+it("releasing a borrowed remote page twice leaves its next attachment in control", async () => {
+  const events = new NodeEvents.EventEmitter();
+  const page = events as unknown as Page;
+  const release = vi.fn();
+  const remote = makeRemoteBrowserTabs(
+    { remoteBrowserOnly: true, remoteBrowserEndpoint: Redacted.make("http://remote.invalid") },
+    {
+      connectRemote: () =>
+        ({
+          acquire: async () => page,
+          reserve: () => {},
+          release,
+        }) as unknown as ReturnType<ServerBrowserContexts["connectRemote"]>,
+      scratchPage: async () => {
+        throw new Error("Unexpected scratch page");
+      },
+    },
+    (_threadId, tabId) => tabId,
+  );
+  const snapshot = { threadId: testThread.threadId, tabId: "tab", profileId: "default" };
+  const borrow = () => {
+    remote.expect(snapshot, "ref");
+    return remote.claim(snapshot)!(undefined, false, []);
+  };
+  const first = await borrow();
+  first.release();
+  expect(Object.hasOwn(page, "on")).toBe(false);
+
+  const second = await borrow();
+  const currentOn = page.on;
+  first.release();
+  expect(page.on).toBe(currentOn);
+  expect(events.listenerCount("popup")).toBe(1);
+  expect(release).toHaveBeenCalledExactlyOnceWith(page);
+
+  second.release();
+  expect(Object.hasOwn(page, "on")).toBe(false);
+  expect(events.listenerCount("popup")).toBe(0);
+});
+
 it.effect("remote-only opens default and incognito without a local context", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -660,12 +749,17 @@ it.effect("remote-only opens default and incognito without a local context", () 
         expect(opened.defaultProfileId).toBe("default");
         expect(opened.profiles?.map((profile) => profile.id)).toEqual(["default", "incognito"]);
         expect(contextRequests).toEqual([]);
+        const context = contexts.at(-1)!;
         yield* broker.invoke({
           scope,
           tabId: PreviewTabId.make(opened.tabId!),
           operation: "close",
           input: {},
         });
+        expect(context.page.isClosed()).toBe(true);
+        if (profileId === "incognito") yield* Effect.promise(() => context.closing.promise);
+        else expect(context.close).not.toHaveBeenCalled();
+        expect(releaseRemotePage).not.toHaveBeenCalled();
       }
     }),
   ).pipe(

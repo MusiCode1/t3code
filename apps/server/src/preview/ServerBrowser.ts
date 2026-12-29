@@ -107,7 +107,7 @@ import {
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 import { installPdfDocumentNavigation, isPdfAssetUrl } from "./PdfDocumentNavigation.ts";
 import { rawAsset } from "../rawAsset.ts";
-import { makeRemoteBrowserTabs } from "./RemoteBrowserTabs.ts";
+import { makeRemoteBrowserTabs, type RemoteBrowserPage } from "./RemoteBrowserTabs.ts";
 
 type ServerBrowserContextsLike = Pick<
   ServerBrowserContexts,
@@ -471,8 +471,7 @@ interface ServerTab {
   fileChooserIntercepted: boolean;
   readonly onFileChooser: (chooser: FileChooser) => void;
 
-  readonly borrowed: boolean;
-  readonly releaseRemote?: (() => void) | undefined;
+  readonly remotePage: RemoteBrowserPage | undefined;
   readonly isolatedContext: boolean;
 
   readonly desktop: { readonly close: () => Promise<void> } | null;
@@ -558,6 +557,9 @@ interface ServerDownload {
   readonly url: string;
   readonly completedAt: string;
 }
+
+const isExternalPage = (tab: ServerTab) =>
+  tab.desktop !== null || tab.remotePage?.kind === "borrowed";
 
 /** Read-only operations remain available during human control; evaluate requires control because scripts can mutate the page. */
 const READ_OPERATIONS: ReadonlySet<PreviewAutomationRequest["operation"]> = new Set([
@@ -726,11 +728,12 @@ const make = Effect.gen(function* () {
     },
   });
 
+  // fork(remote-browser) remote-tabs
   const remote = makeRemoteBrowserTabs(config, contexts, tabKey);
 
   // Playwright cannot reload a crashed page, so a fresh page takes over its tab.
   const reopenCrashedTab = async (tab: ServerTab) => {
-    if (tab.desktop || tab.borrowed) return dropTab(tab, true);
+    if (isExternalPage(tab)) return dropTab(tab, true);
     const key = tabKey(tab.threadId, tab.tabId);
     if (tabs.get(key) !== tab) return;
     const crash = {
@@ -787,8 +790,7 @@ const make = Effect.gen(function* () {
   const updateFileChooserInterception = (tab: ServerTab) => {
     // Only agents and streamed controllers can answer intercepted uploads; native desktop views use the OS picker.
     if (tab.closing) return;
-    const intercept =
-      (!tab.desktop && !tab.borrowed) || tab.agentOperating || tab.control.controller !== null;
+    const intercept = !isExternalPage(tab) || tab.agentOperating || tab.control.controller !== null;
     if (intercept === tab.fileChooserIntercepted) return;
     tab.fileChooserIntercepted = intercept;
     if (intercept) tab.page.on("filechooser", tab.onFileChooser);
@@ -1077,7 +1079,7 @@ const make = Effect.gen(function* () {
 
   const layoutSize = async (tab: ServerTab) => {
     // A dialog blocks page script; its close measures again.
-    if (tab.desktop || tab.borrowed) {
+    if (isExternalPage(tab)) {
       return tab.dialog
         ? tab.desktopViewport
         : ((await measureDesktopViewport(tab)) ?? tab.desktopViewport);
@@ -1095,7 +1097,7 @@ const make = Effect.gen(function* () {
   };
 
   const applyZoom = async (tab: ServerTab) => {
-    if (tab.desktop || tab.borrowed) return;
+    if (isExternalPage(tab)) return;
     const layout = currentPageSize(tab);
     if (!layout) return;
     // Also for a return to 100%: Playwright skips a size it already set, so it would stay zoomed.
@@ -1127,7 +1129,7 @@ const make = Effect.gen(function* () {
   };
 
   const applySetting = async (tab: ServerTab, setting: PreviewViewportSetting) => {
-    if (tab.borrowed) return;
+    if (tab.remotePage?.kind === "borrowed") return;
     tab.setting = setting;
 
     const latest = [...tab.viewers]
@@ -1146,7 +1148,7 @@ const make = Effect.gen(function* () {
   };
 
   const applyRendering = async (tab: ServerTab, snapshot: PreviewSessionSnapshot) => {
-    if (tab.borrowed) return;
+    if (tab.remotePage?.kind === "borrowed") return;
     const colorScheme = snapshot.colorScheme ?? "system";
     if (colorScheme !== tab.colorScheme) {
       tab.colorScheme = colorScheme;
@@ -1231,9 +1233,9 @@ const make = Effect.gen(function* () {
       (tab.desktop || reopening) && !closeSession && sessionOpen(tab) ? "reconnect" : "gone";
     for (const viewer of tab.viewers) viewer.push({ _tag: end });
     void tab.control.close().catch(Function.constVoid);
-    tab.releaseRemote?.();
+    tab.remotePage?.release();
     if (tab.desktop) void tab.desktop.close().catch(Function.constVoid);
-    else if (!tab.borrowed) {
+    else if (!isExternalPage(tab)) {
       const page = tab.page;
       // `runBeforeUnload` returns before the page closes, so closing an isolated context
       // must wait for it. A pending dialog would block `beforeunload` from running at all.
@@ -1328,9 +1330,8 @@ const make = Effect.gen(function* () {
     crashedUrl: string | undefined,
     deadline: SetupDeadline | undefined,
   ): Promise<ServerTab> => {
-    const remoteProfile = remote.owns(snapshot.profileId);
-    const ref = remote.claim(snapshot);
-    const borrowed = ref !== undefined;
+    const claimRemotePage = remote.claim(snapshot);
+    const remoteProfile = claimRemotePage !== undefined;
     const adopted = adoptedPages.get(tabKey(snapshot.threadId, snapshot.tabId));
     adoptedPages.delete(tabKey(snapshot.threadId, snapshot.tabId));
     const desktop =
@@ -1356,30 +1357,25 @@ const make = Effect.gen(function* () {
       desktop === null &&
       ((snapshot.automationOwner !== undefined && snapshot.profileId === undefined) ||
         snapshot.profileId === INCOGNITO_BROWSER_PROFILE_ID);
-    const remotePage =
-      remoteProfile && !adopted
-        ? await (isolatedContext
-            ? remote.browser?.scratchPage()
-            : remote.browser?.acquire(snapshot.threadId, ref))
-        : undefined;
-    if (remotePage && !borrowed) opened.push(() => remotePage.close());
+    if (adopted?.page.isClosed()) throw new Error("The popup closed before it opened.");
+    const remotePage = claimRemotePage
+      ? await claimRemotePage(adopted?.page, isolatedContext, opened)
+      : undefined;
+    const borrowed = remotePage?.kind === "borrowed";
     const context =
-      remotePage?.context() ??
+      remotePage?.page.context() ??
       adopted?.page.context() ??
       desktop?.page.context() ??
       (await contexts.contextFor(
         snapshot.profileId ?? "default",
         isolatedContext ? tabKey(snapshot.threadId, snapshot.tabId) : undefined,
       ));
-    if (isolatedContext) opened.push(() => context.close());
-    if (adopted?.page.isClosed()) throw new Error("The popup closed before it opened.");
-    const page = remotePage ?? adopted?.page ?? desktop?.page ?? (await context.newPage());
+    if (isolatedContext && !remotePage) opened.push(() => context.close());
+    const page = remotePage?.page ?? adopted?.page ?? desktop?.page ?? (await context.newPage());
     if (!desktop && !remotePage) opened.push(() => page.close());
     if (!desktop && !remoteProfile) await contextsProvider.grantPreviewPermissions(context, page);
-    const watched = remoteProfile ? remote.watch(page, borrowed) : undefined;
-    if (watched) opened.push(async () => watched.release());
     const cdp = await answered(context.newCDPSession(page));
-    watched?.detach(cdp);
+    remotePage?.trackSession(cdp);
     // Tried on Linux only. A page that does not draw again after a stop is lost to everyone.
     const setPainting =
       desktop || remoteProfile || host.platform !== "linux" ? undefined : await pagePainting(page);
@@ -1414,8 +1410,7 @@ const make = Effect.gen(function* () {
           .then(() => offerFileChooser(tab, chooser))
           .catch(Function.constVoid);
       },
-      borrowed,
-      releaseRemote: watched?.release,
+      remotePage,
       isolatedContext,
       desktop: desktop === null ? null : { close: desktop.close },
       desktopMissed: adopted?.desktopMissed ?? (desktopChannel.available && desktop === null),
@@ -1481,11 +1476,11 @@ const make = Effect.gen(function* () {
     cdp.on("Runtime.bindingCalled", ({ name, executionContextId }) => {
       if (name === TITLE_BINDING) return titleChanged(tab, executionContextId);
     });
-    if (!desktop && !borrowed) {
+    if (!isExternalPage(tab)) {
       await page.setViewportSize(fixedViewportSize(tab.setting) ?? UNATTACHED_FILL_VIEWPORT);
     }
     await answered(applyRendering(tab, snapshot));
-    if (desktop || borrowed) {
+    if (isExternalPage(tab)) {
       // The desktop resizes and zooms its webview itself; viewers map input with the new size.
       const remeasure = () => {
         tab.desktopViewportStale = true;
@@ -1688,7 +1683,7 @@ const make = Effect.gen(function* () {
     }
     page.on("close", () => dropTab(tab, true));
     page.on("crash", () => reopenCrashedTab(tab));
-    watched?.settled(tab.onFileChooser);
+    remotePage?.settled(tab.onFileChooser);
     tabs.set(key, tab);
     reportLiveTabs();
     if (borrowed) void reportLoaded(tab);
@@ -1702,7 +1697,7 @@ const make = Effect.gen(function* () {
       ((!adopted && !desktop) || isPdfAssetUrl(snapshot.navStatus.url))
     ) {
       tab.loading = true;
-      const url = remote.browserUrl(snapshot.navStatus.url, remoteProfile);
+      const url = remote.browserUrl(snapshot.navStatus.url, remotePage);
       const initialUrl = URL.parse(url);
       if (initialUrl) initialUrl.hash = "";
       tab.pendingInitialRequestUrl = initialUrl?.href ?? null;
@@ -1830,7 +1825,7 @@ const make = Effect.gen(function* () {
         settleAbortedNavigation(tab, navigation, download.url(), offered);
       }
       // saveAs copies the artifact; cached profile contexts otherwise retain the original.
-      if (!tab.releaseRemote) await download.delete().catch(Function.constVoid);
+      if (!tab.remotePage) await download.delete().catch(Function.constVoid);
     }
   };
 
@@ -2546,7 +2541,7 @@ const make = Effect.gen(function* () {
     const statusUrl = statusUrlOf(tab, loadError);
     const [viewport, title] = await Promise.all([
       // A late measurement still lands in desktopViewport for the next status.
-      tab.desktop || tab.borrowed
+      isExternalPage(tab)
         ? withinStatusDeadline(desktopStatusViewport(tab), () => tab.desktopViewport)
         : tab.page.viewportSize(),
       statusUrl === null || tab.dialog
@@ -2608,7 +2603,7 @@ const make = Effect.gen(function* () {
     if (target.kind === "url") return normalizePreviewUrl(target.url);
 
     const path = target.path ?? "";
-    const host = remote.devHost(!!tab.releaseRemote);
+    const host = remote.devHost(tab.remotePage);
     return `${target.protocol ?? "http"}://${host}:${target.port}${path.startsWith("/") || path === "" ? path : `/${path}`}`;
   };
 
@@ -2635,7 +2630,7 @@ const make = Effect.gen(function* () {
         reason: "dialogPending",
       });
     const navigation = settleOnAuth(tab, () =>
-      tab.page.goto(remote.browserUrl(url, !!tab.releaseRemote), {
+      tab.page.goto(remote.browserUrl(url, tab.remotePage), {
         timeout: remaining(),
         waitUntil: "commit",
       }),
@@ -2717,7 +2712,7 @@ const make = Effect.gen(function* () {
         throw recorderCrashed("during the recording");
       }
       if (tab.recording) return tab.recording;
-      const encoder = await ((tab.releaseRemote && remote.browser) || contexts).scratchPage();
+      const encoder = await remote.scratchPage(tab.remotePage);
       let session: CDPSession | null = null;
       let encoderCrashed = false;
       let recording: Recording | null = null;
@@ -3720,7 +3715,7 @@ const make = Effect.gen(function* () {
             if (!viewportSettingsEqual(setting, applied)) await applySetting(tab, setting);
             await applyRendering(tab, event.snapshot);
             const request = event.request;
-            if (tab.releaseRemote && request?.clear) return;
+            if (tab.remotePage && request?.clear) return;
             if (request?.clear === "cookies") await tab.cdp.send("Network.clearBrowserCookies");
             if (request?.clear === "cache") await tab.cdp.send("Network.clearBrowserCache");
             if (request?.hardReload) {
@@ -3929,7 +3924,7 @@ const make = Effect.gen(function* () {
       case "resize": {
         const width = Math.min(Math.round(num(message.width)), 3840);
         const height = Math.min(Math.round(num(message.height)), 2160);
-        if (tab.borrowed || width < 100 || height < 100) return;
+        if (tab.remotePage?.kind === "borrowed" || width < 100 || height < 100) return;
         viewer.requestedSize = { width, height, order: ++viewerResizeOrder };
         if (tab.setting._tag !== "fill") return;
         if (tab.desktop) {
@@ -3960,7 +3955,7 @@ const make = Effect.gen(function* () {
           await leaveBusyPage(tab, session);
           tab.control.trackUntilHandoff(
             settleOnAuth(tab, () =>
-              tab.page.goto(remote.browserUrl(url, !!tab.releaseRemote), VIEWER_NAVIGATION_OPTIONS),
+              tab.page.goto(remote.browserUrl(url, tab.remotePage), VIEWER_NAVIGATION_OPTIONS),
             ),
           );
         }
@@ -4613,11 +4608,11 @@ const make = Effect.gen(function* () {
   yield* Effect.addFinalizer(() =>
     Effect.promise(async () => {
       for (const tab of tabs.values())
-        if (tab.releaseRemote) {
+        if (tab.remotePage) {
           dropTab(tab, false);
-          if (!tab.borrowed) await tab.page.close().catch(Function.constVoid);
+          if (!isExternalPage(tab)) await tab.page.close().catch(Function.constVoid);
         }
-      await remote.browser?.close();
+      await remote.close();
       await contexts.close();
     }),
   );
