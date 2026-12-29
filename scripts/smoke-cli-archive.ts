@@ -118,7 +118,10 @@ const smokeCliArchive = Effect.fn("smokeCliArchive")(function* (input: {
 
   // The runner has libatomic installed; fresh Ubuntu servers do not.
   if (platform === "linux") {
-    const ldd = yield* spawner.string(ChildProcess.make("ldd", [executable]));
+    // fork(bun-aot): the shell entry delegates service supervision to the native binary.
+    const launcher = path.join(contentDir, "t3-launcher");
+    const binary = input.archive.endsWith("-bun-aot.tar.gz") ? launcher : executable;
+    const ldd = yield* spawner.string(ChildProcess.make("ldd", [binary]));
     // Older glibc prints the path as given, newer prints it resolved; compare both resolved.
     const loaded = /libatomic\.so\.1 => (\/.*) \(0x[0-9a-f]+\)/.exec(ldd)?.[1];
     if (

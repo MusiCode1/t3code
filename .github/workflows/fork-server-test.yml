@@ -4,7 +4,7 @@ name: Build test server archive
 # for a live server test. It never publishes a release.
 on:
   push:
-    branches: [test/t3-live-server, task/phone-media-messages]
+    branches: [test/t3-live-server, test/bun-aot/**]
 
 permissions:
   contents: read
@@ -93,6 +93,10 @@ jobs:
 
       - name: Smoke-test archive
         run: node scripts/smoke-cli-archive.ts --archive release-cli/*.tar.gz --expect-version "${{ steps.release.outputs.version }}"
+
+      - uses: ./.github/actions/bun-aot
+        with:
+          version: ${{ steps.release.outputs.version }}
 
       - name: Upload test archive
         uses: actions/upload-artifact@v7

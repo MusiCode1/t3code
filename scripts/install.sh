@@ -5,6 +5,7 @@
 #   curl -fsSL https://t3.codes/install.sh | sh
 #
 # Environment:
+#   T3CODE_RUNTIME           native (default) or bun-aot (Linux x64 nightly)
 #   T3CODE_CHANNEL           release train to follow: stable, nightly, or preview
 #                            (default: stable; preview is a maintainers' test train)
 #   T3CODE_VERSION           exact version to install (overrides T3CODE_CHANNEL)
@@ -184,7 +185,15 @@ else
   fail "sha256sum or shasum is required"
 fi
 
-channel="${T3CODE_CHANNEL:-stable}"
+# fork(bun-aot): keep the normal installer and version layout for both distributions.
+runtime="${T3CODE_RUNTIME:-native}"
+case "$runtime" in
+  native) channel="${T3CODE_CHANNEL:-stable}" ;;
+  bun-aot)
+    [ "$platform-$arch" = linux-x64 ] || fail "Bun AOT requires Linux x64"
+    channel="${T3CODE_CHANNEL:-nightly}" ;;
+  *) fail "T3CODE_RUNTIME must be native or bun-aot" ;;
+esac
 version="${T3CODE_VERSION:-}"
 if [ -z "$version" ]; then
   case "$channel" in
@@ -257,12 +266,16 @@ if [ -z "${T3CODE_VERSION:-}${T3CODE_CHANNEL:-}" ] &&
 fi
 
 stem="t3-${version}-${platform}-${arch}"
+if [ "$runtime" = bun-aot ]; then stem="$stem-bun-aot"; fi
 archive="${stem}.tar.gz"
 versions_dir="${t3_home}/runtime/versions"
 target_dir="${versions_dir}/${version}"
 
 if [ -f "${target_dir}/t3" ] && [ -x "${target_dir}/t3" ] &&
   [ -f "${target_dir}/.install-complete" ] && [ "$(cat "${target_dir}/.install-complete")" = "$version" ]; then
+  installed=native
+  if [ -f "$target_dir/server.aot" ]; then installed=bun-aot; fi
+  [ "$runtime" = "$installed" ] || fail "Version $version is already installed as $installed"
   step "Version ${version} is already downloaded."
 else
   mkdir -p "$versions_dir"

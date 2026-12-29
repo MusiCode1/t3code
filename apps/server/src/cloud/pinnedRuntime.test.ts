@@ -112,6 +112,56 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     }),
   );
 
+  it.effect("keeps an AOT service on AOT even when a native CLI updates it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped();
+      const active = pinnedRuntimePaths(path, baseDir, "1.2.2", "linux");
+      yield* fs.makeDirectory(active.versionDir, { recursive: true });
+      yield* fs.writeFileString(path.join(active.versionDir, "server.aot"), "compiled");
+      yield* fs.writeFileString(
+        path.join(baseDir, "runtime/service-state.json"),
+        JSON.stringify({ protocol: SERVICE_LAUNCHER_PROTOCOL, activeVersion: "1.2.2" }),
+      );
+      const requests: string[] = [];
+      const aot = `t3-${version}-linux-x64-bun-aot.tar.gz`;
+      const input = {
+        fs,
+        path,
+        baseDir,
+        version,
+        platform: "linux" as const,
+        arch: "x64" as const,
+        runner: extractingRunner(fs, path),
+        validate: () => Effect.void,
+        httpClient: releaseHttpClient(yield* validChecksums, requests),
+      };
+      const missing = yield* Effect.flip(ensurePinnedRuntimeInstalled(input));
+      assert.include(missing.message, aot);
+      assert.equal(requests.length, 1);
+      const checksums = (yield* validChecksums) + `${yield* archiveHex(archiveBytes)}  ${aot}\n`;
+      const wrong = yield* Effect.flip(
+        ensurePinnedRuntimeInstalled({
+          ...input,
+          httpClient: releaseHttpClient(checksums, requests),
+        }),
+      );
+      assert.isTrue(requests.at(-1)?.endsWith(aot));
+      assert.include(wrong.message, "runtime type");
+      const cached = pinnedRuntimePaths(path, baseDir, version, "linux");
+      yield* fs.makeDirectory(cached.versionDir);
+      yield* fs.writeFileString(cached.entryPath, "native");
+      yield* fs.writeFileString(cached.sentinelPath, version);
+      assert.include(
+        (yield* Effect.flip(ensurePinnedRuntimeInstalled(input))).message,
+        "runtime type",
+      );
+      yield* fs.writeFileString(path.join(cached.versionDir, "server.aot"), "compiled");
+      assert.deepEqual(yield* ensurePinnedRuntimeInstalled(input), cached);
+    }),
+  );
+
   it.effect.each([
     { name: "body fails after the host answered", first: "body fails", honorsRange: true },
     {

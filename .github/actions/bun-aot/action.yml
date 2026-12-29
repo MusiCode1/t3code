@@ -1,0 +1,38 @@
+name: Build and verify Linux x64 Bun AOT
+description: Package the compiled server alongside the matching native service launcher
+inputs:
+  version:
+    description: Stamped CLI version
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: "1.5.0"
+    - name: Compile server and assemble the AOT distribution
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        bun "$GITHUB_ACTION_PATH/build.mjs"
+        stem="t3-$VERSION-linux-x64"
+        out="$RUNNER_TEMP/$stem-bun-aot"
+        mkdir "$out"
+        tar -xzf "release-cli/$stem.tar.gz" -C "$out" --strip-components=1
+        mv "$out/t3" "$out/t3-launcher"
+        install -m755 "$GITHUB_ACTION_PATH/t3" "$(command -v bun)" "$out/"
+        install -m644 node_modules/.t3-bun-aot/server.aot "$out/"
+        tar -C "$RUNNER_TEMP" -czf "release-cli/$stem-bun-aot.tar.gz" "$stem-bun-aot"
+        cd release-cli
+        sha256sum t3-*.tar.gz > SHA256SUMS.aot
+        if compgen -G 't3-*.tgz' >/dev/null; then sha256sum t3-*.tgz >> SHA256SUMS.aot; fi
+        mv SHA256SUMS.aot SHA256SUMS
+        sha256sum -c SHA256SUMS
+    - name: Smoke-test the extracted Bun AOT archive
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        node scripts/smoke-cli-archive.ts --archive "release-cli/t3-$VERSION-linux-x64-bun-aot.tar.gz" --expect-version "$VERSION"

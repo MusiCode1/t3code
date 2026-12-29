@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+dir=$(/usr/bin/dirname "$(/usr/bin/realpath "$0")")
+# Keep the Node IPC supervisor and its database rollback protocol unchanged.
+if [ "${1:-}" = __service-launcher ]; then
+  exec "$dir/t3-launcher" "$@"
+fi
+export T3_BUN_CLIENT="$dir/client"
+export NODE_PATH="$dir/node_modules"
+exec "$dir/bun" --aot-program-file="$dir/server.aot" "$@"
