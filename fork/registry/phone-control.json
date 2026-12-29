@@ -1,0 +1,29 @@
+{
+  "id": "phone-control",
+  "title": "Phone Control & Human-Gated Reply Sending",
+  "status": "stable",
+  "branch": "fork/main",
+  "summary": "MCP device toolkit for Android phone actions (notifications, apps, media, messages) with server-enforced requirement for a new human chat turn before reply_send.",
+  "markerTags": [
+    "phone-control"
+  ],
+  "packages": [],
+  "paths": [
+    "apps/server/src/device/phoneControl.ts",
+    "apps/server/src/device/phoneReply.ts",
+    "apps/server/src/mcp/toolkits/device/phoneReply.ts",
+    "apps/server/src/mcp/toolkits/device/phoneTool.ts",
+    "apps/server/src/orchestration-v2/dispatchProvenance.ts",
+    "apps/server/src/orchestration-v2/runOrdinal.ts",
+    "packages/contracts/src/phoneControl.ts"
+  ],
+  "pureCorePaths": [],
+  "migrations": [],
+  "patches": [],
+  "workflows": [],
+  "upstreamHooks": [
+    "apps/server/src/mcp/McpHttpServer.ts",
+    "apps/server/src/mcp/toolkits/device/handlers.ts",
+    "apps/server/src/mcp/toolkits/device/tools.ts"
+  ]
+}

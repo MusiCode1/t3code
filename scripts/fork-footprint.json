@@ -60,7 +60,7 @@
   "apps/server/src/peer/PeerMcpClient.ts": 26,
   "apps/server/src/persistence/Migrations.ts": 29,
   "apps/server/src/preview/Manager.ts": 23,
-  "apps/server/src/preview/ServerBrowser.ts": 177,
+  "apps/server/src/preview/ServerBrowser.ts": 175,
   "apps/server/src/preview/ServerBrowserContexts.ts": 15,
   "apps/server/src/provider/Drivers/AntigravityDriver.ts": 18,
   "apps/server/src/server.ts": 35,

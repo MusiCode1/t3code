@@ -1,0 +1,29 @@
+{
+  "id": "openshell-sandbox",
+  "title": "OpenShell Sandbox Isolation & Permission Requests",
+  "status": "experimental",
+  "branch": "feature/openshell-sandbox",
+  "summary": "Experimental provider sandbox isolation via OpenShell and interactive sandbox permission requests. Kept off fork/main until mature; migration 001 is retained on fork/main only for existing database history compatibility.",
+  "markerTags": [
+    "openshell-sandbox"
+  ],
+  "packages": [],
+  "paths": [
+    "apps/server/src/sandboxPermissions",
+    "apps/server/src/mcp/toolkits/sandboxPermissions",
+    "apps/server/src/process/sandboxAgentScope.ts",
+    "apps/server/src/process/sandboxOpenCode.ts",
+    "packages/contracts/src/sandboxPermissions.ts",
+    "packages/client-runtime/src/state/sandboxPermissions.ts",
+    "packages/provider-cursor/src/server/CursorSandboxRunner.ts",
+    "packages/provider-opencode/src/server/OpenCodeSandbox.ts"
+  ],
+  "pureCorePaths": [],
+  "upstreamHooks": [],
+  "migrations": [],
+  "retainedMigrations": [
+    "apps/server/src/persistence/ForkMigrations/001_SandboxPermissions.ts"
+  ],
+  "patches": [],
+  "workflows": []
+}

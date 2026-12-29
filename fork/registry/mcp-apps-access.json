@@ -1,0 +1,37 @@
+{
+  "id": "mcp-apps-access",
+  "title": "MCP Apps Loading Behind Access Gateways",
+  "status": "stable",
+  "branch": "fork/main",
+  "summary": "Shared load-attempt state machine and UI notices for loading MCP App frames and WebViews through authenticated gateways across web, mobile, and mobile-nitro.",
+  "markerTags": [
+    "mcp-app-load"
+  ],
+  "packages": [],
+  "paths": [
+    "packages/client-runtime/src/mcpApps/load",
+    "apps/web/src/components/chat/McpAppLoadNotice.tsx",
+    "apps/web/src/components/chat/McpAppLoadSlot.tsx",
+    "apps/web/src/components/chat/mcpAppDocumentWatch.ts",
+    "apps/web/src/components/chat/useMcpAppLoadAttempt.ts",
+    "apps/mobile/src/features/threads/useMcpAppLoadAttempt.ts",
+    "apps/mobile-nitro/src/features/thread/McpAppLoadNotice.tsx",
+    "apps/mobile-nitro/src/features/thread/McpAppLoadSlot.tsx",
+    "apps/mobile-nitro/src/features/thread/useMcpAppLoadAttempt.ts"
+  ],
+  "pureCorePaths": [],
+  "migrations": [],
+  "patches": [],
+  "workflows": [],
+  "upstreamHooks": [
+    "apps/mobile-nitro/src/features/thread/McpApp.tsx",
+    "apps/mobile-nitro/src/features/thread/mcpAppRelayDocument.ts",
+    "apps/mobile-nitro/src/routes.ts",
+    "apps/mobile/src/features/threads/McpAppFullscreenScreen.tsx",
+    "apps/mobile/src/features/threads/McpAppWebView.tsx",
+    "apps/mobile/src/features/threads/mcpAppRelayDocument.ts",
+    "apps/web/src/components/chat/McpAppFrame.tsx",
+    "apps/web/src/components/chat/mcpAppDocumentLink.ts",
+    "packages/client-runtime/src/mcpApps/host.ts"
+  ]
+}

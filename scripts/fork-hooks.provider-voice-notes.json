@@ -1,9 +1,0 @@
-{
-  "provider-voice-notes": {
-    "packages/provider-core/src/server/orchestrationInstructions.ts": [
-      "import-notes",
-      "detect-prefix",
-      "strip-before-slicing"
-    ]
-  }
-}

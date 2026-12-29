@@ -1,9 +1,0 @@
-{
-  "cloud-tts": {
-    "packages/contracts/src/environmentHttp.ts": [
-      "import-groups",
-      "build-groups",
-      "register-groups"
-    ]
-  }
-}

@@ -1,0 +1,42 @@
+{
+  "id": "environment-grouping",
+  "title": "Environment Grouping & Multi-Shelf Thread Lists",
+  "status": "stable",
+  "branch": "fork/main",
+  "summary": "Groups sidebar and mobile thread lists by environment with per-environment shelves, custom ordering, and shared thread application state.",
+  "markerTags": [
+    "environment-grouping",
+    "thread-applications"
+  ],
+  "packages": [],
+  "paths": [
+    "packages/client-runtime/src/state/environmentGrouping.ts",
+    "packages/client-runtime/src/state/threadApplicationFacts.ts",
+    "packages/client-runtime/src/state/threadApplications.ts",
+    "packages/client-runtime/src/state/threadTextDeltaApplications.ts",
+    "apps/web/src/components/settings/SidebarEnvironmentOrderSettings.tsx",
+    "apps/web/src/components/sidebar/SidebarEnvironmentControls.tsx",
+    "apps/web/src/components/sidebar/SidebarThreadSection.tsx",
+    "apps/web/src/components/sidebar/useSidebarEnvironments.ts",
+    "apps/web/src/components/sidebar/useSidebarThreads.ts",
+    "apps/web/src/state/groupedOlderSettledShelf.ts",
+    "apps/mobile/src/features/home/home-environment-grouping.ts",
+    "apps/mobile/src/features/home/home-new-task-project.ts",
+    "apps/mobile/src/state/groupedOlderSettledShelf.ts"
+  ],
+  "pureCorePaths": [],
+  "migrations": [],
+  "patches": [],
+  "workflows": [],
+  "upstreamHooks": [
+    "apps/mobile/src/features/home/HomeScreen.tsx",
+    "apps/mobile/src/features/home/homeThreadList.ts",
+    "apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx",
+    "apps/mobile/src/features/settings/SettingsProjectGroupingRouteScreen.tsx",
+    "apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx",
+    "apps/web/src/components/settings/SettingsPanels.tsx",
+    "packages/client-runtime/src/state/environmentThreads.ts",
+    "packages/client-runtime/src/state/threadListLayout.ts",
+    "packages/client-runtime/src/state/threads.ts"
+  ]
+}

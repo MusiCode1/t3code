@@ -1,0 +1,40 @@
+{
+  "id": "remote-browser",
+  "title": "Remote Chrome (CDP) & Headless Remote Renderer",
+  "status": "stable",
+  "branch": "fork/main",
+  "summary": "Connects preview automation and headless HTML rendering to a remote Chrome CDP instance with remote tab discovery and client tab menus.",
+  "markerTags": [
+    "remote-browser",
+    "remote-preview"
+  ],
+  "packages": [],
+  "paths": [
+    "apps/server/src/preview/RemoteBrowser.ts",
+    "apps/server/src/preview/RemoteBrowserTabs.ts",
+    "apps/server/src/preview/remoteBrowserConfig.ts",
+    "apps/server/src/htmlRender/remoteRenderer.ts",
+    "packages/client-runtime/src/state/remotePreviewPolicy.ts",
+    "apps/web/src/components/preview/AttachChromeTabMenu.tsx",
+    "apps/web/src/components/preview/useRemotePreviewMenu.ts",
+    "apps/mobile/src/features/browser/useRemoteBrowserTabs.tsx",
+    "apps/mobile-nitro/src/features/browser/useRemoteBrowserTabs.ts"
+  ],
+  "pureCorePaths": [],
+  "migrations": [],
+  "patches": [
+    "patches/playwright-core@1.64.1.patch"
+  ],
+  "workflows": [],
+  "upstreamHooks": [
+    "apps/mobile-nitro/src/features/browser/BrowserTabMenu.tsx",
+    "apps/mobile/src/features/browser/BrowserTabMenu.tsx",
+    "apps/server/src/cli/config.ts",
+    "apps/server/src/htmlRender/headlessChrome.ts",
+    "apps/web/src/components/RightPanelTabs.tsx",
+    "apps/web/src/components/preview/PreviewMoreMenu.tsx",
+    "apps/web/src/components/preview/PreviewView.tsx",
+    "apps/web/src/components/preview/openPreviewSession.ts",
+    "packages/client-runtime/src/state/preview.ts"
+  ]
+}

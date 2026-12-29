@@ -1,6 +1,0 @@
-{
-  "antigravity-live": {
-    "apps/server/src/orchestration-v2/Adapters/AntigravityAdapter.ts": ["adapter-option"],
-    "apps/server/src/provider/Drivers/AntigravityDriver.ts": ["voice-capability", "connect-voice"]
-  }
-}

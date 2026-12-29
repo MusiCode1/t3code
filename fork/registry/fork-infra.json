@@ -1,0 +1,45 @@
+{
+  "id": "fork-infra",
+  "title": "Fork Infrastructure (Migrations, RPC, Bun AOT, Sync & CI)",
+  "status": "stable",
+  "branch": "fork/main",
+  "summary": "Isolated fork database migration history, fork RPC method definitions, Linux x64 Bun AOT packaging/updater, automated upstream sync, footprint guard, and fork CI workflows.",
+  "markerTags": [
+    "migrations",
+    "fork-rpc",
+    "bun-aot"
+  ],
+  "packages": [],
+  "paths": [
+    "apps/server/src/persistence/ForkMigrations.ts",
+    "apps/server/src/persistence/ForkMigrations",
+    "apps/server/src/cloud/bunAotRuntime.ts",
+    "packages/contracts/src/forkRpc.ts",
+    "scripts/check-fork-registry.ts",
+    "scripts/fork-footprint.py",
+    "scripts/fork-footprint.json",
+    "scripts/fork-merge.py",
+    "scripts/fork-sync.sh",
+    ".github/actions/bun-aot",
+    ".github/fork-release-notes.personal.md"
+  ],
+  "pureCorePaths": [],
+  "migrations": [],
+  "patches": [],
+  "workflows": [
+    ".github/workflows/fork-build.yml",
+    ".github/workflows/fork-check.yml",
+    ".github/workflows/fork-android.yml",
+    ".github/workflows/fork-android-test.yml",
+    ".github/workflows/fork-desktop-test.yml",
+    ".github/workflows/fork-server-test.yml"
+  ],
+  "upstreamHooks": [
+    "apps/server/src/cloud/pinnedRuntime.ts",
+    "apps/server/src/persistence/Migrations.ts",
+    "apps/server/src/persistence/Sqlite.ts",
+    "apps/server/src/persistence/databaseMigrationHead.ts",
+    "packages/contracts/src/rpc.ts",
+    "scripts/smoke-cli-archive.ts"
+  ]
+}
