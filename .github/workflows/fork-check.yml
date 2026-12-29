@@ -7,7 +7,7 @@
 #   gh run view <run id> --repo MusiCode1/t3code --json jobs --jq '.jobs[0].databaseId'
 #   gh api repos/MusiCode1/t3code/actions/jobs/<job id>/logs
 name: Check changes
-run-name: Check ${{ inputs.ref }} against ${{ inputs.base }}
+run-name: fork-check ref=${{ inputs.ref }} base=${{ inputs.base }} full_tests=${{ inputs.full_tests }}
 
 on:
   workflow_dispatch:
@@ -33,7 +33,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  resolve:
+    if: github.repository == 'MusiCode1/t3code'
+    runs-on: ubuntu-24.04
+    outputs:
+      candidate: ${{ steps.scope.outputs.candidate }}
+      base: ${{ steps.scope.outputs.base }}
+      build: ${{ steps.scope.outputs.build }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - id: scope
+        env:
+          BASE: ${{ inputs.base }}
+          FULL: ${{ inputs.full_tests }}
+        run: |
+          if [[ ! "$BASE" =~ ^[0-9a-f]{40}$ ]] && git show-ref --verify --quiet "refs/remotes/origin/$BASE"; then
+            BASE="refs/remotes/origin/$BASE"
+          fi
+          base=$(git rev-parse --verify --end-of-options "$BASE^{commit}")
+          candidate=$(git rev-parse HEAD)
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          build=true
+          if [[ "$FULL" != true ]]; then
+            if git diff --quiet "$base"...HEAD -- apps/server apps/web apps/desktop packages native \
+                patches scripts .github package.json 'pnpm-*' 'vite.*'; then
+              build=false
+            else
+              [[ $? == 1 ]] || exit 1
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   check_changed:
+    needs: resolve
     name: check:changed
     if: github.repository == 'MusiCode1/t3code'
     runs-on: ubuntu-24.04
@@ -41,7 +81,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.resolve.outputs.candidate }}
           # The merge base can be any number of commits back.
           fetch-depth: 0
           sparse-checkout: |
@@ -58,16 +98,19 @@ jobs:
       - name: Install Chromium
         run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
 
+      - name: Check patches against locked npm releases
+        run: |
+          /usr/bin/python3 -I -c 'import yaml' || sudo apt-get install -y python3-yaml
+          /usr/bin/python3 -I .github/scripts/check-fork-patches.py
+
       - name: Check the changes
         env:
-          BASE: ${{ inputs.base }}
-        run: |
-          # Branches exist here only as origin/<name>.
-          if git rev-parse --verify --quiet "origin/$BASE^{commit}" > /dev/null; then BASE="origin/$BASE"; fi
-          vp run check:changed "$BASE" --timeout 1800
+          BASE: ${{ needs.resolve.outputs.base }}
+        run: vp run check:changed "$BASE" --timeout 1800
 
   # An upstream merge can break a file neither side changed, so it needs every test.
   full_tests:
+    needs: resolve
     name: Tests ${{ matrix.shard }}/8
     if: github.repository == 'MusiCode1/t3code' && inputs.full_tests
     runs-on: ubuntu-24.04
@@ -79,7 +122,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.resolve.outputs.candidate }}
           sparse-checkout: |
             /*
             !/.repos/
@@ -99,3 +142,69 @@ jobs:
 
       - name: Run one shard of every test
         run: vp test run --shard=${{ matrix.shard }}/8
+
+  bun_aot:
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      T3CODE_WEB_SOURCEMAP: "false"
+      T3CODE_TELEMETRY_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.resolve.outputs.candidate }}
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: "false"
+
+      - id: release
+        name: Identify build
+        shell: bash
+        run: |
+          base=$(node -p "require('./apps/server/package.json').version")
+          version=$(node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.stdout.write(`${a}.${b}.${c+1}`)' "$base")
+          version="${version}-nightly.$(date -u +%Y%m%d).$((90000 + GITHUB_RUN_NUMBER))"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Stamp release version
+        run: node scripts/update-release-package-versions.ts "${{ steps.release.outputs.version }}"
+
+      - uses: ./.github/actions/setup-apt-mirrors
+
+      - name: Install desktop build libraries
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config patchelf
+
+      - name: Build web, server, and desktop bundle
+        run: vp run build:desktop
+
+      - name: Build resource monitor
+        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml
+
+      - name: Build CLI single-executable
+        run: node apps/server/scripts/cli.ts build-exe --verbose
+
+      - name: Build self-contained archive
+        shell: bash
+        run: |
+          resource_dir="$RUNNER_TEMP/cli-resource-monitor/linux-x64"
+          mkdir -p "$resource_dir"
+          cp native/resource-monitor/target/release/t3-resource-monitor "$resource_dir/t3-resource-monitor"
+          node scripts/build-cli-archive.ts \
+            --platform linux \
+            --arch x64 \
+            --version "${{ steps.release.outputs.version }}" \
+            --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor" \
+            --output-dir release-cli
+          cd release-cli
+          sha256sum t3-*.tar.gz > SHA256SUMS
+
+      - uses: ./.github/actions/bun-aot
+        with:
+          version: ${{ steps.release.outputs.version }}
