@@ -52,9 +52,9 @@ class ExpoAudioTest(GitFixture):
 +++ b/{main}/{name}
 @@ -1,{count} +1,{count + 1} @@
  package expo.modules.audio
-{context}+// fork(expo-audio): include {name}.inc
+{context}+// fork(expo-audio): include fragments/{name}
 """
-            self.write(f"{SOURCES}/{name}.inc", f"// inserted into {name}\n")
+            self.write(f"{SOURCES}/fragments/{name}", f"// inserted into {name}\n")
         self.write(f"{SOURCES}/hooks.patch", hooks)
         self.write(f"{SOURCES}/main/ReadAloudFocus.kt", "internal class ReadAloudFocus\n")
 
@@ -114,7 +114,7 @@ snapshots:
         self.assert_rejected("AudioModule.kt")
         (self.root / collision).unlink()
         hooks = self.root / SOURCES / "hooks.patch"
-        hooks.write_text(hooks.read_text().replace("include AudioModule.kt.inc", "removed"))
+        hooks.write_text(hooks.read_text().replace("include fragments/AudioModule.kt", "removed"))
         self.assert_rejected("expected exactly one hook")
         self.assertFalse(self.output.exists())
 

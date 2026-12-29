@@ -178,7 +178,7 @@ diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/s
 @@ -1116,4 +1172,6 @@ class AudioModule : Module() {
        }
 
-+// fork(expo-audio): include AudioModule.kt.inc
++// fork(expo-audio): include fragments/AudioModule.kt
 +
        Function("destroy") { playlist: AudioPlaylist ->
          runOnMain {
@@ -203,7 +203,7 @@ diff --git a/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/android
 @@ -38,4 +41,6 @@ class AudioPlaylist(
    LockScreenPlayable {
    private var sources: MutableList<AudioSource> = initialSources.toMutableList()
-+// fork(expo-audio): include AudioPlaylist.kt.inc
++// fork(expo-audio): include fragments/AudioPlaylist.kt
 +
    private var currentRate = 1f
    private var previousMediaItemIndex = 0
@@ -275,7 +275,7 @@ diff --git a/android/src/main/java/expo/modules/audio/AudioRecorder.kt b/android
 @@ -121,4 +122,6 @@ class AudioRecorder(
    }
 
-+// fork(expo-audio): include AudioRecorder.kt.inc
++// fork(expo-audio): include fragments/AudioRecorder.kt
 +
    fun record() {
      isPausedBySystem = false

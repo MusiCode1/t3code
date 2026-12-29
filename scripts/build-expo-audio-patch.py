@@ -2,7 +2,7 @@
 """Build Expo Audio before installing pnpm dependencies (Python 3.12+, PyYAML, Git and curl).
 
 Edit fork/patches/expo-audio, run this script, then refresh pnpm-lock.yaml with
-pnpm install --lockfile-only. The .kt.inc fragments run inside existing Expo classes.
+pnpm install --lockfile-only. The Kotlin fragments run inside existing Expo classes.
 """
 
 import argparse
@@ -42,11 +42,11 @@ def overlay(package, sources):
 
     for name in ("AudioModule.kt", "AudioPlaylist.kt", "AudioRecorder.kt"):
         target = android / "main" / AUDIO / name
-        marker = f"// fork(expo-audio): include {name}.inc\n".encode()
+        marker = f"// fork(expo-audio): include fragments/{name}\n".encode()
         data = target.read_bytes()
         if data.count(marker) != 1:
-            raise ValueError(f"{name}: expected exactly one hook for {name}.inc")
-        target.write_bytes(data.replace(marker, (sources / f"{name}.inc").read_bytes()))
+            raise ValueError(f"{name}: expected exactly one hook for fragments/{name}")
+        target.write_bytes(data.replace(marker, (sources / "fragments" / name).read_bytes()))
 
 
 def generate(package, rtl, sources):
