@@ -1827,11 +1827,27 @@ it("a tool call's start and finish reach the timeline without rendering the chat
   const thread = {
     ...history,
     runs: [run],
-    pendingBackgroundTasks: [
+    pullRequests: [
       {
-        kind: "monitor" as const,
-        taskId: "pull-request-watch:github.com/example/repo#1",
-        description: "Watching pull request #1",
+        host: "github.com",
+        repository: "example/repo",
+        number: 1,
+        url: "https://github.com/example/repo/pull/1",
+        source: "agent" as const,
+        linkedAt: "2026-03-17T19:12:28.000Z",
+        snapshot: null,
+        stack: null,
+        watch: {
+          startedAt: "2026-03-17T19:12:28.000Z",
+          headSha: null,
+          failedChecks: [],
+          passed: false,
+          passedChecks: [],
+          remarksThrough: "2026-03-17T19:12:28.000Z",
+          remarkIds: [],
+          conflicting: false,
+          wakes: 0,
+        },
       },
     ],
   };

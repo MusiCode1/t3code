@@ -20,6 +20,7 @@ function createSelectionSurface({ interactiveActions = false } = {}) {
   });
   const document = Object.assign(new EventTarget(), {
     defaultView: view,
+    getSelection: () => null,
     activeElement: null as EventTarget | null,
   });
   const element = Object.assign(new EventTarget(), {
