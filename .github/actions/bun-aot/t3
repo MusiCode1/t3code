@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 set -eu
 dir=$(/usr/bin/dirname "$(/usr/bin/realpath "$0")")
 # Keep the Node IPC supervisor and its database rollback protocol unchanged.
@@ -7,4 +7,5 @@ if [ "${1:-}" = __service-launcher ]; then
 fi
 export T3_BUN_CLIENT="$dir/client"
 export NODE_PATH="$dir/node_modules"
-exec "$dir/bun" --aot-program-file="$dir/server.aot" "$@"
+# The CLI finds and repoints installed launchers by the t3 path in argv0.
+exec -a "$dir/t3" "$dir/bun" --aot-program-file="$dir/server.aot" "$@"
