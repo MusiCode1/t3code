@@ -795,8 +795,8 @@
     "hunks": 1
   },
   "apps/server/src/preview/ServerBrowser.ts": {
-    "added": 136,
-    "removed": 39,
+    "added": 133,
+    "removed": 41,
     "hunks": 40
   },
   "apps/server/src/preview/ServerBrowserContexts.ts": {
