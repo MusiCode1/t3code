@@ -3,12 +3,14 @@
 
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parent
 
@@ -153,6 +155,22 @@ class FootprintTests(GitFixture):
 
 
 class MergeTests(GitFixture):
+    REGEX_EXPORT = (
+        "export const special = /[/*]/;\nexport const Foo = 2;\n"
+        "/** Other exports */\nexport const Other = 3;\n"
+    )
+
+    def test_untrusted_compiler_and_archive_are_not_executed(self):
+        tool = self.root / "fork-merge.py"
+        shutil.copyfile(SCRIPTS / tool.name, tool)
+        self.write("node_modules/typescript-legacy/lib/typescript.js", "throw Error('untrusted')")
+        inspect = runpy.run_path(str(tool))["inspect_exports"]
+        with patch("subprocess.check_output", return_value=b"untrusted") as command:
+            with self.assertRaisesRegex(RuntimeError, "unverified TypeScript archive"):
+                inspect({"file.ts": "export const Foo = 1;"})
+        command.assert_called_once()
+        self.assertEqual(command.call_args.args[0][0], "curl")
+
     def package(self, name, entries):
         prefix = f"packages/{name}"
         manifest = f"{prefix}/package.json"
@@ -267,7 +285,8 @@ class MergeTests(GitFixture):
             'import { Foo as Third } from "@t3tools/alpha/commented";\n'
             'import { Foo as Fourth } from "@t3tools/alpha/documented";\n'
             'import { Foo as Fifth } from "@t3tools/alpha/star";\n'
-            'import { Foo as Sixth } from "@t3tools/alpha/template";\n',
+            'import { Foo as Sixth } from "@t3tools/alpha/template";\n'
+            'import { Foo as Seventh } from "@t3tools/alpha/regex";\n',
             {
                 "simple": "export const Foo = 1;\n",
                 "destructured": "export const { Foo } = { Foo: 2 };\n",
@@ -275,6 +294,7 @@ class MergeTests(GitFixture):
                 "commented": "const Foo = 4; export { Foo /* public */ };\n",
                 "documented": "/** public */ export const Foo = 5;\n",
                 "star": 'export * /* public */ from "./impl";\n',
+                "regex": self.REGEX_EXPORT,
                 "template": (
                     "`${condition ? `${organization}'s` : label}`;\n"
                     "export function Foo() { return 1; }\n"
@@ -349,6 +369,9 @@ class MergeTests(GitFixture):
 
     def test_commented_star_blocks_a_move(self):
         self.assert_ambiguity_is_manual(conflict=False, alternative='export * /* public */ from "./impl";\n')
+
+    def test_regex_before_an_export_does_not_hide_an_alternative(self):
+        self.assert_ambiguity_is_manual(conflict=False, alternative=self.REGEX_EXPORT)
 
     def test_ambiguity_in_a_conflicted_git_merge_leaves_the_conflict(self):
         self.assert_ambiguity_is_manual(conflict=True)

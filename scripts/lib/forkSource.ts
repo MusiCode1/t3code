@@ -99,9 +99,9 @@ export function inspectSource(
     if (core) {
       if (
         ts.isExpressionWithTypeArguments(node) &&
-        ts.isHeritageClause(node.parent) &&
-        node.parent.token === ts.SyntaxKind.ExtendsKeyword &&
-        ts.isClassLike(node.parent.parent)
+        (!ts.isHeritageClause(node.parent) ||
+          (node.parent.token === ts.SyntaxKind.ExtendsKeyword &&
+            ts.isClassLike(node.parent.parent)))
       ) {
         visit(node.expression);
         node.typeArguments?.forEach(visitType);

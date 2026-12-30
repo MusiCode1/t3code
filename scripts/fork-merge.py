@@ -5,17 +5,24 @@ Run during a conflicted merge, from a trusted copy with python3 -I. A file whose
 mechanical is staged. In other files the imports are resolved and the real conflicts stay marked.
 Prints the paths that still need a person. `--modules` also rewrites imports of names their package
 entry point does not export, in every file that differs from the incoming side. Exit 2 reports
-ambiguous imports, including files Git merged without conflicts.
+ambiguous imports, including files Git merged without conflicts. Export analysis uses Node
+and downloads the pinned TypeScript release with curl if a verified local copy is unavailable.
 """
 
+import base64
+import hashlib
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 from collections import defaultdict
 from fnmatch import fnmatchcase
+from functools import cache
+from pathlib import Path
 
 CATALOG = re.compile(r"(apps|packages)/[^/]+/src/(i18n/)?translations/[a-z]{2}(-[A-Z]{2})?\.json")
 CODE = re.compile(r"\.[cm]?[jt]sx?$")
@@ -108,70 +115,103 @@ SHAPE = re.compile(
     r"import\s+(?:(type)\s+)?(?:(.*?)\s*\bfrom\s*)?([\"'])([^\"']+)\3\s*(with\s*\{[^}]*\})?\s*;\s*$",
     re.S,
 )
-EXPORT_START = re.compile(r"\bexport\b")
-DECLARATION = re.compile(
-    r"\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?"
-    r"(const\s+enum|const|let|var|function\*?|class|interface|type|enum|namespace)"
-    r"\s+([\w$]+)",
-)
-EXPORT_LIST = re.compile(r"\s*(?:(type)\s+)?\{([^}]*)\}")
-NAMESPACE_EXPORT = re.compile(r"\s*(?:(type)\s*)?\*\s*as\s+([\w$]+)")
-VARIABLE_EXPORT = re.compile(r"\s*(?:declare\s+)?(?:let|var|const(?!\s+enum\b))\b")
-# Quotes inside nested templates and regexes must not mask later declarations.
-TRIVIA = re.compile(
-    r"""(/\*.*?\*/|//[^\n]*)|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`(?:\\.|[^`\\\r\n])*`""",
-    re.S,
-)
+
+# The sync job runs a single trusted script before installing dependencies. Only
+# run the pinned parser, never a package resolved from the merge in progress.
+TS_VERSION = "6.0.3"
+TS_SHA256 = "569177652966bd528c319171c7dd22860dbf72bde116cbc4f644f1d02bb12e39"
+TS_INTEGRITY = "y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="
 
 
-def exported_names(source, is_type):
-    names, uncertain = set(), set()
-    # Keep a placeholder for literals so a quoted export name cannot disappear.
-    source = TRIVIA.sub(lambda match: " " if match[1] else '""', source)
-    for block in EXPORT_START.split(source)[1:]:
-        declaration = DECLARATION.match(block)
-        if declaration:
-            kind, name = declaration.groups()
-            dual = kind.split()[-1] in ("class", "enum", "namespace")
-            if dual or (kind in ("interface", "type")) == is_type:
-                names.add(name)
-        variable = VARIABLE_EXPORT.match(block)
-        if variable:
-            # Nested patterns and secondary bindings may veto a move, but
-            # cannot establish a destination merely by occurring in the text.
-            body = block[variable.end():].lstrip()
-            if not is_type and (not declaration or "," in body):
-                uncertain.update(re.findall(r"[\w$]+", body))
-            continue
-        if declaration or re.match(r"\s+default\b", block):
-            continue
-        namespace = NAMESPACE_EXPORT.match(block)
-        if namespace:
-            if is_type or not namespace[1]:
-                names.add(namespace[2])
-            continue
-        listing = EXPORT_LIST.match(block)
-        if not listing or '"' in listing[2]:
-            # Star re-exports and unsupported syntax can supply any name.
-            if is_type or not re.match(r"\s+type\s*\*", block):
-                uncertain.add(None)
-            continue
-        type_only, bindings = listing.groups()
-        for part in bindings.split(","):
-            words = part.split()
-            if not words:
-                continue
-            only_type = bool(type_only or (words[0] == "type" and len(words) in (2, 4)))
-            if only_type == is_type:
-                names.add(words[-1])
-            elif is_type:
-                # A plain named re-export may carry a type as well as a value.
-                uncertain.add(words[-1])
-    # A nested declaration or an export-like line inside a multiline template
-    # isn't proof of a top-level export. Keep these names only as possible matches.
-    if "`" in source or re.search(r"\b(?:namespace|module)\s+[\w$]+\s*\{", source):
-        return set(), uncertain | names
-    return names, uncertain - names
+@cache
+def typescript():
+    local = Path(__file__).resolve().parent / "node_modules/typescript-legacy/lib/typescript.js"
+    if local.is_file():
+        parser = local.read_bytes()
+        if hashlib.sha256(parser).hexdigest() == TS_SHA256:
+            return parser
+    archive = subprocess.check_output([
+        "curl", "-fsSL", "--retry", "2", "--max-time", "60",
+        f"https://registry.npmjs.org/typescript/-/typescript-{TS_VERSION}.tgz",
+    ])
+    if hashlib.sha512(archive).digest() != base64.b64decode(TS_INTEGRITY):
+        raise RuntimeError("unverified TypeScript archive")
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+        parser = tar.extractfile("package/lib/typescript.js").read()
+    if hashlib.sha256(parser).hexdigest() != TS_SHA256:
+        raise RuntimeError("unverified TypeScript parser")
+    return parser
+
+
+# Parse only top-level statements. No resolution, plugins, emit or evaluation.
+INSPECT_EXPORTS = r"""
+const ts = require("./typescript.cjs");
+const files = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+function inspect([file, source]) {
+  const values = [], types = [], maybeValues = [], maybeTypes = [];
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  if (!source || tree.parseDiagnostics.length) return [[], [], [null], [null]];
+  function binding(name) {
+    if (ts.isIdentifier(name)) values.push(name.text);
+    else for (const item of name.elements) if (ts.isBindingElement(item)) binding(item.name);
+  }
+  for (const item of tree.statements) {
+    if (ts.isExportDeclaration(item)) {
+      const clause = item.exportClause;
+      if (!clause) {
+        maybeTypes.push(null);
+        if (!item.isTypeOnly) maybeValues.push(null);
+      } else if (ts.isNamespaceExport(clause)) {
+        types.push(clause.name.text);
+        if (!item.isTypeOnly) values.push(clause.name.text);
+      } else {
+        for (const entry of clause.elements) {
+          if (item.isTypeOnly || entry.isTypeOnly) types.push(entry.name.text);
+          else {
+            // A plain re-export may carry either kind. Don't infer a destination.
+            maybeValues.push(entry.name.text);
+            maybeTypes.push(entry.name.text);
+          }
+        }
+      }
+      continue;
+    }
+    if (ts.isExportAssignment(item) && item.isExportEquals) {
+      maybeValues.push(null);
+      maybeTypes.push(null);
+      continue;
+    }
+    const flags = ts.getCombinedModifierFlags(item);
+    if (!(flags & ts.ModifierFlags.Export) || flags & ts.ModifierFlags.Default) continue;
+    if (ts.isVariableStatement(item)) {
+      for (const decl of item.declarationList.declarations) binding(decl.name);
+    } else if (ts.isFunctionDeclaration(item)) values.push(item.name.text);
+    else if (ts.isInterfaceDeclaration(item) || ts.isTypeAliasDeclaration(item)) types.push(item.name.text);
+    else if (ts.isClassDeclaration(item) || ts.isEnumDeclaration(item) || ts.isModuleDeclaration(item)) {
+      types.push(item.name.text);
+      values.push(item.name.text);
+    } else {
+      maybeValues.push(null);
+      maybeTypes.push(null);
+    }
+  }
+  return [values, types, maybeValues, maybeTypes];
+}
+process.stdout.write(JSON.stringify(files.map(inspect)));
+"""
+
+
+def inspect_exports(sources):
+    if not sources:
+        return {}
+    with tempfile.TemporaryDirectory() as directory:
+        Path(directory, "typescript.cjs").write_bytes(typescript())
+        result = subprocess.check_output(
+            ["node", "--no-addons", "--input-type=commonjs", "-e", INSPECT_EXPORTS],
+            input=json.dumps(list(sources.items())).encode(), cwd=directory,
+            env={key: value for key, value in os.environ.items() if not key.startswith("NODE_")},
+        )
+    return dict(zip(sources, json.loads(result), strict=True))
 
 
 class Modules:
@@ -199,9 +239,13 @@ class Modules:
     def candidates(self, package, name, is_type):
         if package not in self.names:
             found, opaque = defaultdict(set), defaultdict(set)
-            sources = {}
+            sources, targets = {}, []
             for entry, target in self.exports(package).items():
-                if "*" in entry:
+                conditional = isinstance(target, dict) and (
+                    not target.keys() <= {"types", "import", "default"}
+                    or ("import" in target and "default" in target and target["import"] != target["default"])
+                )
+                if "*" in entry or conditional:
                     opaque[None, False].add(entry)
                     opaque[None, True].add(entry)
                     continue
@@ -213,14 +257,14 @@ class Modules:
                         continue
                     if source_path not in sources:
                         sources[source_path] = self.text(os.path.normpath(f"packages/{package}/{source_path}"))
-                    source = sources[source_path]
-                    if not source:
-                        opaque[None, kind].add(entry)
-                    declared, uncertain = exported_names(source, kind)
-                    for exported in declared:
-                        found[exported, kind].add(entry)
-                    for exported in uncertain:
-                        opaque[exported, kind].add(entry)
+                    targets.append((entry, kind, source_path))
+            parsed = inspect_exports(sources)
+            for entry, kind, source_path in targets:
+                values, types, maybe_values, maybe_types = parsed[source_path]
+                for exported in types if kind else values:
+                    found[exported, kind].add(entry)
+                for exported in maybe_types if kind else maybe_values:
+                    opaque[exported, kind].add(entry)
             self.names[package] = found
             self.opaque[package] = opaque
         opaque = self.opaque[package]
@@ -243,8 +287,8 @@ class Modules:
         candidates, opaque = self.candidates(package, name, is_type)
         if current in candidates or current in opaque:
             return module
-        if is_type and any(current in group for group in self.candidates(package, name, False)):
-            # A type-only import of a value can be used in a typeof query.
+        if any(current in group for group in self.candidates(package, name, not is_type)):
+            # Plain imports can carry types, and type-only imports can be used in typeof queries.
             return module
         possible = candidates | opaque
         if len(possible) > 1:

@@ -8,7 +8,7 @@
 #
 #   fork-sync.sh <work-dir>     a clone or worktree used by nothing else; it is reset on every run
 #
-# Needs `gh` signed in with the workflow scope, git, jq, node, pnpm and python3.
+# Needs `gh` signed in with the workflow scope, git, jq, node, pnpm, python3 and curl.
 #   FORK_REPO     the fork (MusiCode1/t3code)
 #   FORK_BRANCH   the fork's main branch (fork/main)
 #   UPSTREAM_URL  what to merge (ttv20/t3code), branch UPSTREAM_BRANCH (patched)
