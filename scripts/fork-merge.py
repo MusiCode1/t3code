@@ -108,44 +108,53 @@ SHAPE = re.compile(
     r"import\s+(?:(type)\s+)?(?:(.*?)\s*\bfrom\s*)?([\"'])([^\"']+)\3\s*(with\s*\{[^}]*\})?\s*;\s*$",
     re.S,
 )
-EXPORT_START = re.compile(r"(?:^|;)[ \t]*export\b", re.M)
+EXPORT_START = re.compile(r"\bexport\b")
 DECLARATION = re.compile(
-    EXPORT_START.pattern + r"\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?"
+    r"\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?"
     r"(const\s+enum|const|let|var|function\*?|class|interface|type|enum|namespace)"
     r"\s+([\w$]+)",
-    re.M,
 )
 EXPORT_LIST = re.compile(r"\s*(?:(type)\s+)?\{([^}]*)\}")
-NAMESPACE_EXPORT = re.compile(EXPORT_START.pattern + r"\s+(?:(type)\s+)?\*\s+as\s+([\w$]+)", re.M)
-STAR_EXPORT = re.compile(EXPORT_START.pattern + r"\s+(?:(type)\s+)?\*\s+from\b", re.M)
+NAMESPACE_EXPORT = re.compile(r"\s*(?:(type)\s*)?\*\s*as\s+([\w$]+)")
 VARIABLE_EXPORT = re.compile(r"\s*(?:declare\s+)?(?:let|var|const(?!\s+enum\b))\b")
-COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+# Quotes inside nested templates and regexes must not mask later declarations.
+TRIVIA = re.compile(
+    r"""(/\*.*?\*/|//[^\n]*)|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`(?:\\.|[^`\\\r\n])*`""",
+    re.S,
+)
 
 
 def exported_names(source, is_type):
     names, uncertain = set(), set()
-    for kind, name in DECLARATION.findall(source):
-        if kind in ("interface", "type"):
-            matches = is_type
-        elif kind.split()[-1] in ("class", "enum", "namespace"):
-            matches = True
-        else:
-            matches = not is_type
-        if matches:
-            names.add(name)
-    # A regex cannot reliably separate nested bindings from initializers. A
-    # possible name can veto a move, but cannot establish a destination.
+    # Keep a placeholder for literals so a quoted export name cannot disappear.
+    source = TRIVIA.sub(lambda match: " " if match[1] else '""', source)
     for block in EXPORT_START.split(source)[1:]:
+        declaration = DECLARATION.match(block)
+        if declaration:
+            kind, name = declaration.groups()
+            dual = kind.split()[-1] in ("class", "enum", "namespace")
+            if dual or (kind in ("interface", "type")) == is_type:
+                names.add(name)
         variable = VARIABLE_EXPORT.match(block)
-        if variable and not is_type:
+        if variable:
+            # Nested patterns and secondary bindings may veto a move, but
+            # cannot establish a destination merely by occurring in the text.
             body = block[variable.end():].lstrip()
-            if not re.match(r"[\w$]+", body) or "," in body:
+            if not is_type and (not declaration or "," in body):
                 uncertain.update(re.findall(r"[\w$]+", body))
             continue
-        if block.lstrip().startswith(("/*", "//")):
-            uncertain.update(re.findall(r"[\w$]+", block))
-        listing = EXPORT_LIST.match(COMMENTS.sub(" ", block))
-        if not listing:
+        if declaration or re.match(r"\s+default\b", block):
+            continue
+        namespace = NAMESPACE_EXPORT.match(block)
+        if namespace:
+            if is_type or not namespace[1]:
+                names.add(namespace[2])
+            continue
+        listing = EXPORT_LIST.match(block)
+        if not listing or '"' in listing[2]:
+            # Star re-exports and unsupported syntax can supply any name.
+            if is_type or not re.match(r"\s+type\s*\*", block):
+                uncertain.add(None)
             continue
         type_only, bindings = listing.groups()
         for part in bindings.split(","):
@@ -158,24 +167,27 @@ def exported_names(source, is_type):
             elif is_type:
                 # A plain named re-export may carry a type as well as a value.
                 uncertain.add(words[-1])
-    for type_only, name in NAMESPACE_EXPORT.findall(source):
-        if is_type or not type_only:
-            names.add(name)
+    # A nested declaration or an export-like line inside a multiline template
+    # isn't proof of a top-level export. Keep these names only as possible matches.
+    if "`" in source or re.search(r"\b(?:namespace|module)\s+[\w$]+\s*\{", source):
+        return set(), uncertain | names
     return names, uncertain - names
 
 
 class Modules:
     """Finds the module that exports a name once a workspace package drops an entry point."""
 
-    def __init__(self, ref, strict=False):
-        self.ref, self.packages, self.names, self.opaque = ref, {}, {}, {}
+    def __init__(self, unmerged, strict=False):
+        self.unmerged, self.packages, self.names, self.opaque = unmerged, {}, {}, {}
         # Also corrects names an entry point does not declare: git joins one side's new name
         # to the other side's narrower import without a conflict.
         self.strict = strict
 
     def text(self, path):
-        spec = f"{self.ref}:{path}" if self.ref else f":{path}"
-        return git("show", spec, ok=(0, 128), quiet=True).decode("utf-8")
+        # Stage zero includes the fork's own entry points as well as incoming ones.
+        if path in self.unmerged:
+            raise AmbiguousImport(f"unresolved export source: {path}")
+        return git("show", f":{path}", ok=(0, 128), quiet=True).decode("utf-8")
 
     def exports(self, package):
         if package not in self.packages:
@@ -202,7 +214,7 @@ class Modules:
                     if source_path not in sources:
                         sources[source_path] = self.text(os.path.normpath(f"packages/{package}/{source_path}"))
                     source = sources[source_path]
-                    if not source or any(kind or not only_types for only_types in STAR_EXPORT.findall(source)):
+                    if not source:
                         opaque[None, kind].add(entry)
                     declared, uncertain = exported_names(source, kind)
                     for exported in declared:
@@ -451,13 +463,13 @@ def move_modules():
     `import { X } from "effect/pkg"` becomes `import * as X from "effect/pkg/X"`, the form the
     linter asks for, where another file already imports that module.
     """
-    modules = Modules("", strict=True)
     effect_imports = git("grep", "--cached", "-hoE", 'from "effect/[A-Za-z0-9_/]+"', ok=(0, 1))
     effect = set(re.findall(r"effect/[\w/]+", effect_imports.decode()))
     unmerged = {
         os.fsdecode(line.split(b"\t", 1)[1])
         for line in git("ls-files", "-u", "-z").split(b"\0") if line
     }
+    modules = Modules(unmerged, strict=True)
     changed, ambiguous = [], {}
     incoming = os.environ.get("FORK_MERGE_INCOMING", "MERGE_HEAD")
     paths = git("diff", "--cached", "--name-only", "-z", "--diff-filter=d", incoming)
@@ -507,7 +519,7 @@ def main():
         if entry:
             meta, path = entry.decode("utf-8").split("\t", 1)
             stages.setdefault(path, {})[meta.split()[2]] = meta.split()[1]
-    modules = Modules("MERGE_HEAD")
+    modules = Modules(stages, strict="--modules" in sys.argv)
     manual = {}
     ambiguous = False
     for path, blobs in stages.items():

@@ -197,6 +197,8 @@ class MergeTests(GitFixture):
             {
                 "type": "export type { Internal as Foo };\n",
                 "value": "export const Foo = 1;\n",
+                "comment": "/*\nexport const Foo = 42;\n*/\n",
+                "string": 'export const Note = "https://example.invalid/; export const Foo = 3;";\n',
             },
         )
         result = self.command(sys.executable, "-I", str(SCRIPTS / "fork-merge.py"), "--modules")
@@ -207,16 +209,77 @@ class MergeTests(GitFixture):
         self.assertIn('import type { Foo as Extra } from "@t3tools/alpha/type";', staged)
         self.assertIn('import { Foo as Other } from "@t3tools/beta/public";', staged)
 
+    def prepare_fork_export(self, *, conflict=None):
+        source = 'import { Bar } from "./base";\n\nexport const result = Bar;\n'
+        common = {"common": "export const Foo = 1;\n"}
+        self.write("consumer.ts", source)
+        self.commit("Base", "consumer.ts", *self.package("alpha", common))
+        self.git("branch", "upstream")
+        self.write(
+            "consumer.ts",
+            'import { Foo } from "@t3tools/alpha/fork";\n' + source.replace("= Bar;", "= Bar + Foo;"),
+        )
+        ours = {**common, "fork": "export const Foo = 2;\n"}
+        self.commit("Fork entry point", "consumer.ts", *self.package("alpha", ours))
+        self.git("switch", "--quiet", "upstream")
+        self.write("consumer.ts", source.replace("./base", "./other"))
+        files = []
+        if conflict == "manifest":
+            files = self.package("alpha", {**common, "other": "export const Bar = 3;\n"})
+        if conflict == "source":
+            files = ["packages/alpha/fork.ts"]
+            self.write(files[0], "export const Foo = 3;\n")
+        incoming = self.commit("Upstream import", "consumer.ts", *files)
+        self.git("switch", "--quiet", "fork")
+        result = self.command("git", "merge", "--no-ff", "--no-commit", incoming)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("consumer.ts", self.git("ls-files", "-u"))
+
+    def test_conflicted_consumer_uses_the_merged_package_map(self):
+        self.prepare_fork_export()
+        result = self.command(sys.executable, "-I", str(SCRIPTS / "fork-merge.py"), "--modules")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        staged = self.git("show", ":consumer.ts")
+        self.assertIn('import { Foo } from "@t3tools/alpha/fork";', staged)
+        self.assertIn('import { Bar } from "./other";', staged)
+
+    def assert_unmerged_export_is_manual(self, conflict, path):
+        self.prepare_fork_export(conflict=conflict)
+        index = self.git("ls-files", "-u")
+        self.assertIn(path, index)
+        before = (self.root / "consumer.ts").read_bytes()
+        result = self.command(sys.executable, "-I", str(SCRIPTS / "fork-merge.py"), "--modules")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn(f"consumer.ts\tunresolved export source: {path}", result.stdout)
+        self.assertEqual((self.root / "consumer.ts").read_bytes(), before)
+        self.assertEqual(self.git("ls-files", "-u"), index)
+
+    def test_unmerged_manifest_blocks_consumer_resolution(self):
+        self.assert_unmerged_export_is_manual("manifest", "packages/alpha/package.json")
+
+    def test_unmerged_source_blocks_consumer_resolution(self):
+        self.assert_unmerged_export_is_manual("source", "packages/alpha/fork.ts")
+
     def test_existing_complex_exports_are_not_redirected(self):
         consumer = self.prepare_merge(
             'import { Foo } from "@t3tools/alpha/destructured";\n'
             'import { Foo as Second } from "@t3tools/alpha/multiple";\n'
-            'import { Foo as Third } from "@t3tools/alpha/commented";\n',
+            'import { Foo as Third } from "@t3tools/alpha/commented";\n'
+            'import { Foo as Fourth } from "@t3tools/alpha/documented";\n'
+            'import { Foo as Fifth } from "@t3tools/alpha/star";\n'
+            'import { Foo as Sixth } from "@t3tools/alpha/template";\n',
             {
                 "simple": "export const Foo = 1;\n",
                 "destructured": "export const { Foo } = { Foo: 2 };\n",
                 "multiple": "export const Other = 0, Foo = 3;\n",
                 "commented": "const Foo = 4; export { Foo /* public */ };\n",
+                "documented": "/** public */ export const Foo = 5;\n",
+                "star": 'export * /* public */ from "./impl";\n',
+                "template": (
+                    "`${condition ? `${organization}'s` : label}`;\n"
+                    "export function Foo() { return 1; }\n"
+                    "// don't consume the declaration between apostrophes\n"
+                ),
             },
         )
         before = (self.root / consumer).read_bytes()
@@ -266,6 +329,26 @@ class MergeTests(GitFixture):
         self.assert_ambiguity_is_manual(
             conflict=False, alternative="const Foo = 2;\nexport { Foo /* public */ };\n",
         )
+
+    def test_documented_declaration_blocks_a_move(self):
+        self.assert_ambiguity_is_manual(conflict=False, alternative="/** public */ export const Foo = 2;\n")
+
+    def test_nested_or_quoted_exports_are_not_destinations(self):
+        consumer = self.prepare_merge(
+            'import { Foo } from "@t3tools/alpha/old";\n'
+            'import { Bar } from "@t3tools/alpha/old";\n',
+            {
+                "nested": "export namespace N { export const Foo = 1; }\n",
+                "quoted": "const example = `\nexport const Bar = 2;\n`;\n",
+            },
+        )
+        index = self.git("ls-files", "--stage", "--", consumer)
+        result = self.command(sys.executable, "-I", str(SCRIPTS / "fork-merge.py"), "--modules")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.git("ls-files", "--stage", "--", consumer), index)
+
+    def test_commented_star_blocks_a_move(self):
+        self.assert_ambiguity_is_manual(conflict=False, alternative='export * /* public */ from "./impl";\n')
 
     def test_ambiguity_in_a_conflicted_git_merge_leaves_the_conflict(self):
         self.assert_ambiguity_is_manual(conflict=True)
