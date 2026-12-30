@@ -7,6 +7,7 @@
   "markerTags": ["migrations", "fork-rpc"],
   "packages": [],
   "paths": [
+    ".github/README.md",
     ".github/fork-release-notes.personal.md",
     ".github/scripts/check-fork-patches.py",
     "apps/server/src/persistence/ForkMigrations.test.ts",

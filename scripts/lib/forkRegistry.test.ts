@@ -2,7 +2,7 @@ import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import { describe, expect } from "vite-plus/test";
-import { checkOwnership, inventory } from "./forkRegistry.ts";
+import { checkCatalogSync, checkOwnership, inventory } from "./forkRegistry.ts";
 import { coreImportAllowed, inspectSource } from "./forkSource.ts";
 
 const entry = {
@@ -59,6 +59,30 @@ describe("fork ownership", () => {
     expect(failures.join()).toContain("experimental path present");
     expect(failures.join()).toContain("invalid cross-module hook");
     expect(failures.join()).toContain("stale upstream hook");
+  });
+  it("requires catalog docs to match stable and experimental registry entries", () => {
+    const entries = [
+      entry,
+      { ...entry, id: "sandbox", status: "experimental" as const, branch: "feature/sandbox" },
+    ];
+    const options = {
+      label: ".github/README.md",
+      splitHeading: "## מודולים ניסיוניים",
+      linkPattern: /\[`([a-z0-9-]+)`\]\(\.\.\/fork\/registry\/\1\.json\)/g,
+    };
+    const valid = [
+      "- **פיצ'ר** ([`feature`](../fork/registry/feature.json))",
+      "## מודולים ניסיוניים",
+      "- **ניסוי** ([`sandbox`](../fork/registry/sandbox.json))",
+    ].join("\n");
+    expect(checkCatalogSync(entries, valid, options)).toEqual([]);
+    expect(
+      checkCatalogSync(
+        entries,
+        "## מודולים ניסיוניים\n[`sandbox`](../fork/registry/sandbox.json)",
+        options,
+      ),
+    ).toEqual([".github/README.md stable module list does not match the registry"]);
   });
 });
 

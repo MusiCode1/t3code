@@ -209,6 +209,30 @@ function coreFiles(mod: Entry, files: ReadonlySet<string>, failures: string[]) {
   return cores;
 }
 
+export function checkCatalogSync(
+  entries: readonly Entry[],
+  doc: string,
+  options: {
+    readonly label: string;
+    readonly splitHeading: string;
+    readonly linkPattern: RegExp;
+  },
+) {
+  const failures: string[] = [];
+  const [stable, experimental] = doc.split(options.splitHeading);
+  for (const [status, section] of [
+    ["stable", stable],
+    ["experimental", experimental],
+  ] as const) {
+    const documented = [...(section ?? "").matchAll(options.linkPattern)].map((match) => match[1]);
+    const expected = entries.filter((mod) => mod.status === status).map((mod) => mod.id);
+    if (!expected.length || documented.sort().join(",") !== expected.sort().join(",")) {
+      failures.push(`${options.label} ${status} module list does not match the registry`);
+    }
+  }
+  return failures;
+}
+
 export const checkRegistry = Effect.fn("forkRegistry.check")(function* (upstream?: string) {
   const { entries, files, untracked, root, fs, path } = yield* readRegistry();
   const sha = yield* upstreamBase(root, upstream);
@@ -245,22 +269,22 @@ export const checkRegistry = Effect.fn("forkRegistry.check")(function* (upstream
       }
     }
   }
-  const doc = yield* fs.readFileString(path.join(root, "docs/fork/FEATURES.md"));
-  const [stable, experimental] = doc.split("## Experimental modules");
-  for (const [status, section] of [
-    ["stable", stable],
-    ["experimental", experimental],
-  ] as const) {
-    const documented = [
-      ...(section ?? "").matchAll(
-        /^\|\s*\[`([a-z0-9-]+)`\]\(\.\.\/\.\.\/fork\/registry\/\1\.json\)/gm,
-      ),
-    ].map((match) => match[1]);
-    const expected = entries.filter((mod) => mod.status === status).map((mod) => mod.id);
-    if (!expected.length || documented.sort().join(",") !== expected.sort().join(",")) {
-      failures.push(`FEATURES.md ${status} module table does not match the registry`);
-    }
-  }
+  const featuresDoc = yield* fs.readFileString(path.join(root, "docs/fork/FEATURES.md"));
+  failures.push(
+    ...checkCatalogSync(entries, featuresDoc, {
+      label: "FEATURES.md",
+      splitHeading: "## Experimental modules",
+      linkPattern: /^\|\s*\[`([a-z0-9-]+)`\]\(\.\.\/\.\.\/fork\/registry\/\1\.json\)/gm,
+    }),
+  );
+  const readmeDoc = yield* fs.readFileString(path.join(root, ".github/README.md"));
+  failures.push(
+    ...checkCatalogSync(entries, readmeDoc, {
+      label: ".github/README.md",
+      splitHeading: "## מודולים ניסיוניים",
+      linkPattern: /\[`([a-z0-9-]+)`\]\(\.\.\/fork\/registry\/\1\.json\)/g,
+    }),
+  );
   for (const mod of entries) {
     if (mod.status !== "stable") continue;
     for (const [file, core] of coreFiles(mod, files, failures)) {
