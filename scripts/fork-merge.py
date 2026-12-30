@@ -108,15 +108,18 @@ SHAPE = re.compile(
     r"import\s+(?:(type)\s+)?(?:(.*?)\s*\bfrom\s*)?([\"'])([^\"']+)\3\s*(with\s*\{[^}]*\})?\s*;\s*$",
     re.S,
 )
+EXPORT_START = re.compile(r"(?:^|;)[ \t]*export\b", re.M)
 DECLARATION = re.compile(
-    r"^export\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?"
+    EXPORT_START.pattern + r"\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?"
     r"(const\s+enum|const|let|var|function\*?|class|interface|type|enum|namespace)"
     r"\s+([\w$]+)",
     re.M,
 )
-EXPORT_LIST = re.compile(r"^export\s+(?:(type)\s+)?\{([^}]*)\}", re.M)
-NAMESPACE_EXPORT = re.compile(r"^export\s+(?:(type)\s+)?\*\s+as\s+([\w$]+)", re.M)
-STAR_EXPORT = re.compile(r"^export\s+(?:(type)\s+)?\*\s+from\b", re.M)
+EXPORT_LIST = re.compile(r"\s*(?:(type)\s+)?\{([^}]*)\}")
+NAMESPACE_EXPORT = re.compile(EXPORT_START.pattern + r"\s+(?:(type)\s+)?\*\s+as\s+([\w$]+)", re.M)
+STAR_EXPORT = re.compile(EXPORT_START.pattern + r"\s+(?:(type)\s+)?\*\s+from\b", re.M)
+VARIABLE_EXPORT = re.compile(r"\s*(?:declare\s+)?(?:let|var|const(?!\s+enum\b))\b")
+COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 
 
 def exported_names(source, is_type):
@@ -130,8 +133,22 @@ def exported_names(source, is_type):
             matches = not is_type
         if matches:
             names.add(name)
-    for type_only, block in EXPORT_LIST.findall(source):
-        for part in block.split(","):
+    # A regex cannot reliably separate nested bindings from initializers. A
+    # possible name can veto a move, but cannot establish a destination.
+    for block in EXPORT_START.split(source)[1:]:
+        variable = VARIABLE_EXPORT.match(block)
+        if variable and not is_type:
+            body = block[variable.end():].lstrip()
+            if not re.match(r"[\w$]+", body) or "," in body:
+                uncertain.update(re.findall(r"[\w$]+", body))
+            continue
+        if block.lstrip().startswith(("/*", "//")):
+            uncertain.update(re.findall(r"[\w$]+", block))
+        listing = EXPORT_LIST.match(COMMENTS.sub(" ", block))
+        if not listing:
+            continue
+        type_only, bindings = listing.groups()
+        for part in bindings.split(","):
             words = part.split()
             if not words:
                 continue
@@ -214,11 +231,11 @@ class Modules:
         candidates, opaque = self.candidates(package, name, is_type)
         if current in candidates or current in opaque:
             return module
-        if is_type and current in self.candidates(package, name, False)[0]:
+        if is_type and any(current in group for group in self.candidates(package, name, False)):
             # A type-only import of a value can be used in a typeof query.
             return module
         possible = candidates | opaque
-        if candidates and len(possible) > 1:
+        if len(possible) > 1:
             choices = ", ".join(f"@t3tools/{package}{entry[1:]}" for entry in sorted(possible))
             kind = "type" if is_type else "value"
             raise AmbiguousImport(f"ambiguous {kind} import {name} from {module}; candidates: {choices}")

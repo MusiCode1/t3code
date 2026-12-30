@@ -81,6 +81,7 @@ describe("fork AST boundaries", () => {
       inspect(
         'import { join } from "./bytes.ts"; type T = Promise<string>; const o = {document: "fetch()"}; o.document; // Math.random()',
       );
+      inspect("interface T extends Promise<string> {} class X extends Base<Date> {}");
       expect(errors).toEqual([]);
       for (const code of [
         'import "../io";',
@@ -89,6 +90,8 @@ describe("fork AST boundaries", () => {
         'require("../io")',
         "import(target)",
         "Date.now()",
+        "class X extends (Date.now() ? A : B) {}",
+        "const X = class extends mixin(Math.random()) {}",
         'Math["random"]()',
         "const {random} = Math",
         "fetch(url)",

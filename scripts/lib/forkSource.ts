@@ -97,6 +97,16 @@ export function inspectSource(
       else if (core) report("pure core uses an unresolved import");
     }
     if (core) {
+      if (
+        ts.isExpressionWithTypeArguments(node) &&
+        ts.isHeritageClause(node.parent) &&
+        node.parent.token === ts.SyntaxKind.ExtendsKeyword &&
+        ts.isClassLike(node.parent.parent)
+      ) {
+        visit(node.expression);
+        node.typeArguments?.forEach(visitType);
+        return;
+      }
       if (ts.isTypeNode(node) && !ts.isImportTypeNode(node)) {
         // Type positions can still contain nested import("...") references.
         ts.forEachChild(node, visitType);

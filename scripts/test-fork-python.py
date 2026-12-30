@@ -207,14 +207,34 @@ class MergeTests(GitFixture):
         self.assertIn('import type { Foo as Extra } from "@t3tools/alpha/type";', staged)
         self.assertIn('import { Foo as Other } from "@t3tools/beta/public";', staged)
 
-    def assert_ambiguity_is_manual(self, *, conflict):
+    def test_existing_complex_exports_are_not_redirected(self):
+        consumer = self.prepare_merge(
+            'import { Foo } from "@t3tools/alpha/destructured";\n'
+            'import { Foo as Second } from "@t3tools/alpha/multiple";\n'
+            'import { Foo as Third } from "@t3tools/alpha/commented";\n',
+            {
+                "simple": "export const Foo = 1;\n",
+                "destructured": "export const { Foo } = { Foo: 2 };\n",
+                "multiple": "export const Other = 0, Foo = 3;\n",
+                "commented": "const Foo = 4; export { Foo /* public */ };\n",
+            },
+        )
+        before = (self.root / consumer).read_bytes()
+        index = self.git("ls-files", "--stage", "--", consumer)
+        result = self.command(sys.executable, "-I", str(SCRIPTS / "fork-merge.py"), "--modules")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.root / consumer).read_bytes(), before)
+        self.assertEqual(self.git("ls-files", "--stage", "--", consumer), index)
+
+    def assert_ambiguity_is_manual(self, *, conflict, alternative="export const Foo = 2;\n",
+                                   primary="export const Foo = 1;\n"):
         consumer = self.prepare_merge(
             'import { Foo as Other } from "@t3tools/beta/old";\n'
             'import { Foo } from "@t3tools/alpha/old";\n'
             'import * as Effect from "effect/Effect";\n',
             {
-                "z": "export const Foo = 2;\n",
-                "a": "export const Foo = 1;\n",
+                "z": alternative,
+                "a": primary,
             },
             conflict=conflict,
         )
@@ -229,6 +249,23 @@ class MergeTests(GitFixture):
 
     def test_ambiguity_in_a_clean_git_merge_stops_the_rewrite(self):
         self.assert_ambiguity_is_manual(conflict=False)
+
+    def test_destructured_alternative_blocks_a_move(self):
+        self.assert_ambiguity_is_manual(conflict=False, alternative="export const { Foo } = obj;\n")
+
+    def test_two_uncertain_bindings_also_require_manual_resolution(self):
+        self.assert_ambiguity_is_manual(
+            conflict=False, primary="export const { x: Foo } = obj;\n",
+            alternative="export const [Foo] = values;\n",
+        )
+
+    def test_second_binding_blocks_a_move(self):
+        self.assert_ambiguity_is_manual(conflict=False, alternative="export let Bar = 0, Foo = 2;\n")
+
+    def test_commented_export_blocks_a_move(self):
+        self.assert_ambiguity_is_manual(
+            conflict=False, alternative="const Foo = 2;\nexport { Foo /* public */ };\n",
+        )
 
     def test_ambiguity_in_a_conflicted_git_merge_leaves_the_conflict(self):
         self.assert_ambiguity_is_manual(conflict=True)
