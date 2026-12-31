@@ -246,6 +246,9 @@ jobs:
 
   desktop_linux_x64:
     name: Desktop Linux x64
+    permissions:
+      actions: read
+      contents: read
     needs: [build_linux_x64]
     if: ${{ !cancelled() && needs.build_linux_x64.result == 'success' }}
     uses: ./.github/workflows/release-desktop.yml
@@ -270,8 +273,10 @@ jobs:
   desktop_windows_x64:
     name: Desktop Windows x64
     needs: [build_linux_x64]
-    # Set the repository variable T3_FORK_CLI_ONLY to true to publish only the Linux CLI archive and desktop client.
     if: ${{ !cancelled() && needs.build_linux_x64.result == 'success' && vars.T3_FORK_CLI_ONLY != 'true' }}
+    permissions:
+      actions: read
+      contents: read
     uses: ./.github/workflows/release-desktop.yml
     secrets: inherit
     with:
@@ -295,8 +300,10 @@ jobs:
 
   desktop_macos:
     name: Desktop macOS ${{ matrix.arch }}
+    permissions:
+      actions: read
+      contents: read
     needs: [build_linux_x64]
-    # Set the repository variable T3_FORK_CLI_ONLY to true to publish only the Linux CLI archive and desktop client.
     if: ${{ !cancelled() && needs.build_linux_x64.result == 'success' && vars.T3_FORK_CLI_ONLY != 'true' && vars.APPLE_TEAM_ID != '' }}
     strategy:
       fail-fast: false
@@ -332,7 +339,6 @@ jobs:
   android:
     name: Android APK
     needs: [build_linux_x64]
-    # Set the repository variable T3_FORK_CLI_ONLY to true to publish only the Linux CLI archive and desktop client.
     if: >-
       !cancelled() && github.repository == 'MusiCode1/t3code' && vars.T3_FORK_CLI_ONLY != 'true' &&
       (needs.build_linux_x64.result == 'success' ||
