@@ -219,6 +219,17 @@ describe("pull request body segmentation", () => {
     ]);
   });
 
+  it("lifts one autolinked image but leaves adjacent ones as markdown", () => {
+    const url = "https://example.org/a.png";
+    expect(split(`<${url}>`)).toEqual([
+      { id: "attachment:0", kind: "attachment", url, media: "image" },
+    ]);
+    const adjacent = `<${url}><https://example.net/b.png>`;
+    expect(split(adjacent)).toEqual([
+      { id: "markdown:0", kind: "markdown", text: adjacent, sourceOffset: 0 },
+    ]);
+  });
+
   it("never lifts a link inside fenced code out of it", () => {
     const body = "```\nhttps://example.com/demo.mp4\n```";
     expect(split(body)).toEqual([
