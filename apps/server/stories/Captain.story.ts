@@ -148,6 +148,7 @@ describe("Spec: Captains", () => {
         Story.when(Thread.send(captain, "ship the release")),
         Story.turnStarts(captain),
         Story.when(Thread.askUser(captain, "Which store first?", ["iOS", "Android"])),
+        Story.when(Thread.askUser(captain, "Announce it now?", ["Yes", "No"])),
         // The captain goes on, and the question outlives its turn.
         asks(true),
         Story.emit(sent("asked", "Both builds are ready.")),
@@ -155,11 +156,18 @@ describe("Spec: Captains", () => {
         Story.runs(captain, ["completed"]),
         asks(true),
         Story.when(Thread.answer(captain, "Android")),
-        asks(false),
+        asks(true),
         Story.turnStarts(
           captain,
           /^Which store first\?\nAndroid\n\n\[T3 Code: you are the captain/,
         ),
+
+        // Repeating the unanswered question in a new turn must leave just one card.
+        Story.when(Thread.askUser(captain, "Announce it now?", ["Yes", "No"])),
+        Story.emit(Provider.turnCompleted(captain)),
+        Story.when(Thread.answer(captain, "No")),
+        asks(false),
+        Story.turnStarts(captain, /^Announce it now\?\nNo\n/),
 
         Story.when(Thread.askUser(captain, "Announce it now?", [])),
         asks(true),
@@ -187,6 +195,42 @@ describe("Spec: Captains", () => {
       );
     },
   );
+
+  it.effect("keeps the same question from two scheduled sessions apart", () => {
+    const nightly = [
+      Story.when(
+        Thread.queue(captain, "check the build", {
+          scheduledTaskId: ScheduledTaskId.make("scheduled-task:nightly"),
+          freshContext: true,
+          createdBy: "agent",
+        }),
+      ),
+      Story.turnStarts(captain, /check the build/),
+      Story.when(Thread.askUser(captain, "Publish this build?", ["Publish", "Hold"])),
+      Story.emit(sent("asked", "The build passed.")),
+      Story.emit(Provider.turnCompleted(captain)),
+    ];
+    return story(
+      Story.when(Thread.create(captain, { captain: true })),
+      Story.when(Thread.send(captain, "ship the release")),
+      Story.turnStarts(captain),
+      Story.emit(sent("told", "On it.")),
+      Story.emit(Provider.turnCompleted(captain)),
+      ...nightly,
+      ...nightly,
+      Story.when(Thread.answer(captain, "Hold")),
+      Story.turnStarts(captain, /^Publish this build\?\nHold\n/),
+      Story.emit(sent("held", "Held.")),
+      Story.emit(Provider.turnCompleted(captain)),
+      Story.when(Thread.answer(captain, "Publish")),
+      Story.turnStarts(captain, /^Publish this build\?\nPublish\n/),
+      Story.projection(captain, ({ runs }) => {
+        const [, first, second, held, published] = runs.map((run) => run.providerThreadId);
+        assert.notStrictEqual(first, second);
+        assert.sameMembers([held, published], [first, second]);
+      }),
+    );
+  });
 
   it.effect("records no question for a turn the user stopped", () =>
     story(
