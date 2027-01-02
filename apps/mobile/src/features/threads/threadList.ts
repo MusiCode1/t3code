@@ -52,7 +52,7 @@ export function resolveThreadListSnoozePresetsByEnvironment(
           { ...(settings ? { presets: settings } : {}), locale },
           resolve,
         );
-        bySettings.set(settings, presets);
+        bySettings.set(key, presets);
       }
       return [environmentId, presets];
     }),

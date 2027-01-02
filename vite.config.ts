@@ -6,17 +6,6 @@ import { cliTestFiles } from "./scripts/lib/cli-test-files.ts";
 import packageConfig from "./vite.package.config.ts";
 import legacyMockSoupAllowlist from "./oxlint-plugin-t3code/legacy-mock-soup-allowlist.json" with { type: "json" };
 
-const TEST_EXCLUDE = [
-  // GitHub Actions exercises these with Node's built-in test runner.
-  "**/.github/scripts/*.test.{cjs,mjs}",
-  "**/.repos/**",
-  "**/.t3/**",
-  "**/node_modules/**",
-  "**/dist/**",
-  "**/dist-electron/**",
-  "**/.{idea,git,cache,output,temp}/**",
-];
-
 // Directories whose tests belong to a package's own test config. desktop also
 // owns the kde-snap-shot tests through its `include`.
 const TEST_CONFIG_PACKAGES = [
@@ -344,6 +333,8 @@ export default defineConfig({
                       name: "root",
                       exclude: [
                         ...packageConfig.test!.exclude!,
+                        // GitHub Actions runs these with Node’s test runner.
+                        "**/.github/scripts/*.test.{cjs,mjs}",
                         ...TEST_CONFIG_PACKAGES.map((dir) => `${dir}/**`),
                         "native/kde-snap-shot/**",
                       ],

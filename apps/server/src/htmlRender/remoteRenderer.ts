@@ -14,6 +14,7 @@ interface RemoteRenderOptions {
   readonly MAX_CONSOLE_MESSAGES: number;
   readonly clipConsoleText: (text: string) => string;
   readonly CONSOLE_LEVELS: Readonly<Record<string, ConsoleMessage["level"]>>;
+  readonly PREVIEW_EXPRESSION: string;
   readonly SETTLE_EXPRESSION: string;
   readonly MEASURE_EXPRESSION: string;
   readonly READ_TEXT_EXPRESSION: string;
@@ -32,6 +33,7 @@ export const remoteRenderer = Effect.fn("headlessChrome.remoteRenderer")(functio
     MAX_CONSOLE_MESSAGES,
     clipConsoleText,
     CONSOLE_LEVELS,
+    PREVIEW_EXPRESSION,
     SETTLE_EXPRESSION,
     MEASURE_EXPRESSION,
     READ_TEXT_EXPRESSION,
@@ -41,12 +43,17 @@ export const remoteRenderer = Effect.fn("headlessChrome.remoteRenderer")(functio
   const remoteOperation = <A>(run: () => Promise<A>) =>
     Effect.tryPromise({
       try: run,
-      catch: () => new HtmlRenderBrowserError({ reason: "remote rendering failed" }),
+      catch: () => new HtmlRenderBrowserError({ stage: "cdp", reason: "remote rendering failed" }),
     });
   const playwright = loadPlaywright();
   const proxy = yield* publicProxy.pipe(
     Effect.mapError(
-      (cause) => new HtmlRenderBrowserError({ reason: "the preview proxy could not start", cause }),
+      (cause) =>
+        new HtmlRenderBrowserError({
+          stage: "proxy_start",
+          reason: "the preview proxy could not start",
+          cause,
+        }),
     ),
   );
   const browser = yield* Effect.acquireRelease(
@@ -89,7 +96,7 @@ export const remoteRenderer = Effect.fn("headlessChrome.remoteRenderer")(functio
     };
     page.on("console", (event) => record(CONSOLE_LEVELS[event.type()] ?? "log", event.text()));
     page.on("pageerror", (error) => record("error", error.message));
-    const load = (body: Buffer, fragment: string) =>
+    const load = (body: Uint8Array, fragment: string, preview = false) =>
       remoteOperation(async () => {
         await context.addInitScript(
           "delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection; window.open = () => null;",
@@ -105,7 +112,7 @@ export const remoteRenderer = Effect.fn("headlessChrome.remoteRenderer")(functio
           ) {
             return route.fulfill({
               contentType: "text/html; charset=utf-8",
-              body: Buffer.from(body.toString("latin1"), "base64"),
+              body: Buffer.from(Buffer.from(body).toString("latin1"), "base64"),
             });
           }
           if (
@@ -125,9 +132,12 @@ export const remoteRenderer = Effect.fn("headlessChrome.remoteRenderer")(functio
           }
         });
         await page.goto(PAGE_URL + fragment);
-        await page.evaluate(SETTLE_EXPRESSION);
+        const stretchable = await page.evaluate(preview ? PREVIEW_EXPRESSION : SETTLE_EXPRESSION);
         const measured = await page.evaluate(MEASURE_EXPRESSION);
-        return Math.max(0, Math.ceil(decodeHeight(measured)));
+        return {
+          contentHeight: Math.max(0, Math.ceil(decodeHeight(measured))),
+          hasStretchableSvgText: preview && stretchable === true,
+        };
       });
     const screenshot = (height: number) =>
       remoteOperation(async () =>
@@ -149,7 +159,7 @@ export const remoteRenderer = Effect.fn("headlessChrome.remoteRenderer")(functio
       load,
       readText,
       screenshot,
-      consoleMessages: () => messages,
+      consoleMessages: (): ReadonlyArray<ConsoleMessage> => messages,
       close: remoteOperation(() => context.close()).pipe(Effect.ignore),
     };
   });

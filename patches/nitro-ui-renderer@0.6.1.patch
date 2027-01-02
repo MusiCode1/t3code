@@ -2926,7 +2926,7 @@ index 00e7b1a433b80bb968d4a06f94c48466a3f9d0bc..0ec49201c51df79bef968f8e6c0409a7
        nativeState.layoutNode.markDirty()
      }
  
-@@ -113,10 +149,24 @@ private constructor(
+@@ -113,13 +149,27 @@ private constructor(
      if (needsFontUpdate) {
        applyFont()
        needsFontUpdate = false
@@ -2952,6 +2952,9 @@ index 00e7b1a433b80bb968d4a06f94c48466a3f9d0bc..0ec49201c51df79bef968f8e6c0409a7
 -    if (asset != null) {
 +    label.fontFeatureSettings = if (asset == "system:tabular") "tnum" else null
 +    if (asset != null && asset != "system:tabular") {
+       label.typeface = AssetFonts.load(asset)
+       return
+     }
 @@ -127,19 +177,14 @@ private constructor(
        label.typeface = Typeface.DEFAULT
        return

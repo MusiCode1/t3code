@@ -259,7 +259,6 @@ export function AssistantCitationChip({
   const gt = useGT();
   const view = useOwnerWindow();
   const rtl = useUiLanguage().direction === "rtl";
-  const sourceLinkProps = useCitationSourceLinkProps(citation);
   const sourceLinkProps = useCitationSourceLinkProps(citation, threadRef);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const commentPopupRef = useRef<HTMLDivElement>(null);

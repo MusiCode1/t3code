@@ -45,7 +45,7 @@
   ],
   "pureCorePaths": [],
   "migrations": [],
-  "patches": [],
+  "patches": ["patches/nitro-ui-renderer@0.6.1.patch"],
   "workflows": [
     ".github/workflows/fork-build.yml",
     ".github/workflows/fork-check.yml",
@@ -55,6 +55,8 @@
     ".github/workflows/fork-server-test.yml"
   ],
   "upstreamHooks": [
+    "apps/mobile/src/lib/attachmentDownload.test.ts",
+    "patches/nitro-ui-renderer@0.6.1.patch",
     "apps/mobile/vite.config.ts",
     "apps/server/src/persistence/Migrations.ts",
     "apps/server/src/persistence/Sqlite.ts",

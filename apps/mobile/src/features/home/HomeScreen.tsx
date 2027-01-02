@@ -1,5 +1,6 @@
+import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
+import type { buildHomeProjectFilterModel } from "./homeThreadList";
 import { useLayoutEffect } from "react";
-import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
 import { useFabScroll } from "./FabScrollContext";
 import { FabShelfInsetContext } from "./FabScrollContext";
@@ -131,9 +132,7 @@ import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
   homeProjectDisplayNamesByKey,
   homeProjectIconFallbacksByKey,
-  findHomeProjectScope,
   type HomeProjectScope,
-  type HomeProjectSortOrder,
   sortHomeProjectScopes,
 } from "./homeThreadList";
 import { createSwipeRowActivation } from "./swipe-row-activation";
@@ -1064,7 +1063,7 @@ export function HomeScreen(props: HomeScreenProps) {
               (contentSideInsets?.right ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter
             }
             estimatedItemSize={ESTIMATED_THREAD_LIST_ROW_HEIGHT}
-            extraData={extraData}
+            extraData={renderItem}
             renderItem={(item, gesture) => renderItem({ item }, gesture)}
             onScrollBeginDrag={handleScrollBeginDrag}
           />
@@ -1176,73 +1175,6 @@ export function HomeScreen(props: HomeScreenProps) {
       </View>
     );
   }
-
-  // extraData changes invalidate every visible row; keep reorder support on items and the snooze minute in rows to limit updates.
-  const extraData = {
-    jumpHintByKey,
-    listedThreadGroups,
-    snoozeMenuLocale,
-    activeNewTask,
-    projectByKey,
-    projectIconFallbacksByKey,
-    projectDisplayNameByKey,
-    providersByEnvironmentId,
-    machineByEnvironmentId,
-    settlementEnvironmentIds,
-    snoozeEnvironmentIds,
-    pinningEnvironmentIds,
-    autoSettleOptOutEnvironmentIds,
-    titleRegenerationEnvironmentIds,
-    snoozePresetsByEnvironmentId,
-    rowPermissionsByEnvironmentId,
-    environmentLabelsById,
-    searchQuery: props.searchQuery,
-    selectedThreadKey,
-    selectionMode,
-    selectedThreadKeys,
-    preferredFolderProjectKey,
-    folderScopeByKey,
-    threadSearchMatchByKey,
-    groupedShowMore: grouped ? threadList.showMoreByEnvironment : undefined,
-    rowLayout,
-    threadSwipes,
-  };
-
-  const topSpacer = Platform.OS === "ios" ? undefined : <HomeTopContentSpacer />;
-
-  const listHeader = (
-    <>
-      {topSpacer}
-      {Platform.OS === "ios" && workspace ? (
-        <ThreadListFilters
-          gutter={sidebarSurface ? 8 : 0}
-          environments={props.environments}
-          projects={pickableProjectGroups(
-            sortHomeProjectScopes({
-              scopes: projectScopes,
-              threads: props.threads,
-              pendingTasks: [],
-              projectSortOrder: "updated_at",
-            }),
-          ).map((scope) => ({
-            key: scope.key,
-            label: scope.title,
-            offline: scope.offline,
-          }))}
-          selectedEnvironmentId={props.selectedEnvironmentId}
-          selectedProjectKey={props.selectedProjectKey}
-          onEnvironmentChange={props.onEnvironmentChange}
-          onProjectChange={props.onProjectChange}
-          selectionActive={selectionMode}
-          onToggleSelectionMode={
-            visibleThreads.length > 0 || selectionMode
-              ? () => (selectionMode ? cancelSelection() : startSelection())
-              : undefined
-          }
-        />
-      ) : null}
-    </>
-  );
 
   const listEmpty =
     hasSearchQuery && threadSearch.isPending ? (

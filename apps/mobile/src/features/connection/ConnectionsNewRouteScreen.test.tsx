@@ -345,12 +345,12 @@ it("offers the detected gateway without opening a browser and preserves the rout
   render({ routeFor });
   await press("Pairing code or QR code");
   enter("Address", "gateway.example.test");
-  expect(button("Add environment").disabled).toBe(true);
-  await press("Add environment");
+  expect(button("Add route").disabled).toBe(true);
+  await press("Add route");
   expect(harness.probe).not.toHaveBeenCalled();
 
   enter("Code", "manual-code");
-  await press("Add environment");
+  await press("Add route");
   expect(harness.probe).toHaveBeenCalledWith("https://gateway.example.test/#token=manual-code");
   expect(container.textContent).toContain("This address requires gateway sign-in.");
   expect(signIn).not.toHaveBeenCalled();

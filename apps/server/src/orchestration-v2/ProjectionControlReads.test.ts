@@ -245,6 +245,7 @@ function controlSessions(controlSession: ProviderAdapter.ProviderAdapterSessionR
       open: () => Effect.die("Unexpected open in ProjectionControlReads"),
       reserveVoiceThread: () => Effect.fail(new VoiceOperationError({ reason: "unavailable" })),
       get: () => Effect.succeedSome(controlSession),
+      getOrReopen: () => Effect.succeed(controlSession),
       isLive: () => Effect.succeed(true),
       close: () => Effect.void,
       closeInstance: () => Effect.void,
@@ -273,6 +274,8 @@ it.effect("projects the read-aloud note only into enabled start and steer prompt
     const layer = ProviderTurnControlService.layer.pipe(
       Layer.provide(controlSessions(session)),
       Layer.provide(McpAppModelContext.layerEmpty),
+      Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-control-reads-" })),
+      Layer.provide(NodeServices.layer),
     );
     for (const [index, readAloud] of [undefined, true, false].entries()) {
       if (readAloud !== undefined) {

@@ -1521,7 +1521,10 @@ function ThreadDetailBody(
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
       navigationHeaderHeight,
-      composerOverlapHeight: composerBottomInset + inFlowControlReserve,
+      composerOverlapHeight:
+        composerBottomInset +
+        inFlowControlReserve +
+        (questionInFlow && hasReadAloudControls ? readAloudControlsHeight.value : 0),
       // Reserved even while no control shows: resizing when scroll-to-end appears could loop.
       growthReserve:
         activeUserInputRequestId !== null

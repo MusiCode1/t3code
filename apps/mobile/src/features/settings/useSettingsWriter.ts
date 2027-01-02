@@ -48,6 +48,7 @@ type SettingsPlan = (targets: readonly ScopedMobileSettingsTarget[]) => readonly
 }[];
 
 function useSaveWrites() {
+  const gt = useGT();
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
     label: gt`environment settings update`,
     reportFailure: true,

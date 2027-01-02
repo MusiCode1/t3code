@@ -499,7 +499,7 @@ export class VoiceInputController {
         this.capturedDraft = initiatingDraft;
         this.transcription = transcription;
         this.retryRecording = null;
-        await this.finishRecording(true, uri, transcript);
+        await this.finishRecording(true, uri, false, transcript);
         return;
       }
       const transcriber = this.recordingHandler ? null : this.dependencies.getTranscriber();
@@ -660,6 +660,8 @@ export class VoiceInputController {
   }
 
   appMovedToBackground(): Promise<void> | void {
+    if (this.state.phase === "recording" && !this.dependencies.keepInterruptedRecording?.())
+      return this.stop();
     return this.stopInterrupted(
       this.state.phase === "preparing"
         ? translatableMessage(msg("Voice input stopped when the app moved to the background."))

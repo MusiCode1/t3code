@@ -263,7 +263,6 @@ export function HomeRouteScreen() {
         pendingTasks={pendingTasks}
         projects={projects}
         projectScopes={projectFilter.scopes}
-        projectSortOrder={listOptions.projectSortOrder}
         searchActive={searchActive}
         searchQuery={searchQuery}
         selectedEnvironmentId={selectedEnvironmentId}

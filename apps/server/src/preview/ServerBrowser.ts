@@ -764,7 +764,7 @@ const make = Effect.gen(function* () {
 
   // Playwright cannot reload a crashed page, so a fresh page takes over its tab.
   const reopenCrashedTab = async (tab: ServerTab) => {
-    if (isExternalPage(tab)) return dropTab(tab, true);
+    if (tab.remotePage?.kind === "borrowed") return dropTab(tab, true);
     const key = tabKey(tab.threadId, tab.tabId);
     if (tabs.get(key) !== tab) return;
     if (tab.desktop) {

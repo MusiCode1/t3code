@@ -235,13 +235,13 @@
     "hunks": 4
   },
   "apps/mobile/src/components/ui/ListRow.tsx": {
-    "added": 12,
+    "added": 13,
     "removed": 1,
     "hunks": 4
   },
   "apps/mobile/src/components/ui/ListRowLayout.tsx": {
-    "added": 14,
-    "removed": 1,
+    "added": 18,
+    "removed": 2,
     "hunks": 5
   },
   "apps/mobile/src/components/ui/MenuPopup.android.tsx": {
@@ -381,12 +381,12 @@
   },
   "apps/mobile/src/features/home/HomeRouteScreen.tsx": {
     "added": 19,
-    "removed": 51,
+    "removed": 52,
     "hunks": 6
   },
   "apps/mobile/src/features/home/HomeScreen.tsx": {
-    "added": 269,
-    "removed": 86,
+    "added": 239,
+    "removed": 124,
     "hunks": 38
   },
   "apps/mobile/src/features/home/RecentSearchList.tsx": {
@@ -625,8 +625,8 @@
     "hunks": 17
   },
   "apps/mobile/src/features/threads/ThreadDetailScreen.tsx": {
-    "added": 94,
-    "removed": 45,
+    "added": 98,
+    "removed": 46,
     "hunks": 22
   },
   "apps/mobile/src/features/threads/ThreadFeed.tsx": {
@@ -705,8 +705,8 @@
     "hunks": 15
   },
   "apps/mobile/src/features/threads/threadList.ts": {
-    "added": 10,
-    "removed": 3,
+    "added": 9,
+    "removed": 2,
     "hunks": 5
   },
   "apps/mobile/src/features/threads/use-thread-list-shelf-preferences.ts": {
@@ -825,7 +825,7 @@
     "hunks": 4
   },
   "apps/mobile/src/native/nativeWebSocket.ts": {
-    "added": 3,
+    "added": 4,
     "removed": 53,
     "hunks": 1
   },
@@ -920,8 +920,8 @@
     "hunks": 6
   },
   "apps/server/src/htmlRender/headlessChrome.ts": {
-    "added": 36,
-    "removed": 29,
+    "added": 42,
+    "removed": 36,
     "hunks": 7
   },
   "apps/server/src/http.ts": {
@@ -1210,7 +1210,7 @@
     "hunks": 63
   },
   "apps/web/src/components/chat/AssistantCitationChip.tsx": {
-    "added": 11,
+    "added": 10,
     "removed": 6,
     "hunks": 6
   },
@@ -1370,9 +1370,9 @@
     "hunks": 4
   },
   "apps/web/src/components/settings/LinkedEnvironmentsSettings.tsx": {
-    "added": 80,
-    "removed": 15,
-    "hunks": 19
+    "added": 81,
+    "removed": 21,
+    "hunks": 20
   },
   "apps/web/src/components/settings/SavedEnvironmentRows.tsx": {
     "added": 18,
@@ -1675,9 +1675,9 @@
     "hunks": 1
   },
   "packages/client-runtime/src/voice-input/controller.ts": {
-    "added": 44,
-    "removed": 9,
-    "hunks": 7
+    "added": 47,
+    "removed": 10,
+    "hunks": 8
   },
   "packages/client-runtime/src/voice-input/environment.ts": {
     "added": 9,
@@ -1795,9 +1795,9 @@
     "hunks": 1
   },
   "packages/provider-core/src/server/instanceEnvironment.ts": {
-    "added": 5,
-    "removed": 1,
-    "hunks": 1
+    "added": 6,
+    "removed": 2,
+    "hunks": 2
   },
   "packages/provider-core/src/server/orchestrationInstructions.ts": {
     "added": 8,
@@ -1895,7 +1895,7 @@
     "hunks": 1
   },
   "vite.config.ts": {
-    "added": 28,
+    "added": 19,
     "removed": 0,
     "hunks": 5
   }

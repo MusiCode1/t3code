@@ -285,6 +285,7 @@ const launchBrowser = Effect.fnUntraced(function* (input: BrowserTarget) {
       MAX_CONSOLE_MESSAGES,
       clipConsoleText,
       CONSOLE_LEVELS,
+      PREVIEW_EXPRESSION,
       SETTLE_EXPRESSION,
       MEASURE_EXPRESSION,
       READ_TEXT_EXPRESSION,
@@ -778,16 +779,14 @@ export const measureHtmlRender = Effect.fn("headlessChrome.measureHtmlRender")(f
   let text = "";
   yield* Effect.forEach(
     input.widths,
-    (width) =>
-      browser.openPage(width, "dark").pipe(
-        Effect.flatMap((page) =>
-          Effect.gen(function* () {
-            const { contentHeight } = yield* page.load(body, input.urlFragment);
-            input.onHeight(width, contentHeight);
-            if (width === HTML_RENDER_COLUMN_WIDTH) text = yield* page.readText;
-          }).pipe(Effect.ensuring(page.close)),
-        ),
-      ),
+    Effect.fnUntraced(function* (width: number) {
+      const page = yield* browser.openPage(width, "dark");
+      yield* Effect.gen(function* () {
+        const { contentHeight } = yield* page.load(body, input.urlFragment);
+        input.onHeight(width, contentHeight);
+        if (width === HTML_RENDER_COLUMN_WIDTH) text = yield* page.readText;
+      }).pipe(Effect.ensuring(page.close));
+    }),
     { concurrency: MEASURE_CONCURRENCY, discard: true },
   );
   return text;

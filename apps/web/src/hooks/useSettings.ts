@@ -210,7 +210,7 @@ function refreshClientSettingsFromOtherTab(): void {
   void enqueueClientSettingsPersistence(async () => {
     const persistedSettings = await ensureLocalApi().persistence.getClientSettings();
     if (persistedSettings) {
-      replaceClientSettingsSnapshot(
+      publishPersistedClientSettings(
         hydrateLanguageSettings({ ...DEFAULT_CLIENT_SETTINGS, ...persistedSettings }),
       );
     }

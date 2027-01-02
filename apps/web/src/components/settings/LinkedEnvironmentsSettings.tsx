@@ -412,12 +412,7 @@ export function LinkEnvironmentDialog({
   // Machines that would not give a code through a link, so the dialog asks for one instead.
   const [throughFailed, setThroughFailed] = useState<ReadonlySet<EnvironmentId>>(new Set());
   const [alsoLinkBack, setAlsoLinkBack] = useState(false);
-  const {
-    selected,
-    machine,
-    needsAddress,
-    key: targetKey,
-  } = linkFormTarget(machines, { choice, address });
+  const { selected, machine } = linkFormTarget(machines, { choice, address });
   // Only for the machine the dialog opened for: another choice or address is another machine.
   const prefilledAddress =
     selected === ANOTHER_ADDRESS && address.trim() === (prefill?.address ?? "").trim();

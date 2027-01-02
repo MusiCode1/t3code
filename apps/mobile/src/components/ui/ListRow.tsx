@@ -25,6 +25,7 @@ export function ListRow(
       readonly selected?: boolean;
       /** Holding the row does something else, so a long press must not open it. */
       readonly held?: boolean;
+      readonly expanded?: boolean;
     },
 ) {
   const { direction } = useUiLanguage();

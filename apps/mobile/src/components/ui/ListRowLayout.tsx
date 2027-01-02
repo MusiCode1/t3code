@@ -126,7 +126,11 @@ export function ListRowLayout({
         ) : null}
         {meta}
         {detail && stackDetail ? (
-          <AppText style={labelStyle} textRole="footnote" className="text-foreground-muted">
+          <AppText
+            style={labelStyle}
+            textRole="footnote"
+            className={ROW_TONE_CLASS_NAMES[detailTone]}
+          >
             {detail}
           </AppText>
         ) : null}
@@ -134,10 +138,9 @@ export function ListRowLayout({
       {detail && !stackDetail ? (
         <AppText
           style={{ textAlign: "end" }}
-          className="max-w-[40%] shrink text-sm text-foreground-muted"
 
           textRole="footnote"
-          className={cn("max-w-[40%] shrink text-right", ROW_TONE_CLASS_NAMES[detailTone])}
+          className={cn("max-w-[40%] shrink text-sm", ROW_TONE_CLASS_NAMES[detailTone])}
           numberOfLines={1}
           ellipsizeMode="middle"
         >
