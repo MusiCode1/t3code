@@ -21146,11 +21146,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
       // A run queued behind the report can end the task without saying anything.
       const reportFrom = { ...childRun, status: outcome };
-      let reportRuns = delegatedTaskReportRuns(childControls, reportFrom);
+      let reportRuns = delegatedTaskReportRuns(childControls, reportFrom, true);
       if (!reportRunsRead(childControls, reportFrom, reportRuns)) {
         reportRuns = delegatedTaskReportRuns(
           yield* readAllDelegatedChildControls(childThreadId),
           reportFrom,
+          true,
         );
       }
       const resultRunIds = [childRun.id, ...reportRuns.map((run) => run.id)];
@@ -21451,13 +21452,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   );
 
   // A waiting run has ended its turn, so its task waits only on the work it left.
-  const progressAfterTurn = (child: Parameters<typeof delegatedTaskProgress>[0]) =>
-    delegatedTaskProgress({
-      ...child,
-      runs: child.runs.map((run) =>
-        run.status === "waiting" ? { ...run, status: "completed" as const } : run,
-      ),
-    });
+  const progressAfterTurn = (
+    child: Parameters<typeof delegatedTaskProgress>[0],
+    awaitsPullRequests = false,
+  ) =>
+    delegatedTaskProgress(
+      {
+        ...child,
+        runs: child.runs.map((run) =>
+          run.status === "waiting" ? { ...run, status: "completed" as const } : run,
+        ),
+      },
+      { awaitsPullRequests },
+    );
 
   /** Whether usage-limit recovery is armed for the thread's limited run, or its next sweep arms it. */
   const resumesAfterUsageLimit = Effect.fn("Orchestrator.resumesAfterUsageLimit")(function* (
@@ -24591,7 +24598,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const followUpRun = child.runs
           .filter((run) => run.delegatedTaskId === input.taskId)
           .toSorted((a, b) => b.ordinal - a.ordinal)[0];
-        const progress = followUpRun === undefined ? progressAfterTurn(child) : undefined;
+        const progress = followUpRun === undefined ? progressAfterTurn(child, true) : undefined;
         const awaitingRun = followUpRun ?? progress?.resultRun;
         const unsettled =
           (awaitingRun !== undefined &&

@@ -1541,6 +1541,102 @@ it.effect.each([
 );
 
 it.effect.each([
+  { label: "a failed turn", status: "failed" as const, later: [] },
+  { label: "a turn before somebody else wrote", status: "completed" as const, later: ["other"] },
+])("a wait on $label keeps its own result past a later pull request review", ({ status, later }) =>
+  Effect.gen(function* () {
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    const sink = yield* EventSink.EventSinkV2;
+    const now = yield* DateTime.now;
+    const thread = makeThread(ThreadId.make("thread:later-review"), now);
+    const ran = (ordinal: number) => ({
+      ordinal,
+      startedAt: DateTime.add(now, { seconds: ordinal * 10 }),
+      completedAt: DateTime.add(now, { seconds: ordinal * 10 + 5 }),
+    });
+    const first = makeRun(thread.id, RunId.make("first"), now, { ...ran(1), status });
+    const turns = [first, ...later.map((id) => makeRun(thread.id, RunId.make(id), now, ran(2)))];
+    const review = makeRun(thread.id, RunId.make("review"), now, {
+      ordinal: 3,
+      status: "queued",
+      startedAt: null,
+      completedAt: null,
+    });
+    const reply = (run: typeof first) =>
+      turnItemUpdatedEvent(
+        `reply:${run.id}`,
+        makeTurnItem(thread.id, TurnItemId.make(`reply:${run.id}`), now, {
+          type: "assistant_message",
+          messageId: MessageId.make(`answer:${run.id}`),
+          runId: run.id,
+          text: `Reply of ${run.id}`,
+          streaming: false,
+        }),
+      );
+    yield* sink.write({
+      events: [
+        threadCreatedEvent("thread", thread),
+        ...turns.flatMap((run) => [
+          runEvent(`run:${run.id}`, "run.created", run),
+          messageUpdatedEvent(
+            `message:${run.id}`,
+            makeMessage(thread.id, run.userMessageId, now, { role: "user", runId: run.id }),
+          ),
+          reply(run),
+        ]),
+        runEvent("run:review", "run.created", review),
+        messageUpdatedEvent(
+          "message:review",
+          makeMessage(thread.id, review.userMessageId, now, {
+            role: "user",
+            runId: review.id,
+            notification: {
+              source: {
+                kind: "monitor",
+                pullRequest: {
+                  host: "github.com",
+                  repository: "acme/app",
+                  number: 7,
+                  watchStartedAt: DateTime.formatIso(now),
+                  headSha: null,
+                },
+              },
+              outcome: "updated",
+              summary: "#7: new comments",
+            },
+          }),
+        ),
+      ],
+    });
+    const wait = Effect.gen(function* () {
+      const waiter = yield* threads
+        .waitForThread({
+          threadId: thread.id,
+          projectId: thread.projectId,
+          runId: first.id,
+          untilDelegatedWorkSettled: true,
+          timeoutMs: 1000,
+        })
+        .pipe(Effect.forkChild);
+      yield* TestClock.adjust(1000);
+      return (yield* Fiber.join(waiter)).resultRun?.id;
+    });
+    const whileQueued = yield* wait;
+    yield* sink.write({
+      events: [
+        runEvent("run:review-done", "run.updated", {
+          ...review,
+          ...ran(3),
+          status: "completed",
+        }),
+        reply(review),
+      ],
+    });
+    expect([whileQueued, yield* wait]).toEqual([first.id, first.id]);
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect.each([
   { label: "the first turn started", startedAt: 1, waitsFor: "second", held: false },
   { label: "the second turn started", startedAt: 11, waitsFor: "second", held: true },
   { label: "a person started between turns", startedAt: 5, waitsFor: "second", held: false },

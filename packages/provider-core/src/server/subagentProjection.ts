@@ -268,6 +268,13 @@ function withStopNotice(
 
 type MonitorNotice = Pick<OrchestrationV2ConversationMessage, "runId" | "notification">;
 
+export const isPullRequestUpdate = ({ notification }: Pick<MonitorNotice, "notification">) =>
+  notification?.source.kind === "monitor" && notification.source.pullRequest !== undefined;
+
+/** Pull request updates are work of the task they arrived in, unlike other monitor updates. */
+const withoutPullRequestUpdates = (messages: ReadonlyArray<MonitorNotice>) =>
+  messages.filter((message) => !isPullRequestUpdate(message));
+
 /**
  * Monitor-update runs that are never a task's work: queued ones, which can wait on a usage limit
  * without a hold, and completed ones, which only acknowledged the update. One executing, or one
@@ -298,6 +305,7 @@ export function monitorUpdateRunIds(
 /**
  * The same task's completed runs before `run`, latest first: where its report is when `run`
  * completed without saying anything. Ends at another task's run or at any other outcome.
+ * `ofTask` includes the replies to pull request updates, which a wait on the thread skips.
  */
 export function delegatedTaskReportRuns(
   projection: {
@@ -305,9 +313,13 @@ export function delegatedTaskReportRuns(
     readonly messages: ReadonlyArray<MonitorNotice>;
   },
   run: OrchestrationV2Run,
+  ofTask = false,
 ): ReadonlyArray<OrchestrationV2Run> {
   if (run.status !== "completed") return [];
-  const monitorRuns = monitorUpdateRunIds(projection.messages, projection.runs);
+  const monitorRuns = monitorUpdateRunIds(
+    ofTask ? withoutPullRequestUpdates(projection.messages) : projection.messages,
+    projection.runs,
+  );
   const earlier = projection.runs
     .filter(
       (candidate) =>
@@ -346,6 +358,7 @@ export function subagentResultForRun(
   for (const earlier of delegatedTaskReportRuns(
     { runs: projection.runs ?? [], messages: projection.messages },
     run,
+    true,
   )) {
     const report = resultOfRun(projection, earlier);
     if (report.messageId !== null || report.turnItemId !== null) return report;
@@ -459,6 +472,11 @@ export function delegatedTaskProgress(
   },
   options?: {
     readonly unsettled?: boolean;
+    /**
+     * On with `unsettled`. A queued pull request update after a completed run holds the result,
+     * or the parent would never hear what came of it. A failure is reported at once.
+     */
+    readonly awaitsPullRequests?: boolean;
     /** Queued runs a usage limit blocks that nobody waits on. They stay unheld to start after the reset. */
     readonly limitedRunIds?: ReadonlySet<RunId>;
   },
@@ -475,8 +493,20 @@ export function delegatedTaskProgress(
     (run) => !monitorRuns.has(run.id) && run.status !== "rolled_back",
   );
   const held = (run: OrchestrationV2Run) => run.status === "queued" && run.queueHeld === true;
-  const active = workRuns.some(
-    (run) => !terminal(run.status) && !held(run) && options?.limitedRunIds?.has(run.id) !== true,
+  const resultRun = workRuns
+    .filter((run) => terminal(run.status) && (run.startedAt !== null || run.ordinal === 1))
+    .toSorted((a, b) => (runRanAfter(a, b) ? -1 : runRanAfter(b, a) ? 1 : 0))[0];
+  const ignored =
+    (options?.awaitsPullRequests ?? options?.unsettled) === true &&
+    resultRun?.status === "completed"
+      ? monitorUpdateRunIds(withoutPullRequestUpdates(projection.messages), projection.runs)
+      : monitorRuns;
+  const active = projection.runs.some(
+    (run) =>
+      !ignored.has(run.id) &&
+      !terminal(run.status) &&
+      !held(run) &&
+      options?.limitedRunIds?.has(run.id) !== true,
   );
   // Held wakes wait on nobody, but a held message the user wrote is the child's next work.
   const userRunIds = new Set(
@@ -492,9 +522,6 @@ export function delegatedTaskProgress(
     projection.providerThreads.some((thread) =>
       backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? []),
     );
-  const resultRun = workRuns
-    .filter((run) => terminal(run.status) && (run.startedAt !== null || run.ordinal === 1))
-    .toSorted((a, b) => (runRanAfter(a, b) ? -1 : runRanAfter(b, a) ? 1 : 0))[0];
   return {
     state:
       active || awaitsUserRun || resultRun === undefined
