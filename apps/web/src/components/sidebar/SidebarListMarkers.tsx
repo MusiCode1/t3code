@@ -35,6 +35,8 @@ function SortableSidebarMarker(props: {
     <li
       ref={setNodeRef}
       data-thread-selection-safe
+      // Electron's fallback edit menu would offer a document-wide Select All here.
+      onContextMenu={(event) => event.preventDefault()}
       data-testid={props["data-testid"]}
       data-sidebar-sortable-marker={sidebarMarkerId(props.marker, props.environmentId)}
       className={cn("list-none", props.className)}

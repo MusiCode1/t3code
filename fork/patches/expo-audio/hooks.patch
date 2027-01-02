@@ -277,8 +277,8 @@ diff --git a/android/src/main/java/expo/modules/audio/AudioRecorder.kt b/android
 
 +// fork(expo-audio): include fragments/AudioRecorder.kt
 +
-   fun record() {
-     isPausedBySystem = false
+   // T3 stops the recorder from its AppState listener, on the module queue, while the lifecycle
+   // handlers pause and resume it on the main thread. MediaRecorder throws when those overlap, and
 @@ -134,8 +137,13 @@ class AudioRecorder(
      }
 
@@ -305,7 +305,7 @@ diff --git a/android/src/main/java/expo/modules/audio/AudioRecorder.kt b/android
      durationAlreadyRecorded = getAudioRecorderDurationMillis()
      isRecording = false
 @@ -257,4 +265,5 @@ class AudioRecorder(
-
+   @Synchronized
    private fun reset() {
 +    finishMessageFocus()
      cancelInputSelection()

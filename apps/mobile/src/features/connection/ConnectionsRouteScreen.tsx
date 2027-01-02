@@ -1,9 +1,10 @@
+import { Fragment } from "react";
 import { useGT } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 
 import { useNavigation } from "@react-navigation/native";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -142,7 +143,11 @@ export function ConnectionsRouteScreen() {
               />
             </Fragment>
           ))}
-        <PullRequestRoutingSettings />
+        {connectedEnvironments.length > 1 ? (
+          <View className="mt-6">
+            <PullRequestRoutingSettings title={gt`Pull request routing`} />
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );

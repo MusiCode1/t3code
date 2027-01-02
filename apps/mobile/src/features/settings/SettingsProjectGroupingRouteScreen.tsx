@@ -21,7 +21,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { EnvironmentGroupingSettings } from "./EnvironmentGroupingSettings";
 import { SettingsSection } from "./components/SettingsSection";
 import { LanguageSettingsSection } from "./SettingsLanguageRouteScreen";
-import { NewThreadSettingsSection, WorkingSectionSettings } from "./ThreadSettingsSections";
+import { NewThreadSettingsSection, SidebarSettings } from "./ThreadSettingsSections";
 
 const GROUPING_OPTIONS: ReadonlyArray<{
   readonly mode: SidebarProjectGroupingMode;
@@ -83,7 +83,7 @@ export function SettingsProjectGroupingRouteScreen() {
         </SettingsSection>
         {/* fork(environment-grouping) */}
         {Platform.OS === "android" ? <EnvironmentGroupingSettings /> : null}
-        <WorkingSectionSettings />
+        <SidebarSettings />
         <NewThreadSettingsSection />
       </ScrollView>
     </SettingsScreen>

@@ -622,7 +622,7 @@ index bf3f9c5e5535ddf5e98484310642aa73bd6ae86c..1ef47b9f36663c6ccbd1cea80843d391
        serviceConnection.playbackServiceBinder?.service?.unregisterPlayable()
      }
 diff --git a/android/src/main/java/expo/modules/audio/AudioRecorder.kt b/android/src/main/java/expo/modules/audio/AudioRecorder.kt
-index 2ff4a474fdea3efa652436a8a3960c3669ad298b..14855eddf0732b83345c8240c62fa1ac8113c551 100644
+index 2ff4a474fdea3efa652436a8a3960c3669ad298b..8ed417c525a127e1bcbfe4871f5687f149748017 100644
 --- a/android/src/main/java/expo/modules/audio/AudioRecorder.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioRecorder.kt
 @@ -19,6 +19,9 @@ import expo.modules.kotlin.exception.CodedException
@@ -666,7 +666,7 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..14855eddf0732b83345c8240c62fa1ac
      val recordingOptions = options ?: this.options
      val mediaRecorder = createRecorder(recordingOptions)
      recorder = mediaRecorder
-@@ -109,6 +121,32 @@ class AudioRecorder(
+@@ -109,6 +121,36 @@ class AudioRecorder(
      }
    }
 
@@ -696,10 +696,14 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..14855eddf0732b83345c8240c62fa1ac
 +      context.getSystemService(android.os.PowerManager::class.java)?.isInteractive == true)
 +  }
 +
++  // T3 stops the recorder from its AppState listener, on the module queue, while the lifecycle
++  // handlers pause and resume it on the main thread. MediaRecorder throws when those overlap, and
++  // the exception blanks the whole app, so every state change takes this object's lock.
++  @Synchronized
    fun record() {
      isPausedBySystem = false
      if (useForegroundService) {
-@@ -122,10 +160,15 @@ class AudioRecorder(
+@@ -122,10 +164,15 @@ class AudioRecorder(
        return
      }
 
@@ -719,7 +723,20 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..14855eddf0732b83345c8240c62fa1ac
      }
      startTime = System.currentTimeMillis()
      isRecording = true
-@@ -162,7 +205,7 @@ class AudioRecorder(
+@@ -133,6 +180,7 @@ class AudioRecorder(
+     scheduleRecordingStop()
+   }
+
++  @Synchronized
+   fun recordWithOptions(atTimeSeconds: Double? = null, forDurationSeconds: Double? = null) {
+     recordingTimerJob?.cancel()
+     recordingTimerJob = null
+@@ -158,16 +206,18 @@ class AudioRecorder(
+     recordWithOptions(atTimeSeconds = seconds)
+   }
+
++  @Synchronized
+   fun pauseRecording() {
      isPausedBySystem = false
      recordingTimerJob?.cancel()
      recordingTimerJob = null
@@ -728,9 +745,33 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..14855eddf0732b83345c8240c62fa1ac
      durationAlreadyRecorded = getAudioRecorderDurationMillis()
      isRecording = false
      isPaused = true
-@@ -245,10 +288,16 @@ class AudioRecorder(
    }
 
++  @Synchronized
+   fun pauseForSystem() {
+     if (isRecording) {
+       pauseRecording()
+@@ -175,6 +225,7 @@ class AudioRecorder(
+     }
+   }
+
++  @Synchronized
+   fun resumeAfterSystemPause() {
+     if (isPausedBySystem && isPaused) {
+       record()
+@@ -193,6 +244,7 @@ class AudioRecorder(
+     }
+   }
+
++  @Synchronized
+   fun stopRecording(): Bundle {
+     val url = currentFileUrl()
+     var durationMillis: Long
+@@ -244,11 +296,18 @@ class AudioRecorder(
+     return status
+   }
+
++  @Synchronized
    private fun reset() {
 +    finishMessageFocus()
 +    cancelInputSelection()
@@ -746,7 +787,7 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..14855eddf0732b83345c8240c62fa1ac
      recorder = null
      isRecording = false
      isPaused = false
-@@ -381,6 +430,7 @@ class AudioRecorder(
+@@ -381,6 +440,7 @@ class AudioRecorder(
    }
 
    override fun onError(mr: MediaRecorder?, what: Int, extra: Int) {
@@ -754,7 +795,15 @@ index 2ff4a474fdea3efa652436a8a3960c3669ad298b..14855eddf0732b83345c8240c62fa1ac
      val error = when (what) {
        MEDIA_RECORDER_ERROR_UNKNOWN -> "An unknown recording error occurred"
        MEDIA_ERROR_SERVER_DIED -> "The media server has crashed"
-@@ -468,55 +518,68 @@ class AudioRecorder(
+@@ -397,6 +457,7 @@ class AudioRecorder(
+     )
+   }
+
++  @Synchronized
+   override fun onInfo(mr: MediaRecorder?, what: Int, extra: Int) {
+     when (what) {
+       MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED -> {
+@@ -468,55 +529,68 @@ class AudioRecorder(
        throw DeviceInfoNotFoundException()
      }
 

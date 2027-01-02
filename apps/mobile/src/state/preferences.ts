@@ -137,6 +137,12 @@ export const keepScreenOnAtom = Atom.make((get): boolean | null => {
   if (!AsyncResult.isSuccess(preferences) || preferences.waiting) return null;
   return preferences.value.keepScreenOn === true;
 });
+export const usageLimitsShowOtherModelsAtom = Atom.make((get) => {
+  const preferences = get(mobilePreferencesAtom);
+  return (
+    AsyncResult.isSuccess(preferences) && preferences.value.usageLimitsShowOtherModels === true
+  );
+});
 
 export function resizeImageAttachmentsFromPreferences(
   preferences: MobilePreferences.Preferences | undefined,

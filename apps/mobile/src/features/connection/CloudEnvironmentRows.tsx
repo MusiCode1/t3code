@@ -29,7 +29,8 @@ import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import type { MarkedText } from "@t3tools/client-runtime/errors";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
 import { serverEnvironment } from "../../state/server";
-import { availableCloudEnvironmentPresentation } from "../cloud/cloudEnvironmentPresentation";
+
+import { availableCloudEnvironmentPresentation } from "@t3tools/client-runtime/cloud-environment-presentation";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { useConnectionDiagnosis } from "./ConnectionDiagnosisDetails";
 import { ConnectionStatusDot } from "./ConnectionStatusDot";

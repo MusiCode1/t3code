@@ -154,8 +154,16 @@ vi.mock("../../state/session", () => ({
   },
   readEnvironmentScope: () => registry.get(permission),
 }));
-vi.mock("@t3tools/client-runtime/voice-input", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@t3tools/client-runtime/voice-input")>();
+vi.mock("@t3tools/client-runtime/voice-input", () => ({
+  startSpeechSynthesis: vi.fn(() => ({ kind: "audio" })),
+  stopSpeechSynthesis: vi.fn(() => ({ kind: "stop" })),
+  getSpeechSynthesisTimings: vi.fn(() => ({ kind: "timings" })),
+  getSpeechSynthesisModels: vi.fn((_prepared: unknown, provider: string) => ({
+    kind: "catalog",
+    provider,
+  })),
+}));
+vi.mock("../voice-input/voiceDestination", async () => {
   const { EMPTY_SPEECH_SYNTHESIS_CATALOG } = await import("@t3tools/contracts/readAloud");
   const Effect = await import("effect/Effect");
   return {

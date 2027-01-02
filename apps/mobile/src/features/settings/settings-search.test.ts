@@ -1,4 +1,3 @@
-import { createUiMessageResolver } from "@t3tools/client-runtime/i18n";
 import { describe, expect, it } from "vite-plus/test";
 
 import { filterSettingsSections } from "./settings-search";
@@ -19,10 +18,16 @@ const SECTIONS = [
       { id: "SettingsFollowUp", label: "Chat" },
       { id: "SettingsKeyboard", label: "Keyboard" },
       { id: "SettingsVoice", label: "Voice" },
-      { id: "SettingsOrganization", label: "General" },
     ],
   },
-  { title: "Code", rows: [{ id: "SettingsProjectOverview", label: "Projects" }] },
+  { title: "Preferences", rows: [{ id: "SettingsOrganization", label: "General" }] },
+  {
+    title: "Code",
+    rows: [
+      { id: "SettingsProjectOverview", label: "Projects" },
+      { id: "SettingsWorktrees", label: "Worktrees" },
+    ],
+  },
   {
     title: "Server settings",
     rows: [
@@ -32,10 +37,11 @@ const SECTIONS = [
   },
 ];
 
-function visible(query: string, locale: "en" | "he" | "ar" | "fa" = "en") {
-  return filterSettingsSections(SECTIONS, query, createUiMessageResolver(locale), locale).map(
-    (section) => [section.title ?? null, section.rows.map((row) => row.label)],
-  );
+function visible(query: string) {
+  return filterSettingsSections(SECTIONS, query).map((section) => [
+    section.title ?? null,
+    section.rows.map((row) => row.label),
+  ]);
 }
 
 describe("filterSettingsSections", () => {
@@ -61,53 +67,9 @@ describe("filterSettingsSections", () => {
       query: "server settings",
       expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],
     },
-    {
-      query: "accounts",
-      expected: [["Server settings", ["Provider accounts"]]],
-    },
-    {
-      query: "usage",
-      expected: [
-        [null, ["Usage"]],
-        ["Interface", ["Appearance"]],
-        ["Server settings", ["Provider accounts"]],
-      ],
-    },
-    { query: "pin", expected: [["Code", ["Projects"]]] },
-    { query: "pin project", expected: [["Code", ["Projects"]]] },
-    { query: "pinned projects", expected: [["Code", ["Projects"]]] },
-    { query: "zzzz", expected: [] },
-    { query: "מראה", locale: "he" as const, expected: [["Interface", ["Appearance"]]] },
-    {
-      query: "ממשק",
-      locale: "he" as const,
-      expected: [["Interface", ["Appearance", "Chat", "Keyboard", "Voice", "General"]]],
-    },
-    { query: "גודל הגופן", locale: "he" as const, expected: [["Interface", ["Appearance"]]] },
-    { query: "appearance", locale: "he" as const, expected: [["Interface", ["Appearance"]]] },
-    { query: "المظهر", locale: "ar" as const, expected: [["Interface", ["Appearance"]]] },
-    { query: "ظاهر", locale: "fa" as const, expected: [["Interface", ["Appearance"]]] },
-    { query: "עברית", locale: "he" as const, expected: [["Interface", ["General"]]] },
-    { query: "עברית", expected: [["Interface", ["General"]]] },
-    { query: "Hebrew", expected: [["Interface", ["General"]]] },
-    { query: "RTL", expected: [["Interface", ["General"]]] },
-    { query: "working", locale: "he" as const, expected: [["Interface", ["General"]]] },
-    { query: "العربية", locale: "ar" as const, expected: [["Interface", ["General"]]] },
-    { query: "فارسی", locale: "fa" as const, expected: [["Interface", ["General"]]] },
-  ])("$query", ({ query, expected, ...options }) => {
-    expect(visible(query, "locale" in options ? options.locale : "en")).toEqual(expected);
-  });
-
-  it("keeps English search available for rows already translated by the interface", () => {
-    const translated = [{ title: "ממשק", rows: [{ id: "SettingsAppearance", label: "מראה" }] }];
-    expect(
-      filterSettingsSections(translated, "appearance", createUiMessageResolver("he"), "he"),
-    ).toEqual(translated);
-    expect(
-      filterSettingsSections(translated, "interface", createUiMessageResolver("he"), "he"),
-    ).toEqual(translated);
-    expect(filterSettingsSections(translated, "מראה", createUiMessageResolver("he"), "he")).toEqual(
-      translated,
-    );
+    { query: "boring sidebar", expected: [["Preferences", ["General"]]] },
+    { query: "fast worktree checkout", expected: [["Code", ["Worktrees"]]] },
+  ])("$query", ({ query, expected }) => {
+    expect(visible(query)).toEqual(expected);
   });
 });

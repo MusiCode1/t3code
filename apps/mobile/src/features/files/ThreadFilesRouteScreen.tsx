@@ -51,6 +51,7 @@ import { useShownValue } from "../../lib/useShownValue";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import type { VideoPlayerRef } from "../../components/MediaVideoPlayer";
 import type { MediaVideoPreviewSource } from "../../lib/videoPreviewSource";
 import type { AssetUrlFailureReason } from "../../state/asset-url-state";
 import { useMediaActions } from "../../state/mediaActions";
@@ -249,6 +250,7 @@ function FileContent(props: {
   readonly previewFailure: AssetUrlFailureReason | null;
   readonly onRetryPreview: () => void;
   readonly videoSource: MediaVideoPreviewSource | null;
+  readonly videoPlayerRef: VideoPlayerRef;
   readonly mediaSource?: MediaActionsSource;
   readonly resolveVideoUri: () => Promise<string | null>;
   readonly fileContents: string | null;
@@ -307,6 +309,7 @@ function FileContent(props: {
         thumbnailKey={`workspace-video:${thumbnailInstanceId}`}
         uri={props.previewUri}
         source={props.videoSource}
+        playerRef={props.videoPlayerRef}
         resolvePlaybackUri={props.resolveVideoUri}
       />
     );
@@ -1251,6 +1254,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           previewFailure={assetPreview._tag === "Failure" ? assetPreview.reason : null}
           onRetryPreview={handleRetryPreview}
           videoSource={videoSource}
+          videoPlayerRef={mediaActions.setVideoPlayer}
           mediaSource={mediaSource}
           resolveVideoUri={assetPreview.refresh}
           fileContents={fileContents}

@@ -44,8 +44,13 @@ export function TextAppearancePreview(props: {
 }
 
 export function TerminalAppearancePreview(props: { readonly fontSize: number }) {
-  const { themeAppearance: scheme, themeId, monoFontFamily } = useAppearancePreferences();
-  const theme = getMobileTerminalTheme(themeId, scheme);
+  const {
+    themeAppearance: scheme,
+    themeId,
+    customThemes,
+    monoFontFamily,
+  } = useAppearancePreferences();
+  const theme = getMobileTerminalTheme(themeId, scheme, customThemes);
   const lineHeight = Math.round(props.fontSize * 1.6);
   const lineStyle = {
     writingDirection: "ltr",

@@ -20,9 +20,14 @@ import { PullRequestSectionHeading } from "./PullRequestSectionHeading";
 import { T, useGT, useMessages } from "gt-react-native";
 
 import { PullRequestBodyToggle } from "./PullRequestBodyToggle";
-import { pullRequestImageSource } from "./pullRequestMediaSource";
+import { pullRequestImageSource, resolvePullRequestMediaUrl } from "./pullRequestMediaSource";
 
-import { ChangeRequestContext, resolvePullRequestMediaUrl } from "./PullRequestMarkdown";
+
+
+
+
+import { ChangeRequestContext } from "./PullRequestMarkdown";
+
 
 const COLLAPSED_HEIGHT = 240;
 
@@ -51,7 +56,12 @@ export function PullRequestDescription(props: {
     const resolveUrl = (url: string) => resolvePullRequestMediaUrl(url, changeRequest);
     const content = pullRequestDescriptionContent(
       document,
-      splitPullRequestBody(props.markdown, markdownReferenceDefinitions, resolveUrl),
+      splitPullRequestBody(
+        props.markdown,
+        markdownReferenceDefinitions,
+        resolveUrl,
+        mediaContext?.host,
+      ),
       messages,
       resolveUrl,
     );
@@ -59,7 +69,7 @@ export function PullRequestDescription(props: {
       ...content,
       attachments: content.attachments.filter((attachment) => !isBotBadgeImage(attachment.uri)),
     };
-  }, [props.markdown, messages, changeRequest]);
+  }, [props.markdown, messages, changeRequest, mediaContext?.host]);
   const gallery: FilePreviewItem[] = content.attachments
     .filter((attachment) => attachment.kind === "image")
     .map((attachment) => {

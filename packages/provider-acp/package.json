@@ -15,6 +15,7 @@
     "./server/realtimeVoice": "./src/server/realtimeVoice.ts",
     "./server/runtimeModel": "./src/server/runtimeModel.ts",
     "./server/sessionConfig": "./src/server/sessionConfig.ts",
+    "./server/SharedAcpProcess": "./src/server/SharedAcpProcess.ts",
     "./server/stderr": "./src/server/stderr.ts",
     "./testing": "./src/testing.ts"
   },

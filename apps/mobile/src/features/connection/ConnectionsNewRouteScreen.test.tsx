@@ -295,6 +295,9 @@ it("splits a pasted pairing link and preserves the code during address edits", (
     expect(field("Address")?.value).toBe(value);
     expect(field("Code")?.value).toBe("replacement-code");
   }
+  enter("Code", "https://host.example.ts.net:8443/pair#token=other-pairing-code");
+  expect(field("Address")?.value).toBe("https://host.example.ts.net:8443");
+  expect(field("Code")?.value).toBe("other-pairing-code");
 });
 
 it.each([Number.MAX_SAFE_INTEGER, 0])(

@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Platform, useWindowDimensions, type ViewStyle } from "react-native";
-import { useUiLanguage } from "../i18n";
+import { Platform, type ViewStyle, useWindowDimensions } from "react-native";
 import Animated, {
   FadeIn,
   type LayoutAnimationFunction,
@@ -27,6 +26,7 @@ import type { ScaledTextRole } from "../features/settings/appearance/useScaledTe
 import { MOBILE_TYPOGRAPHY } from "../lib/typography";
 import { useUniwindTheme } from "../lib/useUniwindTheme";
 import { GlassSurface } from "./ui/GlassSurface";
+import { useUiLanguage } from "../i18n";
 
 const COLLAPSED_EDITOR_DEFAULT_INSET = 6;
 // iOS puts line-height slack above glyphs. DM Sans's lowercase midline is
@@ -52,10 +52,11 @@ export function useCompactComposerEditor(
   animate: boolean,
   // fork(voice-controls) composer-editor-height-option
   options: { expanded?: boolean; maxLines?: number; maxRowHeight?: number } = {},
+  expandedSuggestionHeight = 0,
 ) {
   const [contentSize, setContentSize] = useState({ width: 0, height: 0 });
   const [compactWidth, setCompactWidth] = useState(0);
-  const contentHeight = contentSize.height;
+  const contentHeight = Math.max(contentSize.height, expandedSuggestionHeight);
   const rowWidth = useSharedValue(0);
   const editorX = useSharedValue(0);
   const editorWidth = useSharedValue(0);
@@ -68,7 +69,7 @@ export function useCompactComposerEditor(
   const isExpanded =
     options.expanded ??
     (hasContent &&
-      (contentHeight > text.lineHeight * 1.5 ||
+      (expandedSuggestionHeight > 0 || contentHeight > text.lineHeight * 1.5 ||
         (compactWidth > 0 && contentSize.width > compactWidth)));
   // fork(voice-controls) limit-editor-to-available-height
   const minimum = Math.max(
@@ -139,6 +140,7 @@ export function useCompactComposerEditor(
   const containerStyle = useAnimatedStyle(() => ({ height: rowHeight.value }));
   return {
     isExpanded,
+    contentHeight,
     rowHeight,
     containerStyle,
     // The expanded toolbar takes the row the text is leaving; reveal it once the text has lifted.

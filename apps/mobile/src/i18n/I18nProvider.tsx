@@ -2,7 +2,7 @@ import { resolveLocaleSelection } from "@t3tools/client-runtime/locales";
 import "./intl-polyfills";
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { GTProvider, setLocale } from "gt-react-native";
+import { GTProvider, getLocale, setLocale } from "gt-react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
 
@@ -30,7 +30,7 @@ export function I18nProvider(props: { readonly children: ReactNode }) {
     SUPPORTED_LOCALES,
     DEFAULT_LOCALE,
   );
-  const [displayedFormat, setDisplayedFormat] = useState<string>();
+  const [displayedFormat, setDisplayedFormat] = useState(() => !waiting && getLocale() === catalogLocale ? formattingLocale : undefined);
   const started = useRef(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- GT's native store can start with a different language from the saved T3 preference.

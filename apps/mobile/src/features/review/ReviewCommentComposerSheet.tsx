@@ -37,7 +37,15 @@ import {
   getSelectedReviewCommentLines,
   useReviewCommentTarget,
 } from "./reviewCommentSelection";
-import { changeTone, DiffTokenText, ReviewChangeBar } from "./reviewDiffRendering";
+
+
+import {
+  changeBackground,
+  changeTone,
+  DiffTokenText,
+  ReviewChangeBar,
+} from "./reviewDiffRendering";
+import { useDiffColorOverrides } from "../diffs/useDiffColorOverrides";
 
 import type { ReviewRenderableLineRow } from "./reviewModel";
 
@@ -51,6 +59,7 @@ type ReviewCommentComposerSheetProps = StaticScreenProps<{
 }>;
 
 export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProps) {
+  const diffColors = useDiffColorOverrides();
   const m = useMessages();
   const navigation = useNavigation();
   const gt = useGT();
@@ -294,7 +303,10 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
                         <View
                           key={line.id}
                           className={cn("flex-row items-start", changeTone(line.change))}
-                          style={{ height: codeSurface.rowHeight }}
+                          style={[
+                            { height: codeSurface.rowHeight },
+                            changeBackground(line.change, diffColors),
+                          ]}
                         >
                           <ReviewChangeBar change={line.change} height={codeSurface.rowHeight} />
                           <Text className="w-9 py-1 pr-1 text-right text-2xs font-mono text-foreground-muted">

@@ -7,6 +7,8 @@ import { useGT, useMessages, useLocale } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
+
+import { fileDiffExcerpt } from "@t3tools/client-runtime/review-guide-tour";
 import { AppText as Text } from "../../../components/ui/AppText";
 import { SymbolView } from "../../../components/ui/AppSymbol";
 
@@ -143,7 +145,7 @@ function excerptPatch(
     return rowsToPatch(
       excerpt.path,
       file.prevName ?? excerpt.path,
-      excerptRows(fileDiffRows(file), excerpt),
+      fileDiffExcerpt(file, excerpt).rows,
     );
   } catch {
     return "";

@@ -146,11 +146,12 @@ export function HomeRouteScreen() {
     environmentGrouping,
     searchEnvironmentIds,
     projectFilter,
-    options: { selectedEnvironmentId },
+    options: listOptions,
     setSelectedEnvironmentId,
     setSelectedProjectKey,
     toggleGrouping,
   } = useHomeThreadListFilters({ projects, threads, workspaceEnvironments, machines }, m);
+  const { selectedEnvironmentId } = listOptions;
   const selectedProjectKey = projectFilter.selected?.key ?? null;
   const selectionResetKey = `${selectedEnvironmentId ?? "all"}:${selectedProjectKey ?? "all"}:${searchQuery.trim()}`;
   const [lastSelectionResetKey, setLastSelectionResetKey] = useState(selectionResetKey);
@@ -261,6 +262,8 @@ export function HomeRouteScreen() {
         onStartNewTask={startNewTask}
         pendingTasks={pendingTasks}
         projects={projects}
+        projectScopes={projectFilter.scopes}
+        projectSortOrder={listOptions.projectSortOrder}
         searchActive={searchActive}
         searchQuery={searchQuery}
         selectedEnvironmentId={selectedEnvironmentId}
