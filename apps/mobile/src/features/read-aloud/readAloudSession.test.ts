@@ -475,6 +475,7 @@ const clientThreadStream = Effect.fnUntraced(function* (
     client,
     initialConfig: Effect.succeed({} as never),
     subscribeServerConfig: () => Stream.empty,
+    socketOpened: Effect.void,
     ready: Effect.void,
     probe: Effect.void,
     inboundFrames: Effect.succeed(0),

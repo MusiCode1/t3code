@@ -368,7 +368,6 @@
     "apps/web/src/AppRoot.tsx",
     "apps/web/src/branding.ts",
     "apps/web/src/components/AppSidebarLayout.tsx",
-    "apps/web/src/components/ChatView.tsx",
     "apps/web/src/components/CustomSnoozeDialog.tsx",
     "apps/web/src/components/DiffPanelShell.tsx",
     "apps/web/src/components/GitActionsControl.tsx",

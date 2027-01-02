@@ -8,6 +8,7 @@ import * as Dpop from "../features/cloud/dpop";
 // fork(gateway-auth): bind the mobile network adapter to the gateway registry.
 import { createGatewayFetch } from "@t3tools/gateway-auth-react-native/fetch";
 import { GatewayRegistry } from "../connection/gateway/registry";
+import { withLiveFetch } from "./liveFetch";
 import { layerGateway } from "./gateway";
 import * as ManagedRelayLayer from "../features/cloud/managedRelayLayer";
 import { resolveCloudPublicConfig } from "../features/cloud/publicConfig";
@@ -25,7 +26,7 @@ function configuredRelayUrl(): string {
 
 const layerHttpClient = Layer.unwrap(
   Effect.map(GatewayRegistry, (registry) =>
-    layerRemoteHttpClient(createGatewayFetch(registry).environment),
+    layerRemoteHttpClient(withLiveFetch(createGatewayFetch(registry).environment)),
   ),
 );
 

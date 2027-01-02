@@ -43,7 +43,7 @@ function createSelectionSurface({ interactiveActions = false } = {}) {
     ...(interactiveActions
       ? { getActionElement: () => actionElement as unknown as HTMLElement }
       : {}),
-    onSelection,
+    onSelection: (point) => onSelection(point),
     onDismiss,
   });
   document.addEventListener("selectionchange", actions.selectionChanged);

@@ -127,6 +127,8 @@ it("reopens and clears recent searches", async () => {
   await expect.element(search).toHaveFocus();
   await expect.element(threads).toHaveLength(2);
   await userEvent.keyboard("{Tab}{Tab}{Tab}");
+  await expect.element(page.getByTestId("sidebar-active-shelf-toggle")).toHaveFocus();
+  await userEvent.tab();
   await expect.element(threads.first()).toHaveFocus();
 
   await search.click();

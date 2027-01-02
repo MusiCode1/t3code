@@ -236,7 +236,7 @@ type SettlementState = Pick<
   "runtime" | "latestRun" | "hasPendingApprovals" | "hasPendingUserInput"
 >;
 
-export function threadSettlementBlocked(thread: SettlementState, hasQueuedMessages = false) {
+function threadSettlementBlocked(thread: SettlementState, hasQueuedMessages = false) {
   return (
     threadRuntimeIsActive(thread.runtime) ||
     (thread.latestRun !== null &&
@@ -712,7 +712,7 @@ export function threadGroupHeadingPermissions(input: {
 }
 
 // A member can move to Snoozed on another device while the group picker is open.
-export function threadGroupSnoozeTargets(members: readonly EnvironmentThreadShell[], now: string) {
+function threadGroupSnoozeTargets(members: readonly EnvironmentThreadShell[], now: string) {
   return members.filter((thread) => !effectiveSnoozed(thread, { now }));
 }
 

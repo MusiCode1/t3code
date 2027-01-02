@@ -11,9 +11,8 @@ const native = requireOptionalNativeModule<{ dropIdleFetchConnections?(): void }
  * Android's HTTP client keeps an unused connection for minutes and does not notice when the network
  * silently drops it, so every request sent on it hangs. After a pause or a failure, use a new one.
  */
-export const liveFetch: typeof fetch = native?.dropIdleFetchConnections
-  ? makeLiveFetch(
-      () => native.dropIdleFetchConnections?.(),
-      (input, init) => fetch(input, init),
-    )
-  : (input, init) => fetch(input, init);
+export function withLiveFetch(send: typeof import("./gateway").environmentFetch) {
+  return native?.dropIdleFetchConnections
+    ? makeLiveFetch(() => native.dropIdleFetchConnections?.(), send)
+    : send;
+}

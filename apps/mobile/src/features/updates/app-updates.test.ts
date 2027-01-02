@@ -55,7 +55,7 @@ vi.mock("../../lib/audioSession", () => ({
   releaseAudioSession: async () => {},
 }));
 vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
-vi.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }));
+vi.mock("expo-crypto", () => ({ randomUUID: () => "12345678-1234-4234-8234-123456789abc" }));
 vi.mock("expo-audio", () => ({
   getRecordingPermissionsAsync: async () => ({ granted: true }),
   AudioModule: {

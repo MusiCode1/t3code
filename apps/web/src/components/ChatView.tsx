@@ -1030,7 +1030,6 @@ export default function ChatView(props: ChatViewProps) {
   ] = useState<Record<string, boolean>>({});
   const legendListRef = useRef<LegendListRef | null>(null);
   const conversationArea = workspaceAreaProps("conversation", 1, gt`Conversation`);
-  const [composerUsageHost, setComposerUsageHost] = useState<HTMLDivElement | null>(null);
   const [composerOverlayElement, setComposerOverlayElement] = useState<HTMLDivElement | null>(null);
   const [composerTimelineInset, setComposerTimelineInset] = useState(0);
   const composerTimelineInsetRef = useRef(0);
@@ -4744,7 +4743,6 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
-                                usageHost={composerUsageHost}
                                 embedded={embedded}
                                 onPromptEdit={prepareWorktreeOnEdit}
                                 canOperateThread={canOperateThread}
@@ -5014,8 +5012,8 @@ export default function ChatView(props: ChatViewProps) {
                       ) : null}
                     </div>
                     <div
-                      ref={setComposerUsageHost}
-                      className="flex h-[calc(env(safe-area-inset-bottom)+1rem)] items-center justify-center pb-safe sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+                      aria-hidden
+                      className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
                     />
                   </div>
                 </div>

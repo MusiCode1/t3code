@@ -24,6 +24,9 @@ describe("saved interface language", () => {
         };
         const dependencies = Layer.mergeAll(
           Layer.mock(MobileDatabase.MobileDatabase)({
+            readAhead: () => {},
+            cacheRevision: () => 0,
+            clearCount: () => 0,
             loadPreferencesJson: Effect.sync(() =>
               saved === null ? Option.none() : Option.some(saved),
             ),
@@ -87,6 +90,9 @@ it.effect("reopens environment grouping with legacy filters and independent shel
     };
     const dependencies = Layer.mergeAll(
       Layer.mock(MobileDatabase.MobileDatabase)({
+        readAhead: () => {},
+        cacheRevision: () => 0,
+        clearCount: () => 0,
         loadPreferencesJson: Effect.sync(() => Option.some(saved)),
         savePreferencesJson: (payload, updatedAt) =>
           Effect.sync(() => {

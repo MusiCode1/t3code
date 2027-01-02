@@ -815,7 +815,7 @@
     "hunks": 2
   },
   "apps/mobile/src/lib/runtime.ts": {
-    "added": 10,
+    "added": 11,
     "removed": 2,
     "hunks": 3
   },
@@ -1215,9 +1215,9 @@
     "hunks": 6
   },
   "apps/web/src/components/chat/AssistantSelectionToolbar.tsx": {
-    "added": 38,
-    "removed": 32,
-    "hunks": 10
+    "added": 37,
+    "removed": 24,
+    "hunks": 9
   },
   "apps/web/src/components/chat/ChatCanvas.tsx": {
     "added": 29,
@@ -1370,7 +1370,7 @@
     "hunks": 4
   },
   "apps/web/src/components/settings/LinkedEnvironmentsSettings.tsx": {
-    "added": 81,
+    "added": 80,
     "removed": 21,
     "hunks": 20
   },
@@ -1540,9 +1540,9 @@
     "hunks": 2
   },
   "apps/web/src/lib/selectionActions.ts": {
-    "added": 60,
-    "removed": 102,
-    "hunks": 14
+    "added": 54,
+    "removed": 30,
+    "hunks": 11
   },
   "apps/web/src/main.tsx": {
     "added": 4,
@@ -1665,9 +1665,9 @@
     "hunks": 1
   },
   "packages/client-runtime/src/state/threadListLayout.ts": {
-    "added": 180,
-    "removed": 15,
-    "hunks": 21
+    "added": 181,
+    "removed": 16,
+    "hunks": 22
   },
   "packages/client-runtime/src/state/threads.ts": {
     "added": 9,

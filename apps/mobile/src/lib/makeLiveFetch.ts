@@ -6,7 +6,10 @@ const STUCK_AFTER_MS = 1_000;
  * `dropIdle` drops the unused connections of every host, so an origin that cannot have one must
  * not ask for it: each new origin would cost all the others a handshake.
  */
-export function makeLiveFetch(dropIdle: () => void, send: typeof fetch): typeof fetch {
+export function makeLiveFetch(
+  dropIdle: () => void,
+  send: typeof import("./gateway").environmentFetch,
+): typeof import("./gateway").environmentFetch {
   // When each origin last answered, or 0 if its last request failed. Only origins that can have a
   // connection in the pool are here.
   const answeredAt = new Map<string, number>();

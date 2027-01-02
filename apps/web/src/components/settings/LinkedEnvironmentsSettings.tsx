@@ -313,7 +313,6 @@ export interface LinkEnvironmentPrefill {
   readonly access?: AuthMcpClientAccess;
   readonly address?: string;
   readonly gateway?: PeerLinkGateway;
-  readonly access?: AuthMcpClientAccess;
   /** With `address`: more addresses for the same machine, used while `address` is left as is. */
   readonly alternateAddresses?: ReadonlyArray<string>;
   /** The addresses are the linking machine's own saved ones: a code got through a link uses them. */
