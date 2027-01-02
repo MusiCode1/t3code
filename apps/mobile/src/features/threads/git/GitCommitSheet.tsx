@@ -12,6 +12,7 @@ import { ActivityIndicator, Pressable, View } from "react-native";
 import { SymbolView } from "../../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../../components/ui/AppText";
 import { cn } from "../../../lib/cn";
+import { useDiffColorOverrides } from "../../diffs/useDiffColorOverrides";
 import { useEnvironmentQuery } from "../../../state/query";
 import {
   gitRepositoryTargetFromRoute,
@@ -47,6 +48,7 @@ const retainedCommitDraftAtom = Atom.make<
 export function GitCommitSheet(props: GitCommitSheetProps) {
   const repository = gitRepositoryTargetFromRoute(props.route.params);
   const gt = useGT();
+  const diffColors = useDiffColorOverrides();
   const navigation = useNavigation();
   const { selectedThread } = useThreadSelection();
   const threadWorktree = useSelectedThreadWorktree();
@@ -345,10 +347,16 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
                   ) : null}
                 </View>
                 <View className="flex-row gap-2">
-                  <Text className="text-xs text-adaptive-emerald-700-300">
+                  <Text
+                    className="text-xs text-adaptive-emerald-700-300"
+                    style={diffColors && { color: diffColors.addText }}
+                  >
                     +{formatDiffCount(file.insertions)}
                   </Text>
-                  <Text className="text-xs text-adaptive-rose-700-300">
+                  <Text
+                    className="text-xs text-adaptive-rose-700-300"
+                    style={diffColors && { color: diffColors.deleteText }}
+                  >
                     −{formatDiffCount(file.deletions)}
                   </Text>
                 </View>

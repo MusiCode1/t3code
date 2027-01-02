@@ -1,5 +1,8 @@
 import { markdownWithWholeDisplayMath } from "@t3tools/shared/markdownDisplayMath";
-import { mayShareUnfinishedHtmlTag } from "@t3tools/shared/markdownNativeAutolinks";
+import {
+  markdownWithInertLinkLabels,
+  mayShareUnfinishedHtmlTag,
+} from "@t3tools/shared/markdownNativeAutolinks";
 import { createMarkdownBlockFold } from "@t3tools/shared/markdownStreamBlocks";
 import {
   type FileLinkChecks,
@@ -8,6 +11,7 @@ import {
   markdownHasHtml,
   prepareNativeMarkdown,
 } from "./markdownDocument";
+import { resolveMarkdownLinkPresentation } from "./markdownLinks";
 
 export interface NativeMarkdownOptions {
   readonly fileLink: RegExp | undefined;
@@ -22,6 +26,8 @@ export interface NativeMarkdown {
 
 const NO_FILE_HREFS: ReadonlySet<string> = new Set();
 
+const canOpenLink = (href: string) => resolveMarkdownLinkPresentation(href).href !== null;
+
 /**
  * The Markdown the native renderer draws, from one pass over all of `markdown`. A block of a
  * longer document passes that document's file link checks.
@@ -32,7 +38,11 @@ export function wholeNativeMarkdown(
   documentChecks?: FileLinkChecks,
 ): NativeMarkdown {
   const markdown = math ? markdownWithWholeDisplayMath(source, true) : source;
-  return prepareNativeMarkdown(markdown, fileLink, fileEmbedLabel, math, documentChecks);
+  const rendered = prepareNativeMarkdown(markdown, fileLink, fileEmbedLabel, math, documentChecks);
+  return {
+    ...rendered,
+    markdown: markdownWithInertLinkLabels(rendered.markdown, canOpenLink, math),
+  };
 }
 
 function joined(parts: ReadonlyArray<NativeMarkdown>): NativeMarkdown {

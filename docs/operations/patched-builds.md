@@ -53,44 +53,11 @@ not a package to the public npm registry.
 
 ## Windows signing and SmartScreen
 
-The Windows workflow forwards the repository's Azure signing secrets to the
-existing desktop and CLI signing steps. Without these credentials the EXE is
-unsigned. Configured signing failures fail the build rather than publishing an
-unsigned fallback.
-
-To configure Microsoft's [Artifact Signing service](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart)
-(formerly Trusted Signing):
-
-1. Create an Azure subscription and Artifact Signing account. Register the
-   `Microsoft.CodeSigning` resource provider if requested.
-2. Complete **Public** identity validation in the Azure portal, then create a
-   **Public Trust** certificate profile. Private Trust and Public Trust Test
-   profiles do not establish trust for public downloads.
-3. Under **Microsoft Entra ID → App registrations**, register an application
-   for this build. Copy its Directory (tenant) ID and Application (client) ID.
-   Under **Certificates & secrets**, create a client secret and copy its
-   **Value**, not its secret ID.
-4. In the signing account's **Access control (IAM)**, assign that application's
-   service principal the **Artifact Signing Certificate Profile Signer** role,
-   ideally scoped to this certificate profile. Contributor/Owner alone does
-   not grant signing permission. See Microsoft's [role instructions](https://learn.microsoft.com/en-us/azure/artifact-signing/tutorial-assign-roles).
-5. In GitHub **Settings → Secrets and variables → Actions → Secrets**, add these
-   **Repository secrets**, not Environment secrets:
-
-| Secret                                           | Value                                                                                       |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `AZURE_TENANT_ID`                                | Directory (tenant) ID                                                                       |
-| `AZURE_CLIENT_ID`                                | Application (client) ID                                                                     |
-| `AZURE_CLIENT_SECRET`                            | Client secret value                                                                         |
-| `AZURE_TRUSTED_SIGNING_ENDPOINT`                 | Endpoint for the account's region, e.g. `https://weu.codesigning.azure.net` for West Europe |
-| `AZURE_TRUSTED_SIGNING_ACCOUNT_NAME`             | Artifact Signing account name                                                               |
-| `AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME` | Public Trust profile name                                                                   |
-| `AZURE_TRUSTED_SIGNING_PUBLISHER_NAME`           | Exact publisher common name (CN) from the validated certificate, e.g. `Your Legal Name`     |
-
-Use the account's actual region endpoint and publisher common name, not the
-example values. Renew the client secret before it expires. Run **Actions →
-Build patched T3 → Run workflow → patched** to produce newly signed installer
-and CLI files. Existing release files do not change automatically.
+Windows builds are unsigned by default. To enable signing, configure the
+protected GitHub environment described in [Windows signing](03_release.md#fork-windows-signing)
+and set the repository variable `FORK_WINDOWS_SIGNING` to `true`. Only the
+Windows job on `patched` uses GitHub OIDC. A signing failure stops the build.
+Remove the variable to resume unsigned builds. This does not affect Android.
 
 The existing signing code uses SHA256 and Microsoft's RFC3161 timestamp service.
 After downloading a signed build, verify it in PowerShell:

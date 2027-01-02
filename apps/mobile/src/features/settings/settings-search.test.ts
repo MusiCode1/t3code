@@ -19,10 +19,16 @@ const SECTIONS = [
       { id: "SettingsFollowUp", label: "Chat" },
       { id: "SettingsKeyboard", label: "Keyboard" },
       { id: "SettingsVoice", label: "Voice" },
-      { id: "SettingsOrganization", label: "General" },
     ],
   },
-  { title: "Code", rows: [{ id: "SettingsProjectOverview", label: "Projects" }] },
+  { title: "Preferences", rows: [{ id: "SettingsOrganization", label: "General" }] },
+  {
+    title: "Code",
+    rows: [
+      { id: "SettingsProjectOverview", label: "Projects" },
+      { id: "SettingsWorktrees", label: "Worktrees" },
+    ],
+  },
   {
     title: "Server settings",
     rows: [
@@ -61,9 +67,11 @@ describe("filterSettingsSections", () => {
       query: "server settings",
       expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],
     },
+    { query: "boring sidebar", expected: [["Preferences", ["General"]]] },
+    { query: "fast worktree checkout", expected: [["Code", ["Worktrees"]]] },
     {
       query: "accounts",
-      expected: [["Server settings", ["Provider accounts"]]],
+      expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],
     },
     {
       query: "usage",
@@ -81,19 +89,22 @@ describe("filterSettingsSections", () => {
     {
       query: "ממשק",
       locale: "he" as const,
-      expected: [["Interface", ["Appearance", "Chat", "Keyboard", "Voice", "General"]]],
+      expected: [
+        ["Interface", ["Appearance", "Chat", "Keyboard", "Voice"]],
+        ["Preferences", ["General"]],
+      ],
     },
     { query: "גודל הגופן", locale: "he" as const, expected: [["Interface", ["Appearance"]]] },
     { query: "appearance", locale: "he" as const, expected: [["Interface", ["Appearance"]]] },
     { query: "المظهر", locale: "ar" as const, expected: [["Interface", ["Appearance"]]] },
     { query: "ظاهر", locale: "fa" as const, expected: [["Interface", ["Appearance"]]] },
-    { query: "עברית", locale: "he" as const, expected: [["Interface", ["General"]]] },
-    { query: "עברית", expected: [["Interface", ["General"]]] },
-    { query: "Hebrew", expected: [["Interface", ["General"]]] },
-    { query: "RTL", expected: [["Interface", ["General"]]] },
-    { query: "working", locale: "he" as const, expected: [["Interface", ["General"]]] },
-    { query: "العربية", locale: "ar" as const, expected: [["Interface", ["General"]]] },
-    { query: "فارسی", locale: "fa" as const, expected: [["Interface", ["General"]]] },
+    { query: "עברית", locale: "he" as const, expected: [["Preferences", ["General"]]] },
+    { query: "עברית", expected: [["Preferences", ["General"]]] },
+    { query: "Hebrew", expected: [["Preferences", ["General"]]] },
+    { query: "RTL", expected: [["Preferences", ["General"]]] },
+    { query: "working", locale: "he" as const, expected: [["Preferences", ["General"]]] },
+    { query: "العربية", locale: "ar" as const, expected: [["Preferences", ["General"]]] },
+    { query: "فارسی", locale: "fa" as const, expected: [["Preferences", ["General"]]] },
   ])("$query", ({ query, expected, ...options }) => {
     expect(visible(query, "locale" in options ? options.locale : "en")).toEqual(expected);
   });

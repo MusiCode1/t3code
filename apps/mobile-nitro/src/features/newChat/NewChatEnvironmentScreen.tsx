@@ -1,3 +1,4 @@
+import { clockOptions } from "@t3tools/client-runtime/clock-format";
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { useAtomValue } from "@effect/atom-react";
 import { findSameRepositoryFolderProject } from "@t3tools/client-runtime/state/project-grouping";
@@ -21,11 +22,8 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import {
-  ConnectionDiagnosisDetails,
-  reconnectEnvironment,
-  setEnvironmentPinned,
-} from "../settings/EnvironmentRows.tsx";
+import { ConnectionDiagnosisDetails } from "../settings/ConnectionDiagnosisDetails.tsx";
+import { reconnectEnvironment, setEnvironmentPinned } from "../settings/environmentActions.ts";
 import {
   connectionDiagnosis,
   connectionState,
@@ -140,7 +138,9 @@ function EnvironmentRow(props: {
           )}
           {state.retryAt ? (
             <Text fontSize={14} color={theme.muted} numberOfLines={0}>
-              {m(msg`Next reconnect at ${{ time: new Date(state.retryAt).toLocaleTimeString() }}`)}
+              {m(
+                msg`Next reconnect at ${{ time: new Date(state.retryAt).toLocaleTimeString(undefined, clockOptions()) }}`,
+              )}
             </Text>
           ) : null}
           {connection?.phase === "connected" ? null : (

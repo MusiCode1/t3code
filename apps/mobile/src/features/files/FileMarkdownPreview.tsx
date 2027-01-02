@@ -1,3 +1,6 @@
+import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
+import { VideoPreviewModal, type VideoPreviewSource } from "../../components/ui/VideoPreviewModal";
+import { AppText as Text } from "../../components/ui/AppText";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { getBrowseDirectoryPath } from "@t3tools/client-runtime/state/projects";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
@@ -24,11 +27,11 @@ import {
   ThreadMarkdownImageUnavailable,
 } from "../threads/ThreadMarkdownImage";
 import { ThreadMarkdownVideo } from "../threads/ThreadMarkdownVideo";
-import { markdownFileEmbedLabel, resolveMarkdownMediaPreview } from "../../lib/markdownMedia";
-
-import { AppText as Text } from "../../components/ui/AppText";
-import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
-import { VideoPreviewModal, type VideoPreviewSource } from "../../components/ui/VideoPreviewModal";
+import {
+  markdownFileEmbedLabel,
+  resolveMarkdownMediaPreview,
+  retargetMarkdownMediaPreview,
+} from "../../lib/markdownMedia";
 import {
   normalizeNativeMarkdownUrl,
   resolveMarkdownLinkPresentation,
@@ -146,19 +149,26 @@ export function FileMarkdownPreview(props: {
   const markdownDirectory = getBrowseDirectoryPath(
     resolveWorkspaceFilePath(props.cwd, props.relativePath),
   );
+  const mediaContext = {
+    environmentId: props.environmentId,
+    threadId: props.threadId ?? undefined,
+    workspaceRoot: markdownDirectory,
+    captured: props.captured,
+  };
+  const resolvePreview = (href: string, imageEmbed: boolean) => {
+    const preview = resolveMarkdownMediaPreview(href, { ...mediaContext, imageEmbed });
+    const reference = preview?.source.actionsSource?.reference;
+    // Links start at the document, but file actions use paths relative to the workspace.
+    return preview && reference?.kind === "file"
+      ? retargetMarkdownMediaPreview(preview, reference.path, props.cwd)
+      : preview;
+  };
   const renderImage: MarkdownImageRenderer = (image) => {
     const media = resolveMobileMarkdownMediaSource(image.href, {
-      threadId: props.threadId ?? undefined,
-      workspaceRoot: markdownDirectory,
+      ...mediaContext,
       imageEmbed: true,
     });
-    const preview = resolveMarkdownMediaPreview(image.href, {
-      environmentId: props.environmentId,
-      threadId: props.threadId ?? undefined,
-      workspaceRoot: markdownDirectory,
-      captured: props.captured,
-      imageEmbed: true,
-    });
+    const preview = resolvePreview(image.href, true);
     const fileLink = resolveMarkdownLinkPresentation(image.href);
     if (
       (preview && preview.kind !== "image" && preview.kind !== "video") ||
@@ -233,13 +243,7 @@ export function FileMarkdownPreview(props: {
     captured: props.captured,
   });
   const openMedia = (href: string, imageEmbed = false) => {
-    const media = resolveMarkdownMediaPreview(href, {
-      environmentId: props.environmentId,
-      threadId: props.threadId ?? undefined,
-      workspaceRoot: markdownDirectory,
-      captured: props.captured,
-      imageEmbed,
-    });
+    const media = resolvePreview(href, imageEmbed);
     if (!media || media.kind === "file") {
       const fileLink = resolveMarkdownLinkPresentation(href);
       if (props.captured || fileLink.kind !== "file") return false;
@@ -279,18 +283,10 @@ export function FileMarkdownPreview(props: {
   const renderMarkdown = (markdown: string) => (
     <SelectableMarkdownText
       markdown={markdown}
-      fileEmbedLabel={(href) =>
-        markdownFileEmbedLabel(
-          href,
-          {
-            environmentId: props.environmentId,
-            threadId: props.threadId ?? undefined,
-            workspaceRoot: markdownDirectory,
-            captured: props.captured,
-          },
-          false,
-        )
-      }
+      {...(props.captured
+        ? {}
+        : { appLinkContext: { environmentId: props.environmentId, cwd: markdownDirectory } })}
+      fileEmbedLabel={(href) => markdownFileEmbedLabel(href, mediaContext, false)}
       onLinkPress={onLinkPress}
       renderImage={renderImage}
       resolveImageSource={resolveImageSource}

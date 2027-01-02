@@ -102,7 +102,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import { useDelayedStatus } from "../../lib/useDelayedStatus";
 import { useStableCallback } from "../../lib/useStableCallback";
-import { connectionRetryLabel } from "./floating-working-status";
 
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
@@ -161,10 +160,11 @@ import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/t
 
 import { useMobileProjectGroupingSettings } from "../../state/project-grouping";
 import {
+  connectionRetryLabel,
   projectThreadContentPresentation,
   THREAD_CONTENT_READY,
   threadSyncStatusLabel,
-} from "./threadContentPresentation";
+} from "@t3tools/client-runtime/thread-connection-status";
 import {
   Inspector,
   useAdaptiveWorkspaceLayout,
@@ -1471,6 +1471,7 @@ function ThreadRouteContent(
           branch: null,
           worktreePath: null,
           startFromOrigin: false,
+          ...(selectedThread.captain ? { captain: true } : {}),
         },
         m,
       ),
@@ -1526,7 +1527,6 @@ function ThreadRouteContent(
             detailError: props.detailError === null ? null : threadErrorText(props.detailError, m),
             detailDeleted: props.detailStatus === "deleted",
             connectionState: routeConnectionState,
-            resolve: m,
           },
           m,
         );
@@ -1620,7 +1620,7 @@ function ThreadRouteContent(
   if (hasSubagents && !props.inspectorPresentation) {
     activityItems.push({
       id: "thread-agents",
-      title: gt`Agents`,
+      title: selectedThread?.captain ? gt`Threads` : gt`Agents`,
       icon: "person.2",
       onPress: handleOpenAgentsInspector,
     });
@@ -1729,7 +1729,6 @@ function ThreadRouteContent(
         feedbackSubmissions={composer.feedbackSubmissions}
         onDismissFeedback={composer.dismissFeedback}
         pendingCreationMessage={selectedThreadCreation?.message ?? null}
-        pendingHandoff={composer.pendingHandoff}
         activityRun={composer.selectedThreadActivityRun}
         activeWorkStartedAt={
           creationState?.kind === "preparing" ||

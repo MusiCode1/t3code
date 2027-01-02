@@ -1,3 +1,8 @@
+import {
+  DEFAULT_SCHEDULE,
+  scheduleDraftForTask,
+  type ScheduleDraft,
+} from "@t3tools/client-runtime/scheduled-task-schedule";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -16,7 +21,6 @@ import { msg } from "gt-i18n";
 
 import type { MessageResolver } from "../../i18n/messages.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { DEFAULT_SCHEDULE, scheduleDraftForTask, type ScheduleDraft } from "./scheduledTaskForm.ts";
 
 export type ScheduledTaskWorkspace = "worktree" | "root" | "existing_worktree";
 
@@ -46,6 +50,8 @@ export type ScheduledTaskEditorSession = {
   readonly draft: ScheduledTaskDraft;
   /** Per field, what the server last sent while the draft still matched it. */
   readonly base: ScheduledTaskDraft;
+  /** Fields of `draft` that stay the user's even where they equal `base` again. */
+  readonly kept?: ReadonlySet<PropertyKey> | undefined;
 };
 
 export const scheduledTaskEditorAtom = Atom.make<ScheduledTaskEditorSession | null>(null).pipe(
@@ -113,9 +119,11 @@ function draftSignature(draft: ScheduledTaskDraft): string {
       .map((option) => [option.id, option.value]),
     draft.schedule.mode,
     draft.schedule.timeOfDay,
-    draft.schedule.runAt,
+    draft.schedule.mode === "once" ? draft.schedule.runAt : null,
     [...draft.schedule.weekdays].sort((a, b) => a - b),
     draft.schedule.intervalMinutes,
+    draft.schedule.signature,
+    draft.schedule.signatureSecret,
     draft.schedule.maxDeliveryAgeMinutes,
     draft.schedule.replayKey,
     draft.schedule.coalesceKey,

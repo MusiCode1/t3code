@@ -1,4 +1,5 @@
-import "../global.css";
+import { setClockFormat } from "@t3tools/client-runtime/clock-format";
+import { mobilePreferencesAtom, readMobilePreferences } from "./state/preferences";
 import { installPermissionUpdateNotice } from "./features/connection/permissionUpdateNotice";
 import { installComposerAttachmentUploads } from "./state/composer-attachment-uploads";
 import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
@@ -6,11 +7,11 @@ import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { requireNativeModule } from "expo";
 import { useLocale } from "gt-react-native";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppState, Platform, StatusBar } from "react-native";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { AppState, Platform, processColor, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-context";
 import {
   CommonActions,
   createPathConfigForStaticNavigation,
@@ -21,7 +22,6 @@ import {
   type NavigationState,
 } from "@react-navigation/native";
 import * as Function from "effect/Function";
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 
 import { installLocalCompletionNotifications } from "./features/agent-awareness/localCompletionRuntime";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
@@ -49,6 +49,7 @@ import {
 import {
   installAgentNotificationNavigation,
   setAgentNotificationPathname,
+  setInAppNotifications,
 } from "./features/agent-awareness/notificationNavigation";
 import {
   installAppShortcuts,
@@ -80,7 +81,9 @@ import { environmentShell, shellCachesReadAtom } from "./state/shell";
 import { useControlTheme } from "./components/ui/useControlTheme";
 import { preloadWelcomeArt } from "./components/ui/WelcomeIntro";
 import {
+  APP_LINK_PREFIXES,
   consumeInitialAppURL,
+  preserveAbsoluteFileLinkPath,
   restoreDraftLinkState,
   shouldHandleAppLink,
   takeCachedAndroidNotificationPath,
@@ -138,10 +141,13 @@ import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectD
 import { installSubscriptionUsageRefresh } from "./widgets/useSubscriptionUsage";
 import {
   launchSplashHomeRowsPending,
+  coverLaunchSplashHome,
   settleLaunchSplashHomeRows,
   splashCanHide,
   useLaunchSplashHomeRowsPending,
 } from "./features/home/home-launch-splash";
+
+import { launchOpensOnList } from "./features/layout/workspace/workspace-selection-store";
 
 import { NativeLayoutMetricsProvider } from "./native/native-layout-metrics";
 import {
@@ -153,9 +159,15 @@ import {
 } from "./lib/rootNavigation";
 
 import { installStoreUpdateChecks } from "./features/app-store/storeUpdate";
-import { markLaunchSettled } from "./lib/launchSettled";
+import { enableIdleFrames } from "./lib/idleFrames";
+import { openLaunchPaintGate } from "./lib/launchPaintGate";
+import { knownLaunchURL } from "./lib/launchURL";
+import { markLaunchSettled, whenLaunchQuiet, whenLaunchSettled } from "./lib/launchSettled";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 
+// Bare, so that it loads now: it returns unsent answers to the draft when a request resolves, which
+// can happen before a thread opens.
+import "./state/use-selected-thread-requests";
 import "../global.css";
 
 if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
@@ -171,7 +183,7 @@ const linkingConfig = {
 
 function getAppStateFromPath(path: string, options: Parameters<typeof getStateFromPath>[1]) {
   return Function.pipe(
-    getStateFromPath(path, options),
+    getStateFromPath(preserveAbsoluteFileLinkPath(path), options),
     (state) => restoreDraftLinkState(state, path),
     (state) => restoreSettingsLinkState(state, settingsLinkPage()),
     takeThreadPromptLink,
@@ -182,34 +194,44 @@ function getAppStateFromPath(path: string, options: Parameters<typeof getStateFr
   );
 }
 
+const launchOpensHome = (url: string | null) =>
+  url === null ? launchOpensOnList() : !shouldHandleAppLink(url, hasCloudPublicConfig());
+
+async function readInitialURL(): Promise<string | null> {
+  const url = await consumeInitialAppURL({
+    getInitialURL: () => Linking.getInitialURL(),
+    clearInitialURL: () => Linking.clearInitialURL(),
+    consumeNativeLaunchIntent: (launchURL) =>
+      Platform.OS === "ios" ? consumeIosLaunchURL(launchURL) : consumeAndroidLaunchIntent("url"),
+    cloudConfigured: hasCloudPublicConfig(),
+    isAndroid: Platform.OS === "android",
+  });
+  return url === null ? launchWorkspaceURL() : preserveAbsoluteFileLinkPath(url);
+}
+
 const appLinking = {
-  prefixes: [
-    Linking.createURL("/"),
-    "t3code://",
-    "t3code-dev://",
-    "t3code-preview://",
-    DEFAULT_HOSTED_APP_URL,
-  ],
+  prefixes: [Linking.createURL("/"), ...APP_LINK_PREFIXES],
   config: { initialRouteName: "Home" },
   filter: (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig()),
-  ...(Platform.OS === "android" && {
-    subscribe(listener: (url: string) => void) {
-      const subscription = Linking.addEventListener("url", ({ url }) => {
-        if (rootNavigationRef.isReady()) takeCachedAndroidNotificationPath(Linking, url);
-        listener(url);
-      });
-      return () => subscription.remove();
-    },
-  }),
-  getInitialURL: async () =>
-    (await consumeInitialAppURL({
-      getInitialURL: () => Linking.getInitialURL(),
-      clearInitialURL: () => Linking.clearInitialURL(),
-      consumeNativeLaunchIntent: (url) =>
-        Platform.OS === "ios" ? consumeIosLaunchURL(url) : consumeAndroidLaunchIntent("url"),
-      cloudConfigured: hasCloudPublicConfig(),
-      isAndroid: Platform.OS === "android",
-    })) ?? (await launchWorkspaceURL()),
+  subscribe(listener: (url: string) => void) {
+    const subscription = Linking.addEventListener("url", ({ url }) => {
+      if (Platform.OS === "android" && rootNavigationRef.isReady()) {
+        takeCachedAndroidNotificationPath(Linking, url);
+      }
+      listener(preserveAbsoluteFileLinkPath(url));
+    });
+    return () => subscription.remove();
+  },
+  // Not async: React Navigation renders nothing until a promise resolves.
+  getInitialURL: () => {
+    const launch = knownLaunchURL();
+    // A link that came after the launch URL was read shows up in the second one.
+    return launch !== undefined &&
+      launch.url === Linking.getLinkingURL() &&
+      launchOpensHome(launch.url)
+      ? launch.url
+      : readInitialURL();
+  },
   getActionFromState: (
     state: Parameters<typeof getActionFromState>[0],
     options: Parameters<typeof getActionFromState>[1],
@@ -248,7 +270,10 @@ function handleNavigationStateChange(state: NavigationState | undefined): void {
   resolvePendingThreadPromptLink(state);
   if (!state) return;
   // A launch that opens another route has no Home rows for the splash to wait for.
-  if (state.routes[state.index]?.name !== "Home") settleLaunchSplashHomeRows();
+  if (state.routes[state.index]?.name !== "Home") {
+    coverLaunchSplashHome();
+    openLaunchPaintGate();
+  }
   setAgentNotificationPathname(workspaceLocationFromState(state).pathname);
   recordAppShortcutNavigationState(state);
   pruneNewTaskFlowStates(state);
@@ -312,6 +337,15 @@ const appServiceDisposers = [
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
   installLocalCompletionNotifications(),
+  appAtomRegistry.subscribe(
+    mobilePreferencesAtom,
+    () => {
+      const preferences = readMobilePreferences();
+      setClockFormat(preferences.timestampFormat ?? "locale");
+      setInAppNotifications(preferences.inAppNotificationsEnabled !== false);
+    },
+    { immediate: true },
+  ),
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
   installStoreUpdateChecks(),
@@ -319,6 +353,12 @@ const appServiceDisposers = [
 ];
 disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
   for (const dispose of appServiceDisposers) dispose();
+});
+
+// The Markdown parser behind thread links is the one slow module that only an open thread uses. Load
+// it once Home is at rest, or the first thread to open waits for it.
+void whenLaunchSettled().then(() => {
+  setTimeout(() => void require("@t3tools/shared/threadLinks"), 1_000);
 });
 
 // Cached shells are local reads that end in a fraction of this time; the limit keeps a failed
@@ -346,6 +386,7 @@ function ConnectLaunch() {
       const routes = rootNavigationRef.getRootState()?.routes;
       if (routes?.length !== 1 || routes[0]?.name !== "Home") return;
       holdLaunchSplashForWelcome();
+      openLaunchPaintGate();
       // Welcome opens over the splash, so its first frame must already hold the decoded artwork.
       void Promise.race([
         preloadWelcomeArt(colorScheme).catch(() => {}),
@@ -398,7 +439,12 @@ function SplashScreenCoordinator({
     void SplashScreen.hide();
     markLaunchSplashHidden();
     // hide() lets Android draw. Give the first frame a chance to paint before other startup work.
-    requestAnimationFrame(() => requestAnimationFrame(markLaunchSettled));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        markLaunchSettled();
+        enableIdleFrames();
+      }),
+    );
   }, [isReady, shellCachesRead, homeRowsPending, waitEnded, welcomeHeld, welcomePending]);
 
   return null;
@@ -414,6 +460,14 @@ function QuickActionsLanguage() {
     republishAppShortcuts();
   }, [locale]);
   return null;
+}
+
+/** For what draws nothing and follows every machine: it mounts once they had time to connect. */
+function AfterLaunch(props: { readonly children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the launch ends outside React, with the native splash and a timer
+  useEffect(() => void whenLaunchQuiet().then(() => setReady(true)), []);
+  return ready ? props.children : null;
 }
 
 export default function App() {
@@ -448,17 +502,23 @@ function AppContent() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- matches the Android navigation bar to the app theme, as StatusBar does for the status bar
   useEffect(() => {
     if (Platform.OS !== "android") return;
-    void requireNativeModule<{ setNavigationBarStyle(light: boolean): Promise<void> }>(
-      "T3NativeControls",
-    ).setNavigationBarStyle(themeAppearance === "light");
-  }, [themeAppearance]);
+    const backgroundColor = processColor(navigationTheme.colors.background);
+    void requireNativeModule<{
+      setNavigationBarStyle(light: boolean, backgroundColor: number | null): Promise<void>;
+    }>("T3NativeControls").setNavigationBarStyle(
+      themeAppearance === "light",
+      typeof backgroundColor === "number" ? backgroundColor : null,
+    );
+  }, [navigationTheme.colors.background, themeAppearance]);
 
   return (
     <>
       {hasCloudPublicConfig() ? <ConnectLaunch /> : <SplashScreenCoordinator />}
       <QuickActionsLanguage />
-      <SubscriptionUsageCoordinator />
-      <ConnectDeviceApprovalCoordinator />
+      <AfterLaunch>
+        <SubscriptionUsageCoordinator />
+        <ConnectDeviceApprovalCoordinator />
+      </AfterLaunch>
       <GestureHandlerRootView
         className="flex-1"
         style={
@@ -470,8 +530,8 @@ function AppContent() {
         onTouchEndCapture={perfProbe?.touchEnd}
         onTouchCancelCapture={perfProbe?.touchEnd}
       >
-        <KeyboardProvider statusBarTranslucent>
-          <SafeAreaProvider>
+        <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
+          <SafeAreaProvider initialMetrics={initialWindowMetrics}>
             <StatusBar barStyle={themeAppearance === "dark" ? "light-content" : "dark-content"} />
             {/* native-stack needs the theme's dark flag to select dark native headers. */}
             <GlobalVoiceInputControl>

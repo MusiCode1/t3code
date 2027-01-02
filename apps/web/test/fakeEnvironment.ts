@@ -27,6 +27,7 @@ import {
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
   type OrchestrationV2ShellStreamItem,
+  OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadStreamItem,
@@ -117,11 +118,18 @@ const makeServerConfig = (
   supportsIssues = false,
   settings: Record<string, unknown> = {},
   scratchWorkspaceRoot?: string,
+  peerLinks = false,
+  threadWorkspaceMoves = false,
 ): ServerConfig => ({
   ...decodeServerConfig({
     environment: {
       ...descriptor,
-      capabilities: { ...descriptor.capabilities, issues: supportsIssues },
+      capabilities: {
+        ...descriptor.capabilities,
+        issues: supportsIssues,
+        peerLinks,
+        threadWorkspaceMoves,
+      },
     },
     auth,
     cwd: "/workspace/render",
@@ -241,6 +249,10 @@ export interface FakeThread {
   readonly sideChatOf?: ThreadId;
   /** Makes this a subagent the provider started under that thread, which takes no messages. */
   readonly providerSubagentOf?: ThreadId;
+  /** Makes this a captain, whose subagents are the threads it runs. */
+  readonly captain?: true;
+  /** Makes this a thread with a turn under way, until `finishThread`. */
+  readonly working?: true;
   /** Makes this an older settled thread the shell leaves out; only its family read returns it. */
   readonly olderSettled?: true;
   /** Makes this a thread whose snooze has ended, which the sidebar marks Woke until it is visited. */
@@ -260,7 +272,10 @@ export interface FakeThread {
   readonly linkOrigin?: OrchestrationV2ThreadShell["linkOrigin"];
   readonly delegatedFrom?: OrchestrationV2ThreadShell["delegatedFrom"];
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
+  /** An item of another thread shows as inherited, as in a fork of that thread. */
   readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
+  /** How many of the first items the opening window leaves out; one history page returns them. */
+  readonly earlierItems?: number;
   readonly runtimeRequests?: OrchestrationV2ThreadProjection["runtimeRequests"];
 }
 
@@ -320,13 +335,14 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
       relationshipToParent: thread.providerSubagentOf ? "subagent" : null,
       ...(thread.sideChatOf ? { sideChat: true } : {}),
     },
+    ...(thread.captain ? { captain: { promotedAt: DateTime.formatIso(AT) } } : {}),
     forkedFrom: null,
     createdBy: thread.providerSubagentOf ? "agent" : "user",
     creationSource: thread.providerSubagentOf ? "provider" : "web",
     latestRunId: latest?.id ?? null,
     activeRunId: latest?.status === "running" ? latest.id : null,
     // Idle reads as waiting on the user, which shows a per-second duration in the sidebar.
-    status: latest?.status ?? "idle",
+    status: thread.working ? "running" : (latest?.status ?? "idle"),
     pendingRuntimeRequest: null,
     latestVisibleMessage: null,
     latestUserMessageAt: AT,
@@ -349,8 +365,8 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
   const visibleTurnItems: OrchestrationV2ProjectedTurnItem[] = thread.items.map(
     (item, position) => ({
       position,
-      visibility: "local",
-      sourceThreadId: thread.id,
+      visibility: item.threadId === thread.id ? "local" : "inherited",
+      sourceThreadId: item.threadId,
       sourceItemId: item.id,
       item,
     }),
@@ -368,6 +384,7 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
       worktreePath: shell.worktreePath,
       activeProviderThreadId: shell.activeProviderThreadId,
       lineage: shell.lineage,
+      ...(shell.captain == null ? {} : { captain: shell.captain }),
       forkedFrom: null,
       ...(shell.pullRequests === undefined ? {} : { pullRequests: shell.pullRequests }),
       ...(shell.linkOrigin === undefined ? {} : { linkOrigin: shell.linkOrigin }),
@@ -401,6 +418,18 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
     updatedAt: AT,
   };
 }
+
+function openingProjectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
+  const projection = projectionOf(thread);
+  const earlier = thread.earlierItems ?? 0;
+  return {
+    ...projection,
+    turnItems: projection.turnItems.slice(earlier),
+    visibleTurnItems: projection.visibleTurnItems.slice(earlier),
+  };
+}
+
+const encodeHistoryPage = Schema.encodeSync(OrchestrationV2ThreadHistoryPage);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -520,7 +549,12 @@ const handlers: Record<string, RpcHandler> = {
     if (!thread) return Stream.never;
     return subscribe<OrchestrationV2ThreadStreamItem>(
       [
-        { kind: "snapshot", snapshotSequence: sequence, projection: projectionOf(thread) },
+        {
+          kind: "snapshot",
+          snapshotSequence: sequence,
+          projection: openingProjectionOf(thread),
+          ...(thread.earlierItems ? { historyCursor: "earlier", hasMoreHistory: true } : {}),
+        },
         { kind: "synchronized" },
       ],
       (queue) => {
@@ -569,6 +603,7 @@ const session: Omit<EnvironmentConnectionLease["session"], "client"> = {
   subscribeServerConfig: subscribeConfig,
   ready: Effect.void,
   probe: Effect.void,
+  socketOpened: Effect.void,
   inboundFrames: Effect.succeed(0),
   awaitingReply: Effect.succeed(false),
   closed: Effect.never,
@@ -632,6 +667,10 @@ export function installFakeEnvironment(
     readonly providers?: ReadonlyArray<unknown>;
     readonly settings?: Record<string, unknown>;
     readonly scratchWorkspaceRoot?: string;
+    /** Lets threads move to linked machines. */
+    readonly peerLinks?: boolean;
+    /** Lets threads change their folder or project. */
+    readonly threadWorkspaceMoves?: boolean;
     /** Groups the project with its copy on another machine. */
     readonly repositoryIdentity?: OrchestrationProjectShell["repositoryIdentity"];
   },
@@ -643,6 +682,8 @@ export function installFakeEnvironment(
       fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
       options?.settings,
       options?.scratchWorkspaceRoot,
+      options?.peerLinks,
+      options?.threadWorkspaceMoves,
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
@@ -671,6 +712,21 @@ export function installFakeEnvironment(
         expiresAt: "2099-01-01T00:00:00.000Z",
       });
     }
+    const paged = threads.find(
+      (thread) =>
+        thread.earlierItems &&
+        url.pathname === `/api/orchestration/threads/${encodeURIComponent(thread.id)}/history`,
+    );
+    if (paged) {
+      return json(
+        encodeHistoryPage({
+          snapshotSequence: sequence,
+          items: projectionOf(paged).visibleTurnItems.slice(0, paged.earlierItems),
+          nextCursor: null,
+          hasMoreHistory: false,
+        }),
+      );
+    }
     // Snapshot endpoints fall back to the socket, which serves the same fixtures.
     if (/^\/(api|oauth|\.well-known)\//.test(url.pathname)) return json({}, 404);
     return realFetch(input, init);
@@ -691,7 +747,39 @@ export function installFakeEnvironment(
   };
 }
 
-/** Answers the oldest unanswered command with the server's rejection. */
+/** Starts a turn on an idle thread, as the server reports it on the shell stream. */
+export function startThread(id: ThreadId): void {
+  replaceThread({ ...threads.find((candidate) => candidate.id === id)!, working: true });
+}
+
+/** Ends a working thread's turn, as the server reports it on the shell stream. */
+export function finishThread(id: ThreadId): void {
+  const { working: _, ...thread } = threads.find((candidate) => candidate.id === id)!;
+  const latest = thread.runs.at(-1);
+  replaceThread(
+    latest?.status === "running"
+      ? {
+          ...thread,
+          runs: [...thread.runs.slice(0, -1), { ...latest, status: "completed", completedAt: AT }],
+        }
+      : thread,
+  );
+}
+
+function replaceThread(thread: FakeThread): void {
+  if (shellSubscriber === null) throw new Error("No shell subscription");
+  threads = threads.map((candidate) => (candidate.id === thread.id ? thread : candidate));
+  sequence += 1;
+  Effect.runSync(
+    Queue.offer(shellSubscriber, {
+      kind: "thread.updated",
+      sequence,
+      location: "active",
+      thread: shellOf(thread),
+    }),
+  );
+}
+
 /** Delivers a live event to the open thread's subscription, as the server streams one. */
 export function pushThreadEvent(event: OrchestrationV2DomainEvent): void {
   const subscriber = threadSubscribers.get(event.threadId);

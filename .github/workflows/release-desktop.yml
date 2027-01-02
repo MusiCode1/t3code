@@ -162,7 +162,7 @@ jobs:
     steps:
       # fork: windows signing via OIDC
       - name: Reject non-release signing requests before checkout
-        if: inputs.signing_environment != '' || (github.repository == 'ttv20/t3code' && inputs.platform == 'win' && inputs.release_channel == 'nightly')
+        if: inputs.signing_environment != '' || (vars.FORK_WINDOWS_SIGNING == 'true' && github.repository == 'ttv20/t3code' && inputs.platform == 'win' && inputs.release_channel == 'nightly')
         shell: bash
         env:
           SIGNING_ENVIRONMENT: ${{ inputs.signing_environment }}

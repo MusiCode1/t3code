@@ -22,6 +22,9 @@ describe("saved chat typography", () => {
         let saved: MobileDatabase.StoredPreferencesJson | null = null;
         const dependencies = Layer.mergeAll(
           Layer.mock(MobileDatabase.MobileDatabase)({
+            readAhead: () => {},
+            cacheRevision: () => 0,
+            clearCount: () => 0,
             loadPreferencesJson: Effect.sync(() =>
               saved === null ? Option.none() : Option.some(saved),
             ),

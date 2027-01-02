@@ -1,3 +1,9 @@
+import {
+  archiveConfirmation,
+  type ThreadConfirmation,
+  unpinConfirmation,
+} from "@t3tools/client-runtime/state/thread-confirmations";
+import { readMobilePreferences } from "../../state/preferences";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { atomCommandFailureMessage } from "@t3tools/client-runtime/state/runtime";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
@@ -17,9 +23,11 @@ import { pinOrderKeyBetween } from "@t3tools/client-runtime/state/thread-sort";
 import * as Dialog from "../../components/ui/Dialog";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { environmentServerConfigsAtom } from "../../state/server";
+import { startupListSettingsAtom } from "../../state/startup-shells";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { readEnvironmentScope, readEnvironmentScopeDenied } from "../../state/session";
-import { environmentServerConfigsAtom } from "../../state/server";
+
 import { clearComposerDraft } from "../../state/use-composer-drafts";
 import {
   environmentThreadShells,
@@ -51,6 +59,17 @@ import { useStableCallback } from "../../lib/useStableCallback";
 
 function environmentConfigLoaded(environmentId: EnvironmentThreadShell["environmentId"]) {
   return appAtomRegistry.get(environmentServerConfigsAtom).has(environmentId);
+}
+
+/**
+ * Every environment whose config was ever read settles and snoozes. A launch has the rows and their
+ * swipes before the config (`threadListSnoozePresetsAtom`), so what the last one stored counts too.
+ */
+function environmentSupportsTriage(environmentId: EnvironmentThreadShell["environmentId"]) {
+  return (
+    environmentConfigLoaded(environmentId) ||
+    appAtomRegistry.get(startupListSettingsAtom).has(environmentId)
+  );
 }
 
 function environmentSupportsAutoSettleOptOut(
@@ -183,7 +202,7 @@ function useThreadActionExecutor(
     const succeeded = await (async () => {
       if (
         (action === "settle" || action === "unsettle") &&
-        !environmentConfigLoaded(thread.environmentId)
+        !environmentSupportsTriage(thread.environmentId)
       ) {
         Dialog.alert(
           actionFailureTitle(m, action),
@@ -254,6 +273,15 @@ function useThreadActionExecutor(
   return executeAction;
 }
 
+const confirmed = (confirmation: ThreadConfirmation) =>
+  new Promise<boolean>((resolve) => {
+    void Dialog.confirm({
+      ...confirmation,
+      onConfirm: () => resolve(true),
+      onCancel: () => resolve(false),
+    });
+  });
+
 // Hookless use* functions skip compilation, leaving their returned handlers unstable.
 function confirmThreadDeletion(
   m: M,
@@ -261,6 +289,10 @@ function confirmThreadDeletion(
   thread: EnvironmentThreadShell,
 ) {
   if (!checkThreadOperationPermission(m, thread, actionFailureTitle(m, "delete"))) return;
+  if (readMobilePreferences().confirmThreadDelete === false) {
+    void executeAction("delete", thread);
+    return;
+  }
   const title = m(msg("Delete thread?"));
   const message = m(
     msg`“${{ title: thread.title }}” will be permanently deleted, including its terminal history.`,
@@ -340,7 +372,24 @@ export function useThreadListActions(): {
   const titleRegenerationInFlightThreadKeys = useRef(new Set<string>());
   const bulkDeleteInFlight = useRef(false);
 
-  const archiveThread = (thread: EnvironmentThreadShell) => executeAction("archive", thread);
+  const archiveThread = async (thread: EnvironmentThreadShell) => {
+    if (!checkThreadOperationPermission(m, thread, actionFailureTitle(m, "archive"))) return false;
+    if (
+      readMobilePreferences().confirmThreadArchive === true &&
+      !(await confirmed(archiveConfirmation([thread], m)))
+    )
+      return false;
+    return executeAction("archive", liveThread(thread));
+  };
+  const confirmUnpinThread = async (thread: EnvironmentThreadShell) => {
+    if (!checkThreadOperationPermission(m, thread, m(msg("Could not unpin thread")))) return false;
+    if (readMobilePreferences().confirmThreadUnpin === true) {
+      if (!(await confirmed(unpinConfirmation([thread], m)))) return false;
+      // Another client may have unpinned it while the question was open.
+      if (liveThread(thread).pinnedAt == null) return false;
+    }
+    return unpinThread(liveThread(thread));
+  };
   const runUndoPlan = async (
     thread: EnvironmentThreadShell,
     action: "Settled" | "Snoozed" | "Unpinned",
@@ -371,7 +420,7 @@ export function useThreadListActions(): {
           case "unsnooze":
             return unsnoozeThread(thread);
           case "pin":
-            return pinThread(thread, step.orderKey);
+            return pinThread(thread, step.orderKey, true);
           case "reorderActive": {
             const result = await reorderActiveMutation({
               environmentId: thread.environmentId,
@@ -508,7 +557,7 @@ export function useThreadListActions(): {
     }
     snoozeInFlightThreadKeys.current.add(key);
     return (async () => {
-      if (!environmentConfigLoaded(thread.environmentId)) {
+      if (!environmentSupportsTriage(thread.environmentId)) {
         Dialog.alert(
           m(msg("Could not snooze thread")),
           m(
@@ -579,7 +628,7 @@ export function useThreadListActions(): {
     }
     snoozeInFlightThreadKeys.current.add(key);
     return (async () => {
-      if (!environmentConfigLoaded(thread.environmentId)) {
+      if (!environmentSupportsTriage(thread.environmentId)) {
         Dialog.alert(
           m(msg("Could not wake thread")),
           m(
@@ -623,9 +672,16 @@ export function useThreadListActions(): {
     onSucceeded?: (value: unknown) => void,
   ) =>
     (await executeAction("unsettle", thread, undefined, restoreUnsettledAt, onSucceeded)) === true;
-  const pinThread = async (thread: EnvironmentThreadShell, restoreOrderKey?: string | null) => {
-    if (!checkThreadOperationPermission(m, thread, m(msg("Could not pin thread")))) return false;
-    if (!environmentConfigLoaded(thread.environmentId)) {
+  const pinThread = async (
+    thread: EnvironmentThreadShell,
+    restoreOrderKey?: string | null,
+    /** A launch can settle a pinned thread before it has read the config, or this session. */
+    isUndo = false,
+  ) => {
+    if (!checkThreadOperationPermission(m, thread, m(msg("Could not pin thread")), isUndo)) {
+      return false;
+    }
+    if (!(isUndo ? environmentSupportsTriage : environmentConfigLoaded)(thread.environmentId)) {
       Dialog.alert(
         m(msg("Could not pin thread")),
         m(
@@ -1002,7 +1058,7 @@ export function useThreadListActions(): {
         failures.push(m(msg("This connection cannot change threads.")));
         continue;
       }
-      if (!environmentConfigLoaded(thread.environmentId)) {
+      if (!environmentSupportsTriage(thread.environmentId)) {
         failures.push(
           m(
             msg(
@@ -1071,7 +1127,7 @@ export function useThreadListActions(): {
         failures.push(m(msg("This connection cannot change threads.")));
         continue;
       }
-      if (!environmentConfigLoaded(thread.environmentId)) {
+      if (!environmentSupportsTriage(thread.environmentId)) {
         failures.push(
           m(
             msg(
@@ -1136,7 +1192,7 @@ export function useThreadListActions(): {
         failures.push(m(msg("This connection cannot change threads.")));
         continue;
       }
-      if (!environmentConfigLoaded(thread.environmentId)) {
+      if (!environmentSupportsTriage(thread.environmentId)) {
         failures.push(
           m(
             msg(
@@ -1226,7 +1282,7 @@ export function useThreadListActions(): {
         failures.push(m(msg("This connection cannot change threads.")));
         continue;
       }
-      if (!environmentConfigLoaded(thread.environmentId)) {
+      if (!environmentSupportsTriage(thread.environmentId)) {
         failures.push(
           m(
             msg(
@@ -1360,8 +1416,15 @@ export function useThreadListActions(): {
   };
 
   const unpinThreads = async (inputThreads: ReadonlyArray<EnvironmentThreadShell>) => {
-    const threads = deduplicateLiveThreads(inputThreads);
+    let threads = deduplicateLiveThreads(inputThreads);
     if (threads.length === 0) return 0;
+    if (
+      readMobilePreferences().confirmThreadUnpin === true &&
+      !(await confirmed(unpinConfirmation(threads, m)))
+    )
+      return 0;
+    // Another client may have changed them while the question was open.
+    threads = deduplicateLiveThreads(threads);
     const failures: string[] = [];
     const eligible: EnvironmentThreadShell[] = [];
     for (const thread of threads) {
@@ -1562,8 +1625,15 @@ export function useThreadListActions(): {
   };
 
   const archiveThreads = async (inputThreads: ReadonlyArray<EnvironmentThreadShell>) => {
-    const threads = deduplicateLiveThreads(inputThreads);
+    let threads = deduplicateLiveThreads(inputThreads);
     if (threads.length === 0) return 0;
+    if (
+      readMobilePreferences().confirmThreadArchive === true &&
+      !(await confirmed(archiveConfirmation(threads, m)))
+    )
+      return 0;
+    // Another client may have changed them while the question was open.
+    threads = deduplicateLiveThreads(threads);
     const failures: string[] = [];
     const eligible: EnvironmentThreadShell[] = [];
     for (const thread of threads) {
@@ -1645,7 +1715,7 @@ export function useThreadListActions(): {
     let confirmRunning = false;
     const count = targets.length;
     const only = count === 1 ? targets[0]! : null;
-    Dialog.confirm({
+    const request: Dialog.ConfirmDialogRequest = {
       title:
         only !== null
           ? m(msg("Delete thread?"))
@@ -1742,7 +1812,9 @@ export function useThreadListActions(): {
           onSettled?.(deletedKeys);
         });
       },
-    });
+    };
+    if (readMobilePreferences().confirmThreadDelete === false) request.onConfirm();
+    else void Dialog.confirm(request);
   };
 
   // Stable, so a list that re-renders does not re-render every row these reach.
@@ -1768,7 +1840,7 @@ export function useThreadListActions(): {
     ),
     pinThread: useStableCallback((thread: EnvironmentThreadShell) => pinThread(liveThread(thread))),
     unpinThread: useStableCallback((thread: EnvironmentThreadShell) =>
-      unpinThread(liveThread(thread)),
+      confirmUnpinThread(liveThread(thread)),
     ),
     setThreadAutoSettle: useStableCallback((thread: EnvironmentThreadShell, enabled: boolean) =>
       setThreadAutoSettle(liveThread(thread), enabled),

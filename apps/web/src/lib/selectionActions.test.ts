@@ -129,7 +129,7 @@ describe("selection action gestures", () => {
     surface.up({ x: 420, y: 310 });
     surface.change();
     surface.flush();
-    expect(surface.onSelection.mock.calls).toEqual([[{ x: 420, y: 310 }]]);
+    expect(surface.onSelection.mock.calls).toEqual([[420, 0]]);
   });
 
   it("preserves the release anchor if the final selectionchange arrives after the menu opens", () => {
@@ -139,7 +139,7 @@ describe("selection action gestures", () => {
     surface.flush();
     surface.change();
     surface.flush();
-    expect(surface.onSelection).toHaveBeenLastCalledWith({ x: 180, y: 120 });
+    expect(surface.onSelection).toHaveBeenLastCalledWith(180, 0);
   });
 
   it("lets a third click supersede the double-click popup before it opens", () => {
@@ -158,7 +158,7 @@ describe("selection action gestures", () => {
     surface.flush(499);
     expect(surface.onSelection).not.toHaveBeenCalled();
     surface.flush(1);
-    expect(surface.onSelection.mock.calls).toEqual([[null]]);
+    expect(surface.onSelection.mock.calls).toEqual([[null, 0]]);
   });
 
   it("accepts release outside the surface but never a gesture that started outside", () => {
@@ -172,7 +172,7 @@ describe("selection action gestures", () => {
     surface.down();
     surface.up({ x: 1800, y: -10 });
     surface.flush();
-    expect(surface.onSelection).toHaveBeenCalledWith({ x: 1800, y: -10 });
+    expect(surface.onSelection).toHaveBeenCalledWith(1800, 0);
   });
 
   it("does not treat a consumed link or terminal mouse-reporting press as selection", () => {
@@ -233,7 +233,7 @@ describe("selection action gestures", () => {
     surface.document.dispatchEvent(event("keydown", { key: "ArrowRight", shiftKey: true }));
     surface.change();
     surface.flush();
-    expect(surface.onSelection).toHaveBeenLastCalledWith(null);
+    expect(surface.onSelection).toHaveBeenLastCalledWith(null, 0);
   });
 
   it("allows keyboard selection after a toolbar press suppresses compatibility mouseup", () => {
@@ -246,7 +246,7 @@ describe("selection action gestures", () => {
     surface.document.dispatchEvent(event("keydown", { key: "ArrowRight", shiftKey: true }));
     surface.change();
     surface.flush();
-    expect(surface.onSelection).toHaveBeenLastCalledWith(null);
+    expect(surface.onSelection).toHaveBeenLastCalledWith(null, 0);
   });
 
   it("waits for mouseup's click count even if selectionchange lands after pointerup", () => {
@@ -384,7 +384,7 @@ describe("interactive selection actions", () => {
     expect(surface.onDismiss).toHaveBeenCalledWith("interaction");
     surface.up({ x: 520, y: 320 });
     surface.flush();
-    expect(surface.onSelection).toHaveBeenCalledWith({ x: 520, y: 320 });
+    expect(surface.onSelection).toHaveBeenCalledWith(520, 0);
   });
 });
 
@@ -398,24 +398,24 @@ describe("selection toolbar positioning", () => {
   };
 
   it.each([
-    ["rtl", 220, 130, 156, 146],
-    ["ltr", 220, 130, 204, 146],
-    ["rtl", 122, 111, 108, 76],
-    ["ltr", 580, 111, 512, 76],
+    ["rtl", 220, 156, 146],
+    ["ltr", 220, 204, 146],
+    ["rtl", 122, 108, 146],
+    ["ltr", 580, 512, 146],
   ] as const)(
-    "keeps Cite clear of the selected lines after a %s drag to %i, %i",
-    (direction, pointerX, pointerY, x, y) => {
+    "keeps Cite clear of the selected lines after a %s drag to %i",
+    (direction, pointerX, x, y) => {
       expect(
         resolveSelectionToolbarPosition({
           ...options,
           direction,
-          release: { x: pointerX, y: pointerY },
+          releaseX: pointerX,
         }),
       ).toEqual({ x, y });
     },
   );
 
   it("keeps the message anchor for keyboard selection", () => {
-    expect(resolveSelectionToolbarPosition(options)).toEqual({ x: 150, y: 76 });
+    expect(resolveSelectionToolbarPosition(options)).toEqual({ x: 150, y: 146 });
   });
 });

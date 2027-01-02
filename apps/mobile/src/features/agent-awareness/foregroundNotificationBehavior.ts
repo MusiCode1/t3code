@@ -19,10 +19,11 @@ const SUPPRESS: NotificationBehavior = {
 export function foregroundNotificationBehavior(
   notification: Notification,
   deepLinkOnScreen: string | null,
+  inAppNotifications = true,
 ): NotificationBehavior {
   if (notification.request.content.data?.localCompletion === true) return SUPPRESS;
   const target = extractAgentNotificationDeepLink({ notification });
-  if (target !== null && target === deepLinkOnScreen) {
+  if (target !== null && (!inAppNotifications || target === deepLinkOnScreen)) {
     return SUPPRESS;
   }
   return SHOW;

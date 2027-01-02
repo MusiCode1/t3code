@@ -25,8 +25,10 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.BackgroundColorSpan
+import android.text.style.ReplacementSpan
 import android.util.TypedValue
 import android.view.ActionMode
+import android.view.HapticFeedbackConstants
 import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
@@ -39,6 +41,8 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
+import androidx.recyclerview.widget.RecyclerView
+import com.margelo.nitro.app.t3platform.canWriteClipboard
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -269,18 +273,19 @@ internal class TableSegment(
     val widths = IntArray(columns)
     for (column in 0 until columns) {
       var widest = 0
-      var formulaWidth = 0
+      var unbreakableWidth = 0
       for (row in rows) {
         val cell = row.getOrNull(column) ?: continue
         if (cell.isEmpty()) continue
-        if (cell is Spanned) {
-          for (span in cell.getSpans(0, cell.length, FormulaSpan::class.java)) {
-            formulaWidth = max(formulaWidth, span.getSize(paint, cell, cell.getSpanStart(span), cell.getSpanEnd(span), null))
-          }
+        val cellWidth = ceil(Layout.getDesiredWidth(cell, paint)).toInt()
+        widest = max(widest, cellWidth)
+        if (cellWidth <= maxText || cell !is Spanned) continue
+        for (span in cell.getSpans(0, cell.length, ReplacementSpan::class.java)) {
+          val spanWidth = Layout.getDesiredWidth(cell, cell.getSpanStart(span), cell.getSpanEnd(span), paint)
+          unbreakableWidth = max(unbreakableWidth, ceil(spanWidth).toInt())
         }
-        widest = max(widest, ceil(Layout.getDesiredWidth(cell, paint)).toInt())
       }
-      widths[column] = max(minColumn, max(formulaWidth, min(widest, maxText)) + padH * 2)
+      widths[column] = max(minColumn, max(unbreakableWidth, min(widest, maxText)) + padH * 2)
     }
     val metrics = paint.fontMetricsInt
     val emptyRow = metrics.descent - metrics.ascent
@@ -622,28 +627,49 @@ internal class CodeBlockView(context: Context) : ViewGroup(context) {
 
   private fun copyCode() {
     val shown = segment ?: return
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    try {
-      clipboard.setPrimaryClip(ClipData.newPlainText("Code", shown.code))
-    } catch (_: Throwable) {
-      return
-    }
+    if (!copyWithHaptic(this, "Code", shown.code)) return
     showCopied(true)
     removeCallbacks(clearCopied)
     postDelayed(clearCopied, COPIED_MS)
   }
 }
 
-/** Draws a table's shared grid and takes the taps on the links in its cells. */
+/** Copies `text`. False when the clipboard did not take it. */
+internal fun copyToClipboard(context: Context, label: String, text: String): Boolean {
+  val clipboard =
+    context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+  try {
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+  } catch (_: Throwable) {
+    return false
+  }
+  return canWriteClipboard(context)
+}
+
+/** Copies `text` with a haptic on `view`. False, with no haptic, when the clipboard did not take it. */
+internal fun copyWithHaptic(view: View, label: String, text: String): Boolean {
+  if (!copyToClipboard(view.context, label, text)) return false
+  view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+  return true
+}
+
+/** Draws a table's shared grid and handles taps on links and images in its cells. */
 private class TableGridView(context: Context) : View(context) {
+  private data class Tap(val url: String, val isImage: Boolean)
+
   var grid: TableGrid? = null
     set(value) {
       if (field === value) return
       field = value
+      if (activeTap != null && activeTap != tapAt(downX, downY)) activeTap = null
       rows.invalidateRoot()
     }
   var tableStyle: MarkdownStyle? = null
   var callbacks: MarkdownCallbacks? = null
+    set(value) {
+      if (field !== value) activeTap = null
+      field = value
+    }
   private val radius = BLOCK_RADIUS_DP * resources.displayMetrics.density
   private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
   private val stroke = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -651,7 +677,7 @@ private class TableGridView(context: Context) : View(context) {
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
   private var downX = 0f
   private var downY = 0f
-  private var activeUrl: String? = null
+  private var activeTap: Tap? = null
 
   // The table is drawn on one canvas. Expose one stop per nonempty row.
   private val rows = object : ExploreByTouchHelper(this) {
@@ -714,9 +740,11 @@ private class TableGridView(context: Context) : View(context) {
         if (cell != null) {
           val dx = x + half + shown.padH
           val dy = y + half + shown.padV
+          val saved = canvas.save()
+          canvas.clipRect(x + half, y + half, x + shown.columnWidths[column] + half, y + shown.rowHeights[row] + half)
           canvas.translate(dx, dy)
           cell.draw(canvas)
-          canvas.translate(-dx, -dy)
+          canvas.restoreToCount(saved)
         }
         x += shown.columnWidths[column]
       }
@@ -738,7 +766,7 @@ private class TableGridView(context: Context) : View(context) {
     canvas.drawRoundRect(box, radius, radius, stroke)
   }
 
-  private fun urlAt(x: Float, y: Float): String? {
+  private fun tapAt(x: Float, y: Float): Tap? {
     val shown = grid ?: return null
     var top = 0
     for (row in shown.rowHeights.indices) {
@@ -749,7 +777,15 @@ private class TableGridView(context: Context) : View(context) {
           val right = left + shown.columnWidths[column]
           if (x < right) {
             val cell = shown.cells[row][column] ?: return null
-            return linkAt(cell, (x - left - shown.padH).toInt(), (y - top - shown.padV).toInt())
+            val half = shown.border / 2f
+            val tx = x - left - half - shown.padH
+            val ty = y - top - half - shown.padV
+            val text = cell.text as? Spanned ?: return null
+            // Adjacent images share a caret offset, but each draws into its own cell-local rect.
+            val image = text.getSpans(0, text.length, MarkdownImageSpan::class.java)
+              .firstOrNull { it.containsPoint(cell, text.getSpanStart(it), tx, ty) }
+            if (image != null) return Tap(image.url, isImage = true)
+            return linkAt(cell, tx.toInt(), ty.toInt())?.let { Tap(it, isImage = false) }
           }
           left = right
         }
@@ -765,20 +801,21 @@ private class TableGridView(context: Context) : View(context) {
       MotionEvent.ACTION_DOWN -> {
         downX = event.x
         downY = event.y
-        activeUrl = urlAt(event.x, event.y)
-        return activeUrl != null
+        activeTap = tapAt(event.x, event.y)
+        return activeTap != null
       }
       MotionEvent.ACTION_MOVE -> {
-        if (abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop) activeUrl = null
-        return activeUrl != null
+        if (abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop) activeTap = null
+        return activeTap != null
       }
       MotionEvent.ACTION_UP -> {
-        val url = activeUrl ?: return false
-        activeUrl = null
-        callbacks?.onLinkClick?.invoke(url)
+        val tap = activeTap ?: return false
+        activeTap = null
+        val click = if (tap.isImage) callbacks?.onImageClick else callbacks?.onLinkClick
+        click?.invoke(tap.url)
         return true
       }
-      MotionEvent.ACTION_CANCEL -> activeUrl = null
+      MotionEvent.ACTION_CANCEL -> activeTap = null
     }
     return false
   }
@@ -894,6 +931,8 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
     view.setLinkTextColor(style.linkColor)
     view.highlightColor = withAlpha(style.linkColor, 0x55)
     view.setTextIsSelectable(true)
+    // A scroll to reveal the focused run would move the text under a still finger, which reads as a drag.
+    view.revealOnFocusHint = false
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       view.textSelectHandleLeft?.mutate()?.let { it.setTint(style.linkColor); view.setTextSelectHandleLeft(it) }
       view.textSelectHandleRight?.mutate()?.let { it.setTint(style.linkColor); view.setTextSelectHandleRight(it) }
@@ -929,9 +968,7 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
                 } else {
                   view.text.subSequence(start, end).toString()
                 }
-                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
-                  ClipData.newPlainText(style.copyMarkdownLabel, text),
-                )
+                copyWithHaptic(view, style.copyMarkdownLabel, text)
               }
               mode.finish()
               true
@@ -987,6 +1024,10 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
     if (formulaSpan != null) {
       Selection.setSelection(view.text as Spannable, content.getSpanStart(formulaSpan), content.getSpanEnd(formulaSpan))
     }
+    // RecyclerView ignores revealOnFocusHint, so stop the scroll that focus started.
+    var ancestor = parent
+    while (ancestor != null && ancestor !is RecyclerView) ancestor = ancestor.parent
+    (ancestor as? RecyclerView)?.stopScroll()
     host.touchForward = view
   }
 

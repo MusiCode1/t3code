@@ -43,6 +43,8 @@ export interface VcsCheckpointRange {
   readonly endHead: string;
   /** `to` holds the same files as `from`, so the turn changed nothing. */
   readonly unchanged: boolean;
+  /** Commits `HEAD`'s reflog shows were created here since `fromCapturedAt`; it may miss some. */
+  readonly localCreatedCommits: ReadonlyArray<string>;
 }
 
 export interface VcsCaptureHeadCheckpointInput {
@@ -140,6 +142,14 @@ export interface VcsCheckpointOps {
   readonly hasCheckpointRef: (
     input: Omit<VcsRestoreCheckpointInput, "fallbackToHead">,
   ) => Effect.Effect<boolean, VcsError>;
+  /** The folder's checkpoint refs whose full name starts with `prefix`, with their commit times. */
+  readonly listCheckpointRefs: (input: {
+    readonly cwd: string;
+    readonly prefix: string;
+  }) => Effect.Effect<
+    ReadonlyArray<{ readonly checkpointRef: CheckpointRef; readonly committedAtSeconds: number }>,
+    VcsError
+  >;
   /**
    * Names `fromCheckpointRef`'s commit `toCheckpointRef` too, keeping an existing one. False, copying
    * nothing, when the source is absent or the folder holds populated submodules (their own refs).

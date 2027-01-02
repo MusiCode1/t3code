@@ -1,3 +1,4 @@
+import { clockOptions } from "@t3tools/client-runtime/clock-format";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { errorDisplayMessage, gitCommandErrorDetail } from "@t3tools/client-runtime/errors";
 import { Button } from "../../components/ui/Button";
@@ -77,6 +78,9 @@ function EnvironmentPickerRow(props: {
   const status =
     diagnosis?.headline ??
     (connection ? environmentStatusText({ ...connection, error: null }, messages) : gt`Offline`);
+  const retryTime = state.retryAt
+    ? new Date(state.retryAt).toLocaleTimeString(undefined, clockOptions())
+    : null;
   return (
     <View className={cn("bg-grouped-card", !props.isLast && "border-b border-border-subtle")}>
       <View className="flex-row items-center">
@@ -148,10 +152,10 @@ function EnvironmentPickerRow(props: {
           ) : (
             <Text className="text-sm text-foreground-muted">{status}</Text>
           )}
-          {state.retryAt ? (
+          {retryTime !== null ? (
             <Text className="text-sm text-foreground-muted">
               <T>
-                Next reconnect at <Var>{new Date(state.retryAt).toLocaleTimeString()}</Var>
+                Next reconnect at <Var>{retryTime}</Var>
               </T>
             </Text>
           ) : null}
@@ -372,10 +376,13 @@ export function NewTaskBranchPickerRouteScreen() {
       project={flow.selectedProject}
       branches={filterNewTaskBranches(branchState.refs, branchQuery)}
       selectedBranchName={
-        flow.selectedBranchName ??
-        flow.availableBranches.find((branch) => branch.current)?.name ??
-        flow.availableBranches.find((branch) => branch.isDefault)?.name ??
-        null
+        // The thread starts from the pull request, not a branch; null would mark the current one.
+        flow.workspaceMode === "worktree" && flow.pullRequestReference
+          ? ""
+          : (flow.selectedBranchName ??
+            flow.availableBranches.find((branch) => branch.current)?.name ??
+            flow.availableBranches.find((branch) => branch.isDefault)?.name ??
+            null)
       }
       query={branchQuery}
       onQueryChange={setBranchQuery}
@@ -628,6 +635,10 @@ export function BranchPickerScreen(props: {
             <View className="items-center py-4">
               <AppActivityIndicator />
             </View>
+          ) : props.error ? (
+            <Text className="px-4 py-4 text-center text-sm text-foreground-muted">
+              {props.error}
+            </Text>
           ) : null
         }
         onEndReached={props.hasMore ? props.onLoadMore : undefined}

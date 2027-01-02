@@ -17,4 +17,18 @@ it("finds grid icons when the dimension separator is omitted", () => {
 
   expect(searchIconNames(names, "3x3")).toEqual(["grid-3x-3"]);
   expect(searchIconNames(names, "grid 2x2")).toEqual(["grid-2x-2"]);
+  expect(searchIconNames(names, "grid2x2")).toEqual(["grid-2x-2"]);
+});
+
+it("finds digit-sort icons by their lucide.dev names", () => {
+  const names = ["arrow-down-01", "arrow-down-10"];
+
+  expect(searchIconNames(names, "arrow-down-0-1")).toEqual(["arrow-down-01"]);
+});
+
+it("finds Lucide component names pasted into the picker", () => {
+  const names = ["git-pull-request", "arrow-down-01"];
+
+  expect(searchIconNames(names, "GitPullRequest")).toEqual(["git-pull-request"]);
+  expect(searchIconNames(names, "ArrowDown01")).toEqual(["arrow-down-01"]);
 });

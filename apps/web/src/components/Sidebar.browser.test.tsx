@@ -371,82 +371,86 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
 
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
-  it("does not re-render thread rows when a quick Mod shortcut opens and focuses the terminal", async () => {
-    using stack = new DisposableStack();
-    const previousSettings = getClientSettings();
-    stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
-    const activeProject = project("active");
-    const threads = Array.from({ length: 5 }, (_, index) => threadShell(activeProject.id, index));
-    const routeThreadRef: ScopedThreadRef = {
-      environmentId: activeProject.environmentId,
-      threadId: threads[0]!.id,
-    };
-    threads.unshift(threadShell(activeProject.id, 100));
-    // A real wall-clock minute tick mid-test re-renders every row and reads as a leak.
-    vi.mocked(useNowMinute).mockReturnValue("2026-01-01T00:00");
-    vi.mocked(useProjects).mockReturnValue([activeProject]);
-    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
-    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: routeThreadRef });
-    vi.mocked(useHandleNewThread).mockReturnValue({
-      activeDraftThread: null,
-      activeThread: null,
-      defaultProjectRef: {
+  // regression: #71689 the Boring sidebar still re-rendered every row
+  it.each([{ boring: false }, { boring: true }])(
+    "does not re-render thread rows when a quick Mod shortcut opens and focuses the terminal (boring sidebar: $boring)",
+    async ({ boring }) => {
+      using stack = new DisposableStack();
+      const previousSettings = getClientSettings();
+      stack.defer(() => __setClientSettingsForTests(previousSettings));
+      __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: boring });
+      const activeProject = project("active");
+      const threads = Array.from({ length: 5 }, (_, index) => threadShell(activeProject.id, index));
+      const routeThreadRef: ScopedThreadRef = {
         environmentId: activeProject.environmentId,
-        projectId: activeProject.id,
-      },
-      defaultProjectFallbackReady: true,
-      handleNewThread: vi.fn().mockResolvedValue(null),
-      routeDraftId: null,
-      routeThreadRef,
-    });
-    const terminal = document.createElement("div");
-    terminal.dataset.terminalOwner = "drawer";
-    const terminalInput = document.createElement("textarea");
-    terminal.append(terminalInput);
-    document.body.append(terminal);
-    stack.defer(() => terminal.remove());
-    stack.defer(() => useTerminalUiStateStore.getState().setTerminalOpen(routeThreadRef, false));
-    await using screen = await render(
-      <SidebarProvider>
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>,
-    );
-    await expect.element(screen.getByText("Thread 4").first()).toBeInTheDocument();
-    const rowRenders = () => vi.mocked(SortableThreadRow).mock.calls.length;
+        threadId: threads[0]!.id,
+      };
+      threads.unshift(threadShell(activeProject.id, 100));
+      // A real wall-clock minute tick mid-test re-renders every row and reads as a leak.
+      vi.mocked(useNowMinute).mockReturnValue("2026-01-01T00:00");
+      vi.mocked(useProjects).mockReturnValue([activeProject]);
+      vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+      vi.mocked(useThreadRouteTarget).mockReturnValue({
+        kind: "server",
+        threadRef: routeThreadRef,
+      });
+      vi.mocked(useHandleNewThread).mockReturnValue({
+        activeDraftThread: null,
+        activeThread: null,
+        defaultProjectRef: {
+          environmentId: activeProject.environmentId,
+          projectId: activeProject.id,
+        },
+        defaultProjectFallbackReady: true,
+        handleNewThread: vi.fn().mockResolvedValue(null),
+        routeDraftId: null,
+        routeThreadRef,
+      });
+      const terminal = document.createElement("div");
+      terminal.dataset.terminalOwner = "drawer";
+      const terminalInput = document.createElement("textarea");
+      terminal.append(terminalInput);
+      document.body.append(terminal);
+      stack.defer(() => terminal.remove());
+      stack.defer(() => useTerminalUiStateStore.getState().setTerminalOpen(routeThreadRef, false));
+      await using screen = await render(
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>,
+      );
+      await expect.element(screen.getByText("Thread 4").first()).toBeInTheDocument();
+      const rowRenders = () => vi.mocked(SortableThreadRow).mock.calls.length;
 
-    using _timers = fakeTimers({ now: 0 });
-    const modifier = isMacPlatform(navigator.platform) ? "Meta" : "Control";
-    const beforeShortcut = rowRenders();
-    await userEvent.keyboard(`{${modifier}>}`);
-    await act(() => useTerminalUiStateStore.getState().setTerminalOpen(routeThreadRef, true));
-    await act(() => terminalInput.focus());
-    await userEvent.keyboard(`{/${modifier}}`);
-    await act(() => terminalInput.blur());
-    expect(
-      rowRenders() - beforeShortcut,
-      "thread rows re-rendered while opening the terminal with a quick Mod shortcut",
-    ).toBe(0);
+      using _timers = fakeTimers();
+      const modifier = isMacPlatform(navigator.platform) ? "Meta" : "Control";
+      const beforeShortcut = rowRenders();
+      await userEvent.keyboard(`{${modifier}>}`);
+      await act(() => useTerminalUiStateStore.getState().setTerminalOpen(routeThreadRef, true));
+      await act(() => terminalInput.focus());
+      await userEvent.keyboard(`{/${modifier}}`);
+      await act(() => terminalInput.blur());
+      expect(
+        rowRenders() - beforeShortcut,
+        "thread rows re-rendered while opening the terminal with a quick Mod shortcut",
+      ).toBe(0);
 
-    const jumpLabelsSince = (start: number) =>
-      vi
-        .mocked(SortableThreadRow)
-        .mock.calls.slice(start)
-        .map(([props]) => props.jumpLabel)
-        .filter((label) => label !== null);
-    const beforeHold = rowRenders();
-    await act(() =>
-      screen.getByRole("button", { name: "New thread", exact: true }).element().focus(),
-    );
-    await userEvent.keyboard(`{${modifier}>}`);
-    await act(() => vi.advanceTimersByTime(THREAD_JUMP_HINT_SHOW_DELAY_MS));
-    expect(jumpLabelsSince(beforeHold), "holding Mod showed no jump hints").toHaveLength(2);
-    expect(rowRenders() - beforeHold, "rows without a jump hint re-rendered").toBe(2);
-    const beforeRelease = rowRenders();
-    await userEvent.keyboard(`{/${modifier}}`);
-    expect(rowRenders()).toBeGreaterThan(beforeRelease);
-    expect(jumpLabelsSince(beforeRelease)).toEqual([]);
-  });
+      const jumpLabelsSince = (start: number) =>
+        vi
+          .mocked(SortableThreadRow)
+          .mock.calls.slice(start)
+          .map(([props]) => props.jumpLabel)
+          .filter((label) => label !== null);
+      const beforeHold = rowRenders();
+      await userEvent.keyboard(`{${modifier}>}`);
+      await act(() => vi.advanceTimersByTime(THREAD_JUMP_HINT_SHOW_DELAY_MS));
+      expect(jumpLabelsSince(beforeHold), "holding Mod showed no jump hints").toHaveLength(2);
+      expect(rowRenders() - beforeHold, "rows without a jump hint re-rendered").toBe(2);
+      const beforeRelease = rowRenders();
+      await userEvent.keyboard(`{/${modifier}}`);
+      expect(rowRenders()).toBeGreaterThan(beforeRelease);
+      expect(jumpLabelsSince(beforeRelease)).toEqual([]);
+    },
+  );
 
   it("reuses the sorted Settled shelf while only an active thread changes", async () => {
     const activeProject = project("active");
@@ -1121,7 +1125,10 @@ describe("sidebar settle and advance", () => {
 });
 
 describe("sidebar thread menu", () => {
-  it("tells the menu whether the keyboard opened it", async () => {
+  it("tells the menu whether the keyboard opened it", async ({ onTestFinished }) => {
+    onTestFinished(() => {
+      vi.mocked(readLocalApi).mockReset();
+    });
     const activeProject = project("active");
     const thread = threadShell(activeProject.id, 0);
     const threadRef = { environmentId: activeProject.environmentId, threadId: thread.id };
@@ -1247,7 +1254,10 @@ describe("sidebar thread menu on a phone", () => {
 });
 
 describe("sidebar selection menu", () => {
-  it("counts only the selected threads Settle will settle", async () => {
+  it("counts only the selected threads Settle will settle", async ({ onTestFinished }) => {
+    onTestFinished(() => {
+      vi.mocked(readLocalApi).mockReset();
+    });
     const activeProject = project("active");
     const activeThread = threadShell(activeProject.id, 0);
     const settledThread = makeThreadFixture({
@@ -2136,6 +2146,20 @@ describe("sidebar thread group collapse", () => {
     await userEvent.click(heading("snoozed"));
     await expect.element(heading("snoozed")).toHaveAttribute("aria-expanded", "true");
     expect(heading("active").getAttribute("aria-expanded")).toBe("true");
+
+    // A bulk delete must spare selected rows the heading hides.
+    const selection = useThreadSelectionStore.getState();
+    stack.defer(() => selection.clearSelection());
+    const modifier = isMacPlatform(navigator.platform) ? "Meta" : "Control";
+    for (const id of ["active-1", "snoozed-1"]) {
+      await userEvent.click(screen.getByText(id, { exact: true }), { modifiers: [modifier] });
+    }
+    expect(useThreadSelectionStore.getState().selectedThreadKeys.size).toBe(2);
+    await userEvent.click(heading("snoozed"));
+    await expect.element(heading("snoozed")).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(screen.getByText("active-1", { exact: true }), { button: "right" });
+    await expect.element(page.getByText("Delete (1)", { exact: true })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
   });
 });
 

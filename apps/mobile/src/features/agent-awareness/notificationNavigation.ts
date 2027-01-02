@@ -12,6 +12,10 @@ import {
 } from "./notificationResponseConsumer";
 
 let deepLinkOnScreen: string | null = null;
+let inAppNotifications = true;
+
+/** The native Android module's "every thread", for In-app notifications off. */
+const EVERY_THREAD = "*";
 
 function dismissViewedLocalCompletionNotifications(): void {
   if (Platform.OS !== "android") return;
@@ -27,8 +31,14 @@ export function setAgentNotificationPathname(pathname: string): void {
   const next = threadDeepLinkOnScreen(pathname);
   const changed = next !== deepLinkOnScreen;
   deepLinkOnScreen = next;
-  setAndroidThreadOnScreen(deepLinkOnScreen);
+  setAndroidThreadOnScreen(inAppNotifications ? deepLinkOnScreen : EVERY_THREAD);
   if (changed) dismissViewedLocalCompletionNotifications();
+}
+
+/** Whether notifications also show while the app is open. */
+export function setInAppNotifications(enabled: boolean): void {
+  inAppNotifications = enabled;
+  setAndroidThreadOnScreen(enabled ? deepLinkOnScreen : EVERY_THREAD);
 }
 
 /**
@@ -41,7 +51,9 @@ export function installAgentNotificationNavigation(navigate: (href: string) => v
   const handledResponseIds = new Set<string>();
   Notifications.setNotificationHandler({
     handleNotification: (notification) =>
-      Promise.resolve(foregroundNotificationBehavior(notification, deepLinkOnScreen)),
+      Promise.resolve(
+        foregroundNotificationBehavior(notification, deepLinkOnScreen, inAppNotifications),
+      ),
   });
 
   const handleResponse = (response: Notifications.NotificationResponse): void => {

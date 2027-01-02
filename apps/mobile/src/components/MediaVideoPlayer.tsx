@@ -2,10 +2,17 @@ import { useIsFocused } from "@react-navigation/native";
 import { createAudioPlaybackSession } from "../lib/audioSession";
 import { loneVideoFrame } from "@t3tools/client-runtime/lone-video-frame";
 import { useEvent } from "expo";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { type VideoPlayer, useVideoPlayer, VideoView } from "expo-video";
 
 import { T, useGT } from "gt-react-native";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { AppActivityIndicator } from "./ui/AppActivityIndicator";
@@ -26,7 +33,10 @@ const PLAY_BUTTON_SIZE = 48;
 /** Room for the name under the play button. */
 const NAMED_VIDEO_MIN_HEIGHT = 112;
 
+export type VideoPlayerRef = (player: VideoPlayer | null) => void;
+
 function LoadedMediaVideo(props: {
+  readonly playerRef: VideoPlayerRef;
   readonly uri: string;
   readonly resolvePlaybackUri?: () => Promise<string | null>;
   readonly playRequested: boolean;
@@ -79,6 +89,11 @@ function LoadedMediaVideo(props: {
     };
   }, [active, fullscreen, player, playback]);
   const { status } = useEvent(player, "statusChange", { status: player.status });
+  const ready =
+    loadState === "complete" &&
+    (status === "readyToPlay" ||
+      (Platform.OS === "android" && status === "idle" && player.duration > 0));
+  useImperativeHandle(ready ? props.playerRef : null, () => player, [player]);
   const loadSource = useEffectEvent(async (signal: AbortSignal) => {
     const playIfUninterrupted = createPlayRequest();
     const uri = props.resolvePlaybackUri ? await props.resolvePlaybackUri() : props.uri;
@@ -147,6 +162,7 @@ function LoadedMediaVideo(props: {
 }
 
 interface MediaVideoPlayerProps {
+  readonly playerRef?: VideoPlayerRef;
   readonly uri: string | null;
   readonly resolvePlaybackUri?: () => Promise<string | null>;
   readonly name: string;
@@ -376,6 +392,7 @@ function MediaVideoPlayerContent(props: MediaVideoPlayerProps) {
     >
       {playbackUri ? (
         <LoadedMediaVideo
+          playerRef={props.playerRef ?? mediaActions.setVideoPlayer}
           uri={props.uri ?? playbackUri}
           resolvePlaybackUri={props.resolvePlaybackUri}
           playRequested={!props.expanded || props.autoPlay === true}
