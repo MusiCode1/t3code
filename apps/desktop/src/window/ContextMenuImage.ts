@@ -3,8 +3,13 @@ import { sourceDimensions } from "../preview/FaviconCapture.ts";
 import decodeImageScript from "./decodeContextMenuImage.js?raw";
 
 const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
-// The clipboard is shared, so only the most recent Copy Image may write to it.
+// The clipboard is shared, so a slow Copy Image must not overwrite a later Copy Image, Copy Link
+// or Copy Email Address.
 let latestCopy = 0;
+
+export function supersedeContextMenuImageCopy(): void {
+  latestCopy += 1;
+}
 
 export async function copyContextMenuImage(
   contents: Electron.WebContents,
