@@ -288,13 +288,16 @@ export function resolveTranscriptCommit(
         leftEdge.test(left) ||
         ((closesQuote.test(left) || leftSymbol.test(left)) && !/^\p{P}/u.test(replacement))) &&
       (!right || /^\s/.test(right));
+    // The checks at the caret run first, so appending never scans the transcript. The Urdu full stop
+    // is also an Arabic-script character; (?<!۔) keeps a run of them linear.
     const rightNeedsBoundary =
-      (!auto ||
-        /(?![\p{M}\p{Pd}])[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Hebrew}\p{Script=Hangul}\p{Script=Bengali}\p{Script=Devanagari}\p{Script=Arabic}\p{N}]\p{M}*$/u.test(
-          replacement,
-        )) &&
       (rightEdge.test(right) || opensQuote.test(right)) &&
-      (!left || /\s$/.test(left));
+      (!left || /\s$/.test(left)) &&
+      (!auto ||
+        (!(/^\p{N}/u.test(right) && /\p{N}\.$/u.test(replacement.slice(-2))) &&
+          /(?![\p{M}\p{Pd}])[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Hebrew}\p{Script=Hangul}\p{Script=Bengali}\p{Script=Devanagari}\p{Script=Arabic}\p{N}]\p{M}*(?:(?<!۔)["'“”’»)\]}]*[.!?…।॥؟۔]+["'“”’»)\]}]*)?$/u.test(
+            replacement,
+          )));
     insertion = `${leftNeedsBoundary ? " " : ""}${replacement}${rightNeedsBoundary ? " " : ""}`;
   }
 

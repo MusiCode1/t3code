@@ -355,6 +355,11 @@ describe("resolveTranscriptCommit", () => {
 
   it.each([
     ["Korean", "코드를", 3, "검토해 주세요", "ko_KR", "코드를 검토해 주세요"],
+    ["sentence before text", "Then test.", 0, "Build first.", "auto", "Build first. Then test."],
+    ["a quoted sentence before text", "Then", 0, "He said “go.”", "auto", "He said “go.” Then"],
+    ["a bracket closed before the full stop", "Then", 0, "Run (this).", "auto", "Run (this). Then"],
+    ["a dot before a suffix", "ts", 0, ".", "auto", ".ts"],
+    ["a decimal point before its digits", "14", 0, "3.", "auto", "3.14"],
     ["Cyrillic after the caret", "мир", 0, "Привет", "auto", "Привет мир"],
     ["Greek after the caret", "σου", 0, "Γεια", "auto", "Γεια σου"],
     ["Hebrew after the caret", "עולם", 0, "שלום", "auto", "שלום עולם"],
