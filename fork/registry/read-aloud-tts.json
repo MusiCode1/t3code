@@ -93,13 +93,11 @@
   "workflows": [],
   "upstreamHooks": [
     ".gitattributes",
-    ".github/workflows/fork-android.yml",
     "apps/mobile/modules/t3-agent-notifications/android/src/main/java/expo/modules/t3agentnotifications/AgentNotifications.kt",
     "apps/mobile/modules/t3-agent-notifications/android/src/main/java/expo/modules/t3agentnotifications/T3AgentNotificationsModule.kt",
     "apps/mobile/package.json",
     "apps/mobile/src/components/ProviderIcon.tsx",
     "apps/mobile/src/features/agent-awareness/androidNotifications.ts",
-    "apps/mobile/src/features/agent-awareness/localCompletionRuntime.ts",
     "apps/mobile/src/features/read-aloud/ReadAloudBar.tsx",
     "apps/mobile/src/features/read-aloud/playback.ts",
     "apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx",
@@ -141,6 +139,8 @@
     ".github/scripts/check-fork-patches.py",
     ".github/workflows/fork-check.yml",
     "apps/mobile/src/features/voice-controls/useThreadVoiceControls.ts",
-    "packages/client-runtime/src/state/threadApplications.ts"
+    "packages/client-runtime/src/state/threadApplications.ts",
+    ".github/workflows/fork-android.yml",
+    "apps/mobile/src/features/agent-awareness/localCompletionRuntime.ts"
   ]
 }

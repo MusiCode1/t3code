@@ -30,7 +30,9 @@ export function I18nProvider(props: { readonly children: ReactNode }) {
     SUPPORTED_LOCALES,
     DEFAULT_LOCALE,
   );
-  const [displayedFormat, setDisplayedFormat] = useState(() => !waiting && getLocale() === catalogLocale ? formattingLocale : undefined);
+  const [displayedFormat, setDisplayedFormat] = useState(() =>
+    !waiting && getLocale() === catalogLocale ? formattingLocale : undefined,
+  );
   const started = useRef(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- GT's native store can start with a different language from the saved T3 preference.

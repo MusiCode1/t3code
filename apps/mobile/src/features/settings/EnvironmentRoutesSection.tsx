@@ -171,7 +171,9 @@ export function EnvironmentRoutesSection(props: {
           </HoldDragRow>
         );
       })}
-      {routeCertificateActions(saved, drag !== null, () => { if (!active) void retryNow(environmentId); })}
+      {routeCertificateActions(saved, drag !== null, () => {
+        if (!active) void retryNow(environmentId);
+      })}
       <ListActionRow icon="plus" label={gt`Add route`} onPress={props.onAdd} />
     </SettingsSection>
   );

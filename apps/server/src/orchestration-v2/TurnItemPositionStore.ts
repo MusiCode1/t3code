@@ -108,7 +108,10 @@ export const positionInput = (
   threadId: item.threadId,
   turnItemId: item.id,
   runId: item.runId,
-  ...((item.type === "user_message" || item.type === "assistant_message") && item.voiceSource === "conversation" ? { placement: "thread_end" as const } : {}),
+  ...((item.type === "user_message" || item.type === "assistant_message") &&
+  item.voiceSource === "conversation"
+    ? { placement: "thread_end" as const }
+    : {}),
   // Queued steers keep their submission order until their run starts (see Orchestrator).
   keepExisting: item.status === "pending",
   moveToEnd,

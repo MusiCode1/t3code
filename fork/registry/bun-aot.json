@@ -24,12 +24,10 @@
   "patches": [],
   "workflows": [],
   "upstreamHooks": [
-    ".github/workflows/fork-build.yml",
     "apps/server/src/cloud/pinnedRuntime.ts",
     "apps/server/vite.config.ts",
-    "scripts/build-npm-platform-packages.ts",
     "scripts/install.sh",
     "scripts/smoke-cli-archive.ts"
   ],
-  "crossModuleHooks": []
+  "crossModuleHooks": [".github/workflows/fork-build.yml", "scripts/build-npm-platform-packages.ts"]
 }

@@ -1066,7 +1066,8 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.mergeAll(
     HttpApiBuilder.layer(EnvironmentHttpApi).pipe(
       Layer.provide(
-        AuthHttp.layer.pipe(Layer.provide(layerExternalIdentity),
+        AuthHttp.layer.pipe(
+          Layer.provide(layerExternalIdentity),
           Layer.provide(CloudConnectRenewal.layer.pipe(Layer.provide(AccountSignIn.layer))),
         ),
       ),

@@ -14,20 +14,15 @@
     "removed": 0,
     "hunks": 1
   },
-  ".github/workflows/fork-android.yml": {
-    "added": 76,
-    "removed": 10,
-    "hunks": 5
-  },
-  ".github/workflows/fork-build.yml": {
-    "added": 48,
-    "removed": 52,
-    "hunks": 10
+  ".github/workflows/release-desktop.yml": {
+    "added": 317,
+    "removed": 290,
+    "hunks": 28
   },
   "apps/desktop/package.json": {
-    "added": 1,
-    "removed": 0,
-    "hunks": 1
+    "added": 2,
+    "removed": 1,
+    "hunks": 2
   },
   "apps/desktop/src/ipc/DesktopIpcHandlers.ts": {
     "added": 3,
@@ -35,9 +30,9 @@
     "hunks": 2
   },
   "apps/desktop/src/ipc/channels.ts": {
-    "added": 2,
+    "added": 4,
     "removed": 0,
-    "hunks": 1
+    "hunks": 2
   },
   "apps/desktop/src/ipc/methods/window.ts": {
     "added": 3,
@@ -50,9 +45,9 @@
     "hunks": 2
   },
   "apps/desktop/src/preload.ts": {
-    "added": 11,
+    "added": 26,
     "removed": 0,
-    "hunks": 1
+    "hunks": 2
   },
   "apps/desktop/src/preview/LoopbackTunnel.ts": {
     "added": 6,
@@ -60,12 +55,12 @@
     "hunks": 2
   },
   "apps/desktop/src/window/DesktopWindow.ts": {
-    "added": 7,
-    "removed": 7,
-    "hunks": 5
+    "added": 13,
+    "removed": 9,
+    "hunks": 7
   },
   "apps/desktop/src/window/RemoteRequestHeaders.ts": {
-    "added": 10,
+    "added": 7,
     "removed": 1,
     "hunks": 2
   },
@@ -125,9 +120,9 @@
     "hunks": 3
   },
   "apps/mobile/app.config.ts": {
-    "added": 11,
-    "removed": 1,
-    "hunks": 3
+    "added": 20,
+    "removed": 6,
+    "hunks": 9
   },
   "apps/mobile/index.ts": {
     "added": 6,
@@ -140,14 +135,19 @@
     "hunks": 2
   },
   "apps/mobile/modules/t3-agent-notifications/android/src/main/java/expo/modules/t3agentnotifications/T3AgentNotificationsModule.kt": {
-    "added": 3,
+    "added": 16,
     "removed": 0,
-    "hunks": 1
+    "hunks": 2
   },
   "apps/mobile/modules/t3-composer-editor/android/src/main/java/expo/modules/t3composereditor/T3ChipIcons.kt": {
     "added": 2,
     "removed": 3,
     "hunks": 3
+  },
+  "apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt": {
+    "added": 16,
+    "removed": 3,
+    "hunks": 8
   },
   "apps/mobile/modules/t3-preview-tunnel/android/build.gradle": {
     "added": 1,
@@ -170,14 +170,14 @@
     "hunks": 1
   },
   "apps/mobile/package.json": {
-    "added": 7,
+    "added": 8,
     "removed": 0,
     "hunks": 3
   },
   "apps/mobile/src/App.tsx": {
-    "added": 11,
-    "removed": 1,
-    "hunks": 5
+    "added": 47,
+    "removed": 21,
+    "hunks": 16
   },
   "apps/mobile/src/Stack.tsx": {
     "added": 5,
@@ -185,49 +185,124 @@
     "hunks": 2
   },
   "apps/mobile/src/components/ComposerSurface.tsx": {
-    "added": 16,
-    "removed": 9,
-    "hunks": 3
+    "added": 28,
+    "removed": 13,
+    "hunks": 7
   },
   "apps/mobile/src/components/ProviderIcon.tsx": {
     "added": 4,
     "removed": 0,
     "hunks": 2
   },
-  "apps/mobile/src/components/ui/ListRow.tsx": {
-    "added": 11,
+  "apps/mobile/src/components/ScrollComposeButton.android.tsx": {
+    "added": 8,
+    "removed": 6,
+    "hunks": 5
+  },
+  "apps/mobile/src/components/ui/AppBar.android.tsx": {
+    "added": 7,
+    "removed": 2,
+    "hunks": 5
+  },
+  "apps/mobile/src/components/ui/AppBar.tsx": {
+    "added": 20,
+    "removed": 10,
+    "hunks": 5
+  },
+  "apps/mobile/src/components/ui/AppSymbol.android.tsx": {
+    "added": 30,
+    "removed": 27,
+    "hunks": 8
+  },
+  "apps/mobile/src/components/ui/AppText.tsx": {
+    "added": 30,
     "removed": 1,
+    "hunks": 2
+  },
+  "apps/mobile/src/components/ui/Dialog.android.tsx": {
+    "added": 15,
+    "removed": 6,
     "hunks": 3
   },
+  "apps/mobile/src/components/ui/FilePreviewModal.android.tsx": {
+    "added": 6,
+    "removed": 6,
+    "hunks": 4
+  },
+  "apps/mobile/src/components/ui/FilePreviewSession.tsx": {
+    "added": 7,
+    "removed": 8,
+    "hunks": 4
+  },
+  "apps/mobile/src/components/ui/ListRow.tsx": {
+    "added": 12,
+    "removed": 1,
+    "hunks": 4
+  },
+  "apps/mobile/src/components/ui/ListRowLayout.tsx": {
+    "added": 14,
+    "removed": 1,
+    "hunks": 5
+  },
+  "apps/mobile/src/components/ui/MenuPopup.android.tsx": {
+    "added": 10,
+    "removed": 5,
+    "hunks": 5
+  },
   "apps/mobile/src/components/ui/SegmentedControl.shared.tsx": {
-    "added": 2,
-    "removed": 0,
-    "hunks": 1
+    "added": 9,
+    "removed": 6,
+    "hunks": 5
   },
   "apps/mobile/src/components/ui/SegmentedControl.types.ts": {
     "added": 1,
     "removed": 0,
     "hunks": 1
   },
+  "apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx": {
+    "added": 6,
+    "removed": 4,
+    "hunks": 6
+  },
   "apps/mobile/src/connection/catalog.ts": {
     "added": 7,
     "removed": 1,
     "hunks": 1
   },
-  "apps/mobile/src/features/agent-awareness/androidNotifications.ts": {
-    "added": 12,
-    "removed": 13,
-    "hunks": 2
-  },
-  "apps/mobile/src/features/agent-awareness/localCompletionRuntime.ts": {
-    "added": 9,
-    "removed": 0,
+  "apps/mobile/src/connection/environment-cache-store.ts": {
+    "added": 6,
+    "removed": 2,
     "hunks": 4
   },
-  "apps/mobile/src/features/browser/BrowserPreviewRouteScreen.tsx": {
-    "added": 1,
-    "removed": 0,
+  "apps/mobile/src/features/agent-awareness/agentLiveActivity.ios.ts": {
+    "added": 25,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/agent-awareness/androidNotifications.ts": {
+    "added": 22,
+    "removed": 1,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/agent-awareness/notificationNavigation.ts": {
+    "added": 22,
+    "removed": 2,
+    "hunks": 3
+  },
+  "apps/mobile/src/features/agent-awareness/notificationResponseConsumer.ts": {
+    "added": 22,
+    "removed": 1,
     "hunks": 1
+  },
+  "apps/mobile/src/features/agent-awareness/remoteRegistration.ts": {
+    "added": 28,
+    "removed": 4,
+    "hunks": 7
+  },
+  "apps/mobile/src/features/browser/BrowserPreviewRouteScreen.tsx": {
+    "added": 2,
+    "removed": 1,
+    "hunks": 2
   },
   "apps/mobile/src/features/browser/BrowserTabMenu.tsx": {
     "added": 20,
@@ -235,9 +310,9 @@
     "hunks": 8
   },
   "apps/mobile/src/features/browser/PreviewStreamWebView.tsx": {
-    "added": 12,
-    "removed": 2,
-    "hunks": 7
+    "added": 14,
+    "removed": 4,
+    "hunks": 9
   },
   "apps/mobile/src/features/browser/TunnelWebView.tsx": {
     "added": 8,
@@ -250,22 +325,17 @@
     "hunks": 2
   },
   "apps/mobile/src/features/connection/ConnectionEnvironmentRow.tsx": {
-    "added": 12,
-    "removed": 2,
-    "hunks": 4
+    "added": 17,
+    "removed": 6,
+    "hunks": 6
   },
   "apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx": {
-    "added": 77,
-    "removed": 86,
-    "hunks": 16
+    "added": 93,
+    "removed": 102,
+    "hunks": 17
   },
   "apps/mobile/src/features/connection/ConnectionsRouteScreen.tsx": {
-    "added": 6,
-    "removed": 0,
-    "hunks": 2
-  },
-  "apps/mobile/src/features/connection/LinkedEnvironmentsSection.tsx": {
-    "added": 9,
+    "added": 15,
     "removed": 1,
     "hunks": 3
   },
@@ -274,29 +344,59 @@
     "removed": 1,
     "hunks": 4
   },
+  "apps/mobile/src/features/development/ComponentCatalogScreen.tsx": {
+    "added": 76,
+    "removed": 66,
+    "hunks": 15
+  },
   "apps/mobile/src/features/devices/DeviceStreamWebView.tsx": {
-    "added": 9,
-    "removed": 1,
-    "hunks": 3
-  },
-  "apps/mobile/src/features/files/ZipArchiveView.tsx": {
-    "added": 3,
+    "added": 11,
     "removed": 3,
-    "hunks": 3
+    "hunks": 4
   },
-  "apps/mobile/src/features/home/HomeRouteScreen.tsx": {
-    "added": 15,
-    "removed": 50,
+  "apps/mobile/src/features/files/SourceFileSurface.tsx": {
+    "added": 14,
+    "removed": 9,
     "hunks": 7
   },
+  "apps/mobile/src/features/files/ThreadFilesRouteScreen.tsx": {
+    "added": 24,
+    "removed": 13,
+    "hunks": 7
+  },
+  "apps/mobile/src/features/files/ZipArchiveView.tsx": {
+    "added": 16,
+    "removed": 15,
+    "hunks": 8
+  },
+  "apps/mobile/src/features/files/preload-workspace-file.ts": {
+    "added": 4,
+    "removed": 2,
+    "hunks": 4
+  },
+  "apps/mobile/src/features/home/AndroidHomeFab.android.tsx": {
+    "added": 22,
+    "removed": 7,
+    "hunks": 7
+  },
+  "apps/mobile/src/features/home/HomeRouteScreen.tsx": {
+    "added": 19,
+    "removed": 51,
+    "hunks": 6
+  },
   "apps/mobile/src/features/home/HomeScreen.tsx": {
-    "added": 125,
-    "removed": 111,
-    "hunks": 29
+    "added": 269,
+    "removed": 86,
+    "hunks": 38
+  },
+  "apps/mobile/src/features/home/RecentSearchList.tsx": {
+    "added": 7,
+    "removed": 6,
+    "hunks": 6
   },
   "apps/mobile/src/features/home/ThreadListFilters.tsx": {
-    "added": 9,
-    "removed": 2,
+    "added": 12,
+    "removed": 3,
     "hunks": 3
   },
   "apps/mobile/src/features/home/homeThreadList.ts": {
@@ -304,20 +404,70 @@
     "removed": 1,
     "hunks": 1
   },
+  "apps/mobile/src/features/keyboard/CommandPalette.tsx": {
+    "added": 15,
+    "removed": 12,
+    "hunks": 5
+  },
   "apps/mobile/src/features/keyboard/threadKeyboardShortcuts.ts": {
     "added": 2,
     "removed": 2,
     "hunks": 1
   },
   "apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx": {
-    "added": 27,
-    "removed": 20,
-    "hunks": 13
+    "added": 47,
+    "removed": 32,
+    "hunks": 17
+  },
+  "apps/mobile/src/features/layout/createWorkspaceStackNavigator.ios.tsx": {
+    "added": 8,
+    "removed": 5,
+    "hunks": 5
+  },
+  "apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx": {
+    "added": 30,
+    "removed": 7,
+    "hunks": 7
+  },
+  "apps/mobile/src/features/projects/AddProjectScreen.tsx": {
+    "added": 33,
+    "removed": 25,
+    "hunks": 11
+  },
+  "apps/mobile/src/features/pull-requests/PullRequestDescription.tsx": {
+    "added": 14,
+    "removed": 9,
+    "hunks": 2
+  },
+  "apps/mobile/src/features/pull-requests/PullRequestFiles.tsx": {
+    "added": 5,
+    "removed": 3,
+    "hunks": 4
   },
   "apps/mobile/src/features/pull-requests/PullRequestMedia.tsx": {
-    "added": 2,
-    "removed": 2,
+    "added": 9,
+    "removed": 6,
     "hunks": 2
+  },
+  "apps/mobile/src/features/pull-requests/PullRequestMergeControls.tsx": {
+    "added": 3,
+    "removed": 2,
+    "hunks": 4
+  },
+  "apps/mobile/src/features/pull-requests/PullRequestTimeline.tsx": {
+    "added": 7,
+    "removed": 4,
+    "hunks": 4
+  },
+  "apps/mobile/src/features/pull-requests/PullRequestsScreen.tsx": {
+    "added": 14,
+    "removed": 12,
+    "hunks": 3
+  },
+  "apps/mobile/src/features/pull-requests/guide/PullRequestGuideScreen.tsx": {
+    "added": 16,
+    "removed": 9,
+    "hunks": 1
   },
   "apps/mobile/src/features/read-aloud/ReadAloudBar.tsx": {
     "added": 13,
@@ -344,10 +494,15 @@
     "removed": 3,
     "hunks": 1
   },
+  "apps/mobile/src/features/review/ReviewSheet.tsx": {
+    "added": 20,
+    "removed": 15,
+    "hunks": 4
+  },
   "apps/mobile/src/features/settings/EnvironmentRoutesSection.tsx": {
-    "added": 10,
-    "removed": 2,
-    "hunks": 6
+    "added": 6,
+    "removed": 0,
+    "hunks": 3
   },
   "apps/mobile/src/features/settings/ReadAloudSection.tsx": {
     "added": 56,
@@ -355,24 +510,59 @@
     "hunks": 14
   },
   "apps/mobile/src/features/settings/SettingsAppearanceRouteScreen.tsx": {
-    "added": 13,
-    "removed": 1,
-    "hunks": 3
+    "added": 19,
+    "removed": 4,
+    "hunks": 4
   },
-  "apps/mobile/src/features/settings/SettingsProjectGroupingRouteScreen.tsx": {
-    "added": 6,
-    "removed": 0,
-    "hunks": 3
-  },
-  "apps/mobile/src/features/settings/SettingsProjectOverviewRouteScreen.tsx": {
-    "added": 4,
+  "apps/mobile/src/features/settings/SettingsLanguageRouteScreen.tsx": {
+    "added": 27,
     "removed": 0,
     "hunks": 2
   },
-  "apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx": {
-    "added": 15,
-    "removed": 13,
+  "apps/mobile/src/features/settings/SettingsNotificationsRouteScreen.tsx": {
+    "added": 14,
+    "removed": 24,
+    "hunks": 8
+  },
+  "apps/mobile/src/features/settings/SettingsProjectGroupingRouteScreen.tsx": {
+    "added": 11,
+    "removed": 3,
+    "hunks": 3
+  },
+  "apps/mobile/src/features/settings/SettingsProjectOverviewRouteScreen.tsx": {
+    "added": 24,
+    "removed": 16,
     "hunks": 7
+  },
+  "apps/mobile/src/features/settings/SettingsRouteScreen.tsx": {
+    "added": 34,
+    "removed": 19,
+    "hunks": 5
+  },
+  "apps/mobile/src/features/settings/SettingsScheduledTasksRouteScreen.tsx": {
+    "added": 50,
+    "removed": 40,
+    "hunks": 16
+  },
+  "apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx": {
+    "added": 27,
+    "removed": 20,
+    "hunks": 8
+  },
+  "apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx": {
+    "added": 28,
+    "removed": 4,
+    "hunks": 7
+  },
+  "apps/mobile/src/features/settings/appearance/components/AppearancePreviews.tsx": {
+    "added": 26,
+    "removed": 12,
+    "hunks": 9
+  },
+  "apps/mobile/src/features/settings/appearance/sections/TextAppearanceSection.tsx": {
+    "added": 55,
+    "removed": 1,
+    "hunks": 5
   },
   "apps/mobile/src/features/settings/settings-navigation.ts": {
     "added": 5,
@@ -380,74 +570,129 @@
     "hunks": 1
   },
   "apps/mobile/src/features/settings/settings-search.ts": {
-    "added": 1,
-    "removed": 0,
-    "hunks": 1
-  },
-  "apps/mobile/src/features/threads/LinkRequestCard.tsx": {
     "added": 29,
-    "removed": 6,
-    "hunks": 7
+    "removed": 5,
+    "hunks": 8
   },
-  "apps/mobile/src/features/threads/McpAppFullscreenScreen.tsx": {
-    "added": 2,
-    "removed": 0,
-    "hunks": 2
+  "apps/mobile/src/features/sharing/IncomingShareProvider.tsx": {
+    "added": 7,
+    "removed": 3,
+    "hunks": 4
   },
-  "apps/mobile/src/features/threads/McpAppWebView.tsx": {
-    "added": 60,
-    "removed": 219,
-    "hunks": 16
-  },
-  "apps/mobile/src/features/threads/NewTaskDraftScreen.tsx": {
-    "added": 1,
-    "removed": 0,
-    "hunks": 1
-  },
-  "apps/mobile/src/features/threads/ThreadComposer.tsx": {
-    "added": 17,
+  "apps/mobile/src/features/terminal/NativeTerminalSurface.tsx": {
+    "added": 7,
     "removed": 3,
     "hunks": 6
   },
-  "apps/mobile/src/features/threads/ThreadDetailScreen.tsx": {
-    "added": 44,
-    "removed": 4,
-    "hunks": 12
-  },
-  "apps/mobile/src/features/threads/ThreadFeed.tsx": {
-    "added": 29,
-    "removed": 7,
+  "apps/mobile/src/features/terminal/ThreadTerminalRouteScreen.tsx": {
+    "added": 23,
+    "removed": 16,
     "hunks": 8
   },
-  "apps/mobile/src/features/threads/ThreadMarkdownImage.tsx": {
-    "added": 2,
+  "apps/mobile/src/features/threads/ComposerCommandPopover.tsx": {
+    "added": 54,
+    "removed": 9,
+    "hunks": 5
+  },
+  "apps/mobile/src/features/threads/LinkRequestCard.tsx": {
+    "added": 36,
+    "removed": 12,
+    "hunks": 11
+  },
+  "apps/mobile/src/features/threads/McpAppFullscreenScreen.tsx": {
+    "added": 6,
+    "removed": 3,
+    "hunks": 3
+  },
+  "apps/mobile/src/features/threads/McpAppWebView.tsx": {
+    "added": 84,
+    "removed": 228,
+    "hunks": 19
+  },
+  "apps/mobile/src/features/threads/NewTaskDraftScreen.tsx": {
+    "added": 33,
+    "removed": 31,
+    "hunks": 7
+  },
+  "apps/mobile/src/features/threads/NewTaskRouteScreen.tsx": {
+    "added": 4,
     "removed": 2,
-    "hunks": 2
+    "hunks": 4
+  },
+  "apps/mobile/src/features/threads/ThreadComposer.tsx": {
+    "added": 75,
+    "removed": 6,
+    "hunks": 17
+  },
+  "apps/mobile/src/features/threads/ThreadDetailScreen.tsx": {
+    "added": 94,
+    "removed": 45,
+    "hunks": 22
+  },
+  "apps/mobile/src/features/threads/ThreadFeed.tsx": {
+    "added": 69,
+    "removed": 27,
+    "hunks": 21
+  },
+  "apps/mobile/src/features/threads/ThreadHeader.tsx": {
+    "added": 13,
+    "removed": 1,
+    "hunks": 5
+  },
+  "apps/mobile/src/features/threads/ThreadInlineFilePreview.tsx": {
+    "added": 11,
+    "removed": 3,
+    "hunks": 5
+  },
+  "apps/mobile/src/features/threads/ThreadMarkdownImage.tsx": {
+    "added": 7,
+    "removed": 6,
+    "hunks": 3
   },
   "apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx": {
-    "added": 89,
-    "removed": 101,
-    "hunks": 25
+    "added": 92,
+    "removed": 105,
+    "hunks": 26
+  },
+  "apps/mobile/src/features/threads/ThreadQueueControl.tsx": {
+    "added": 12,
+    "removed": 6,
+    "hunks": 7
   },
   "apps/mobile/src/features/threads/ThreadRouteScreen.tsx": {
-    "added": 9,
-    "removed": 0,
-    "hunks": 2
+    "added": 68,
+    "removed": 34,
+    "hunks": 11
   },
   "apps/mobile/src/features/threads/ThreadSettingsSheet.tsx": {
+    "added": 51,
+    "removed": 33,
+    "hunks": 13
+  },
+  "apps/mobile/src/features/threads/ThreadSideChatsRow.tsx": {
     "added": 5,
-    "removed": 0,
-    "hunks": 5
+    "removed": 5,
+    "hunks": 4
+  },
+  "apps/mobile/src/features/threads/floating-working-control.tsx": {
+    "added": 11,
+    "removed": 4,
+    "hunks": 4
   },
   "apps/mobile/src/features/threads/mcpAppRelayDocument.ts": {
     "added": 10,
     "removed": 57,
     "hunks": 1
   },
+  "apps/mobile/src/features/threads/new-task-flow-provider.tsx": {
+    "added": 22,
+    "removed": 15,
+    "hunks": 5
+  },
   "apps/mobile/src/features/threads/thread-list-items.tsx": {
-    "added": 30,
-    "removed": 10,
-    "hunks": 8
+    "added": 85,
+    "removed": 43,
+    "hunks": 38
   },
   "apps/mobile/src/features/threads/thread-list-scroll-anchor.ts": {
     "added": 2,
@@ -455,18 +700,23 @@
     "hunks": 1
   },
   "apps/mobile/src/features/threads/thread-work-log.tsx": {
-    "added": 0,
-    "removed": 1,
-    "hunks": 1
+    "added": 46,
+    "removed": 18,
+    "hunks": 15
   },
   "apps/mobile/src/features/threads/threadList.ts": {
-    "added": 3,
-    "removed": 0,
-    "hunks": 3
+    "added": 10,
+    "removed": 3,
+    "hunks": 5
   },
   "apps/mobile/src/features/threads/use-thread-list-shelf-preferences.ts": {
     "added": 24,
     "removed": 0,
+    "hunks": 4
+  },
+  "apps/mobile/src/features/threads/use-visible-second-clock.ts": {
+    "added": 8,
+    "removed": 4,
     "hunks": 4
   },
   "apps/mobile/src/features/threads/useThreadList.ts": {
@@ -474,10 +724,20 @@
     "removed": 59,
     "hunks": 8
   },
+  "apps/mobile/src/features/usage/UsageLimitsPooled.tsx": {
+    "added": 13,
+    "removed": 8,
+    "hunks": 8
+  },
+  "apps/mobile/src/features/usage/UsageLimitsSection.tsx": {
+    "added": 10,
+    "removed": 2,
+    "hunks": 5
+  },
   "apps/mobile/src/features/voice-input/ComposerDictationControl.tsx": {
-    "added": 1,
+    "added": 2,
     "removed": 1,
-    "hunks": 1
+    "hunks": 2
   },
   "apps/mobile/src/features/voice-input/VoiceInputProvider.tsx": {
     "added": 24,
@@ -499,13 +759,28 @@
     "removed": 2,
     "hunks": 5
   },
+  "apps/mobile/src/features/wrapped/WrappedRouteScreen.tsx": {
+    "added": 6,
+    "removed": 3,
+    "hunks": 5
+  },
+  "apps/mobile/src/features/wrapped/wrappedWebBundle.generated.json": {
+    "added": 13,
+    "removed": 10,
+    "hunks": 1
+  },
+  "apps/mobile/src/i18n/I18nProvider.tsx": {
+    "added": 16,
+    "removed": 9,
+    "hunks": 1
+  },
   "apps/mobile/src/i18n/initializeI18n.ts": {
-    "added": 4,
+    "added": 12,
     "removed": 2,
     "hunks": 3
   },
   "apps/mobile/src/i18n/intl-polyfills.ts": {
-    "added": 4,
+    "added": 7,
     "removed": 0,
     "hunks": 1
   },
@@ -513,6 +788,11 @@
     "added": 3,
     "removed": 0,
     "hunks": 2
+  },
+  "apps/mobile/src/lib/appearancePreferences.ts": {
+    "added": 39,
+    "removed": 3,
+    "hunks": 9
   },
   "apps/mobile/src/lib/attachmentDocument.ts": {
     "added": 2,
@@ -529,38 +809,58 @@
     "removed": 2,
     "hunks": 5
   },
+  "apps/mobile/src/lib/markdownDocument.ts": {
+    "added": 67,
+    "removed": 5,
+    "hunks": 2
+  },
   "apps/mobile/src/lib/runtime.ts": {
     "added": 10,
-    "removed": 1,
+    "removed": 2,
     "hunks": 3
+  },
+  "apps/mobile/src/native/HighlightedCodeBlock.tsx": {
+    "added": 5,
+    "removed": 1,
+    "hunks": 4
   },
   "apps/mobile/src/native/nativeWebSocket.ts": {
     "added": 3,
-    "removed": 2,
+    "removed": 53,
     "hunks": 1
   },
   "apps/mobile/src/persistence/mobile-preferences.ts": {
-    "added": 5,
-    "removed": 6,
-    "hunks": 3
+    "added": 44,
+    "removed": 9,
+    "hunks": 13
+  },
+  "apps/mobile/src/state/mediaActions.ts": {
+    "added": 7,
+    "removed": 5,
+    "hunks": 4
   },
   "apps/mobile/src/state/preferences.ts": {
-    "added": 6,
+    "added": 5,
     "removed": 0,
     "hunks": 1
   },
-  "apps/mobile/src/state/use-remote-environment-registry.ts": {
-    "added": 6,
+  "apps/mobile/src/state/thread-model-selection.ts": {
+    "added": 5,
     "removed": 2,
-    "hunks": 3
+    "hunks": 4
   },
-  "apps/mobile/src/state/use-thread-composer-state.ts": {
-    "added": 4,
+  "apps/mobile/src/state/use-remote-environment-registry.ts": {
+    "added": 5,
     "removed": 3,
     "hunks": 3
   },
+  "apps/mobile/src/state/use-thread-composer-state.ts": {
+    "added": 29,
+    "removed": 23,
+    "hunks": 11
+  },
   "apps/mobile/vite.config.ts": {
-    "added": 3,
+    "added": 5,
     "removed": 0,
     "hunks": 2
   },
@@ -571,7 +871,7 @@
   },
   "apps/server/src/auth/EnvironmentAuth.ts": {
     "added": 12,
-    "removed": 6,
+    "removed": 7,
     "hunks": 5
   },
   "apps/server/src/auth/RpcAuthorization.ts": {
@@ -620,8 +920,8 @@
     "hunks": 6
   },
   "apps/server/src/htmlRender/headlessChrome.ts": {
-    "added": 41,
-    "removed": 36,
+    "added": 36,
+    "removed": 29,
     "hunks": 7
   },
   "apps/server/src/http.ts": {
@@ -670,23 +970,23 @@
     "hunks": 2
   },
   "apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts": {
-    "added": 39,
-    "removed": 5,
-    "hunks": 12
+    "added": 42,
+    "removed": 6,
+    "hunks": 13
   },
   "apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts": {
     "added": 177,
     "removed": 40,
-    "hunks": 39
+    "hunks": 40
   },
   "apps/server/src/orchestration-v2/Orchestrator.ts": {
-    "added": 38,
-    "removed": 9,
-    "hunks": 16
+    "added": 37,
+    "removed": 8,
+    "hunks": 15
   },
   "apps/server/src/orchestration-v2/ProjectionStore.ts": {
-    "added": 12,
-    "removed": 5,
+    "added": 16,
+    "removed": 6,
     "hunks": 4
   },
   "apps/server/src/orchestration-v2/ProviderSessionManager.ts": {
@@ -695,7 +995,7 @@
     "hunks": 8
   },
   "apps/server/src/orchestration-v2/ProviderTurnControlService.ts": {
-    "added": 3,
+    "added": 2,
     "removed": 9,
     "hunks": 4
   },
@@ -745,8 +1045,8 @@
     "hunks": 1
   },
   "apps/server/src/peer/PeerLinkRequests.ts": {
-    "added": 17,
-    "removed": 8,
+    "added": 16,
+    "removed": 7,
     "hunks": 10
   },
   "apps/server/src/peer/PeerLinks.ts": {
@@ -796,8 +1096,8 @@
   },
   "apps/server/src/preview/ServerBrowser.ts": {
     "added": 133,
-    "removed": 41,
-    "hunks": 40
+    "removed": 40,
+    "hunks": 42
   },
   "apps/server/src/preview/ServerBrowserContexts.ts": {
     "added": 14,
@@ -821,7 +1121,7 @@
   },
   "apps/server/src/server.ts": {
     "added": 34,
-    "removed": 1,
+    "removed": 0,
     "hunks": 8
   },
   "apps/server/src/settingsSecrets.ts": {
@@ -845,14 +1145,19 @@
     "hunks": 3
   },
   "apps/server/vite.config.ts": {
-    "added": 3,
+    "added": 7,
     "removed": 62,
-    "hunks": 3
+    "hunks": 4
   },
   "apps/web/package.json": {
-    "added": 3,
+    "added": 7,
     "removed": 0,
-    "hunks": 1
+    "hunks": 2
+  },
+  "apps/web/src/AppRoot.tsx": {
+    "added": 4,
+    "removed": 2,
+    "hunks": 4
   },
   "apps/web/src/browser/previewRuntime.ts": {
     "added": 5,
@@ -884,6 +1189,11 @@
     "removed": 1,
     "hunks": 2
   },
+  "apps/web/src/components/ServerUpdateAction.tsx": {
+    "added": 143,
+    "removed": 9,
+    "hunks": 11
+  },
   "apps/web/src/components/Sidebar.drag.ts": {
     "added": 43,
     "removed": 7,
@@ -895,14 +1205,39 @@
     "hunks": 9
   },
   "apps/web/src/components/Sidebar.tsx": {
-    "added": 488,
-    "removed": 1048,
-    "hunks": 58
+    "added": 504,
+    "removed": 1058,
+    "hunks": 63
+  },
+  "apps/web/src/components/chat/AssistantCitationChip.tsx": {
+    "added": 11,
+    "removed": 6,
+    "hunks": 6
+  },
+  "apps/web/src/components/chat/AssistantSelectionToolbar.tsx": {
+    "added": 38,
+    "removed": 32,
+    "hunks": 10
+  },
+  "apps/web/src/components/chat/ChatCanvas.tsx": {
+    "added": 29,
+    "removed": 7,
+    "hunks": 4
   },
   "apps/web/src/components/chat/ChatComposer.tsx": {
     "added": 2,
     "removed": 1,
     "hunks": 1
+  },
+  "apps/web/src/components/chat/ComposerCommandMenu.tsx": {
+    "added": 25,
+    "removed": 1,
+    "hunks": 4
+  },
+  "apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx": {
+    "added": 42,
+    "removed": 9,
+    "hunks": 10
   },
   "apps/web/src/components/chat/LinkRequestCard.tsx": {
     "added": 33,
@@ -914,15 +1249,60 @@
     "removed": 97,
     "hunks": 15
   },
+  "apps/web/src/components/chat/MessagesTimeline.tsx": {
+    "added": 34,
+    "removed": 5,
+    "hunks": 5
+  },
+  "apps/web/src/components/chat/ThreadDetailsUsage.tsx": {
+    "added": 22,
+    "removed": 12,
+    "hunks": 10
+  },
+  "apps/web/src/components/chat/TimelineMinimap.tsx": {
+    "added": 13,
+    "removed": 8,
+    "hunks": 4
+  },
+  "apps/web/src/components/chat/TimelineWorkEntryRow.logic.ts": {
+    "added": 27,
+    "removed": 0,
+    "hunks": 1
+  },
+  "apps/web/src/components/chat/TimelineWorkEntryRow.tsx": {
+    "added": 21,
+    "removed": 2,
+    "hunks": 4
+  },
+  "apps/web/src/components/chat/WorktreeSetupCard.tsx": {
+    "added": 13,
+    "removed": 6,
+    "hunks": 6
+  },
   "apps/web/src/components/chat/mcpAppDocumentLink.ts": {
     "added": 25,
     "removed": 23,
     "hunks": 4
   },
+  "apps/web/src/components/chat/timelineMinimapItems.ts": {
+    "added": 19,
+    "removed": 3,
+    "hunks": 3
+  },
   "apps/web/src/components/device/deviceHubApi.ts": {
     "added": 5,
     "removed": 1,
     "hunks": 2
+  },
+  "apps/web/src/components/files/FileBreadcrumbs.tsx": {
+    "added": 16,
+    "removed": 8,
+    "hunks": 7
+  },
+  "apps/web/src/components/files/FileExplorerPane.tsx": {
+    "added": 5,
+    "removed": 3,
+    "hunks": 4
   },
   "apps/web/src/components/files/LargeTextViewer.tsx": {
     "added": 3,
@@ -949,6 +1329,11 @@
     "removed": 2,
     "hunks": 5
   },
+  "apps/web/src/components/preview/ThreadPreviewMiniPlayer.tsx": {
+    "added": 18,
+    "removed": 4,
+    "hunks": 6
+  },
   "apps/web/src/components/preview/openPreviewSession.ts": {
     "added": 9,
     "removed": 2,
@@ -960,29 +1345,44 @@
     "hunks": 2
   },
   "apps/web/src/components/settings/AddEnvironmentDialog.tsx": {
-    "added": 17,
-    "removed": 9,
-    "hunks": 6
+    "added": 18,
+    "removed": 10,
+    "hunks": 7
   },
   "apps/web/src/components/settings/AppearanceSettingsPanel.tsx": {
-    "added": 17,
+    "added": 19,
     "removed": 0,
-    "hunks": 2
+    "hunks": 4
+  },
+  "apps/web/src/components/settings/ConnectionsSettings.tsx": {
+    "added": 25,
+    "removed": 36,
+    "hunks": 5
+  },
+  "apps/web/src/components/settings/FoldedSettingsSection.tsx": {
+    "added": 5,
+    "removed": 3,
+    "hunks": 4
+  },
+  "apps/web/src/components/settings/KeybindingsSettings.tsx": {
+    "added": 12,
+    "removed": 10,
+    "hunks": 4
   },
   "apps/web/src/components/settings/LinkedEnvironmentsSettings.tsx": {
     "added": 80,
-    "removed": 18,
+    "removed": 15,
     "hunks": 19
   },
   "apps/web/src/components/settings/SavedEnvironmentRows.tsx": {
-    "added": 12,
-    "removed": 1,
-    "hunks": 3
+    "added": 18,
+    "removed": 17,
+    "hunks": 6
   },
   "apps/web/src/components/settings/SettingsPanels.tsx": {
-    "added": 13,
+    "added": 42,
     "removed": 0,
-    "hunks": 4
+    "hunks": 12
   },
   "apps/web/src/components/settings/SpeechProviderIcon.tsx": {
     "added": 4,
@@ -995,9 +1395,9 @@
     "hunks": 2
   },
   "apps/web/src/components/settings/settingsSearch.ts": {
-    "added": 17,
+    "added": 42,
     "removed": 0,
-    "hunks": 2
+    "hunks": 3
   },
   "apps/web/src/components/sidebar/SidebarDraftBlock.tsx": {
     "added": 11,
@@ -1005,9 +1405,9 @@
     "hunks": 7
   },
   "apps/web/src/components/sidebar/SidebarListMarkers.tsx": {
-    "added": 33,
-    "removed": 11,
-    "hunks": 9
+    "added": 45,
+    "removed": 16,
+    "hunks": 8
   },
   "apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx": {
     "added": 2,
@@ -1020,8 +1420,8 @@
     "hunks": 4
   },
   "apps/web/src/components/sidebar/SidebarSearchResults.tsx": {
-    "added": 29,
-    "removed": 11,
+    "added": 32,
+    "removed": 14,
     "hunks": 4
   },
   "apps/web/src/components/sidebar/SidebarThreadGroup.tsx": {
@@ -1034,10 +1434,75 @@
     "removed": 1,
     "hunks": 2
   },
+  "apps/web/src/components/sidebar/UpdateEverythingDialog.tsx": {
+    "added": 20,
+    "removed": 8,
+    "hunks": 5
+  },
+  "apps/web/src/components/sidebar/useUpdateEverything.ts": {
+    "added": 26,
+    "removed": 7,
+    "hunks": 3
+  },
+  "apps/web/src/components/ui/calendar.tsx": {
+    "added": 32,
+    "removed": 0,
+    "hunks": 3
+  },
   "apps/web/src/components/ui/collapsible-section-header.tsx": {
     "added": 5,
     "removed": 2,
     "hunks": 2
+  },
+  "apps/web/src/components/ui/menu.tsx": {
+    "added": 21,
+    "removed": 21,
+    "hunks": 2
+  },
+  "apps/web/src/components/ui/middle-truncate.tsx": {
+    "added": 26,
+    "removed": 22,
+    "hunks": 6
+  },
+  "apps/web/src/components/ui/sidebar.tsx": {
+    "added": 25,
+    "removed": 11,
+    "hunks": 14
+  },
+  "apps/web/src/components/usage/UsageLimits.tsx": {
+    "added": 25,
+    "removed": 9,
+    "hunks": 13
+  },
+  "apps/web/src/components/usage/UsageLimitsPooled.tsx": {
+    "added": 11,
+    "removed": 6,
+    "hunks": 5
+  },
+  "apps/web/src/components/wrapped/WrappedPage.tsx": {
+    "added": 7,
+    "removed": 6,
+    "hunks": 7
+  },
+  "apps/web/src/components/wrapped/WrappedStory.tsx": {
+    "added": 17,
+    "removed": 13,
+    "hunks": 13
+  },
+  "apps/web/src/components/wrapped/shareCard.ts": {
+    "added": 16,
+    "removed": 0,
+    "hunks": 3
+  },
+  "apps/web/src/components/wrapped/slides.tsx": {
+    "added": 44,
+    "removed": 18,
+    "hunks": 17
+  },
+  "apps/web/src/components/wrapped/stage.tsx": {
+    "added": 12,
+    "removed": 3,
+    "hunks": 4
   },
   "apps/web/src/connection/onboarding.ts": {
     "added": 4,
@@ -1049,20 +1514,35 @@
     "removed": 1,
     "hunks": 5
   },
+  "apps/web/src/contextMenuFallback.ts": {
+    "added": 9,
+    "removed": 6,
+    "hunks": 6
+  },
+  "apps/web/src/hooks/useSettings.ts": {
+    "added": 32,
+    "removed": 3,
+    "hunks": 6
+  },
   "apps/web/src/hooks/useSidebarProjectGroups.ts": {
     "added": 36,
     "removed": 3,
     "hunks": 5
   },
   "apps/web/src/index.css": {
-    "added": 10,
-    "removed": 0,
-    "hunks": 1
+    "added": 218,
+    "removed": 3,
+    "hunks": 12
   },
   "apps/web/src/lib/attachmentUploadQueue.ts": {
     "added": 3,
     "removed": 0,
     "hunks": 2
+  },
+  "apps/web/src/lib/selectionActions.ts": {
+    "added": 60,
+    "removed": 102,
+    "hunks": 14
   },
   "apps/web/src/main.tsx": {
     "added": 4,
@@ -1094,10 +1574,20 @@
     "removed": 99,
     "hunks": 1
   },
+  "apps/web/src/timestampFormat.ts": {
+    "added": 28,
+    "removed": 24,
+    "hunks": 6
+  },
   "apps/web/test/fakeEnvironment.ts": {
-    "added": 1,
-    "removed": 0,
-    "hunks": 1
+    "added": 11,
+    "removed": 2,
+    "hunks": 3
+  },
+  "apps/web/vite.config.ts": {
+    "added": 50,
+    "removed": 5,
+    "hunks": 4
   },
   "evals/mcp-tool-use/cases/visual-preview.ndjson": {
     "added": 1,
@@ -1119,13 +1609,18 @@
     "removed": 0,
     "hunks": 2
   },
+  "oxlint-plugin-t3code/legacy-mock-soup-allowlist.json": {
+    "added": 24,
+    "removed": 0,
+    "hunks": 12
+  },
   "package.json": {
     "added": 1,
     "removed": 1,
     "hunks": 1
   },
   "packages/client-runtime/package.json": {
-    "added": 12,
+    "added": 22,
     "removed": 1,
     "hunks": 5
   },
@@ -1170,9 +1665,9 @@
     "hunks": 1
   },
   "packages/client-runtime/src/state/threadListLayout.ts": {
-    "added": 102,
-    "removed": 10,
-    "hunks": 16
+    "added": 180,
+    "removed": 15,
+    "hunks": 21
   },
   "packages/client-runtime/src/state/threads.ts": {
     "added": 9,
@@ -1180,8 +1675,8 @@
     "hunks": 1
   },
   "packages/client-runtime/src/voice-input/controller.ts": {
-    "added": 41,
-    "removed": 6,
+    "added": 44,
+    "removed": 9,
     "hunks": 7
   },
   "packages/client-runtime/src/voice-input/environment.ts": {
@@ -1195,9 +1690,9 @@
     "hunks": 2
   },
   "packages/client-runtime/src/work-log/threadFeed.ts": {
-    "added": 2,
-    "removed": 0,
-    "hunks": 2
+    "added": 4,
+    "removed": 1,
+    "hunks": 3
   },
   "packages/contracts/package.json": {
     "added": 5,
@@ -1230,9 +1725,9 @@
     "hunks": 3
   },
   "packages/contracts/src/ipc.ts": {
-    "added": 8,
+    "added": 20,
     "removed": 0,
-    "hunks": 1
+    "hunks": 2
   },
   "packages/contracts/src/orchestrationV2.ts": {
     "added": 37,
@@ -1270,9 +1765,9 @@
     "hunks": 1
   },
   "packages/contracts/src/settings.ts": {
-    "added": 33,
-    "removed": 1,
-    "hunks": 7
+    "added": 62,
+    "removed": 3,
+    "hunks": 11
   },
   "packages/contracts/src/speech.ts": {
     "added": 11,
@@ -1310,9 +1805,9 @@
     "hunks": 3
   },
   "packages/shared/src/cliRelease.ts": {
-    "added": 1,
-    "removed": 1,
-    "hunks": 1
+    "added": 9,
+    "removed": 4,
+    "hunks": 5
   },
   "packages/shared/src/t3McpToolPresentation.ts": {
     "added": 1,
@@ -1320,8 +1815,13 @@
     "hunks": 1
   },
   "packages/shared/src/testing/providerEnv.ts": {
-    "added": 1,
-    "removed": 0,
+    "added": 9,
+    "removed": 1,
+    "hunks": 2
+  },
+  "packages/shared/src/textDirection.ts": {
+    "added": 14,
+    "removed": 34,
     "hunks": 1
   },
   "packages/shared/src/toolActivity.ts": {
@@ -1330,29 +1830,34 @@
     "hunks": 2
   },
   "patches/expo-audio@58.0.12.patch": {
-    "added": 1702,
-    "removed": 17,
-    "hunks": 19
+    "added": 1697,
+    "removed": 24,
+    "hunks": 26
   },
   "patches/expo-video@58.0.14.patch": {
     "added": 22,
     "removed": 0,
     "hunks": 1
   },
+  "patches/playwright-core@1.64.1.patch": {
+    "added": 15,
+    "removed": 0,
+    "hunks": 1
+  },
+  "patches/react-native-image-viewing@0.2.2.patch": {
+    "added": 18,
+    "removed": 12,
+    "hunks": 7
+  },
   "patches/react-native-webview@14.0.1.patch": {
     "added": 128,
     "removed": 1,
     "hunks": 2
   },
-  "pnpm-workspace.yaml": {
-    "added": 3,
-    "removed": 0,
-    "hunks": 1
-  },
-  "scripts/build-npm-platform-packages.ts": {
-    "added": 2,
-    "removed": 2,
-    "hunks": 2
+  "scripts/build-desktop-artifact.ts": {
+    "added": 29,
+    "removed": 10,
+    "hunks": 12
   },
   "scripts/i18n-check.ts": {
     "added": 16,
@@ -1390,8 +1895,8 @@
     "hunks": 1
   },
   "vite.config.ts": {
-    "added": 17,
-    "removed": 1,
-    "hunks": 4
+    "added": 28,
+    "removed": 0,
+    "hunks": 5
   }
 }

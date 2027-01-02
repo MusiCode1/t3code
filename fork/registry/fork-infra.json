@@ -40,7 +40,8 @@
     "scripts/lib/forkRegistry.ts",
     "scripts/lib/forkSource.ts",
     "scripts/test-fork-python.py",
-    "t3.sparse-checkout"
+    "t3.sparse-checkout",
+    "fork/registry/rtl-base.json"
   ],
   "pureCorePaths": [],
   "migrations": [],
@@ -54,8 +55,6 @@
     ".github/workflows/fork-server-test.yml"
   ],
   "upstreamHooks": [
-    ".github/workflows/fork-android.yml",
-    ".github/workflows/fork-build.yml",
     "apps/mobile/vite.config.ts",
     "apps/server/src/persistence/Migrations.ts",
     "apps/server/src/persistence/Sqlite.ts",
@@ -66,14 +65,12 @@
     "packages/contracts/package.json",
     "packages/contracts/src/rpc.ts",
     "packages/shared/src/cliRelease.ts",
-    "pnpm-workspace.yaml",
-    "scripts/build-npm-platform-packages.ts",
     "scripts/install.ps1",
     "scripts/install.sh",
     "t3.json",
     "vite.config.ts"
   ],
-  "crossModuleHooks": [],
+  "crossModuleHooks": ["scripts/build-npm-platform-packages.ts"],
   "hookExceptions": {
     "apps/mobile-nitro/src/i18n/messages.ts": "Nitro loads the shared mobile Hebrew translation catalog.",
     "apps/mobile/src/features/threads/thread-work-log.tsx": "Whitespace-only import grouping change.",

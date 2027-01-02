@@ -48,7 +48,6 @@ import { scopedProjectKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
 
 import { useLinkedEnvironments } from "../../state/peerLinks";
-import { useMobileProjectGroupingSettings } from "../../state/project-grouping";
 import { projectEnvironment } from "../../state/projects";
 import { useBranches, usePaginatedBranches } from "../../state/queries";
 import { useEnvironmentQuery } from "../../state/query";
@@ -87,11 +86,10 @@ import { vcsEnvironment } from "../../state/vcs";
 
 import { readRefExists } from "@t3tools/client-runtime/state/vcs";
 import {
-  buildHomeProjectScopes,
-  type HomeProjectScope,
-  sortHomeProjectScopes,
-} from "../home/homeThreadList";
-import { resolveNewTaskDraftWorkspace, resolveNewTaskBranchWorktreePath, resolveNewTaskLocalWorkspaceSelection } from "./new-task-context-presentation";
+  resolveNewTaskDraftWorkspace,
+  resolveNewTaskBranchWorktreePath,
+  resolveNewTaskLocalWorkspaceSelection,
+} from "./new-task-context-presentation";
 import {
   isSameRepository,
   resolveEnvironmentProjectMatch,

@@ -38,7 +38,6 @@ import {
   useReviewCommentTarget,
 } from "./reviewCommentSelection";
 
-
 import {
   changeBackground,
   changeTone,

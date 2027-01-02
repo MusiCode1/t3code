@@ -26,7 +26,6 @@
   "workflows": [],
   "upstreamHooks": [
     "apps/mobile/src/features/connection/ConnectionsRouteScreen.tsx",
-    "apps/mobile/src/features/connection/LinkedEnvironmentsSection.tsx",
     "apps/mobile/src/features/threads/LinkRequestCard.tsx",
     "apps/server/src/cli/environment.ts",
     "apps/server/src/environment/ServerEnvironment.ts",
@@ -44,5 +43,8 @@
     "packages/contracts/src/orchestratorMcp.ts",
     "packages/contracts/src/peerLink.ts"
   ],
-  "crossModuleHooks": ["apps/server/src/persistence/ForkMigrations.ts"]
+  "crossModuleHooks": [
+    "apps/server/src/persistence/ForkMigrations.ts",
+    "apps/mobile/src/features/connection/LinkedEnvironmentsSection.tsx"
+  ]
 }

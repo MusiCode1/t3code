@@ -22,12 +22,7 @@ import { T, useGT, useMessages } from "gt-react-native";
 import { PullRequestBodyToggle } from "./PullRequestBodyToggle";
 import { pullRequestImageSource, resolvePullRequestMediaUrl } from "./pullRequestMediaSource";
 
-
-
-
-
 import { ChangeRequestContext } from "./PullRequestMarkdown";
-
 
 const COLLAPSED_HEIGHT = 240;
 

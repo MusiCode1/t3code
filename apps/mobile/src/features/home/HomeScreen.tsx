@@ -139,7 +139,6 @@ import {
 import { createSwipeRowActivation } from "./swipe-row-activation";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";
 
-
 import { settleLaunchSplashHomeRows, useLaunchSplashHold } from "./home-launch-splash";
 import {
   useWorkspaceTabControls,

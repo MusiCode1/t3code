@@ -1,13 +1,13 @@
 import {
-  assistantCitationsToPlainText,
-  collectAssistantCitations,
-  splitsSurrogatePair,
-} from "@t3tools/shared/assistantCitations";
-import {
   countMarkdownDirectionCharacters,
   resolveMarkdownDirection,
 } from "@t3tools/client-runtime/markdown-direction";
 import { rehypeRtlSentenceBoundaries } from "./markdownRtlSentenceBoundaries";
+import {
+  assistantCitationsToPlainText,
+  collectAssistantCitations,
+  splitsSurrogatePair,
+} from "@t3tools/shared/assistantCitations";
 import { GITHUB_ALERT_MARKER } from "@t3tools/shared/markdownGithubAlerts";
 import { scriptNumber } from "@t3tools/shared/scriptNumber";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
@@ -271,6 +271,7 @@ function markdownMinimapPreview(
   if (markdown === null) return null;
   const end = splitsSurrogatePair(markdown, 1_500) ? 1_499 : 1_500;
   const tree = markdownTree(renderCodexDirectivesForCopy(markdown.slice(0, end)), options);
+  rehypeRtlSentenceBoundaries(tree);
   const unfinished =
     markdown.length > end
       ? tree.children.findLast(
@@ -307,12 +308,22 @@ function userMessagePreview(text: string, catalog: (() => KnowsModel) | undefine
 export function resolveTimelineMinimapPreview(
   item: TimelineMinimapItem | null,
   catalog?: () => KnowsModel,
-): TimelineMinimapItem | null {
-  return item === null
-    ? null
-    : {
-        ...item,
-        userText: item.userText === null ? null : userMessagePreview(item.userText, catalog),
-        assistantText: markdownMinimapPreview(item.assistantText, catalog),
-      };
+) {
+  if (item === null) return null;
+  // Expand quotes before parsing or counting, which would see only "Assistant quote".
+  const userText =
+    item.userText === null
+      ? null
+      : assistantCitationsToPlainText(
+          replaceComposerContextReferences(item.userText, (reference) => reference.label),
+        );
+  return {
+    ...item,
+    userDirection: resolveMarkdownDirection(countMarkdownDirectionCharacters(userText ?? "")),
+    assistantDirection: resolveMarkdownDirection(
+      countMarkdownDirectionCharacters(item.assistantText ?? ""),
+    ),
+    userText: item.userText === null ? null : userMessagePreview(item.userText, catalog),
+    assistantText: markdownMinimapPreview(item.assistantText, catalog),
+  };
 }

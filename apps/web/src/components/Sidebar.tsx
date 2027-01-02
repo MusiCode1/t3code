@@ -1,7 +1,5 @@
 import { groupIconColor } from "../projectIconColors";
 import { useStickyWorkingShelf } from "../hooks/useStickyWorkingShelf";
-import { isEditableFocused } from "../lib/editableFocus";
-import { isScopedSelectAllEvent } from "../lib/selectAll";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
@@ -36,26 +34,9 @@ import {
   effectiveSnoozed,
   threadWokeAt,
 } from "@t3tools/client-runtime/state/thread-settled";
-import {
-  asLaunchingThread,
-  createInboxReturnTracker,
-  inboxActiveOrder,
-  isThreadWorking,
-} from "@t3tools/client-runtime/state/thread-inbox";
-import {
-  createMemoizedSettledThreadSorter,
-  deriveThreadListShelves,
-  partitionThreadList,
-  PROJECT_FOLDER_PREVIEW_COUNT,
-  resolveOlderSettledScopes,
-  canLeadThreadList,
-  searchThreadList,
-  threadGroupSnoozeTargets,
-  THREAD_LIST_SETTLED_INITIAL_COUNT,
-  THREAD_LIST_SETTLED_PAGE_COUNT,
-} from "@t3tools/client-runtime/state/thread-list";
+import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
+import { canLeadThreadList, searchThreadList } from "@t3tools/client-runtime/state/thread-list";
 import { availableSelectedKeys } from "@t3tools/client-runtime/state/thread-selection";
-import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import {
   pinnedThreadsByGroup,
   threadGroupDestinations,
@@ -195,7 +176,6 @@ import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentProjects, projectIconFallbacksByKeyAtom } from "../state/projects";
 import { isLatestPendingTriage, threadEnvironment } from "../state/threads";
-import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import { useThreadSearch } from "../state/queries";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import {
@@ -241,7 +221,6 @@ import {
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
-  resolveSidebarReorderableThreadKeys,
   resolveThreadLastVisitedAt,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
@@ -257,7 +236,6 @@ import {
 } from "./Sidebar.logic";
 import {
   createSidebarCollisionDetection,
-  createSidebarSortingStrategy,
   isOverMoveTarget,
   restingBox,
   restrictBelowSidebarLabel,

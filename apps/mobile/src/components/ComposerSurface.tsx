@@ -69,7 +69,8 @@ export function useCompactComposerEditor(
   const isExpanded =
     options.expanded ??
     (hasContent &&
-      (expandedSuggestionHeight > 0 || contentHeight > text.lineHeight * 1.5 ||
+      (expandedSuggestionHeight > 0 ||
+        contentHeight > text.lineHeight * 1.5 ||
         (compactWidth > 0 && contentSize.width > compactWidth)));
   // fork(voice-controls) limit-editor-to-available-height
   const minimum = Math.max(

@@ -7,7 +7,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
-import { isKeyForDialog } from "~/lib/openModal";
 
 import { Button } from "../ui/button";
 import * as format from "./format";

@@ -3287,7 +3287,7 @@ const make = Effect.gen(function* () {
             tabId: request.tabId,
             tabs: (await statusWithTitle(tab, request.agentSessionId)).tabs,
           };
-                return remote.withRemoteTabs(
+        return remote.withRemoteTabs(
           await statusWithTitle(tab, request.agentSessionId),
           request.threadId,
           (input as typeof PreviewAutomationStatusInput.Type | undefined)?.discoverRemoteTabs,

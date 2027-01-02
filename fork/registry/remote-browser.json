@@ -54,7 +54,7 @@
     "packages/contracts/src/previewAutomation.ts",
     "packages/provider-core/src/server/instanceEnvironment.ts",
     "packages/shared/src/testing/providerEnv.ts",
-    "pnpm-workspace.yaml"
+    "patches/playwright-core@1.64.1.patch"
   ],
   "crossModuleHooks": []
 }

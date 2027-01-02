@@ -50,7 +50,16 @@ import { ComposerEditor, type ComposerEditorHandle } from "../../components/Comp
 import { ComposerInlineControl } from "../../components/ComposerToolbar";
 import { composerContextSendBlockReason } from "../../lib/composerContext";
 import { abortComposerDraftOperations } from "../../state/composerDraftOperations";
-import { composerContextImportsAtom, clearComposerDraftContent, flushComposerDrafts, getComposerDraftSnapshot, setComposerDraftText, updateComposerDraftSettings, scheduleUnusedComposerAttachmentCleanup, useComposerDraft } from "../../state/use-composer-drafts";
+import {
+  composerContextImportsAtom,
+  clearComposerDraftContent,
+  flushComposerDrafts,
+  getComposerDraftSnapshot,
+  setComposerDraftText,
+  updateComposerDraftSettings,
+  scheduleUnusedComposerAttachmentCleanup,
+  useComposerDraft,
+} from "../../state/use-composer-drafts";
 import {
   composerAttachmentsStillUploading,
   composerAttachmentUploadBlockReason,
@@ -94,7 +103,6 @@ import {
   resolveNewTaskWorkspaceLabel,
 } from "./new-task-context-presentation";
 import { handedShareIdAtom, noHandedShareIdAtom } from "../sharing/IncomingShareProvider";
-
 
 import { newTaskFlowKey } from "./new-task-flow-state";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";

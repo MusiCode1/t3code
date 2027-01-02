@@ -133,7 +133,6 @@
   "patches": [],
   "workflows": [],
   "upstreamHooks": [
-    ".github/workflows/fork-android.yml",
     "apps/mobile/app.config.ts",
     "apps/mobile/index.ts",
     "apps/mobile/modules/t3-voice-transcription/android/src/main/java/expo/modules/t3voicetranscription/LiveVoiceRecorder.kt",
@@ -182,6 +181,7 @@
     "apps/mobile/src/features/threads/useCodexRealtimeVoice.ts",
     "fork/patches/expo-audio/hooks.patch",
     "fork/patches/expo-audio/main/MediaButtonInterceptor.kt",
-    "fork/patches/expo-audio/main/VoiceOverlayRecordingLease.kt"
+    "fork/patches/expo-audio/main/VoiceOverlayRecordingLease.kt",
+    ".github/workflows/fork-android.yml"
   ]
 }

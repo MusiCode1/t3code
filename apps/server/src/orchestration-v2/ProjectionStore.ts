@@ -3973,20 +3973,25 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 status = excluded.status,
                 requested_at = excluded.requested_at,
                 completed_at = excluded.completed_at,
-                payload_json = ${keepRecordedRunValue(keepRecordedRunValue(
+                payload_json = ${keepRecordedRunValue(
                   keepRecordedRunValue(
-                    keepRecordedRunField(
+                    keepRecordedRunValue(
                       keepRecordedRunField(
                         keepRecordedRunField(
-                          keepRecordedRunField(sql`excluded.payload_json`, "$.delegatedCompletion"),
-                          "$.restartCancelledBackgroundWork",
+                          keepRecordedRunField(
+                            keepRecordedRunField(
+                              sql`excluded.payload_json`,
+                              "$.delegatedCompletion",
+                            ),
+                            "$.restartCancelledBackgroundWork",
+                          ),
+                          "$.restartNoteRead",
                         ),
-                        "$.restartNoteRead",
+                        "$.explicitQueue",
                       ),
-                      "$.explicitQueue",
+                      "$.delegatedTaskId",
                     ),
-                    "$.delegatedTaskId",
-                  ), "$.output",
+                    "$.output",
                   ),
                   "$.dispatchProvenance",
                 )}

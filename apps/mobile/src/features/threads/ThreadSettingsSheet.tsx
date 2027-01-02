@@ -32,8 +32,6 @@ import {
   shownModelFavorites,
 } from "@t3tools/client-runtime/provider-models";
 
-
-
 import {
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,
@@ -73,8 +71,6 @@ import { type AppBarSearch, AppBar } from "../../components/ui/AppBar";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
-
-
 
 import { RadioIndicator } from "../../components/ui/RadioIndicator";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
@@ -120,9 +116,6 @@ import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
 import { threadProviderSwitchAwaitsWorktree } from "@t3tools/client-runtime/state/thread-workflows";
-
-
-
 
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import {

@@ -104,11 +104,8 @@ import { environmentSession, useEnvironmentScope, readEnvironmentScope } from ".
 import { useEnvironmentConnection } from "../../state/presentation";
 import { sourceControlEnvironment } from "../../state/sourceControl";
 
-
-
 import { SourceControlIcon } from "./SourceControlIcon";
 import { sourceControlProviderName } from "@t3tools/client-runtime/source-control-clients";
-
 
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
@@ -128,7 +125,6 @@ import {
 
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
-
 
 import { suggestAppAccessForRemote } from "./suggestAppAccess";
 

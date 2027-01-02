@@ -79,7 +79,6 @@ import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
 import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 import { useThreadListSearchMatches } from "./useThreadListSearchMatches";
 import { settleLaunchSplashHomeRows, useLaunchSplashHold } from "../home/home-launch-splash";
-import { useHomeListOptions } from "../home/home-list-options";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { buildHomeListFilterMenuItems } from "../home/home-list-filter-menu";
 import {

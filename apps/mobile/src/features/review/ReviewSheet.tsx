@@ -68,7 +68,6 @@ import {
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
 
-
 import { useDiffColorOverrides } from "../diffs/useDiffColorOverrides";
 import { diffFilesCollapsedAtom } from "../../state/diff-preferences";
 import { useReviewFileVisibility } from "./reviewFileVisibility";

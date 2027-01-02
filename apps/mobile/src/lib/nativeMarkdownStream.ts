@@ -1,22 +1,15 @@
+import { markdownWithInertLinkLabels } from "@t3tools/shared/markdownNativeAutolinks";
+import { resolveMarkdownLinkPresentation } from "./markdownLinks";
 import { markdownWithWholeDisplayMath } from "@t3tools/shared/markdownDisplayMath";
-import {
-  markdownWithInertLinkLabels,
-  mayShareUnfinishedHtmlTag,
-} from "@t3tools/shared/markdownNativeAutolinks";
+import { mayShareUnfinishedHtmlTag } from "@t3tools/shared/markdownNativeAutolinks";
 import { createMarkdownBlockFold } from "@t3tools/shared/markdownStreamBlocks";
 import {
   type FileLinkChecks,
   fileLinkChecks,
   markdownForNativeParsing,
-  markdownForNativeRendering,
   markdownHasHtml,
-  markdownWithFileEmbeds,
-  markdownWithInlineFileLinks,
-  markdownWithTableBreaks,
-  markdownWithTextDirection,
   prepareNativeMarkdown,
 } from "./markdownDocument";
-import { resolveMarkdownLinkPresentation } from "./markdownLinks";
 
 export interface NativeMarkdownOptions {
   readonly fileLink: RegExp | undefined;
@@ -31,12 +24,6 @@ export interface NativeMarkdown {
 
 const NO_FILE_HREFS: ReadonlySet<string> = new Set();
 
-const canOpenLink = (href: string) => resolveMarkdownLinkPresentation(href).href !== null;
-
-/** After file detection, which skips the paths inside a link's label. */
-const finished = (markdown: string, math: boolean) =>
-  markdownWithTextDirection(markdownWithInertLinkLabels(markdown, canOpenLink, math), math);
-
 /**
  * The Markdown the native renderer draws, from one pass over all of `markdown`. A block of a
  * longer document passes that document's file link checks.
@@ -47,19 +34,14 @@ export function wholeNativeMarkdown(
   documentChecks?: FileLinkChecks,
 ): NativeMarkdown {
   const markdown = math ? markdownWithWholeDisplayMath(source, true) : source;
-  if (!fileLink || !fileEmbedLabel) {
-    const rendered = markdownForNativeRendering(markdown, fileLink, documentChecks);
-    return { markdown: finished(rendered, math), fileHrefs: NO_FILE_HREFS };
-  }
-  const content = markdownWithInlineFileLinks(
-    markdownForNativeParsing(markdown),
-    fileLink,
-    documentChecks,
-  );
-  const files = markdownWithFileEmbeds(content, fileEmbedLabel);
+  const result = prepareNativeMarkdown(markdown, fileLink, fileEmbedLabel, math, documentChecks);
   return {
-    markdown: finished(markdownWithTableBreaks(files.markdown), math),
-    fileHrefs: files.fileHrefs,
+    ...result,
+    markdown: markdownWithInertLinkLabels(
+      result.markdown,
+      (href) => resolveMarkdownLinkPresentation(href).href !== null,
+      math,
+    ),
   };
 }
 
