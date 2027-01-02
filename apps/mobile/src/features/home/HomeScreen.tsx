@@ -133,7 +133,6 @@ import {
   homeProjectDisplayNamesByKey,
   homeProjectIconFallbacksByKey,
   type HomeProjectScope,
-  sortHomeProjectScopes,
 } from "./homeThreadList";
 import { createSwipeRowActivation } from "./swipe-row-activation";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";

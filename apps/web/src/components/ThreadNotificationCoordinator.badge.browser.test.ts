@@ -1,6 +1,5 @@
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
-import { getLocale } from "gt-react";
-import { setLocale } from "gt-react";
+import { getLocale, setLocale } from "gt-react";
 
 import type { AnyRouter } from "@tanstack/react-router";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -357,7 +356,7 @@ it.each(["hasPendingApprovals"] as const)(
 );
 
 it("uses native Windows completion notifications without a persistent browser banner", async () => {
-  await using app = setup();
+  await using app = await setup();
   const show = vi.fn<(notification: DesktopThreadNotification) => Promise<boolean>>(
     async () => true,
   );
@@ -433,7 +432,7 @@ it("uses native Windows completion notifications without a persistent browser ba
 });
 
 it("falls back to a tracked browser notification when native delivery fails", async () => {
-  await using app = setup();
+  await using app = await setup();
   state.mode = "notifications-and-sound";
   let emit: ((event: DesktopThreadNotificationEvent) => void) | undefined;
   const show = vi.fn<(notification: DesktopThreadNotification) => Promise<boolean>>(
@@ -480,9 +479,11 @@ it("falls back to a tracked browser notification when native delivery fails", as
   expect(state.badge).toHaveBeenLastCalledWith(0);
 });
 
-it("presents a single completion when a connected monitor finishes its run with a final wake", async () => {
-  await using app = setup();
-  using _timers = fakeTimers();
+it.each([
+  ["en", "Thread completed"],
+  ["he", "השיחה הושלמה"],
+] as const)("presents completion in %s", async (language, title) => {
+  await using app = await setup(language);
   state.mode = "notifications-and-sound";
 
   app.start();
@@ -764,7 +765,7 @@ it("follows this tab's project filter without replaying suppressed alerts", asyn
 });
 
 it("stays quiet for environments hidden in the sidebar", async () => {
-  await using app = setup();
+  await using app = await setup();
   useUiStateStore.setState({ sidebarExcludedEnvironmentIds: [EnvironmentId.make("two")] });
   app.start();
 

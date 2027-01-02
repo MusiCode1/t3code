@@ -386,7 +386,7 @@
   },
   "apps/mobile/src/features/home/HomeScreen.tsx": {
     "added": 239,
-    "removed": 124,
+    "removed": 125,
     "hunks": 38
   },
   "apps/mobile/src/features/home/RecentSearchList.tsx": {
@@ -850,8 +850,8 @@
     "hunks": 4
   },
   "apps/mobile/src/state/use-remote-environment-registry.ts": {
-    "added": 5,
-    "removed": 3,
+    "added": 9,
+    "removed": 2,
     "hunks": 3
   },
   "apps/mobile/src/state/use-thread-composer-state.ts": {
@@ -1205,7 +1205,7 @@
     "hunks": 9
   },
   "apps/web/src/components/Sidebar.tsx": {
-    "added": 504,
+    "added": 498,
     "removed": 1058,
     "hunks": 63
   },
@@ -1765,7 +1765,7 @@
     "hunks": 1
   },
   "packages/contracts/src/settings.ts": {
-    "added": 62,
+    "added": 61,
     "removed": 3,
     "hunks": 11
   },

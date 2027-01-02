@@ -1,4 +1,3 @@
-import { groupIconColor } from "../projectIconColors";
 import { useStickyWorkingShelf } from "../hooks/useStickyWorkingShelf";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
@@ -560,7 +559,6 @@ function readRouteThreadKey(router: AnyRouter): string | null {
 }
 
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
-  const groupTintEnabled = useClientSettings((settings) => settings.sidebarThreadGroupTint);
   const [stickyWorkingShelf] = useStickyWorkingShelf();
   const gt = useGT();
   const messages = useMessages();
@@ -3981,9 +3979,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             : null
                         }
                         activeGroup={outline?.active}
-                        groupTint={
-                          groupTintEnabled ? groupIconColor(outline?.group.icon) : undefined
-                        }
                         layout={rowLayout}
                         section={section}
                         navigationParent={
@@ -4081,7 +4076,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       <SidebarThreadGroup
                         key={outline.id}
                         outline={outline}
-                        tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
                         navigationParent={
                           item.section !== "pinned"
                             ? sidebarShelfRowId(item.section, environmentId)

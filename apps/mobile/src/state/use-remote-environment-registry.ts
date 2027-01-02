@@ -207,9 +207,14 @@ export function useRemoteConnections() {
       text: m(msg("Remove")),
       style: "destructive",
       onPress: () => {
-        void controller.removeEnvironment(environmentId).catch(() => {
-          Dialog.alert(m(msg("Could not remove the environment.")));
-        });
+        void controller
+          .removeEnvironment(environmentId)
+          .then((result) => {
+            if (result._tag === "Success") onRemoved?.();
+          })
+          .catch(() => {
+            Dialog.alert(m(msg("Could not remove the environment.")));
+          });
       },
     } as const;
     if (environment.isRelayManaged) {
