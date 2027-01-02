@@ -144,6 +144,11 @@ function subagentModelSelection(
   return { instanceId, model: family, options: [{ id: thinking.id, value: level }] };
 }
 
+// A resumed agy tells the agent that a restart stopped all its subagents, delegated threads included.
+const RESTART_NOTICE_INSTRUCTIONS = `<restart_notice>
+A notice that a server restart stopped all your subagents and background tasks covers only Antigravity's own subagents and commands. It does not cover \`delegate_task\` children or other T3 Code threads: T3 Code manages those itself and wakes you when a delegated task ends or needs you. Never message or restart one because of that notice.
+</restart_notice>`;
+
 export interface AntigravityAdapterOptions {
   readonly instanceId: ProviderInstanceId;
   readonly selfInvocation: SelfInvocation;
@@ -244,7 +249,7 @@ export function makeAntigravityAcpAdapterFlavor(
             ...(newLogFile === undefined ? {} : { profileMcpLogFile: newLogFile }),
             ...(newCsrfToken === undefined ? {} : { profileMcpCsrfToken: newCsrfToken }),
             clientFileReads: true,
-            sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
+            sessionSystemPromptAppend: `${PULL_REQUEST_LINKING_INSTRUCTIONS}\n\n${RESTART_NOTICE_INSTRUCTIONS}`,
             eagerMcpServers: ["t3-code"],
           }),
         )
