@@ -4269,7 +4269,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (selection && (remaining || selection.start !== selection.end)) {
       applyPromptReplacement(selection.start, selection.end, remaining);
     } else if (remaining) {
-      if (!composerEditorRef.current?.pasteAtCodeBlockEnd(remaining))
+      if (clipboard.hasCopiedContext || !composerEditorRef.current?.pasteAtCodeBlockEnd(remaining))
         insertComposerTextAtEnd(remaining);
     } else {
       focusComposer();
@@ -4835,19 +4835,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         );
         if (routed.handled) return true;
         const paste = routed.paste;
-        if (composerEditorRef.current?.pasteAtCodeBlockEnd(readPastedPlainText(clipboardData)))
-          return true;
-        const promptLength = promptRef.current.length;
+        const promptBeforeFold = promptRef.current;
         if (
           !paste.hasCopiedContext &&
           foldPastedText(paste.text, bypassAutoAttachment, {
-            start: promptLength,
-            end: promptLength,
+            start: promptBeforeFold.length,
+            end: promptBeforeFold.length,
           })
         ) {
-          focusComposer();
+          // A fold focuses the editor next frame; focusing now would write the old prompt back.
+          if (promptRef.current === promptBeforeFold) focusComposer();
           return true;
         }
+        if (
+          !paste.hasCopiedContext &&
+          composerEditorRef.current?.pasteAtCodeBlockEnd(readPastedPlainText(clipboardData))
+        )
+          return true;
         return insertComposerTextAtEndStable(paste.text, { clipboardPaste: paste });
       },
       citeAssistantText: (citation, sourceAnchor) =>
