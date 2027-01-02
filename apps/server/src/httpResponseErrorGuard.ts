@@ -1,5 +1,6 @@
 // These guards run on the raw Node HTTP server before Effect handles requests.
 // oxlint-disable effecttsgo/node-builtin-import
+import * as NodeCrypto from "node:crypto";
 import type * as NodeHttp from "node:http";
 import type * as NodeStream from "node:stream";
 import type { DatabaseMigrationProgress, ServerStartupStatus } from "@t3tools/contracts/server";
@@ -92,11 +93,11 @@ const LONG_MIGRATION_HINT =
   "This step can take a while with a lot of chat history. T3 Code opens when it's done.";
 
 // The hint always takes its space, so a long step does not shift the centered page.
-function startupPage(migration: DatabaseMigrationProgress | null): string {
+function startupPage(migration: DatabaseMigrationProgress | null, nonce: string): string {
   const content = migration
     ? `<h1>Finishing update</h1><div class="track"><div style="width:${((migration.current - 1) / migration.total) * 100}%"></div></div><p>Step ${migration.current} of ${migration.total}</p><p class="hint${migration.long ? "" : " off"}">${LONG_MIGRATION_HINT}</p>`
     : "<h1>Starting T3 Code…</h1><p>The app opens when startup finishes.</p>";
-  return startupTemplate.replace("__content__", () => content);
+  return startupTemplate.replace("__nonce__", nonce).replace("__content__", () => content);
 }
 
 /**
@@ -112,15 +113,15 @@ export function rejectRequestsUntilServing<T extends NodeHttp.Server>(
     const migration = migrationProgress();
     const html = request.headers.accept?.includes("text/html") === true;
     const status: ServerStartupStatus = { status: "starting", migration };
-    const body = html ? startupPage(migration) : JSON.stringify(status);
+    const nonce = NodeCrypto.randomBytes(16).toString("base64url");
+    const body = html ? startupPage(migration, nonce) : JSON.stringify(status);
     response
       .writeHead(503, {
         "retry-after": "1",
         connection: "close",
         "cache-control": "no-store",
         "content-type": html ? "text/html; charset=utf-8" : "application/json; charset=utf-8",
-        "content-security-policy":
-          "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+        "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; frame-ancestors 'none'`,
         "x-content-type-options": "nosniff",
       })
       .end(body);

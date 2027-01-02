@@ -241,9 +241,12 @@ describe("rejectRequestsUntilServing", () => {
     );
     const startupHtml = startup.body;
     expect(startupHtml).toContain("Step 2 of 7");
-    expect(startupHtml).not.toContain("<script>");
+    expect(startupHtml).not.toContain("alert(1)");
     expect(startup.headers["cache-control"]).toBe("no-store");
     expect(startup.headers["content-security-policy"]).toContain("default-src 'none'");
+    // The page's own reload runs only when the policy allows its script.
+    const nonce = /<script nonce="([^"]+)">/.exec(startupHtml)?.[1];
+    expect(startup.headers["content-security-policy"]).toContain(`script-src 'nonce-${nonce}'`);
     progress = { current: 3, total: 7 };
     const step = await fetchResponse(port, "/.well-known/t3/environment");
     expect(JSON.parse(step.body)).toEqual({ status: "starting", migration: progress });

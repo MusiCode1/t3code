@@ -3,7 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta http-equiv="refresh" content="1" />
+    <!-- A meta refresh makes no request in Chromium when the address has a fragment, as pairing links do. -->
+    <script nonce="__nonce__">
+      setTimeout(() => location.reload(), 1000);
+    </script>
     <title>Starting T3 Code</title>
     <style>
       :root {
