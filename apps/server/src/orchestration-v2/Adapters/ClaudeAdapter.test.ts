@@ -5010,6 +5010,11 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
       assert.equal(commentSteer?.message.content, comment);
       assert.equal(commentSteer?.priority, "next");
       assert.isTrue(commentSteer?.client_composed);
+      const indented = "    // Halve the step.\n    // Then test it.";
+      yield* h.steerTurn(turn, indented);
+      const indentedSteer = h.claude.offers().at(-1);
+      assert.equal(indentedSteer?.message.content, indented);
+      assert.isTrue(indentedSteer?.client_composed);
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
